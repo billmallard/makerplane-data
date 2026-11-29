@@ -85,6 +85,9 @@
   }
   .pal-item:hover { border-color: #8b949e; }
   .pal-item img { width: 44px; height: 30px; object-fit: contain; background: #000; border-radius: 3px; }
+  .pal-item svg { width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
+  .pal-described { margin: 0 0 6px; }
+  .pal-described .refused { font-size: 11px; color: #f85149; margin: 4px 0; white-space: pre-line; }
   .pal-item .lbl { font-size: 12px; color: #e6edf3; }
   .pal-group { position: relative; width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
   .pal-group img { position: absolute; object-fit: fill; }
@@ -108,6 +111,7 @@
   .align-h { position: absolute; left: 0; right: 0; height: 1px; background: #e24bd0; }
   .inst { position: absolute; outline: 1px solid rgba(120,140,160,.4); }
   .inst img { width: 100%; height: 100%; display: block; pointer-events: none; object-fit: fill; }
+  .inst svg.described { width: 100%; height: 100%; display: block; pointer-events: none; }
   .inst.lock img { object-fit: contain; }
   .inst-text {
     width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
@@ -437,6 +441,15 @@ const state = {
   migrationPreview: null,
   // Panel colour theme (PANEL_THEMES id) the twin resolves colour tokens with.
   theme: "builtin",
+  // Instrument descriptions (INS10): the interpreter module (/instrument_draw.js)
+  // and its schemas, null until they load; the shipped type names B9 checks
+  // against; the uploaded descriptions by type; the preview state; the last
+  // upload's refusals.
+  instrumentDraw: null,
+  shippedTypes: null,
+  described: {},
+  describedPreview: "live",
+  describedRefusal: "",
   screen: { width: 1280, height: 800, inches: 10.1 },  // device physical display (shared by all screens)
   // A device can hold several screens (PFD / EMS / RADIO ...) the pilot switches
   // between. Each: { name, layout, instruments }. `layout` + `instruments` below
@@ -3304,10 +3317,140 @@ function rect(inst, space) {
   };
 }
 
+// --- described instruments (INS10) ------------------------------------------
+// A described instrument is a makerplane.instrument/1 file (pyEfis
+// docs/instrument_description_spec.md). The builder uploads one; it is checked
+// against pyEfis's schema and rules S1, B1-B9 and refused with the rule id; a
+// valid one becomes a palette type whose properties panel is its `options`.
+// Its twin is the file itself, evaluated and painted by /instrument_draw.js,
+// the module pyEfis's conformance corpus holds to the device's evaluator.
+// Uploads stay in this browser (localStorage) and are preview-only: the
+// device cannot draw one until pyEfis INS9 ships and the file has a way onto
+// the device, so a design that uses one is not saved (save()).
+const DESCRIBED_STORE = "makerplane.instrumentDescriptions";
+// What the preview evaluates against: a value and limits on a 0..100 key. The
+// device draws the key's own Min, Max and limits from fix-gateway.
+const DESCRIBED_SAMPLE = { value: 62, aux: { Min: 0, Max: 100, lowAlarm: 10, lowWarn: 25, highWarn: 80, highAlarm: 95 } };
+const DESCRIBED_PREVIEW_LABELS = [["live", "Live"], ["bad", "Bad"], ["old", "Old"], ["failed", "Failed"]];
+
+async function loadInstrumentDraw() {
+  try {
+    const mod = await import("/instrument_draw.js");
+    const [schema, displayList] = await Promise.all(
+      ["/instrument_description.schema.json", "/instrument_display_list.schema.json"]
+        .map(async (u) => (await fetch(u)).json()));
+    state.instrumentDraw = { mod, schema, displayList };
+  } catch (_) { state.instrumentDraw = null; return; }   // no described instruments
+  state.shippedTypes = Object.keys(state.schema.instruments);
+  let stored = [];
+  try { stored = JSON.parse(localStorage.getItem(DESCRIBED_STORE) || "[]"); } catch (_) { stored = []; }
+  // Stored files are checked again: a file the rules now refuse is dropped.
+  for (const text of Array.isArray(stored) ? stored : []) if (typeof text === "string") addDescription(text, true);
+}
+
+// Check a description (text or bytes) and register it when valid. Returns the
+// refusals; empty means it was added (or replaced the same type's).
+function addDescription(input, quiet) {
+  const D = state.instrumentDraw;
+  const { doc, refusals } = D.mod.validateText(input, {
+    jsyaml: window.jsyaml, schema: D.schema, tokens: COLOR_TOKENS.map((t) => t[0]), shippedTypes: state.shippedTypes });
+  if (refusals.length) return refusals;
+  const options = {};
+  for (const o of doc.options || [])
+    options[o.name] = { type: o.kind, default: o.default, label: o.label || o.name, ...(o.token ? { token: o.token } : {}) };
+  const text = typeof input === "string" ? input : new TextDecoder().decode(input);
+  state.described[doc.type] = { doc, text };
+  state.schema.instruments[doc.type] = {
+    label: doc.label, category: "described", options, described: true,
+    offscreen_renderable: true, keep_aspect: false, containers: [],
+  };
+  if (!quiet) {
+    try { localStorage.setItem(DESCRIBED_STORE, JSON.stringify(Object.values(state.described).map((d) => d.text))); }
+    catch (_) { /* not kept past this session */ }
+  }
+  return [];
+}
+
+function renderDescribedUpload(pal) {
+  if (!state.instrumentDraw) return;
+  const wrap = document.createElement("div"); wrap.className = "pal-described";
+  const file = Object.assign(document.createElement("input"), { type: "file", accept: ".yaml,.yml,.json", hidden: true });
+  const add = Object.assign(document.createElement("button"), { textContent: "Add instrument file..." });
+  add.title = "A makerplane.instrument/1 description. It is checked against pyEfis's rules and refused if it breaks one.";
+  add.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    const refusals = addDescription(new Uint8Array(await f.arrayBuffer()), false);
+    state.describedRefusal = refusals.length
+      ? `${f.name} refused:\n` + refusals.slice(0, 6).map((r) => `${r.rule} ${r.path || "(file)"}: ${r.message}`).join("\n")
+        + (refusals.length > 6 ? `\n... ${refusals.length - 6} more` : "")
+      : "";
+    renderPalette(); renderCanvas(); renderProps();
+  });
+  wrap.append(add, file);
+  if (state.describedRefusal) wrap.appendChild(Object.assign(document.createElement("p"), { className: "refused", textContent: state.describedRefusal }));
+  pal.appendChild(wrap);
+}
+
+// The twin of a described instrument: its file evaluated against the preview
+// state and painted as SVG nodes. `inst` absent = the palette's live sample.
+function describedSvg(type, { inst, span }) {
+  const D = state.instrumentDraw;
+  const doc = state.described[type].doc;
+  const st = D.mod.previewState(inst ? state.describedPreview : "live", DESCRIBED_SAMPLE.value, DESCRIBED_SAMPLE.aux);
+  const colors = themeColors(activeThemePreferences());
+  const o = (inst && inst.options) || {};
+  const list = D.mod.evaluate(doc, {
+    options: o, state: Object.fromEntries(Object.keys(doc.inputs).map((n) => [n, st])),
+    span: { width: Math.max(1, span.width ?? span.w), height: Math.max(1, span.height ?? span.h) },
+    tokens: COLOR_TOKENS.map(([name]) => ({ name, value: resolveColorToken(name, colors) })),
+    font: o.font_family,
+  });
+  const svg = D.mod.paintSvg(list, document);
+  svg.classList.add("described");
+  return svg;
+}
+
+// Preview the described instruments as live, bad, old or failed (the family's
+// quality look, spec section 6), as the annunciator previews its tiles.
+function describedPreviewControl() {
+  const wrap = document.createElement("div");
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview as" }));
+  const ps = document.createElement("select");
+  for (const [v, t] of DESCRIBED_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
+  ps.value = state.describedPreview;
+  ps.title = "Canvas preview only; not saved";
+  ps.addEventListener("change", () => { state.describedPreview = ps.value; renderCanvas(); });
+  pv.appendChild(ps); wrap.appendChild(pv);
+  const a = DESCRIBED_SAMPLE.aux;
+  wrap.appendChild(Object.assign(document.createElement("p"), { className: "cond-help", textContent:
+    `Sample key: ${DESCRIBED_SAMPLE.value} on ${a.Min} to ${a.Max}, limits ${a.lowAlarm}, ${a.lowWarn}, ${a.highWarn} and ${a.highAlarm}. `
+    + "The device draws the key's own range and limits from fix-gateway. Preview only: the device cannot draw "
+    + "a described instrument yet, so a design that uses one is not saved." }));
+  return wrap;
+}
+
+// Every user.* type a design uses, at any depth (a tab_section's tabs too).
+function describedTypesIn(doc) {
+  const out = new Set();
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      if (typeof v.type === "string" && v.type.startsWith("user.")) out.add(v.type);
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(doc);
+  return [...out].sort();
+}
+
 // --- palette ----------------------------------------------------------------
 function renderPalette() {
   const pal = $("palette");
   pal.innerHTML = "";
+  renderDescribedUpload(pal);
 
   if (state.groups.length) {
     const h = document.createElement("h3"); h.textContent = "groups"; pal.appendChild(h);
@@ -3338,8 +3481,9 @@ function renderPalette() {
       item.className = "pal-item";
       item.draggable = true;
       item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", type));
-      const img = document.createElement("img");
-      img.src = `${ASSETS}/palette/${type}.svg`; img.alt = type;
+      let img;
+      if (meta.described) img = describedSvg(type, { span: { width: 44, height: 30 } });
+      else { img = document.createElement("img"); img.src = `${ASSETS}/palette/${type}.svg`; img.alt = type; }
       const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = meta.label;
       item.append(img, lbl);
       pal.appendChild(item);
@@ -3498,6 +3642,8 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
         gi.style.width = (ch.span.columns / def.grid.columns * 100) + "%"; gi.style.height = (ch.span.rows / def.grid.rows * 100) + "%";
         el.appendChild(gi);
       }
+    } else if (meta.described) {
+      el.appendChild(describedSvg(inst.type, { inst, span: rect(inst) }));
     } else if (inst.type === "atitude_indicator") {
       el.appendChild(buildAttitude(inst));
     } else if (inst.type === "moving_map") {
@@ -4190,6 +4336,7 @@ function renderProps() {
       p.appendChild(optionField(inst, name, spec));
     }
   }
+  if (meta.described) p.appendChild(describedPreviewControl());
   if (knobCapable(inst)) renderKnobInstrument(p, inst);
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
@@ -5969,6 +6116,12 @@ $("save").addEventListener("click", save);
 $("download").addEventListener("click", downloadServed);
 async function save() {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
+  const described = describedTypesIn(jsyaml.load(serializeDesign()));
+  if (described.length) {
+    setStatus(`Not saved: ${described.join(", ")} ${described.length > 1 ? "are" : "is"} a described instrument. `
+      + "The device cannot draw one yet, and a type it does not know stops the screen from building. Remove it to save.");
+    return;
+  }
   setStatus("Saving...");
   // Store the native pyEfis YAML (what the device runs), not a separate design.
   const res = await fetch(`/api/devices/${deviceId}/config`, {
@@ -7137,6 +7290,7 @@ async function boot() {
   if (sn.warn) { $("schema-note").textContent = sn.warn; $("schema-note").title = sn.title; $("schema-note").classList.remove("hidden"); }
   try { state.fuelLabel = await import("/fuel_label.js"); } catch (_) { /* bar names draw whole */ }
   try { state.layoutAdvisory = await import("/layout_advisory.js"); } catch (_) { /* no advisory shown or saved */ }
+  await loadInstrumentDraw();
   try {
     const fk = await (await fetch(ASSETS + "/fix_keys.json")).json();
     state.fixKeys = fk.keys || [];
