@@ -2,8 +2,8 @@
 
 Captured from this branch's `configurator/public/` in headless Chromium, with
 the worked example of pyEfis's corpus
-(`conformance/instrument_description/valid/oil_pressure_dial.yaml`, pyEfis
-`dev` `ed62732f`). `/assets` came from the dev configurator; `/api` was mocked
+(`conformance/instrument_description/valid/oil_pressure_dial.yaml`, pyEfis#667
+head `b4a4639a`, the INS9 branch that carries the evaluation cases). `/assets` came from the dev configurator; `/api` was mocked
 as a signed-in user with no saved design.
 
 | File | What it shows |
@@ -16,9 +16,10 @@ as a signed-in user with no saved design.
 | `capture_output.json` | The page errors (none), the Save refusal, the B6 text and the painted node list |
 
 The preview uses a sample key (62 on 0 to 100, limits 10, 25, 80, 95). It shows
-that the configurator's evaluator applies the family's quality table. It does
-not show that the device draws the same picture. That is INS9's recorded
-display lists against `tools/instrument_conformance.mjs`.
+that the configurator's evaluator applies the family's quality table. The
+picture alone does not show that the device draws the same thing; that is
+`tools/instrument_conformance.mjs`, which holds the same evaluator to INS9's 25
+recorded display lists (all pass at `b4a4639a`).
 
 Regenerate:
 
