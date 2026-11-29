@@ -3399,12 +3399,12 @@ function describedSvg(type, { inst, span }) {
   const D = state.instrumentDraw;
   const doc = state.described[type].doc;
   const st = D.mod.previewState(inst ? state.describedPreview : "live", DESCRIBED_SAMPLE.value, DESCRIBED_SAMPLE.aux);
-  const colors = themeColors(activeThemePreferences());
   const o = (inst && inst.options) || {};
   const list = D.mod.evaluate(doc, {
     options: o, state: Object.fromEntries(Object.keys(doc.inputs).map((n) => [n, st])),
     span: { width: Math.max(1, span.width ?? span.w), height: Math.max(1, span.height ?? span.h) },
-    tokens: COLOR_TOKENS.map(([name]) => ({ name, value: resolveColorToken(name, colors) })),
+    tokens: COLOR_TOKENS.map(([name, value]) => ({ name, value })),
+    theme: themeColors(activeThemePreferences()),
     font: o.font_family,
   });
   const svg = D.mod.paintSvg(list, document);
@@ -3643,7 +3643,9 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
         el.appendChild(gi);
       }
     } else if (meta.described) {
-      el.appendChild(describedSvg(inst.type, { inst, span: rect(inst) }));
+      // The stored options: the evaluator resolves tokens through the theme
+      // itself, with B6's fallback for a red the theme or instance supplies.
+      el.appendChild(describedSvg(inst.type, { inst: stored, span: rect(inst) }));
     } else if (inst.type === "atitude_indicator") {
       el.appendChild(buildAttitude(inst));
     } else if (inst.type === "moving_map") {
