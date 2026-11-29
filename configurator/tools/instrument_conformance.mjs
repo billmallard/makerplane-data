@@ -78,13 +78,15 @@ export function diffDisplayList(got, want, path = "") {
   return got === want ? null : `${path}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`;
 }
 
-// The evaluation cases. INS9 owns their format; this reads a manifest
-// `cases` list of {file} whose files hold {description, options, state, span,
-// expect}, `description` relative to the corpus. Anything else is a failure,
+// The evaluation cases (INS9's, `makerplane.conformance_case/1`): a manifest
+// `cases` list of {file, why}; each file holds {description, span,
+// font_family, theme, options, state, expect}, `description` relative to the
+// corpus. Anything else is a failure,
 // so a format change shows up red here rather than as zero cases.
 function readCase(corpus, entry) {
   const c = readJson(join(corpus, entry.file));
-  for (const k of ["description", "state", "expect"])
+  if (c.format !== "makerplane.conformance_case/1") throw new Error(`${entry.file}: format ${JSON.stringify(c.format)} (case format changed?)`);
+  for (const k of ["description", "span", "state", "expect"])
     if (!(k in c)) throw new Error(`${entry.file}: no '${k}' (case format changed?)`);
   return c;
 }
@@ -141,7 +143,7 @@ export function runConformance(root, opts = {}) {
       const c = readCase(corpus, entry);
       const { doc, refusals } = draw.validateText(readFileSync(join(corpus, c.description)), vopts);
       if (refusals.length) { failures.push(`case ${entry.file}: its description is refused: ${refusals.map(draw.refusalText).join("; ")}`); continue; }
-      const got = draw.evaluate(doc, { options: c.options || {}, state: c.state, span: c.span, tokens });
+      const got = draw.evaluate(doc, { options: c.options || {}, state: c.state, span: c.span, font: c.font_family, theme: c.theme, tokens });
       const schemaErrs = draw.validateDisplayList(got, schemas.displayList);
       if (schemaErrs.length) failures.push(`case ${entry.file}: output breaks the display-list schema: ${schemaErrs[0]}`);
       const d = diffDisplayList(got, c.expect);

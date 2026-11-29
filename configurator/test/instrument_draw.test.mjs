@@ -192,7 +192,7 @@ test("a visible_if option switched off drops the element; the span scales the ca
 
 test("ticks are bounded at run time, whatever the key's range", () => {
   const list = draw.evaluate(dial(), { state: { value: draw.previewState("live", 5, { Min: 0, Max: 1e9 }) }, tokens: TOKENS });
-  assert.equal(opsOf(list, "line", "draw[2]").length, draw.MAX_TICKS);
+  assert.equal(opsOf(list, "line", "draw[2]").length, draw.MAX_MARKS);
 });
 
 test("formatMask is value_text's digit mask: 000 = 089, 000.0 = 089.0", () => {
@@ -230,7 +230,7 @@ test("the painter builds SVG nodes and sets text as text (B8)", () => {
   const last = svg.children.at(-1);
   assert.deepEqual([last.name, last.textContent], ["text", "<script>x</script>"]);
   const dimmed = svg.children.find((n) => n.attrs["data-from"] === "draw[1]");
-  assert.equal(dimmed.attrs["stroke-opacity"], "0.5");
+  assert.equal(dimmed.attrs["stroke-opacity"], "0.4");
 });
 
 test("nothing in the module parses markup", () => {

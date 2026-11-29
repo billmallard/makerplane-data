@@ -688,336 +688,473 @@ export function validateText(input, opts) {
 
 // ---------------------------------------------------------------------------
 // Evaluate: (description, options, state, span) -> display list.
-// docs/instrument_description_spec.md sections 6 and 7. Pure. Every rule of
-// the family lives here; the painter below has none.
-//
-// Where the spec leaves a geometric choice open, the choice made here is the
-// one proposed to INS9 (AER-6958); INS9's recorded cases are the arbiter and
-// this follows them.
+// docs/instrument_description_spec.md sections 6 and 7. A port of pyEfis
+// src/pyefis/instruments/described/evaluate.py (INS9), the reference: the
+// conformance cases are recorded from it and tools/instrument_conformance.mjs
+// holds this to them. Pure: no DOM, no clock, no font metrics.
 // ---------------------------------------------------------------------------
 
-export const MAX_TICKS = 128;
-// The `dim` of a band on fail or old: an alpha suffix. Spec section 6 leaves
-// the exact dim to INS9's first cases.
-export const DIM_ALPHA = "80";
 export const DEFAULT_FONT = "DejaVu Sans Condensed";
-// Text has no shared font metrics between Qt and a browser, so placement that
-// needs a text's size uses fixed factors of the font size.
-export const TEXT_CENTRE = 0.35;      // baseline below a label's centre point
-export const BOX_ADVANCE = 0.6;       // per character, for a boxed text's frame
-export const BOX_PAD = 0.2;           // each side, x and y
-export const BOX_HEIGHT = 1.2;
+// At most this many ticks or labels per element, and ops in all, so a bad aux
+// range cannot make a paint unbounded (B5 at run time).
+export const MAX_MARKS = 128;
+export const MAX_OPS = 4096;
+// The fail and old look's dim for the limit bands: the band colour at this alpha.
+export const DIM_ALPHA = "66";
+export const FAIL_TEXT = "XXX";
+// Text geometry without font metrics, in units of the text's size.
+const CHAR_ADVANCE = 0.6, BOX_PAD = 0.2, BOX_ASCENT = 0.9, BOX_HEIGHT = 1.2, LABEL_DROP = 0.35;
 
-const round2 = (x) => { const v = Math.round(x * 100) / 100; return v === 0 ? 0 : v; };
-const rad = (deg) => (deg * Math.PI) / 180;
+export class EvaluationLimit extends Error {}
 
-// The point at `r` from (cx, cy), `deg` clockwise from 12 o'clock, y down.
-const polar = (cx, cy, r, deg) => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))];
-
-// Python's "%0{w}.{d}f" for a finite number.
-function formatFixed(v, decimals, width) {
-  let s = Math.abs(v).toFixed(decimals);
-  const neg = v < 0 && Number(s) !== 0;
-  const pad = width - s.length - (neg ? 1 : 0);
-  if (pad > 0) s = "0".repeat(pad) + s;
-  return (neg ? "-" : "") + s;
+// Round to 0.01 px, half up, with no negative zero.
+export function rnd(x) {
+  const v = Math.floor(x * 100 + 0.5) / 100;
+  return v === 0 ? 0 : v;
 }
 
-// The readout's text: the value_text digit mask (`000` = 089, `000.0` = 089.0).
-export function formatMask(value, mask, decimals) {
+// `v` with `decimals` digits after the point, the integer part zero-padded so
+// the whole is `intDigits` digits plus the point and decimals wide. A minus
+// sign counts in the width (`-05` for `000`); a value that rounds to zero has
+// no sign. toFixed is the rounding the reference names: the exact binary
+// value, ties away from zero.
+export function formatNumber(v, decimals = 0, intDigits = 1) {
+  let text = Math.abs(v).toFixed(decimals);
+  const sign = v < 0 && Number(text) !== 0 ? "-" : "";
+  const width = intDigits + (decimals ? 1 + decimals : 0);
+  const pad = width - sign.length - text.length;
+  if (pad > 0) text = "0".repeat(pad) + text;
+  return sign + text;
+}
+
+// [intDigits, decimals] from a readout's digit mask; its own `decimals` wins.
+export function maskFormat(mask, decimals) {
   const dot = mask.indexOf(".");
-  const d = dot >= 0 ? mask.length - dot - 1 : (decimals ?? 0);
-  return formatFixed(value, d, mask.length);
+  const whole = dot < 0 ? mask : mask.slice(0, dot);
+  const frac = dot < 0 ? "" : mask.slice(dot + 1);
+  return [whole.length, decimals === undefined || decimals === null ? frac.length : decimals];
 }
 
-// A 2D affine transform [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f.
-const IDENTITY = [1, 0, 0, 1, 0, 0];
-const mul = (m, n) => [
-  m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
-  m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
-  m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
-const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-const translate = (tx, ty) => [1, 0, 0, 1, tx, ty];
-// Clockwise on screen (y down), as SVG's rotate().
-const rotate = (deg) => { const c = Math.cos(rad(deg)), s = Math.sin(rad(deg)); return [c, s, -s, c, 0, 0]; };
-const rotation = (m) => (Math.atan2(m[1], m[0]) * 180) / Math.PI;
-const scaleOf = (m) => Math.hypot(m[0], m[1]);
+// The readout text for a value and a mask (value_text's `000` = 062).
+export function formatMask(value, mask, decimals) {
+  const [digits, d] = maskFormat(mask, decimals);
+  return formatNumber(value, d, digits);
+}
+
+const AUX_KEYS = ["Min", "Max", "lowWarn", "lowAlarm", "highWarn", "highAlarm"];
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+// One input's state, normalised. An input missing from `state` is failed.
+export function inputState(state, name) {
+  const s = isPlainObject(state) ? state[name] : undefined;
+  if (!isPlainObject(s))
+    return { value: null, old: false, bad: false, fail: true, annunciate: false, aux: Object.fromEntries(AUX_KEYS.map((k) => [k, null])) };
+  const aux = isPlainObject(s.aux) ? s.aux : {};
+  return {
+    value: num(s.value), old: s.old === true, bad: s.bad === true, fail: s.fail === true,
+    annunciate: s.annunciate === true, aux: Object.fromEntries(AUX_KEYS.map((k) => [k, num(aux[k])])),
+  };
+}
+
+const lost = (st) => st.fail || st.old;
 
 function tokenTable(tokens) {
   if (tokens instanceof Map) return tokens;
   const out = new Map();
   for (const t of tokens || []) {
-    if (Array.isArray(t)) out.set(t[0], t[1]);
-    else if (isPlainObject(t)) out.set(t.name, t.value);
+    if (Array.isArray(t)) out.set(t[0], t[1] ?? null);
+    else if (isPlainObject(t)) out.set(t.name, t.value ?? null);
   }
   return out;
 }
 
-// One input's state, with the family's derived flags.
-function inputState(state, name) {
-  const st = isPlainObject(state) && isPlainObject(state[name]) ? state[name] : {};
-  const aux = isPlainObject(st.aux) ? st.aux : {};
-  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-  const value = num(st.value);
-  const failLike = !!st.fail || !!st.old;
-  return {
-    value, aux: Object.fromEntries(["Min", "Max", "lowWarn", "lowAlarm", "highWarn", "highAlarm"].map((k) => [k, num(aux[k])])),
-    fail: failLike, bad: !!st.bad, annunciate: !!st.annunciate,
-  };
+const IMMUTABLE_GROUPS = ["nav", "state"];
+
+// Colour fields to lower-case hex, or null (draw nothing). Outside on_fail,
+// red and amber come only from the key (B6): an instance option or a theme
+// value that names one falls back to the file's default or the token's
+// built-in value.
+class Colours {
+  constructor(doc, options, theme, tokens) {
+    this.theme = theme || {};
+    this.options = options;
+    this.tokens = tokens;
+    this.decl = new Map((doc.options || []).filter((o) => o.kind === "color").map((o) => [o.name, o]));
+  }
+  isToken(v) { return typeof v === "string" && this.tokens.has(v); }
+  builtin(t) { return this.tokens.get(t) ?? null; }
+  resolveToken(t) {
+    if (hasOwn(this.theme, t) && !IMMUTABLE_GROUPS.includes(t.split(".")[0])) return this.theme[t];
+    return this.builtin(t);
+  }
+  token(t, guarded) {
+    let value = this.resolveToken(t);
+    if (value === null || value === undefined || !HEX6.test(String(value))) value = this.builtin(t);
+    if (value === null || value === undefined) return null;
+    if (guarded && !RED_AMBER_TOKENS.has(t) && isRedOrAmber(value)) value = this.builtin(t);
+    return value ? value.toLowerCase() : null;
+  }
+  literal(value, guarded) {
+    if (typeof value === "string" && HEX6.test(value)) {
+      if (guarded && isRedOrAmber(value)) return null;
+      return value.toLowerCase();
+    }
+    if (this.isToken(value)) {
+      if (guarded && RED_AMBER_TOKENS.has(value)) return null;
+      return this.token(value, guarded);
+    }
+    return null;
+  }
+  resolve(value, layer) {
+    if (value === undefined || value === null) return null;
+    const guarded = layer !== "on_fail";
+    if (this.decl.has(value)) {
+      const chosen = this.options[value];
+      let out = chosen !== undefined && chosen !== null ? this.literal(chosen, guarded) : null;
+      if (out === null) out = this.literal(this.decl.get(value).default, guarded);
+      return out;
+    }
+    return this.literal(value, guarded);
+  }
+  // A token the family itself chooses (the band colours, the fail look).
+  state(t) { return this.token(t, true); }
 }
 
-// Evaluate one description. args: {options, state, span: {width, height},
-// tokens (name -> value), font}. The description must already be valid.
-export function evaluate(desc, args = {}) {
-  const tokens = tokenTable(args.tokens);
-  const span = args.span || desc.canvas;
-  const W = span.width, H = span.height;
-  const cw = desc.canvas.width, ch = desc.canvas.height;
-  const s = Math.min(W / cw, H / ch);
-  const base = mul(translate((W - cw * s) / 2, (H - ch * s) / 2), [s, 0, 0, s, 0, 0]);
+// An affine frame (a, b, c, d, e, f): x' = a x + b y + c, y' = d x + e y + f.
+function compose(m, g) {
+  const [a, b, c, d, e, f] = m, [ga, gb, gc, gd, ge, gf] = g;
+  return [a * ga + b * gd, a * gb + b * ge, a * gc + b * gf + c,
+    d * ga + e * gd, d * gb + e * ge, d * gc + e * gf + f];
+}
 
-  const declared = new Map((desc.options || []).map((o) => [o.name, o]));
-  const opts = {};
-  for (const o of desc.options || []) opts[o.name] = o.default;
-  for (const [k, v] of Object.entries(args.options || {})) if (declared.has(k)) opts[k] = v;
-  const font = args.font || DEFAULT_FONT;
+class Frame {
+  constructor(m, scale, rotation) { this.m = m; this.scale = scale; this.rotation = rotation; }
+  pt(x, y) { const [a, b, c, d, e, f] = this.m; return [rnd(a * x + b * y + c), rnd(d * x + e * y + f)]; }
+  len(v) { return rnd(v * this.scale); }
+  group(body) {
+    const [tx, ty] = body.translate || [0, 0];
+    const rot = body.rotate ?? 0;
+    const r = rad(rot);
+    return new Frame(compose(this.m, [Math.cos(r), -Math.sin(r), tx, Math.sin(r), Math.cos(r), ty]), this.scale, this.rotation + rot);
+  }
+}
 
-  const hex = (v) => {
-    if (typeof v !== "string") return null;
-    if (HEX6.test(v)) return v.toLowerCase();
-    if (tokens.has(v)) { const t = tokens.get(v); return typeof t === "string" ? t.toLowerCase() : null; }
-    return null;
-  };
-  const warning = hex("state.warning"), caution = hex("state.caution"), valid = hex("state.valid");
-  const colour = (v) => {
-    if (v === undefined || v === null) return null;
-    if (declared.has(v) && declared.get(v).kind === "color") return hex(opts[v]);
-    return hex(v);
-  };
+const rad = (deg) => (deg * Math.PI) / 180;
+// Degrees clockwise from 12 o'clock, y down.
+const polar = (cx, cy, r, deg) => [cx + r * Math.sin(rad(deg)), cy - r * Math.cos(rad(deg))];
+const rotatePt = (x, y, deg) => { const a = rad(deg); return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; };
+// Python's `a % b` for the rotation test.
+const pyMod = (a, b) => ((a % b) + b) % b;
 
-  const scale = desc.scale;
-  const inputs = {};
-  for (const name of Object.keys(desc.inputs)) inputs[name] = inputState(args.state, name);
-  const main = inputs[scale.input];
-  const end = (v) => (typeof v === "number" ? v : main.aux[v.slice(4)]);
-  const from = end(scale.range.from), to = end(scale.range.to);
-  const ranged = from !== null && to !== null && from !== to;
-  const lo = Math.min(from, to), hi = Math.max(from, to);
-  const frac = (v) => {
-    const f = (v - from) / (to - from);
-    return scale.clamp ? Math.min(1, Math.max(0, f)) : f;
-  };
-  const angle = scale.angle ? {
-    start: scale.angle.start, sweep: scale.angle.sweep,
-    cx: scale.angle.center ? scale.angle.center.x : cw / 2,
-    cy: scale.angle.center ? scale.angle.center.y : ch / 2,
-  } : null;
-  const axis = scale.axis || null;
-  const angleOf = (v) => angle.start + frac(v) * angle.sweep;
-  const axisPoint = (v, offset = 0) => {
-    const f = frac(v);
-    const dx = axis.x2 - axis.x1, dy = axis.y2 - axis.y1, len = Math.hypot(dx, dy);
-    // Positive offset is to the right of the axis's direction: below a bar
-    // drawn left to right.
-    return [axis.x1 + f * dx - (dy / len) * offset, axis.y1 + f * dy + (dx / len) * offset];
-  };
-
-  const bandColour = (st) => {
-    if (st.fail || st.value === null) return null;
-    if (st.annunciate) return warning;
-    if (st.bad) return caution;
-    const v = st.value, a = st.aux;
-    if ((a.lowAlarm !== null && v < a.lowAlarm) || (a.highAlarm !== null && v > a.highAlarm)) return warning;
-    if ((a.lowWarn !== null && v < a.lowWarn) || (a.highWarn !== null && v > a.highWarn)) return caution;
-    return hex("ink.primary");
-  };
-
-  const ops = [];
-  const P = (m, x, y) => apply(m, x, y).map(round2);
-  const L = (m, l) => round2(l * scaleOf(m));
-  const push = (kind, body, from_) => {
-    const op = {};
-    for (const [k, v] of Object.entries(body)) if (v !== null && v !== undefined) op[k] = v;
-    op.from = from_;
-    ops.push({ [kind]: op });
-  };
-  const stroked = (m, body) => ({
-    stroke: colour(body.stroke), width: body.stroke !== undefined ? L(m, body.width ?? 1) : null,
-    dash: Array.isArray(body.dash) ? body.dash.map((d) => L(m, d)) : null,
-  });
-  const visible = (body) => typeof body.visible_if !== "string" || opts[body.visible_if] === true;
-
-  const textOp = (m, x, y, text, size, fill, anchor, fontName, from_, box) => {
-    const [px, py] = P(m, x, y);
-    const sz = L(m, size);
-    if (box) {
-      const w = [...text].length * BOX_ADVANCE * size + 2 * BOX_PAD * size;
-      const h = BOX_HEIGHT * size;
-      const left = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;
-      const [bx, by] = P(m, left, y - h + BOX_PAD * size);
-      push("rect", { x: bx, y: by, w: L(m, w), h: L(m, h), stroke: fill, width: L(m, 1) }, from_);
+// The family's one value mapping (spec section 2, Scale).
+class Scale {
+  constructor(doc, aux) {
+    const sc = doc.scale;
+    this.clamp = sc.clamp === true;
+    const ends = [sc.range.from, sc.range.to].map((e) => (typeof e === "string" ? aux[e.slice(4)] : e));
+    [this.frm, this.to] = ends;
+    this.ok = !ends.includes(null) && this.frm !== this.to;
+    if (!this.ok) return;
+    this.lo = Math.min(...ends); this.hi = Math.max(...ends);
+    if (sc.angle) {
+      this.kind = "angle";
+      this.start = sc.angle.start; this.sweep = sc.angle.sweep;
+      const c = sc.angle.center || { x: doc.canvas.width / 2, y: doc.canvas.height / 2 };
+      this.cx = c.x; this.cy = c.y;
+    } else {
+      this.kind = "axis";
+      ({ x1: this.x1, y1: this.y1, x2: this.x2, y2: this.y2 } = sc.axis);
+      const dx = this.x2 - this.x1, dy = this.y2 - this.y1, n = Math.hypot(dx, dy);
+      // The positive offset side: the axis direction turned clockwise.
+      [this.nx, this.ny] = n ? [-dy / n, dx / n] : [0, 0];
     }
-    push("text", { x: px, y: py, text, font: fontName || font, size: sz, fill, anchor: anchor || "start" }, from_);
-  };
-
-  const scaleValues = (every) => {
-    if (!ranged || !(every > 0)) return [];
-    const eps = 1e-9 * every;
+  }
+  t(v) { const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t; }
+  angle(v) { return this.start + this.t(v) * this.sweep; }
+  at(v, offset = 0) {
+    const t = this.t(v);
+    return [this.x1 + t * (this.x2 - this.x1) + offset * this.nx, this.y1 + t * (this.y2 - this.y1) + offset * this.ny];
+  }
+  marks(every) {
+    const k0 = Math.ceil(this.lo / every - 1e-9), k1 = Math.floor(this.hi / every + 1e-9);
     const out = [];
-    for (let k = Math.ceil((lo - eps) / every); k * every <= hi + eps && out.length < MAX_TICKS; k++) out.push(k * every);
+    for (let k = k0; k <= Math.min(k1, k0 + MAX_MARKS - 1); k++) out.push(k * every);
     return out;
-  };
-
-  const element = (el, m, from_, layer) => {
-    const [kind, body] = Object.entries(el)[0];
-    if (!visible(body)) return;
-    switch (kind) {
-      case "circle": {
-        const [cx, cy] = P(m, body.cx, body.cy);
-        push("circle", { cx, cy, r: L(m, body.r), fill: colour(body.fill), ...stroked(m, body), dash: null }, from_);
-        return;
-      }
-      case "rect": {
-        if (Math.abs(rotation(m)) > 1e-9) {
-          const pts = [[body.x, body.y], [body.x + body.w, body.y], [body.x + body.w, body.y + body.h], [body.x, body.y + body.h]];
-          push("polygon", { points: pts.map(([x, y]) => P(m, x, y)), fill: colour(body.fill), ...stroked(m, body), dash: null }, from_);
-          return;
-        }
-        const [x, y] = P(m, body.x, body.y);
-        push("rect", { x, y, w: L(m, body.w), h: L(m, body.h), rx: body.rx !== undefined ? L(m, body.rx) : null, fill: colour(body.fill), ...stroked(m, body), dash: null }, from_);
-        return;
-      }
-      case "line": {
-        const [x1, y1] = P(m, body.x1, body.y1), [x2, y2] = P(m, body.x2, body.y2);
-        push("line", { x1, y1, x2, y2, ...stroked(m, body) }, from_);
-        return;
-      }
-      case "polyline":
-        push("polyline", { points: body.points.map(([x, y]) => P(m, x, y)), ...stroked(m, body) }, from_);
-        return;
-      case "polygon":
-        push("polygon", { points: body.points.map(([x, y]) => P(m, x, y)), fill: colour(body.fill), ...stroked(m, body), dash: null }, from_);
-        return;
-      case "arc": {
-        const [cx, cy] = P(m, body.cx, body.cy);
-        push("arc", { cx, cy, r: L(m, body.r), start: round2(body.start + rotation(m)), sweep: round2(body.sweep), ...stroked(m, body) }, from_);
-        return;
-      }
-      case "text": {
-        let fill = colour(body.fill) || hex("ink.primary");
-        if (body.role === "label" && main.annunciate && !main.fail) fill = warning;
-        textOp(m, body.x, body.y, body.text, body.size, fill, body.anchor, body.font, from_, body.box === true);
-        return;
-      }
-      case "group": {
-        let g = m;
-        if (body.translate) g = mul(g, translate(body.translate[0], body.translate[1]));
-        if (body.rotate) g = mul(g, rotate(body.rotate));
-        body.draw.forEach((child, i) => element(child, g, `${from_}.draw[${i}]`, layer));
-        return;
-      }
-      case "bands": {
-        if (!ranged) return;
-        const a = main.aux;
-        const regions = [];
-        if (a.lowAlarm !== null) regions.push([lo, a.lowAlarm, warning]);
-        if (a.lowWarn !== null) regions.push([a.lowAlarm ?? lo, a.lowWarn, caution]);
-        if (a.lowWarn !== null || a.highWarn !== null) regions.push([a.lowWarn ?? lo, a.highWarn ?? hi, valid]);
-        if (a.highWarn !== null) regions.push([a.highWarn, a.highAlarm ?? hi, caution]);
-        if (a.highAlarm !== null) regions.push([a.highAlarm, hi, warning]);
-        for (const [r0, r1, c] of regions) {
-          const v0 = Math.max(lo, Math.min(hi, r0)), v1 = Math.max(lo, Math.min(hi, r1));
-          if (!(v1 > v0) || !c) continue;
-          const stroke = main.fail ? c + DIM_ALPHA : c;
-          if (angle) {
-            const a0 = angleOf(v0), a1 = angleOf(v1);
-            const [cx, cy] = P(m, angle.cx, angle.cy);
-            push("arc", { cx, cy, r: L(m, body.r), start: round2(Math.min(a0, a1) + rotation(m)), sweep: round2(Math.abs(a1 - a0)), stroke, width: L(m, body.width) }, from_);
-          } else {
-            const [x1, y1] = axisPoint(v0, body.offset), [x2, y2] = axisPoint(v1, body.offset);
-            const [px1, py1] = P(m, x1, y1), [px2, py2] = P(m, x2, y2);
-            push("line", { x1: px1, y1: py1, x2: px2, y2: py2, stroke, width: L(m, body.width) }, from_);
-          }
-        }
-        return;
-      }
-      case "ticks": {
-        const stroke = colour(body.stroke);
-        for (const v of scaleValues(body.every)) {
-          let p0, p1;
-          if (angle) {
-            const deg = angleOf(v);
-            p0 = polar(angle.cx, angle.cy, body.r, deg);
-            p1 = polar(angle.cx, angle.cy, body.r - body.length, deg);
-          } else {
-            const away = body.offset < 0 ? -1 : 1;
-            p0 = axisPoint(v, body.offset);
-            p1 = axisPoint(v, body.offset + away * body.length);
-          }
-          const [x1, y1] = P(m, ...p0), [x2, y2] = P(m, ...p1);
-          push("line", { x1, y1, x2, y2, stroke, width: L(m, body.width ?? 1) }, from_);
-        }
-        return;
-      }
-      case "tick_labels": {
-        const fill = colour(body.fill) || hex("ink.primary");
-        for (const v of scaleValues(body.every)) {
-          const [x, y] = angle ? polar(angle.cx, angle.cy, body.r, angleOf(v)) : axisPoint(v, body.offset);
-          textOp(m, x, y + TEXT_CENTRE * body.size, formatFixed(v, body.decimals ?? 0, 0), body.size, fill, "middle", body.font, from_, false);
-        }
-        return;
-      }
-      case "pointer": {
-        const st = inputs[body.input || scale.input];
-        if (st.fail || st.value === null || !ranged) return;
-        let fill = body.fill === BAND ? bandColour(st) : colour(body.fill);
-        let stroke = body.stroke === BAND ? bandColour(st) : colour(body.stroke);
-        if (st.bad) { if (fill) fill = caution; if (stroke) stroke = caution; }
-        let pm;
-        if (angle) pm = mul(m, mul(translate(body.pivot.x, body.pivot.y), rotate(angleOf(st.value))));
-        else { const [x, y] = axisPoint(st.value); pm = mul(m, translate(x, y)); }
-        push("polygon", { points: body.shape.map(([x, y]) => P(pm, x, y)), fill, stroke, width: stroke ? L(m, body.width ?? 1) : null }, from_);
-        return;
-      }
-      case "fill_bar": {
-        const st = inputs[body.input || scale.input];
-        if (st.fail || st.value === null || !ranged || !axis) return;
-        let fill = body.fill === BAND ? bandColour(st) : colour(body.fill);
-        if (st.bad && fill) fill = caution;
-        const half = body.width / 2;
-        const corners = [axisPoint(from, -half), axisPoint(st.value, -half), axisPoint(st.value, half), axisPoint(from, half)];
-        if (axis.y1 === axis.y2 || axis.x1 === axis.x2) {
-          const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
-          const [x, y] = P(m, Math.min(...xs), Math.min(...ys));
-          push("rect", { x, y, w: L(m, Math.max(...xs) - Math.min(...xs)), h: L(m, Math.max(...ys) - Math.min(...ys)), fill }, from_);
-        } else {
-          push("polygon", { points: corners.map(([x, y]) => P(m, x, y)), fill }, from_);
-        }
-        return;
-      }
-      case "readout": {
-        const st = inputs[body.input || scale.input];
-        let text, fill;
-        if (st.fail || st.value === null) { text = "XXX"; fill = warning; }
-        else {
-          text = formatMask(st.value, body.mask, body.decimals);
-          fill = body.fill === BAND ? bandColour(st) : (colour(body.fill) || hex("ink.primary"));
-          if (st.bad) fill = caution;
-          if (st.annunciate) fill = warning;
-        }
-        textOp(m, body.x, body.y, text, body.size, fill, body.anchor, body.font, from_, false);
-        return;
-      }
-      default:
-        return;
+  }
+  regions(aux) {
+    const { lowAlarm: la, lowWarn: lw, highWarn: hw, highAlarm: ha } = aux;
+    if (la === null && lw === null && hw === null && ha === null) return [];
+    const out = [];
+    if (la !== null) out.push([this.lo, la, "state.warning"]);
+    if (lw !== null) out.push([la === null ? this.lo : la, lw, "state.caution"]);
+    const lowIn = lw !== null ? lw : (la !== null ? la : this.lo);
+    const highIn = hw !== null ? hw : (ha !== null ? ha : this.hi);
+    out.push([lowIn, highIn, "state.valid"]);
+    if (hw !== null) out.push([hw, ha === null ? this.hi : ha, "state.caution"]);
+    if (ha !== null) out.push([ha, this.hi, "state.warning"]);
+    const clipped = [];
+    for (let [v1, v2, token] of out) {
+      v1 = Math.max(v1, this.lo); v2 = Math.min(v2, this.hi);
+      if (v1 < v2) clipped.push([v1, v2, token]);
     }
+    return clipped;
+  }
+}
+
+// The family's value colour for one input, as a token; null on fail or old.
+export function bandToken(st) {
+  if (lost(st)) return null;
+  if (st.annunciate) return "state.warning";
+  if (st.bad) return "state.caution";
+  const v = st.value, a = st.aux;
+  if (v !== null) {
+    if ((a.lowAlarm !== null && v < a.lowAlarm) || (a.highAlarm !== null && v > a.highAlarm)) return "state.warning";
+    if ((a.lowWarn !== null && v < a.lowWarn) || (a.highWarn !== null && v > a.highWarn)) return "state.caution";
+  }
+  return "ink.primary";
+}
+
+// [path, kind, body, layer, groups] for every element in paint order; groups
+// yield their children and are not themselves drawn.
+function walk(doc) {
+  const out = [];
+  const visit = (seq, prefix, layer, groups) => {
+    (seq || []).forEach((el, i) => {
+      const [kind, body] = Object.entries(el)[0];
+      const path = `${prefix}[${i}]`;
+      if (kind === "group") visit(body.draw, `${path}.draw`, layer, [...groups, body]);
+      else out.push([path, kind, body, layer, groups]);
+    });
   };
+  visit(doc.draw, "draw", "draw", []);
+  visit(doc.on_fail, "on_fail", "on_fail", []);
+  return out;
+}
 
-  desc.draw.forEach((el, i) => element(el, base, `draw[${i}]`, "draw"));
-  if (main.fail && Array.isArray(desc.on_fail))
-    desc.on_fail.forEach((el, i) => element(el, base, `on_fail[${i}]`, "on_fail"));
+class Ops {
+  constructor() { this.ops = []; }
+  add(kind, body, where) {
+    const b = {};
+    for (const [k, v] of Object.entries(body)) if (v !== null && v !== undefined) b[k] = v;
+    if (kind !== "text" && !("fill" in b) && !("stroke" in b)) return;   // draws nothing
+    if (kind === "text" && !("fill" in b)) return;
+    if (!("stroke" in b)) { delete b.width; delete b.dash; }
+    b.from = where;
+    if (this.ops.length >= MAX_OPS) throw new EvaluationLimit(`more than ${MAX_OPS} display-list ops`);
+    this.ops.push({ [kind]: b });
+  }
+}
 
-  return { format: DISPLAY_LIST_FORMAT, width: W, height: H, ops };
+function strokeFields(fr, body, stroke) {
+  const out = { stroke };
+  if (stroke !== null && stroke !== undefined) {
+    out.width = fr.len(body.width ?? 1);
+    if (Array.isArray(body.dash) && body.dash.length) out.dash = body.dash.map((d) => fr.len(d));
+  }
+  return out;
+}
+
+// A text op at the element's x, y (the baseline), plus its frame when asked.
+function textOp(ops, fr, body, text, fill, font, where) {
+  const size = body.size, anchor = body.anchor ?? "start", x = body.x, y = body.y;
+  if (body.box && fill !== null && fill !== undefined) {
+    const w = CHAR_ADVANCE * size * [...text].length;
+    const left = x - { start: 0, middle: w / 2, end: w }[anchor] - BOX_PAD * size;
+    const top = y - BOX_ASCENT * size;
+    const corners = [[left, top], [left + w + 2 * BOX_PAD * size, top],
+      [left + w + 2 * BOX_PAD * size, top + BOX_HEIGHT * size], [left, top + BOX_HEIGHT * size]];
+    if (pyMod(fr.rotation, 360) === 0) {
+      const p0 = fr.pt(...corners[0]);
+      ops.add("rect", { x: p0[0], y: p0[1], w: fr.len(w + 2 * BOX_PAD * size), h: fr.len(BOX_HEIGHT * size), stroke: fill, width: fr.len(1) }, where);
+    } else {
+      ops.add("polygon", { points: corners.map((c) => fr.pt(...c)), stroke: fill, width: fr.len(1) }, where);
+    }
+  }
+  const p = fr.pt(x, y);
+  ops.add("text", { x: p[0], y: p[1], text, font, size: fr.len(size), fill, anchor }, where);
+}
+
+// Evaluate one valid description. args: {options, state, span: [w, h] or
+// {width, height}, font (the instrument's font_family), theme ({token: hex}),
+// tokens (the built-in token table: [{name, value}] or a Map)}.
+export function evaluate(doc, args = {}) {
+  const span = args.span || [doc.canvas.width, doc.canvas.height];
+  const width = Array.isArray(span) ? span[0] : span.width;
+  const height = Array.isArray(span) ? span[1] : span.height;
+  const fontFamily = args.font || DEFAULT_FONT;
+  const tokens = tokenTable(args.tokens);
+  const cw = doc.canvas.width, ch = doc.canvas.height;
+  const s = Math.min(width / cw, height / ch);
+  const base = new Frame([s, 0, (width - cw * s) / 2, 0, s, (height - ch * s) / 2], s, 0);
+
+  const decl = new Map((doc.options || []).map((o) => [o.name, o]));
+  const opts = {};
+  for (const [n, o] of decl) opts[n] = o.default;
+  for (const [k, v] of Object.entries(args.options || {})) if (decl.has(k)) opts[k] = v;
+  const colours = new Colours(doc, opts, args.theme, tokens);
+  const switches = {};
+  for (const [n, o] of decl)
+    if (o.kind === "boolean") switches[n] = typeof opts[n] === "boolean" ? opts[n] : o.default === true;
+
+  const states = {};
+  for (const n of Object.keys(doc.inputs)) states[n] = inputState(args.state, n);
+  const scaleIn = doc.scale.input;
+  const scale = new Scale(doc, states[scaleIn].aux);
+  const anyLost = Object.values(states).some(lost);
+  const labelAlert = Object.values(states).some((st) => st.annunciate && !lost(st));
+  const visible = (body, groups) => [...groups, body].every((b) => !hasOwn(b, "visible_if") || switches[b.visible_if] === true);
+
+  const ops = new Ops();
+  for (const [where, kind, body, layer, groups] of walk(doc)) {
+    if (layer === "on_fail" && !anyLost) continue;
+    if (!visible(body, groups)) continue;
+    let fr = base;
+    for (const g of groups) fr = fr.group(g);
+    const col = (field) => colours.resolve(body[field], layer);
+
+    if (STATIC_KINDS.includes(kind)) {
+      staticOp(ops, fr, kind, body, col, colours, where, fontFamily, labelAlert && body.role === "label");
+      continue;
+    }
+    if (["bands", "ticks", "tick_labels"].includes(kind) && !scale.ok) continue;
+    if (kind === "bands") {
+      const isLost = lost(states[scaleIn]);
+      for (const [v1, v2, token] of scale.regions(states[scaleIn].aux))
+        bandOp(ops, fr, scale, body, v1, v2, colours.state(token) + (isLost ? DIM_ALPHA : ""), where);
+      continue;
+    }
+    if (kind === "ticks") {
+      const stroke = col("stroke");
+      for (const v of scale.marks(body.every)) tickOp(ops, fr, scale, body, v, stroke, where);
+      continue;
+    }
+    if (kind === "tick_labels") {
+      const fill = col("fill") || colours.state("ink.primary");
+      const font = body.font ?? fontFamily;
+      for (const v of scale.marks(body.every)) tickLabelOp(ops, fr, scale, body, v, fill, font, where);
+      continue;
+    }
+    const st = states[body.input ?? scaleIn];
+    const band = bandToken(st);
+    const vcol = (field) => (body[field] === BAND ? (band ? colours.state(band) : null) : col(field));
+
+    if (kind === "readout") {
+      const font = body.font ?? fontFamily;
+      if (lost(st)) { textOp(ops, fr, body, FAIL_TEXT, colours.state("state.warning"), font, where); continue; }
+      if (st.value === null) continue;
+      let fill;
+      if (st.annunciate) fill = colours.state("state.warning");
+      else if (st.bad) fill = colours.state("state.caution");
+      else fill = vcol("fill") || colours.state("ink.primary");
+      const [digits, decimals] = maskFormat(body.mask, body.decimals);
+      textOp(ops, fr, body, formatNumber(st.value, decimals, digits), fill, font, where);
+      continue;
+    }
+    if (lost(st) || st.value === null || !scale.ok) continue;
+    if (kind === "pointer") {
+      let fill = vcol("fill"), stroke = vcol("stroke");
+      if (st.bad) {
+        const caution = colours.state("state.caution");
+        fill = fill !== null ? caution : null;
+        stroke = stroke !== null ? caution : null;
+      }
+      pointerOp(ops, fr, scale, body, st.value, fill, stroke, where);
+    } else if (kind === "fill_bar") {
+      fillBarOp(ops, fr, scale, body, st.value, vcol("fill"), where);
+    }
+  }
+  return { format: DISPLAY_LIST_FORMAT, width: rnd(width), height: rnd(height), ops: ops.ops };
+}
+
+function staticOp(ops, fr, kind, body, col, colours, where, fontFamily, alert) {
+  let fill = col("fill");
+  const stroke = col("stroke");
+  const rotated = pyMod(fr.rotation, 360) !== 0;
+  if (kind === "circle") {
+    const c = fr.pt(body.cx, body.cy);
+    ops.add("circle", { cx: c[0], cy: c[1], r: fr.len(body.r), fill, ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "rect" && !rotated) {
+    const p = fr.pt(body.x, body.y);
+    ops.add("rect", { x: p[0], y: p[1], w: fr.len(body.w), h: fr.len(body.h), rx: body.rx ? fr.len(body.rx) : null,
+      fill, ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "rect") {
+    // A rotated rect is a polygon; a rotated corner radius is dropped.
+    const { x, y, w, h } = body;
+    ops.add("polygon", { points: [fr.pt(x, y), fr.pt(x + w, y), fr.pt(x + w, y + h), fr.pt(x, y + h)],
+      fill, ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "line") {
+    const a = fr.pt(body.x1, body.y1), b = fr.pt(body.x2, body.y2);
+    ops.add("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "polyline") {
+    ops.add("polyline", { points: body.points.map(([x, y]) => fr.pt(x, y)), ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "polygon") {
+    ops.add("polygon", { points: body.points.map(([x, y]) => fr.pt(x, y)), fill, ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "arc") {
+    const c = fr.pt(body.cx, body.cy);
+    ops.add("arc", { cx: c[0], cy: c[1], r: fr.len(body.r), start: rnd(body.start + fr.rotation), sweep: rnd(body.sweep),
+      ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "text") {
+    if (fill === null) fill = colours.state("ink.primary");   // a text op always has a fill
+    if (alert) fill = colours.state("state.warning");
+    textOp(ops, fr, body, body.text, fill, body.font ?? fontFamily, where);
+  }
+}
+
+function bandOp(ops, fr, scale, body, v1, v2, colour, where) {
+  const w = body.width;
+  if (scale.kind === "angle") {
+    const a1 = scale.angle(v1), a2 = scale.angle(v2);
+    const c = fr.pt(scale.cx, scale.cy);
+    ops.add("arc", { cx: c[0], cy: c[1], r: fr.len(body.r), start: rnd(a1 + fr.rotation), sweep: rnd(a2 - a1),
+      stroke: colour, width: fr.len(w) }, where);
+    return;
+  }
+  const off = body.offset;
+  const pts = [scale.at(v1, off - w / 2), scale.at(v2, off - w / 2), scale.at(v2, off + w / 2), scale.at(v1, off + w / 2)];
+  ops.add("polygon", { points: pts.map(([x, y]) => fr.pt(x, y)), fill: colour }, where);
+}
+
+function tickOp(ops, fr, scale, body, v, stroke, where) {
+  const length = body.length;
+  let x1, y1, x2, y2;
+  if (scale.kind === "angle") {
+    const a = scale.angle(v);
+    [x1, y1] = polar(scale.cx, scale.cy, body.r, a);
+    [x2, y2] = polar(scale.cx, scale.cy, body.r - length, a);
+  } else {
+    const off = body.offset;
+    // Toward the axis: a tick at offset 0 runs to the negative side.
+    const sign = off >= 0 ? 1 : -1;
+    [x1, y1] = scale.at(v, off);
+    [x2, y2] = scale.at(v, off - sign * length);
+  }
+  const a = fr.pt(x1, y1), b = fr.pt(x2, y2);
+  ops.add("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...strokeFields(fr, body, stroke) }, where);
+}
+
+function tickLabelOp(ops, fr, scale, body, v, fill, font, where) {
+  const [x, y] = scale.kind === "angle" ? polar(scale.cx, scale.cy, body.r, scale.angle(v)) : scale.at(v, body.offset);
+  const size = body.size;
+  const p = fr.pt(x, y + LABEL_DROP * size);
+  ops.add("text", { x: p[0], y: p[1], text: formatNumber(v, body.decimals ?? 0), font, size: fr.len(size), fill, anchor: "middle" }, where);
+}
+
+function pointerOp(ops, fr, scale, body, v, fill, stroke, where) {
+  let pts;
+  if (scale.kind === "angle") {
+    const a = scale.angle(v), px = body.pivot.x, py = body.pivot.y;
+    pts = body.shape.map(([x, y]) => { const [rx, ry] = rotatePt(x, y, a); return fr.pt(px + rx, py + ry); });
+  } else {
+    const [ax, ay] = scale.at(v);
+    pts = body.shape.map(([x, y]) => fr.pt(ax + x, ay + y));
+  }
+  ops.add("polygon", { points: pts, fill, ...strokeFields(fr, body, stroke) }, where);
+}
+
+function fillBarOp(ops, fr, scale, body, v, fill, where) {
+  const w = body.width, v0 = scale.frm;
+  const pts = [scale.at(v0, -w / 2), scale.at(v, -w / 2), scale.at(v, w / 2), scale.at(v0, w / 2)];
+  ops.add("polygon", { points: pts.map(([x, y]) => fr.pt(x, y)), fill }, where);
 }
 
 // The four preview states of the editor's selector, as evaluate's state for
@@ -1044,7 +1181,7 @@ const ANCHOR = { start: "start", middle: "middle", end: "end" };
 function paint(node, attr, colour) {
   if (!colour) { node.setAttribute(attr, "none"); return; }
   node.setAttribute(attr, colour.slice(0, 7));
-  if (colour.length === 9) node.setAttribute(`${attr}-opacity`, String(round2(parseInt(colour.slice(7), 16) / 255)));
+  if (colour.length === 9) node.setAttribute(`${attr}-opacity`, String(rnd(parseInt(colour.slice(7), 16) / 255)));
 }
 
 function stroke(node, op) {
