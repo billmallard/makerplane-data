@@ -190,8 +190,13 @@ export function layoutAdvisory(doc, casAvailable = true) {
       requirements.push("Annunciator lamps are placed on " + lamps.map((s) => quote(s.name)).join(", ")
         + ". Any of them that can show a warning or a caution falls under the requirement above.");
     }
-    requirements.push("One sense only: pyEfis has no alert tone yet. Warnings and cautions are visual,"
-      + " so where the marker, window or lamp sits is the only thing that draws your eye to a new alert.");
+    requirements.push("Alert tones: warnings and cautions sound a tone, until acknowledged, from the"
+      + " display that is the aircraft's aural host. With two or more displays in this project that is"
+      + " one display (the first created, unless you move it on the dashboard); a lone display plays"
+      + " them. A display that is not the aural host is visual only for its own GATEWAY LINK LOST and"
+      + " CAS FAIL, and so is any display with no audio output. Nothing tells you when a tone is not"
+      + " heard. Reading the message always takes your eye, so where the marker, window or lamp sits"
+      + " still matters.");
   }
   return { findings, requirements };
 }
