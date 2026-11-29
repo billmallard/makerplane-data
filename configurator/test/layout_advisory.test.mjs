@@ -141,8 +141,9 @@ test("requirements: CAS placed -> field-of-view rule and alert tones; lamps name
   assert.match(a.requirements[1], /^Annunciator lamps are placed on "PFD"\./);
   assert.match(a.requirements[2], /^Alert tones: warnings and cautions sound a tone, until acknowledged, from the display that is the aircraft's aural host\./);
   assert.match(a.requirements[2], /A display that is not the aural host is visual only for its own GATEWAY LINK LOST and CAS FAIL/);
-  assert.match(a.requirements[2], /so is any display with no audio output/);
-  assert.match(a.requirements[2], /Nothing tells you when a tone is not heard\./);
+  assert.match(a.requirements[2], /Make the aural host a display wired to your intercom or headset/);
+  assert.match(a.requirements[2], /if it has no audio output, or every display is switched silent on the dashboard, no display sounds a tone at all/);
+  assert.match(a.requirements[2], /Nothing on the glass tells you when a tone is not heard\./);
   // CAS4 shipped the tones (pyEfis #567): the old "no alert tone yet" text is false.
   assert.doesNotMatch(a.requirements.join(" "), /no alert tone|One sense only/);
 });

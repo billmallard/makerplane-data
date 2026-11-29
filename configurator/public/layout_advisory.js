@@ -193,10 +193,11 @@ export function layoutAdvisory(doc, casAvailable = true) {
     requirements.push("Alert tones: warnings and cautions sound a tone, until acknowledged, from the"
       + " display that is the aircraft's aural host. With two or more displays in this project that is"
       + " one display (the first created, unless you move it on the dashboard); a lone display plays"
-      + " them. A display that is not the aural host is visual only for its own GATEWAY LINK LOST and"
-      + " CAS FAIL, and so is any display with no audio output. Nothing tells you when a tone is not"
-      + " heard. Reading the message always takes your eye, so where the marker, window or lamp sits"
-      + " still matters.");
+      + " them. Make the aural host a display wired to your intercom or headset: if it has no audio"
+      + " output, or every display is switched silent on the dashboard, no display sounds a tone at"
+      + " all. A display that is not the aural host is visual only for its own GATEWAY LINK LOST and"
+      + " CAS FAIL. Nothing on the glass tells you when a tone is not heard. Reading the message always"
+      + " takes your eye, so where the marker, window or lamp sits still matters.");
   }
   return { findings, requirements };
 }
