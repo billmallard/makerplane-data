@@ -52,9 +52,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # INS10: the instrument-description interpreter (public/instrument_draw.js)
+      # is held to pyEfis's conformance corpus. dev, the branch the corpus lands
+      # on first, so the side that lags goes red. PYEFIS_DIR set makes a missing
+      # corpus a failure, not a skip (test/instrument_draw.test.mjs).
+      - name: Check out pyEfis's instrument-description contract
+        uses: actions/checkout@v4
+        with:
+          repository: billmallard/pyEfis
+          ref: dev
+          path: _pyefis
+          sparse-checkout: |
+            conformance/instrument_description
+            src/pyefis/editor/instrument_description.schema.json
+            src/pyefis/editor/instrument_display_list.schema.json
+            src/pyefis/screens/color_tokens.py
+          sparse-checkout-cone-mode: false
       - run: npm ci
         working-directory: configurator
       - run: npm test
+        working-directory: configurator
+        env:
+          PYEFIS_DIR: ${{ github.workspace }}/_pyefis
+      - name: Instrument descriptions against pyEfis dev's corpus
+        run: node tools/instrument_conformance.mjs "$GITHUB_WORKSPACE/_pyefis"
         working-directory: configurator
 
   dco:
