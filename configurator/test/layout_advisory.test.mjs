@@ -133,13 +133,19 @@ test("rule 3: no CAS anywhere is a note, not a warning, and no rule 1", () => {
   assert.deepEqual(a.requirements, []);
 });
 
-test("requirements: CAS placed -> field-of-view rule and one sense; lamps named when placed", () => {
+test("requirements: CAS placed -> field-of-view rule and alert tones; lamps named when placed", () => {
   const a = layoutAdvisory(doc({ PFD: [at("atitude_indicator"), at("cas_marker"), at("annunciator")] }));
   assert.equal(a.requirements.length, 3);
   assert.match(a.requirements[0], /must sit in your primary field of view/);
   assert.match(a.requirements[0], /within 15 degrees of your normal line of sight/);
   assert.match(a.requirements[1], /^Annunciator lamps are placed on "PFD"\./);
-  assert.match(a.requirements[2], /^One sense only: pyEfis has no alert tone yet\./);
+  assert.match(a.requirements[2], /^Alert tones: warnings and cautions sound a tone, until acknowledged, from the display that is the aircraft's aural host\./);
+  assert.match(a.requirements[2], /A display that is not the aural host is visual only for its own GATEWAY LINK LOST and CAS FAIL/);
+  assert.match(a.requirements[2], /Make the aural host a display wired to your intercom or headset/);
+  assert.match(a.requirements[2], /if it has no audio output, or every display is switched silent on the dashboard, no display sounds a tone at all/);
+  assert.match(a.requirements[2], /Nothing on the glass tells you when a tone is not heard\./);
+  // CAS4 shipped the tones (pyEfis #567): the old "no alert tone yet" text is false.
+  assert.doesNotMatch(a.requirements.join(" "), /no alert tone|One sense only/);
 });
 
 test("requirements: lamps with no CAS still carry the field-of-view rule", () => {
@@ -162,7 +168,7 @@ test("advisoryLines: findings first, then requirements", () => {
   const a = layoutAdvisory(doc({ PFD: [at("atitude_indicator")], R: [at("cas_marker")] }));
   const lines = advisoryLines(a);
   assert.match(lines[0], /^WARNING: Screen "PFD"/);
-  assert.match(lines[lines.length - 1], /^One sense only/);
+  assert.match(lines[lines.length - 1], /^Alert tones: /);
 });
 
 test("advisoryComment: every line a comment, the YAML under it unchanged, screen names kept on one line", () => {
