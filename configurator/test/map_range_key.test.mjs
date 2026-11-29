@@ -7,6 +7,9 @@
 //   1. Every moving map the editor writes carries `range_key: MAPRANGE`, so the
 //      external controls (Tessera, Knobster) and the RANGE keys reach it with no
 //      Bind-a-control on the screen. A key the user chose is kept.
+//   2. Bind a control writes the schema's `bindable.step` action when one is
+//      named: `step value: MAPRANGE, 1`, one rung of the map's own ladder, where
+//      `change value: MAPRANGE,1` would be +1 NM a tap.
 //
 // Runs the REAL functions out of editor.html (test/support/extract.mjs).
 
@@ -16,7 +19,8 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const src = editorSource();
 const SAVE = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc"];
-const body = SAVE.map((f) => extractFunction(src, f)).join("\n\n");
+const BIND = ["bindKeyName", "bindOpLabel", "applyBinding"];
+const body = [...SAVE, ...BIND].map((f) => extractFunction(src, f)).join("\n\n");
 
 // The moving_map.range_nm record as pyEfis#665 builds it, and the pre-#665 one.
 const RANGE_STEP = { semantics: "scalar", key_option: "range_key", step: "step value" };
@@ -48,7 +52,7 @@ function makeEditor(rangeBindable = RANGE_STEP) {
     function renderCanvas() {}
     function renderProps() {}
   `;
-  const api = new Function("state", `${stubs}\n${body}\nreturn { toPyefisDoc };`)(state);
+  const api = new Function("state", `${stubs}\n${body}\nreturn { toPyefisDoc, applyBinding, bindOpLabel };`)(state);
   return { state, api };
 }
 
@@ -92,4 +96,42 @@ test("two maps on one screen both follow MAPRANGE (accepted: they zoom together)
 test("other instruments get no range key", () => {
   const [out] = save([button()]);
   assert.equal(out.options.range_key, undefined);
+});
+
+function bind(rangeBindable, propName = "range_nm") {
+  const { state, api } = makeEditor(rangeBindable);
+  const target = map();
+  const inst = button();
+  const spec = state.schema.instruments.moving_map.options[propName];
+  api.applyBinding(inst, target, { name: propName, spec, bindable: spec.bindable }, "MAPRANGE", false);
+  return { inst, target, api };
+}
+
+test("binding RANGE writes the schema's step action, one rung a tap", () => {
+  const { inst, target } = bind(RANGE_STEP);
+  assert.equal(target.options.range_key, "MAPRANGE");
+  assert.deepEqual(inst.options.conditions,
+    [{ when: "CLICKED eq true", actions: [{ "step value": "MAPRANGE, 1" }] }]);
+});
+
+test("a scalar setting with no step keeps change value", () => {
+  const { inst } = bind({ semantics: "scalar", key_option: "range_key" });
+  assert.deepEqual(inst.options.conditions[0].actions, [{ "change value": "MAPRANGE,1" }]);
+});
+
+test("a pre-#665 index ladder keeps change value wrap", () => {
+  const { inst } = bind(RANGE_LADDER);
+  assert.deepEqual(inst.options.conditions[0].actions, [{ "change value wrap": "MAPRANGE,1" }]);
+});
+
+test("a bool setting keeps toggle bit", () => {
+  const { inst } = bind(RANGE_STEP, "show_terrain");
+  assert.deepEqual(inst.options.conditions[0].actions, [{ "toggle bit": "MAPRANGE" }]);
+});
+
+test("the bind helper says a stepped setting steps its ladder", () => {
+  const { api } = makeEditor();
+  assert.equal(api.bindOpLabel(RANGE_STEP), "step along its own ladder");
+  assert.equal(api.bindOpLabel(RANGE_LADDER), "cycle through the options");
+  assert.equal(api.bindOpLabel({ semantics: "bool" }), "toggle it on / off");
 });

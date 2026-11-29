@@ -5583,7 +5583,9 @@ function bindKeyName(targetType, prop) {
   return abbrev + base;
 }
 
-function bindOpLabel(semantics) {
+function bindOpLabel(bindable) {
+  const semantics = bindable.semantics;
+  if (bindable.step) return "step along its own ladder";
   if (semantics === "bool") return "toggle it on / off";
   if (semantics === "index_ladder" || semantics === "enum") return "cycle through the options";
   return "step it up";
@@ -5595,9 +5597,13 @@ function applyBinding(inst, target, prop, key, annunciate) {
   // 1. the target instrument reads this key for the setting
   target.options = target.options || {};
   target.options[prop.bindable.key_option] = key;
-  // 2. the button writes it, per the setting's semantics
+  // 2. the button writes it, per the setting's semantics. A setting whose
+  // schema names a `step` action is stepped by it, when a fixed delta on the
+  // key cannot: MAPRANGE is the map's range in NM and RANGE + is one rung of
+  // the map's own ladder, `step value: MAPRANGE, 1` (MAPNM1, pyEfis #665).
   const sem = prop.bindable.semantics;
-  const action = (sem === "bool") ? { "toggle bit": key }
+  const action = prop.bindable.step ? { [prop.bindable.step]: key + ", 1" }
+    : (sem === "bool") ? { "toggle bit": key }
     : (sem === "index_ladder" || sem === "enum") ? { "change value wrap": key + ",1" }
     : { "change value": key + ",1" };
   inst.options.conditions = inst.options.conditions || [];
@@ -5646,7 +5652,7 @@ function renderBindHelper(inst) {
     detail.innerHTML = "";
     if (!p) return;
     const op = document.createElement("p"); op.className = "act-help";
-    op.textContent = "Tapping the button will " + bindOpLabel(p.bindable.semantics) + ".";
+    op.textContent = "Tapping the button will " + bindOpLabel(p.bindable) + ".";
     detail.appendChild(op);
     const kf = document.createElement("div"); kf.className = "field";
     kf.appendChild(Object.assign(document.createElement("label"), { textContent: "FIX key (auto)" }));
