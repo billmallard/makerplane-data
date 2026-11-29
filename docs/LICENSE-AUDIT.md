@@ -47,6 +47,7 @@ sources: LICENSE/COPYING files, per-file license headers, and git history.
 | makerplane-data `site/`, `tests/`, `scripts/` | none | (c) greenfield | none | **Apache-2.0** |
 | makerplane-data `configurator/` (Cloudflare Worker, auth, D1/R2, dashboard, aircraft params UI) | none — serves HTTP; devices pull over HTTPS | (c) greenfield service | none | **AGPL-3.0-or-later** |
 | `configurator/public/editor.html` (instrument twins) | pyEfis widget rendering code, **ported** | (a) derived | GPL family required | **GPL-3.0-or-later** (per-file SPDX) |
+| `configurator/public/instrument_draw.js` (instrument-description interpreter, INS10) | pyEfis `editor/instrument_description.py` validator, **ported**; the two `instrument_*.schema.json` beside it are pyEfis's files, copied unchanged and checked equal in CI | (a) derived | GPL family required | **GPL-3.0-or-later** (per-file SPDX) |
 | `docs/` here + AC-/MAOS- design docs | n/a | documentation | n/a | **CC BY 4.0** |
 
 Classification key (from AC-IP-001): (a) derived work of GPL upstream;

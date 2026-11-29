@@ -14,6 +14,8 @@ The repo is multi-licensed by component (see docs/LICENSE-AUDIT.md):
     (contains instrument-twin rendering code PORTED from GPL-2.0-or-later
     pyEfis widgets; a port is a derived work, taken at v3 for AGPL
     compatibility)
+  * configurator/public/instrument_draw.js              -> GPL-3.0-or-later
+    (a port of pyEfis's GPL-2.0-or-later instrument-description validator)
 
 CI runs `python scripts/spdx_check.py` and fails on any tracked source
 file without a SPDX header. `--fix` inserts the correct header.
@@ -32,6 +34,7 @@ EXTS = {".py", ".ts", ".js", ".html", ".sql", ".mjs"}
 #: file overrides come before their directory.
 LICENSE_MAP = [
     ("configurator/public/editor.html", "GPL-3.0-or-later"),
+    ("configurator/public/instrument_draw.js", "GPL-3.0-or-later"),
     ("configurator/", "AGPL-3.0-or-later"),
     ("packtools/", "Apache-2.0"),
     ("pyefis_data/", "Apache-2.0"),
