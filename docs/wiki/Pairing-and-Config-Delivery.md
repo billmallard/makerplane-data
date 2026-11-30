@@ -57,8 +57,8 @@ newest version:
 Every request, including a `304`, updates the device's **pulled** time on the
 dashboard.
 
-The body is the panel YAML as saved, with three additions from the project's
-active aircraft profile
+The body is the panel YAML as saved, with these additions from the project's
+active aircraft profile and its devices
 ([`configurator/src/device_prefs.ts`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/src/device_prefs.ts)):
 
 - **Tank references resolved.** A bar or arc gauge bound to a fuel tank holds
@@ -88,13 +88,28 @@ active aircraft profile
 
       IAS.Vne = 139
   ```
+- **Display roles in `main:`**, in a project with two or more devices:
+  `nodeID` (unique in the project) and `AuralEnabled` (true on one device
+  only), as set on the dashboard
+  ([`configurator/src/device_roles.ts`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/src/device_roles.ts)).
+  They are written into the panel's own `main:` block as text (a panel with
+  none gets one appended). A key that block already sets is left to the
+  panel. A project with one device gets only a role set on it by hand.
+
+  ```yaml
+  main:
+    nodeID: 2
+    AuralEnabled: false
+  ```
 
 A panel that already has its own top-level `preferences:` or `fixgw:` key does
-not get a second one. The ETag is `"v<version>"` when none of the three
-applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks and the
-resolved tank bindings. So changing the unit, the address, a bound tank's
-label or slot, or any parameter value is a new config, while a save that
-changes none of them is not. The parameter values arrive as `aircraft.ini`;
+not get a second one. The ETag is `"v<version>"` when none of these
+applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks, the
+resolved tank bindings and the display roles. So changing the unit, the
+address, a bound tank's label or slot, any parameter value, or a device's node
+or alert tones is a new config, while a save that changes none of them is not.
+Adding or removing a device can move a sibling's automatic roles, and that
+sibling then reinstalls on its next pull. The parameter values arrive as `aircraft.ini`;
 see [[Aircraft Parameters]].
 
 **Download YAML** in the Panel Editor (`GET /api/devices/:id/config/served`)
@@ -176,6 +191,13 @@ shipped files are never modified, and every write is atomic.
   under `initialization files` in `default.yaml`, once, keeping every other
   line. fix-gateway is restarted and checked; if it does not stay up,
   `default.yaml`, `aircraft.ini` and `variables.yaml` are put back.
+- **Display roles:** a served `nodeID` or `AuralEnabled` is written to
+  `main/managed.yaml`, which includes the device's own main config (the base
+  `preferences.yaml` `MAIN_CONFIG`, else `main/default.yaml`) and then sets
+  just those keys. `preferences.yaml.custom` points `MAIN_CONFIG` at it, so
+  every other `main:` key stays the device's. A pull with no roles removes
+  that override only if `config-pull` wrote it. The file is backed up and
+  rolled back with the panel.
 - **The change record:** a pull that changed the panel is recorded for the
   Data Status screen until someone acknowledges it; see
   [[The On-Device Updater]].
@@ -217,6 +239,7 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 | `new config crashed pyEfis on load; rolled back to ...` | 1 |
 
 Before the restart it may also print `aircraft units: ...`,
+`display role: node <n>, plays alert tones` (or `alert tones off`),
 `fix-gateway ownship address: <address>` (or `removed`), what happened to
 `aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel tank
 count to <n> ...`, `aircraft.ini ... is staged ...` or `aircraft.ini not

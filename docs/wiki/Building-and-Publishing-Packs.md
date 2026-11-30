@@ -116,8 +116,8 @@ and refuses the pack when:
 - the record does not describe the bytes being signed;
 - the `(id, cycle)` is already published. Published editions never change; a
   rebuild needs a new cycle tag;
-- the kind is not yet allowed to publish (`airspace`, `plates`, `rivers` and
-  `cifp`).
+- the kind is not yet allowed to publish (`airspace`, `plates`, `rivers`,
+  `cifp` and `gnss`).
 
 A refused pack's record is kept under `reports/rejected/`, and the pack is not
 published. A hand-started publish of several packs is all or nothing: if one is
@@ -184,6 +184,20 @@ checks against the signed catalog first:
 ```bash
 packtool make-terrain HGT_TREE --edition 2024edr4 --upload
 packtool make-terrain HGT_TREE --edition 2024edr4 --mosaic --upload
+```
+
+The GPS almanac and NANU pack is built in two steps. `packtool make-gnss`
+fetches the almanac and NANUs from NAVCEN and writes the JSON document
+(default `work/gnss/gnss.json`; `--fixture DIR` replays a recorded copy,
+`--record DIR` saves one, `--now` sets the build time). It refuses to write
+anything when the almanac or the NANUs fail its checks, and exits 2.
+`build-pack --kind gnss` then sets the cycle to the build date and the expiry
+14 days later (unless `--cycle` is given), and the attribution and licence. It refuses `--upload` for this
+kind, so a `gnss` pack can be built and signed locally but not published:
+
+```bash
+packtool make-gnss --out work/gnss/gnss.json
+packtool build-pack work/gnss/gnss.json --id gnss-global --kind gnss --sec keys/minisign.sec
 ```
 
 ### Staged publish for very large builds
