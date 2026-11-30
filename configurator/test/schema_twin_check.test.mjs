@@ -21,6 +21,10 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const RAW = readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8");
 const fresh = () => JSON.parse(RAW);
+// weather_page is on PLACEHOLDER_ONLY ahead of this fixture (pyEfis #662 adds
+// the type), so it notes as undeclared. Drop this once the fixture declares it.
+const AHEAD = ["weather_page"];
+const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
 const SRC = editorSource();
 const TOOL = fileURLToPath(new URL("../tools/schema_twin_check.mjs", import.meta.url));
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -40,11 +44,12 @@ test("the dev schema: no errors, and the one warning is the missing stamp", () =
   assert.deepEqual(r.errors, []);
   assert.equal(r.warnings.length, 1);
   assert.match(r.warnings[0], /^pyefis_commit:/);
-  assert.deepEqual(r.notes, []);
+  assert.deepEqual(unlisted(r.notes), []);
 });
 
 test("with the stamp, nothing is left to report", () => {
-  assert.deepEqual(checkSchemaTwins(settled(fresh()), SRC), { errors: [], warnings: [], notes: [] });
+  const r = checkSchemaTwins(settled(fresh()), SRC);
+  assert.deepEqual({ ...r, notes: unlisted(r.notes) }, { errors: [], warnings: [], notes: [] });
 });
 
 // --- a seeded change to a spec enum or default is an error ----------------
@@ -110,7 +115,14 @@ test("a common font default the text twins do not use, with no per-type one, is 
 test("the twin dispatch covers every type but the placeholder-only list", () => {
   const I = fresh().instruments;
   const twins = twinTypes(SRC, { instruments: I });
-  assert.deepEqual(Object.keys(I).filter((t) => !twins.has(t)).sort(), [...PLACEHOLDER_ONLY].sort());
+  assert.deepEqual(Object.keys(I).filter((t) => !twins.has(t)).sort(),
+    PLACEHOLDER_ONLY.filter((t) => I[t]).sort());
+});
+
+test("weather_page is placeholder-only: a schema declaring it with no twin passes", () => {
+  const s = fresh();
+  s.instruments.weather_page = { label: "Weather", options: {} };
+  assert.deepEqual(checkSchemaTwins(s, SRC).errors, []);
 });
 
 test("a new type with no twin, not on the list, is an error; a dropped one is only a note", () => {
@@ -120,7 +132,7 @@ test("a new type with no twin, not on the list, is an error; a dropped one is on
   s = fresh(); delete s.instruments.weston; delete s.instruments.moving_map;
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(r.notes, ["weston: on PLACEHOLDER_ONLY, but the schema no longer declares it",
+  assert.deepEqual(unlisted(r.notes), ["weston: on PLACEHOLDER_ONLY, but the schema no longer declares it",
     "moving_map: the editor has a twin for it, but the schema no longer declares it"]);
 });
 
