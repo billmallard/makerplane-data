@@ -75,8 +75,8 @@ that state.
 | OpenStreetMap | `water`, `highways` | `OSM-001`, `OSM-002`, `OSM-006` counts and length or area per region and per state; `OSM-004` bounding boxes; `IDX-001` spatial indexes cover every row; `OSM-003` highway columns match the schema version |
 | Cross-source | several | `GLD-001` golden facts; `XS-001` airport elevations and `XS-002` obstacle bases against terrain (shown for review, never blocking) |
 
-Kinds not yet allowed to publish (`airspace`, `plates`, `rivers`, `cifp`) can
-be given a record, but it never clears the gate.
+Kinds not yet allowed to publish (`airspace`, `plates`, `rivers`, `cifp`,
+`gnss`) can be given a record, but it never clears the gate.
 
 ## Re-run a report yourself
 
