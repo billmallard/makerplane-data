@@ -50,6 +50,16 @@ def _etag(data: bytes) -> str:
     return '"' + hashlib.md5(data).hexdigest() + '"'
 
 
+def _replace(dst: Path, data: bytes) -> None:
+    """Write ``dst`` so a reader sees the old bytes or the new, never a
+    partial file: an R2 put is atomic, and a reader racing an in-place
+    write here once read a truncated manifest.json.minisig. The temp name
+    is per thread, so two writers of one key never share it."""
+    tmp = dst.with_name(f"{dst.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, dst)
+
+
 class LocalStore:
     """Filesystem-backed store. Used for local builds, dry-run, and tests."""
 
@@ -77,7 +87,7 @@ class LocalStore:
         dst = self._p(key)
         dst.parent.mkdir(parents=True, exist_ok=True)
         if if_match is None and if_none_match is None:
-            dst.write_bytes(data)
+            _replace(dst, data)
             return
         with self._cas:
             cur = self.get_bytes(key)
@@ -85,9 +95,7 @@ class LocalStore:
                 raise PreconditionFailed(f"{key} already exists")
             if if_match is not None and (cur is None or _etag(cur) != if_match):
                 raise PreconditionFailed(f"{key} changed since it was read")
-            tmp = dst.with_name(dst.name + ".tmp")
-            tmp.write_bytes(data)
-            os.replace(tmp, dst)
+            _replace(dst, data)
 
     def get_bytes(self, key: str) -> bytes | None:
         p = self._p(key)
