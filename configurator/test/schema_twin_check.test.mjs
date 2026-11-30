@@ -4,10 +4,11 @@
 // against the schema.json it has just built, finds each kind of drift the
 // twins can have from the spec, and nothing on a schema they agree with.
 //
-// The fixture is the dev schema.json the editor loaded on 2026-11-25
+// The fixture is the dev schema.json the editor loaded on 2026-11-30
 // (https://pyefis-dev.aerocommons.org/assets/editor/schema.json, sha256
-// ffb0011fa7498eb15bc4167e43bc736f8a88c8059ec45a297cfb2d090455b832),
-// unmodified. Every seeded change below is applied to a copy of it.
+// 47fdd7c72f498c5c6e9cee9474839c2893d5a35a66d432b277283851fa9fbfbf,
+// pyefis_commit cedfc15, the pyEfis#665 merge), unmodified. Every seeded
+// change below is applied to a copy of it.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,17 +22,12 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const RAW = readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8");
 const fresh = () => JSON.parse(RAW);
-// weather_page is on PLACEHOLDER_ONLY ahead of this fixture (pyEfis #662 adds
-// the type), so it notes as undeclared. Drop this once the fixture declares it.
-const AHEAD = ["weather_page"];
-const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
 const SRC = editorSource();
 const TOOL = fileURLToPath(new URL("../tools/schema_twin_check.mjs", import.meta.url));
-const SHA = "0123456789abcdef0123456789abcdef01234567";
 
-// The one gap the dev schema still has (INS4's pyEfis half closes it).
-const settled = (s) => {
-  s.pyefis_commit = SHA;
+// A schema from before INS4's pyEfis half, which did not stamp its commit.
+const unstamped = (s) => {
+  delete s.pyefis_commit;
   return s;
 };
 const only = (r, re) => {
@@ -39,17 +35,15 @@ const only = (r, re) => {
   for (const e of r.errors) assert.match(e, re);
 };
 
-test("the dev schema: no errors, and the one warning is the missing stamp", () => {
-  const r = checkSchemaTwins(fresh(), SRC);
+test("the dev schema: nothing to report", () => {
+  assert.deepEqual(checkSchemaTwins(fresh(), SRC), { errors: [], warnings: [], notes: [] });
+});
+
+test("a schema with no stamp: no errors, and the one warning is the missing stamp", () => {
+  const r = checkSchemaTwins(unstamped(fresh()), SRC);
   assert.deepEqual(r.errors, []);
   assert.equal(r.warnings.length, 1);
   assert.match(r.warnings[0], /^pyefis_commit:/);
-  assert.deepEqual(unlisted(r.notes), []);
-});
-
-test("with the stamp, nothing is left to report", () => {
-  const r = checkSchemaTwins(settled(fresh()), SRC);
-  assert.deepEqual({ ...r, notes: unlisted(r.notes) }, { errors: [], warnings: [], notes: [] });
 });
 
 // --- a seeded change to a spec enum or default is an error ----------------
@@ -95,13 +89,13 @@ test("a new colour option the twin does not know, and a value_text default that 
 });
 
 test("a per-type font default the text twin disagrees with is an error", () => {
-  const s = settled(fresh());
+  const s = fresh();
   s.instruments.value_text.options.font_family = { ...s.common_options.font_family, default: "Roboto" };
   only(checkSchemaTwins(s, SRC), /^TEXT_DEFAULTS\.value_text\.font "DejaVu Sans Condensed" != value_text\.font_family default "Roboto"/);
 });
 
 test("a common font default the text twins do not use, with no per-type one, is a warning for each", () => {
-  const s = settled(fresh());
+  const s = fresh();
   s.common_options.font_family.default = "Roboto";
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual(r.errors, []);
@@ -132,7 +126,7 @@ test("a new type with no twin, not on the list, is an error; a dropped one is on
   s = fresh(); delete s.instruments.weston; delete s.instruments.moving_map;
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(unlisted(r.notes), ["weston: on PLACEHOLDER_ONLY, but the schema no longer declares it",
+  assert.deepEqual(r.notes, ["weston: on PLACEHOLDER_ONLY, but the schema no longer declares it",
     "moving_map: the editor has a twin for it, but the schema no longer declares it"]);
 });
 
@@ -177,14 +171,14 @@ test("an aircraft_ref the resolver cannot resolve, or one declared two ways, is 
 
 // --- the command line pyEfis CI runs --------------------------------------
 
-test("CLI: exit 0 on the dev schema, 1 under --strict, 1 on a seeded change, 2 with no path", () => {
+test("CLI: exit 0 on the dev schema, 1 unstamped under --strict, 1 on a seeded change, 2 with no path", () => {
   const dir = mkdtempSync(join(tmpdir(), "ins4-"));
   const write = (name, doc) => { const p = join(dir, name); writeFileSync(p, JSON.stringify(doc)); return p; };
   const run = (...a) => spawnSync(process.execPath, [TOOL, ...a], { encoding: "utf8" });
   const dev = write("dev.json", fresh());
   assert.equal(run(dev).status, 0);
-  assert.equal(run(dev, "--strict").status, 1);
-  assert.equal(run(write("settled.json", settled(fresh())), "--strict").status, 0);
+  assert.equal(run(dev, "--strict").status, 0);
+  assert.equal(run(write("unstamped.json", unstamped(fresh())), "--strict").status, 1);
   const bad = fresh(); bad.instruments.atitude_indicator.options.fd_style.enum.push("flight_path");
   const r = run(write("bad.json", bad));
   assert.equal(r.status, 1);
