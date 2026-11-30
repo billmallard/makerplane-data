@@ -5,7 +5,8 @@
 // (public/instrument_draw.js) against a pyEfis checkout's conformance corpus
 // (conformance/instrument_description/, INS8 and INS9). Both CIs run it:
 // makerplane-data's against pyEfis dev, and pyEfis's against this file on
-// makerplane-data's default branch, so the side that lags goes red.
+// makerplane-data dev (the twin check's checkout: main lags dev), so the side
+// that lags goes red.
 //
 //   node tools/instrument_conformance.mjs <pyEfis root> [--shipped-types-from schema.json] [--json]
 //
