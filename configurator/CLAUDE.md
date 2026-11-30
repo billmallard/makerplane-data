@@ -119,9 +119,12 @@ Vanilla JS, no build step. Key internals:
   evaluates it to a display list and paints SVG; the twin IS the file, so there
   is no twin code per type. The two `instrument_*.schema.json` beside it are
   pyEfis's, copied: `tools/instrument_conformance.mjs <pyEfis root>` (CI, against
-  pyEfis dev) fails when they drift or the corpus disagrees. Uploads live in
-  localStorage and are preview-only; `save()` refuses a design that uses one
-  until the device can draw it.
+  pyEfis dev) fails when they drift or the corpus disagrees. INS11: `save()`
+  sends each used type's file as `instruments`; the Worker re-validates it
+  with the same module (`src/instrument_descriptions.ts`, 422 with the rule
+  id) and stores it in R2 beside the YAML (`v<n>.instruments.json`);
+  `GET /api/devices/:id/instruments` brings it back on load, and the served
+  config carries it as `instrument_descriptions:` for config-pull to install.
 - Other features in the same file: layers/z-order, screen-size + DPI targeting,
   ghosted grid + snap, composition guides + smart alignment, element groups
   (drag/scale/ungroup), and the **live two-way YAML code pane** (`syncCode` /

@@ -804,6 +804,12 @@ def cmd_config_pull(args) -> int:
     if summary.get("units"):
         print("aircraft units: " + ", ".join(
             f"{g} {u}" for g, u in summary["units"].items()))
+    described = summary.get("instruments") or {}
+    if described.get("skipped"):
+        print(f"instrument descriptions not installed: {described['skipped']}",
+              file=sys.stderr)
+    elif described.get("types"):
+        print("instrument descriptions: " + ", ".join(described["types"]))
     roles = summary.get("main") or {}
     if roles:
         tones = roles.get("AuralEnabled")

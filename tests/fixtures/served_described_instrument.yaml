@@ -1,0 +1,20 @@
+main:
+  defaultScreen: PFD
+screens:
+  PFD:
+    instruments:
+    - type: arc_gauge
+      row: 0
+      column: 0
+      span: {rows: 50, columns: 50}
+    - type: user.test_dial
+      row: 0
+      column: 100
+      span: {rows: 50, columns: 50}
+      options: {dbkey: OILP1}
+# Instrument descriptions this panel uses; pyefis-data config-pull writes
+# each to instruments/managed_<type>.yaml, where pyEfis loads it.
+instrument_descriptions:
+  user.test_dial:
+    sha256: "b501c26029036808d7b1525215eac226b2f606e6925195996ca413a7acbf66e4"
+    base64: "Zm9ybWF0OiBtYWtlcnBsYW5lLmluc3RydW1lbnQvMQp0eXBlOiB1c2VyLnRlc3RfZGlhbApsYWJlbDogVGVzdCBkaWFsCmZhbWlseTogc2NhbGVfZ2F1Z2UKb3B0aW9uczoKICAtIHtuYW1lOiBkYmtleSwga2luZDogZml4a2V5LCBkZWZhdWx0OiBPSUxQMSwgbGFiZWw6IE9pbCBwcmVzc3VyZSBrZXl9CiAgLSB7bmFtZTogc2hvd19yZWFkb3V0LCBraW5kOiBib29sZWFuLCBkZWZhdWx0OiB0cnVlfQogIC0ge25hbWU6IGZhY2UsIGtpbmQ6IGNvbG9yLCBkZWZhdWx0OiBzdXJmYWNlLmJhc2UsIHRva2VuOiBzdXJmYWNlLmJhc2UsIGxhYmVsOiBGYWNlfQppbnB1dHM6CiAgdmFsdWU6IHtvcHRpb246IGRia2V5fQpjYW52YXM6IHt3aWR0aDogMjAwLCBoZWlnaHQ6IDIwMH0Kc2NhbGU6CiAgaW5wdXQ6IHZhbHVlCiAgcmFuZ2U6IHtmcm9tOiAwLCB0bzogMTAwfQogIGFuZ2xlOiB7c3RhcnQ6IC0xMzUsIHN3ZWVwOiAyNzB9CmRyYXc6CiAgLSBjaXJjbGU6IHtjeDogMTAwLCBjeTogMTAwLCByOiA5NywgZmlsbDogZmFjZX0KICAtIHBvaW50ZXI6IHtwaXZvdDoge3g6IDEwMCwgeTogMTAwfSwgc2hhcGU6IFtbLTMsIDEwXSwgWzAsIC04MF0sIFszLCAxMF1dLCBmaWxsOiBpbmsucHJpbWFyeX0K"

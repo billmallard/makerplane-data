@@ -198,6 +198,16 @@ shipped files are never modified, and every write is atomic.
   every other `main:` key stays the device's. A pull with no roles removes
   that override only if `config-pull` wrote it. The file is backed up and
   rolled back with the panel.
+- **Described instruments:** a panel that uses a described (`user.*`)
+  instrument is served with its description file, in an
+  `instrument_descriptions:` block (base64, with its sha256). Each is written
+  to `instruments/managed_<type>.yaml`, the folder pyEfis loads described
+  types from at startup, and a `managed_*.yaml` there the panel no longer
+  uses is removed. A file in that folder without the `managed_` prefix is
+  yours and is never touched. The files are backed up and rolled back with
+  the panel, including one the failed install added. pyEfis checks each file
+  again and draws `INVALID INSTRUMENT` for one it refuses; a block that
+  arrived damaged changes nothing.
 - **The change record:** a pull that changed the panel is recorded for the
   Data Status screen until someone acknowledges it; see
   [[The On-Device Updater]].

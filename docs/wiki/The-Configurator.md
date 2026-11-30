@@ -304,9 +304,11 @@ vision, which renders with the GPU; treat its preview as an approximation.
 `makerplane.instrument/1` file. It is checked against pyEfis's rules and
 refused with the rule it breaks; a valid one becomes a palette entry whose
 options are the file's own, previewed live, bad, old or failed against a
-sample key (**Preview as**). It is kept in this browser only. The device
-cannot draw a described instrument yet, so a panel that uses one is not
-saved.
+sample key (**Preview as**). **Save** sends the file with the design: the
+server checks it again and refuses the save with the rule it breaks, and
+stores it beside the panel, so it comes back when the editor opens the
+design and reaches the device with its next pull. A design whose described
+instrument has no file on the page is not saved.
 
 The instrument list, options and pictures come from pyEfis, not from this
 repository. To add or change an instrument, change pyEfis and regenerate its

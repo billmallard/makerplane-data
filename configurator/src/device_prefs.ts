@@ -27,6 +27,7 @@ import { resolveAircraftRefs } from "./aircraft_refs.ts";
 import { FALLBACK_REFS, type RefTable } from "../public/aircraft_refs.js";
 import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
 import { injectMainRoles, type MainRoles } from "./device_roles.ts";
+import { DESCRIPTIONS_BLOCK, descriptionsBlock } from "./instrument_descriptions.ts";
 
 export const BARO_UNITS = ["inHg", "hPa"] as const;
 export type BaroUnit = (typeof BARO_UNITS)[number];
@@ -123,6 +124,11 @@ const shortHash = async (text: string) => (await sha256Hex(text)).slice(0, 12);
 //   block, and the hash covers them, so a device whose node or tone switch
 //   changes re-pulls. No roles (a one-device project with nothing set) leaves
 //   the body and the ETag exactly as before DSP1.
+// * `descriptions` (INS11, instrument_descriptions.ts) are the instrument
+//   description files stored with this panel version, {type: text}; they ride
+//   as a top-level `instrument_descriptions:` block and the hash covers each
+//   file's sha256. None (every panel without a described instrument) leaves
+//   the body and the ETag exactly as before INS11.
 export async function serveDeviceConfig(
   panelYaml: string,
   version: number | string,
@@ -130,6 +136,7 @@ export async function serveDeviceConfig(
   retired?: () => Promise<Record<string, string>>,
   table: RefTable = FALLBACK_REFS,
   roles: MainRoles = {},
+  descriptions: Record<string, string> = {},
 ): Promise<{ body: string; etag: string }> {
   let refs = resolveAircraftRefs(panelYaml, profile, {}, table);
   if (retired && refs.bindings.some((b) => b.unbound))
@@ -141,10 +148,12 @@ export async function serveDeviceConfig(
   let fixgw = deviceFixgw(profile);
   if (/^preferences\s*:/m.test(panel)) prefs = {};
   if (/^fixgw\s*:/m.test(panel)) fixgw = {};
+  if (new RegExp(`^${DESCRIPTIONS_BLOCK}\\s*:`, "m").test(panel)) descriptions = {};
+  const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined;
   const withRefs = refs.bindings.length > 0;
-  if (!withPrefs && !withFixgw && !withRefs && !withRoles) {
+  if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described) {
     return { body: panel, etag: `"v${version}"` };
   }
   let body = panel.replace(/\s*$/, "\n");
@@ -170,9 +179,16 @@ export async function serveDeviceConfig(
           .map((l) => (l ? "    " + l : "")).join("\n") + "\n";
     }
   }
-  const block = withRoles
+  body += described;
+  let block = withRoles
     ? JSON.stringify({ preferences: prefs, fixgw, refs: refs.bindings, main: main.roles })
     : withRefs ? JSON.stringify({ preferences: prefs, fixgw, refs: refs.bindings })
     : withFixgw ? JSON.stringify({ preferences: prefs, fixgw }) : JSON.stringify(prefs);
+  // Appended, so every hash served before INS11 is unchanged.
+  if (described) {
+    const shas = await Promise.all(Object.keys(descriptions).sort()
+      .map(async (t) => [t, await sha256Hex(descriptions[t])]));
+    block += JSON.stringify({ descriptions: Object.fromEntries(shas) });
+  }
   return { body, etag: `"v${version}-p${await shortHash(block)}"` };
 }
