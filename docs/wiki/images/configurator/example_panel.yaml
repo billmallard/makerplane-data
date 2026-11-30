@@ -21,6 +21,10 @@ screens:
         row: 66
         column: 45
         span: {rows: 44, columns: 50}
+      - type: cas_marker
+        row: 0
+        column: 50
+        span: {rows: 6, columns: 40}
       - type: tab_section
         row: 0
         column: 140
@@ -48,3 +52,18 @@ screens:
                 column: 105
                 span: {rows: 40, columns: 90}
                 options: {dbkey: MAP1, name: MAP}
+  ENGINE:
+    module: pyefis.screens.screenbuilder
+    title: ENGINE
+    layout: {rows: 110, columns: 200}
+    instruments:
+      - type: arc_gauge
+        row: 5
+        column: 5
+        span: {rows: 50, columns: 95}
+        options: {dbkey: TACH1, name: RPM}
+      - type: arc_gauge
+        row: 5
+        column: 100
+        span: {rows: 50, columns: 95}
+        options: {dbkey: MAP1, name: MAP}

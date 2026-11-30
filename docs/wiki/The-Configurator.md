@@ -27,7 +27,7 @@ your own projects and devices.
 
 ## Projects and devices
 
-![The dashboard: one project, its two devices, one paired and pulled 3 hours ago, with a pairing code shown](images/configurator/dashboard.png)
+![The dashboard: one project and its two devices. The PFD is paired, pulled 3 hours ago and shows a pairing code; each device has its Alert tones and Node row, both on auto: the PFD plays the tones as node 1, the MFD is silent as node 2](images/configurator/dashboard.png)
 
 A **project** is one aircraft, or one panel design. It holds the aircraft's
 parameters and its **devices**. A device is one display, such as a PFD or an
@@ -47,7 +47,7 @@ The dashboard has no delete buttons.
 
 ## The Panel Editor
 
-![The Panel Editor: the instrument palette on the left, a 1280x800 PFD on the canvas with a tab section on the right, the layer list, and the YAML pane below](images/configurator/editor.png)
+![The Panel Editor: the instrument palette on the left; the screens bar with PFD and ENGINE, marked with an amber ! because it has no CAS window or marker; the layout advisory bar with one warning; a 1280x800 PFD on the canvas with a CAS marker at the top and a tab section on the right; the layer list; and the YAML pane below, opening with the advisory comments](images/configurator/editor.png)
 
 The editor lays out one device's screens on pyEfis's own grid and saves them as
 pyEfis screen YAML. What you place is what the device loads.
