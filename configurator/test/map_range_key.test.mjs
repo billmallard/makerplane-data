@@ -15,6 +15,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const src = editorSource();
@@ -134,4 +135,12 @@ test("the bind helper says a stepped setting steps its ladder", () => {
   assert.equal(api.bindOpLabel(RANGE_STEP), "step along its own ladder");
   assert.equal(api.bindOpLabel(RANGE_LADDER), "cycle through the options");
   assert.equal(api.bindOpLabel({ semantics: "bool" }), "toggle it on / off");
+});
+
+test("the dev schema's own range record binds to step value", () => {
+  // schema_pyefis_dev.json is the served dev schema, built from pyEfis#665.
+  const dev = JSON.parse(readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8"));
+  const { inst } = bind(dev.instruments.moving_map.options.range_nm.bindable);
+  assert.deepEqual(inst.options.conditions[0].actions, [{ "step value": "MAPRANGE, 1" }]);
+  assert.ok(dev.actions.some((a) => a.verb === "step value"), "step value is in the actions catalogue");
 });

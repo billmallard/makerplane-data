@@ -374,6 +374,10 @@
         "bg_opacity": {
           "type": "integer",
           "default": 100
+        },
+        "altitude": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required_options": [],
@@ -386,6 +390,12 @@
           "max": 100,
           "step": 1,
           "help": "0 = transparent (show what's behind), 100 = solid"
+        },
+        "altitude": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch altitude units",
+          "help": "the Units button switches the readout between feet and metres"
         }
       },
       "offscreen_renderable": true,
@@ -490,6 +500,10 @@
         "vs_bug_dbkey": {
           "type": "fixkey",
           "default": "VSSEL"
+        },
+        "altitude": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required_options": [],
@@ -613,6 +627,12 @@
           "default": "VSSEL",
           "label": "Selected-VS key",
           "help": "FIX key holding the selected vertical speed (default VSSEL)"
+        },
+        "altitude": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch altitude units",
+          "help": "the Units button switches the readout between feet and metres"
         },
         "encoder_order": {
           "type": "integer",
@@ -1086,6 +1106,14 @@
           "type": "enum",
           "default": "top"
         },
+        "temperature": {
+          "type": "boolean",
+          "default": false
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false
+        },
         "encoder_multiplier": {
           "type": "number",
           "default": 1
@@ -1168,6 +1196,18 @@
             "right"
           ],
           "help": "where the name label sits relative to the gauge"
+        },
+        "temperature": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch temperature units",
+          "help": "the Units button switches the readout between deg F and deg C"
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch pressure units",
+          "help": "the Units button switches the readout between inHg and hPa"
         },
         "tank": {
           "type": "aircraft_ref",
@@ -2737,6 +2777,18 @@
           "type": "integer",
           "default": 0
         },
+        "temperature": {
+          "type": "boolean",
+          "default": false
+        },
+        "temperature_difference": {
+          "type": "boolean",
+          "default": false
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false
+        },
         "encoder_multiplier": {
           "type": "number",
           "default": 1
@@ -2809,6 +2861,24 @@
           "default": 0,
           "label": "Segments",
           "help": "0 = solid bar; >0 draws a segmented (LED-style) bar"
+        },
+        "temperature": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch temperature units",
+          "help": "the Units button switches the readout between deg F and deg C"
+        },
+        "temperature_difference": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch temperature-difference units",
+          "help": "the Units button switches the readout between deg F and deg C, as a difference (a span)"
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch pressure units",
+          "help": "the Units button switches the readout between inHg and hPa"
         },
         "tank": {
           "type": "aircraft_ref",
@@ -3600,16 +3670,16 @@
           "max": 500,
           "help": "distance from the ownship anchor to the top edge (to the compass arc in ND mode)",
           "bindable": {
-            "semantics": "index_ladder",
+            "semantics": "scalar",
             "key_option": "range_key",
-            "ladder_option": "range_ladder"
+            "step": "step value"
           }
         },
         "range_key": {
           "type": "fixkey",
           "default": "",
           "label": "Range control key",
-          "help": "optional FIX key that cycles the range at runtime (a button 'change value wrap' / the knob steps the ladder index). Empty = fixed range"
+          "help": "optional FIX key that carries the range in NM at runtime (MAPRANGE): the map publishes its range there, lands a write on its nearest rung, and RANGE -/+ ('step value') step its ladder. Empty = fixed range"
         },
         "range_ladder": {
           "type": "string",
@@ -3912,7 +3982,7 @@
             "relief",
             "caution"
           ],
-          "help": "relief = sectional-style hypsometric; caution = the same relief with the SVS hazard bands over it: amber and red by clearance below ownship, magenta above"
+          "help": "relief = sectional-style hypsometric; caution = the same relief with the SVS hazard bands over it: amber and red by clearance below ownship, magenta above. Needs TALT (GPS MSL height); without it, relief and TERR UNAVAIL"
         },
         "terrain_palette": {
           "type": "enum",
@@ -3993,8 +4063,8 @@
       "containers": [],
       "encoder": {
         "selectable": false,
-        "editable": false,
-        "outer_ring": false,
+        "editable": true,
+        "outer_ring": true,
         "options": []
       }
     },
@@ -4151,6 +4221,18 @@
           "type": "boolean",
           "default": false
         },
+        "temperature": {
+          "type": "boolean",
+          "default": false
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false
+        },
+        "altitude": {
+          "type": "boolean",
+          "default": false
+        },
         "encoder_multiplier": {
           "type": "number",
           "default": 1
@@ -4217,6 +4299,24 @@
           "default": false,
           "label": "Show units",
           "help": "append the FIX key's engineering units to the readout"
+        },
+        "temperature": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch temperature units",
+          "help": "the Units button switches the readout between deg F and deg C"
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch pressure units",
+          "help": "the Units button switches the readout between inHg and hPa"
+        },
+        "altitude": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch altitude units",
+          "help": "the Units button switches the readout between feet and metres"
         },
         "encoder_order": {
           "type": "integer",
@@ -4728,6 +4828,18 @@
           "type": "integer",
           "default": 0
         },
+        "temperature": {
+          "type": "boolean",
+          "default": false
+        },
+        "temperature_difference": {
+          "type": "boolean",
+          "default": false
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false
+        },
         "encoder_multiplier": {
           "type": "number",
           "default": 1
@@ -4767,6 +4879,10 @@
         "encoder_num_blink_time_off": {
           "type": "integer",
           "default": 100
+        },
+        "egt_mode_switching": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required_options": [],
@@ -4800,6 +4916,24 @@
           "default": 0,
           "label": "Segments",
           "help": "0 = solid bar; >0 draws a segmented (LED-style) bar"
+        },
+        "temperature": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch temperature units",
+          "help": "the Units button switches the readout between deg F and deg C"
+        },
+        "temperature_difference": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch temperature-difference units",
+          "help": "the Units button switches the readout between deg F and deg C, as a difference (a span)"
+        },
+        "pressure": {
+          "type": "boolean",
+          "default": false,
+          "label": "Switch pressure units",
+          "help": "the Units button switches the readout between inHg and hPa"
         },
         "tank": {
           "type": "aircraft_ref",
@@ -4891,6 +5025,12 @@
           "default": 100,
           "label": "Digit blink off (ms)",
           "help": "how long the digit being set is hidden in each blink"
+        },
+        "egt_mode_switching": {
+          "type": "boolean",
+          "default": false,
+          "label": "EGT mode buttons",
+          "help": "respond to the EGT mode buttons (Normalize, Peak, Lean)"
         }
       },
       "offscreen_renderable": true,
@@ -4979,7 +5119,7 @@
         "PITCH",
         "LAT",
         "LONG",
-        "ALT",
+        "TALT",
         "ROLL",
         "ALAT",
         "TAS"
@@ -5807,6 +5947,84 @@
         "options": []
       }
     },
+    "weather_page": {
+      "label": "Weather (FIS-B)",
+      "category": "navigation",
+      "dbkeys": [
+        "LAT",
+        "LONG",
+        "FPLCOUNT",
+        "FPLSEQ"
+      ],
+      "default_options": {
+        "station_source": {
+          "type": "enum",
+          "default": "nearest"
+        },
+        "station": {
+          "type": "string",
+          "default": ""
+        },
+        "nasr_db_path": {
+          "type": "string",
+          "default": ""
+        },
+        "refresh_s": {
+          "type": "number",
+          "default": 30.0
+        }
+      },
+      "required_options": [],
+      "options": {
+        "station_source": {
+          "type": "enum",
+          "default": "nearest",
+          "label": "Station",
+          "enum": [
+            "nearest",
+            "destination",
+            "typed"
+          ],
+          "help": "station shown first: the nearest airport, the active flight plan's destination airport, or the typed station below; the pilot can change it on the page"
+        },
+        "station": {
+          "type": "string",
+          "default": "",
+          "label": "Typed station",
+          "help": "station identifier used when Station is typed (KSBA)"
+        },
+        "nasr_db_path": {
+          "type": "string",
+          "default": "",
+          "label": "Airport db path",
+          "help": "NASR airports.sqlite for the nearest airport (same path as the flight plan's nasr_db_path); blank: NRST shows no station"
+        },
+        "refresh_s": {
+          "type": "number",
+          "default": 30.0,
+          "label": "Refresh (s)",
+          "min": 5.0,
+          "max": 300.0,
+          "step": 5.0,
+          "help": "how often the page asks the gateway again; the page is drawn old after three periods with no answer"
+        }
+      },
+      "offscreen_renderable": true,
+      "svs_capable": false,
+      "keep_aspect": false,
+      "hidden": false,
+      "preview": {
+        "station": "KCVG"
+      },
+      "fix_values": [],
+      "containers": [],
+      "encoder": {
+        "selectable": false,
+        "editable": false,
+        "outer_ring": false,
+        "options": []
+      }
+    },
     "weston": {
       "label": "Weston",
       "category": "system",
@@ -5902,7 +6120,7 @@
         "kind": "fixkey_number",
         "number_label": "Delta"
       },
-      "help": "add a delta, wrapping within the key's range -- e.g. a heading bug stepping down through 0 to just below max"
+      "help": "add a delta, wrapping within the key's range. An optional third field sets the circle: \"HEADBUG, -1, 360\" steps 000 to 359"
     },
     {
       "verb": "set value",
@@ -5935,6 +6153,25 @@
         "kind": "fixkey"
       },
       "help": "flip a boolean FIX key on/off"
+    },
+    {
+      "verb": "focus",
+      "label": "Focus for the knob",
+      "group": "value",
+      "arg": {
+        "kind": "fixkey"
+      },
+      "help": "give the knob to the value on the showing screen that edits this key, as a touch on it would (nothing if none shows)"
+    },
+    {
+      "verb": "step value",
+      "label": "Step on the value's scale",
+      "group": "value",
+      "arg": {
+        "kind": "fixkey_number",
+        "number_label": "Steps"
+      },
+      "help": "step the value on the showing screen that edits this key along its own scale: a moving map's range moves one rung of its ladder a step (nothing if none shows)"
     },
     {
       "verb": "show screen",
@@ -6257,5 +6494,6 @@
       }
     ],
     "alert_fallback_level": "advisory"
-  }
+  },
+  "pyefis_commit": "cedfc15a4fabe29d1806a578f7956bb68d404ef4"
 }
