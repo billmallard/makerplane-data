@@ -5732,7 +5732,9 @@ function bindKeyName(targetType, prop) {
   return abbrev + base;
 }
 
-function bindOpLabel(semantics) {
+function bindOpLabel(bindable) {
+  const semantics = bindable.semantics;
+  if (bindable.step) return "step along its own ladder";
   if (semantics === "bool") return "toggle it on / off";
   if (semantics === "index_ladder" || semantics === "enum") return "cycle through the options";
   return "step it up";
@@ -5744,9 +5746,13 @@ function applyBinding(inst, target, prop, key, annunciate) {
   // 1. the target instrument reads this key for the setting
   target.options = target.options || {};
   target.options[prop.bindable.key_option] = key;
-  // 2. the button writes it, per the setting's semantics
+  // 2. the button writes it, per the setting's semantics. A setting whose
+  // schema names a `step` action is stepped by it, when a fixed delta on the
+  // key cannot: MAPRANGE is the map's range in NM and RANGE + is one rung of
+  // the map's own ladder, `step value: MAPRANGE, 1` (MAPNM1, pyEfis #665).
   const sem = prop.bindable.semantics;
-  const action = (sem === "bool") ? { "toggle bit": key }
+  const action = prop.bindable.step ? { [prop.bindable.step]: key + ", 1" }
+    : (sem === "bool") ? { "toggle bit": key }
     : (sem === "index_ladder" || sem === "enum") ? { "change value wrap": key + ",1" }
     : { "change value": key + ",1" };
   inst.options.conditions = inst.options.conditions || [];
@@ -5795,7 +5801,7 @@ function renderBindHelper(inst) {
     detail.innerHTML = "";
     if (!p) return;
     const op = document.createElement("p"); op.className = "act-help";
-    op.textContent = "Tapping the button will " + bindOpLabel(p.bindable.semantics) + ".";
+    op.textContent = "Tapping the button will " + bindOpLabel(p.bindable) + ".";
     detail.appendChild(op);
     const kf = document.createElement("div"); kf.className = "field";
     kf.appendChild(Object.assign(document.createElement("label"), { textContent: "FIX key (auto)" }));
@@ -6231,6 +6237,11 @@ function toScreenInstrument(inst) {
   const meta = state.schema.instruments[inst.type];
   const opts = coerceNumericOptions(inst.options || {}, { ...state.schema.common_options, ...meta?.options });
   delete opts.preview_scene;          // editor-only: which SVS preview image to show
+  // Every moving map follows MAPRANGE, the range in NM (MAPNM1, AER-6964), so
+  // the panel's external controls (Tessera, Knobster) and RANGE keys reach it
+  // with no Bind-a-control on the screen. Two maps on one screen zoom together;
+  // accepted (Bill, AER-6705). A key the user chose is kept.
+  if (inst.type === "moving_map" && !opts.range_key) opts.range_key = "MAPRANGE";
   if (Object.keys(opts).length) out.options = opts;
   for (const slot of (meta?.containers || [])) {
     const tabs = inst[slot.name];

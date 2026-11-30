@@ -159,7 +159,11 @@ to bottom; when one matches, its actions run and checking stops, unless
   screen and one of its bindable settings, such as a moving map's range. The
   button then toggles it, cycles it or steps it. The editor suggests a FIX key
   for it (such as `MAPRANGE`), and an on/off setting can colour the button
-  green when on.
+  green when on. A range button steps the map one rung of its own range
+  ladder (`step value: MAPRANGE, 1`).
+- **Every moving map follows `MAPRANGE`**, its range in nautical miles, so
+  the panel's RANGE keys and an external knob reach it without a binding. Two
+  maps on one screen zoom together.
 - **Conditions (advanced)** gives the full form: each **When** card compares
   FIX values (is true, is false, =, ≠, <, ≤, >, ≥, contains), joined with AND
   or OR, and runs actions: set a FIX value, change screen, change appearance,

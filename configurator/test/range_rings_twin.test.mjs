@@ -132,10 +132,12 @@ test("range-ring options round-trip through save and reload with their types", (
   const { api } = saveDoc({ ...opts });
   const yaml = jsyaml.dump(api.toPyefisDoc(), { lineWidth: 100, noRefs: true });
   const saved = jsyaml.load(yaml).screens.MAP.instruments[0].options;
-  assert.deepEqual(saved, opts);
+  // every saved map also follows MAPRANGE (MAPNM1, test/map_range_key.test.mjs)
+  const want = { ...opts, range_key: "MAPRANGE" };
+  assert.deepEqual(saved, want);
   // and they reload into the editor unchanged
   const back = api.fromStoredDoc(jsyaml.load(yaml)).screens[0].instruments[0].options;
-  assert.deepEqual(back, opts);
+  assert.deepEqual(back, want);
 });
 
 test("unset range-ring options stay unset in the saved YAML (device defaults apply)", () => {
