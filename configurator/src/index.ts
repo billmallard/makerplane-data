@@ -3,6 +3,7 @@
 // configuration manager. See ../../docs/system_designer.md.
 
 import { Hono, type Context } from "hono";
+import yaml from "js-yaml";
 
 import {
   activateAircraftProfileVersion,
@@ -38,6 +39,8 @@ import { deviceFixgw, devicePreferences, serveDeviceConfig } from "./device_pref
 import { effectiveRoles, MAX_NODE, servedRoles } from "./device_roles";
 import { emailRequest, emailVerify } from "./email";
 import { googleCallback, googleStart } from "./google";
+import { checkDescriptions, describedTypesIn, descriptionsKey, parseStoredDescriptions } from "./instrument_descriptions";
+import DESCRIPTION_SCHEMA from "../public/instrument_description.schema.json";
 import { endSession, requireUser } from "./session";
 import type { Env } from "./types";
 
@@ -197,6 +200,33 @@ async function schemaRefs(env: Env["Bindings"]): Promise<RefTable> {
   return schemaRefsCache.refs;
 }
 
+// The shipped instrument type names (the served schema's `instruments`), which
+// a description's type may not shadow (rule B9). Cached like the references;
+// null when the schema cannot be read, and then a description is not accepted.
+let shippedTypesCache: { env: string; at: number; types: string[] | null } | null = null;
+
+async function shippedTypes(env: Env["Bindings"]): Promise<string[] | null> {
+  const now = Date.now();
+  const which = env.ENV || "prod";
+  if (shippedTypesCache && shippedTypesCache.env === which && now - shippedTypesCache.at < SCHEMA_REFS_TTL_MS)
+    return shippedTypesCache.types;
+  let types: string[] | null = null;
+  try {
+    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
+    const inst = obj ? (JSON.parse(await obj.text()) as { instruments?: unknown }).instruments : null;
+    if (inst && typeof inst === "object") types = Object.keys(inst);
+  } catch { types = null; }
+  shippedTypesCache = { env: which, at: now, types };
+  return types;
+}
+
+// The instrument descriptions stored with a saved panel version (INS11), {}
+// for a version saved without any.
+async function storedDescriptions(env: Env["Bindings"], yamlKey: string): Promise<Record<string, string>> {
+  const obj = await env.CONFIGS.get(descriptionsKey(yamlKey));
+  return parseStoredDescriptions(obj ? await obj.text() : null);
+}
+
 const refSources = (refs: RefTable) => new Set(Object.values(refs).map((r) => r.source));
 
 // The last label of every id the active profile no longer has, across every
@@ -300,20 +330,51 @@ app.delete("/api/devices/:id", async (c) => {
 });
 
 // Save a new version of a device's screen config: YAML blob -> R2, row -> D1.
+// `instruments` ({type: description file}) carries the file of every user.*
+// type the design uses (INS11). Each is validated again here with the
+// editor's own validator and refused with its rule id; the ones the design
+// uses are stored beside the YAML, before the row that makes the version
+// pullable.
 app.put("/api/devices/:id/config", async (c) => {
   const userId = c.get("userId");
   const deviceId = Number(c.req.param("id"));
   const device = await getDevice(c.env.DB, userId, deviceId);
   if (!device) return c.json({ error: "device not found" }, 404);
-  const body = await c.req.json<{ yaml?: string }>().catch(() => ({ yaml: undefined }));
+  const body = await c.req.json<{ yaml?: string; instruments?: unknown }>()
+    .catch(() => ({ yaml: undefined }) as { yaml?: string; instruments?: unknown });
   if (typeof body.yaml !== "string" || body.yaml.length === 0) {
     return c.json({ error: "yaml required" }, 400);
   }
+  let doc: unknown = null;
+  try { doc = yaml.load(body.yaml); } catch { doc = null; }
+  let descriptions: Record<string, string> = {};
+  if (describedTypesIn(doc).length || body.instruments !== undefined) {
+    const shipped = await shippedTypes(c.env);
+    if (!shipped && describedTypesIn(doc).length)
+      return c.json({ error: "cannot check instrument descriptions now (no editor schema); try again" }, 503);
+    const checked = checkDescriptions(doc, body.instruments, {
+      jsyaml: yaml, schema: DESCRIPTION_SCHEMA, shippedTypes: shipped || [] });
+    if (!checked.ok) {
+      const { ok: _ok, status, ...err } = checked;
+      return c.json(err, status);
+    }
+    descriptions = checked.stored;
+  }
   const version = await nextConfigVersion(c.env.DB, deviceId);
   const key = `${configPrefix(c.env.ENV)}/${userId}/${deviceId}/v${version}.yaml`;
+  if (Object.keys(descriptions).length)
+    await c.env.CONFIGS.put(descriptionsKey(key), JSON.stringify(descriptions));
   await c.env.CONFIGS.put(key, body.yaml);
   await insertConfig(c.env.DB, deviceId, version, key);
   return c.json({ ok: true, version });
+});
+
+// The instrument description files stored with the latest saved version
+// (INS11), so the editor draws the design's described instruments again.
+app.get("/api/devices/:id/instruments", async (c) => {
+  const latest = await latestConfig(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!latest) return c.json({ instruments: {} });
+  return c.json({ instruments: await storedDescriptions(c.env, String(latest["yaml_r2_key"])) });
 });
 
 app.get("/api/devices/:id/config", async (c) => {
@@ -342,7 +403,8 @@ app.get("/api/devices/:id/config/served", async (c) => {
   const refs = await schemaRefs(c.env);
   const roles = servedRoles(await projectDeviceRoles(c.env.DB, projectId), Number(device["id"]));
   const served = await serveDeviceConfig(await obj.text(), String(latest["version"]), profile,
-    () => retiredForProject(c.env.DB, projectId, profile, refs), refs, roles);
+    () => retiredForProject(c.env.DB, projectId, profile, refs), refs, roles,
+    await storedDescriptions(c.env, String(latest["yaml_r2_key"])));
   const file = `${String(device["name"]).replace(/[^A-Za-z0-9_.-]+/g, "_")}-v${latest["version"]}.yaml`;
   return c.body(served.body, 200, {
     "content-type": "application/x-yaml",
@@ -427,7 +489,8 @@ app.get("/device/config", async (c) => {
   const refs = await schemaRefs(c.env);
   const roles = servedRoles(await projectDeviceRoles(c.env.DB, projectId), deviceId);
   const served = await serveDeviceConfig(await obj.text(), String(row["version"]), row["profile_json"],
-    () => retiredForProject(c.env.DB, projectId, row["profile_json"], refs), refs, roles);
+    () => retiredForProject(c.env.DB, projectId, row["profile_json"], refs), refs, roles,
+    await storedDescriptions(c.env, String(row["yaml_r2_key"])));
   if (c.req.header("if-none-match") === served.etag) {
     return c.body(null, 304, { etag: served.etag });
   }
