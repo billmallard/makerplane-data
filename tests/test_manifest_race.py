@@ -92,7 +92,14 @@ def test_a_retract_inside_a_publish_is_not_undone(tmp_path):
     assert _ids(store, pub) == {("highways-conus", "2026q3r1")}
 
 
-def test_writers_racing_on_threads_all_keep_their_entries(tmp_path):
+def test_writers_racing_on_threads_all_keep_their_entries(tmp_path, monkeypatch):
+    # A reader that lands between a writer's manifest put and its signature
+    # put re-reads that version after BACKOFF_S, then 2 * BACKOFF_S. At the
+    # fixture's 1 ms that window is shorter than one 5 ms GIL slice, so on a
+    # busy runner the writer had not yet put its signature: a flake, not a
+    # lost entry. 100 ms (300 ms in all) outlasts a descheduled writer on a
+    # loaded runner; production waits 2 s, then 4 s.
+    monkeypatch.setattr(_publish, "BACKOFF_S", 0.1)
     store = LocalStore(tmp_path / "r2")
     sk, pub = signing.generate_keypair()
     n = 6
