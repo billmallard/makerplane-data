@@ -113,6 +113,15 @@ Vanilla JS, no build step. Key internals:
   `tools/color_tokens_oracle.py` when pyEfis changes its tokens.
 - Complex SVG built via the `svgFromString(...)` template helper; `_polar` for
   dial geometry.
+- **Described instruments** (INS10, pyEfis `docs/instrument_description_spec.md`):
+  "Add instrument file..." in the palette uploads a `makerplane.instrument/1`
+  file. `public/instrument_draw.js` validates it (refused with the rule id),
+  evaluates it to a display list and paints SVG; the twin IS the file, so there
+  is no twin code per type. The two `instrument_*.schema.json` beside it are
+  pyEfis's, copied: `tools/instrument_conformance.mjs <pyEfis root>` (CI, against
+  pyEfis dev) fails when they drift or the corpus disagrees. Uploads live in
+  localStorage and are preview-only; `save()` refuses a design that uses one
+  until the device can draw it.
 - Other features in the same file: layers/z-order, screen-size + DPI targeting,
   ghosted grid + snap, composition guides + smart alignment, element groups
   (drag/scale/ungroup), and the **live two-way YAML code pane** (`syncCode` /
