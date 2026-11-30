@@ -69,6 +69,7 @@ All `/api/*` routes need a session and answer `401` without one.
 | `GET`, `POST /api/projects` | List projects; create one (`{name}`) |
 | `GET`, `DELETE /api/projects/:id` | A project and its devices; delete it |
 | `POST /api/projects/:id/devices` | Add a device (`{name}`) |
+| `PATCH /api/devices/:id` | Set a device's display roles: `{aural: true\|false\|null, node_id: 1-5\|null}`, null meaning automatic. A node another device in the project has set gets `409` |
 | `DELETE /api/devices/:id` | Delete a device |
 | `GET`, `PUT /api/devices/:id/config` | The newest saved panel; save a new version (`{yaml}`) |
 | `GET /api/devices/:id/config/served` | The newest saved panel exactly as the device's next pull receives it, with its ETag (**Download YAML**) |

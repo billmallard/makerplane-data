@@ -42,6 +42,15 @@ MFD, and has its own panel.
 - **Pair** (or **Re-pair**) shows a one-time code and the command to run on the
   device. See [[Pairing and Config Delivery]].
 - **Edit panel** opens the Panel Editor for that device.
+- **Alert tones** and **Node** set the device's display roles. Alert tones
+  play from one display per aircraft, the aural host, so two displays into
+  one intercom do not both sound every tone; each display also needs its own
+  node number. `auto` shows the value the device is served: the first device
+  created plays the tones and the others are silent, and nodes follow
+  creation order. Setting one device to `plays them` makes every `auto`
+  device silent. Node is 1 to 5, and a number another device has set is
+  refused. A project with one device is served only what you set here. See
+  [[Pairing and Config Delivery]].
 
 The dashboard has no delete buttons.
 
