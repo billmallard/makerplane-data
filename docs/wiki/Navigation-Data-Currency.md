@@ -66,6 +66,7 @@ These kinds are defined but not published:
 | `airspace` | A builder exists, but publishing is switched off until its checks are accepted (`implemented=False` in `packtools/sources.py`). |
 | `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
 | `rivers` | Reserved. There is no builder. |
+| `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. `packtool make-gnss` builds it by hand. `build-pack --upload` refuses the kind, because the publish gate has no checks for it yet. The updater tracks it by default and installs it once one is published. |
 
 ## Regions
 
@@ -101,6 +102,8 @@ The cycle dates come from
   the effective date as `YYMMDD`.
 - **Edition** packs (terrain, water, roads, OurAirports) have no expiry. The
   tag names the build, for example `2026q4r1`.
+- **GNSS** packs are rebuilt from the day's data. The cycle is the build date
+  as `YYMMDD`, and the pack expires 14 days later.
 
 The FAA posts the next AIRAC cycle before it takes effect. The daily build
 publishes it as soon as it appears, and the updater downloads it ahead of time,
@@ -109,7 +112,7 @@ so the change of cycle needs no network on the day.
 ## What the device installs, and where
 
 By default a device tracks `navdata`, `navaids`, `obstacles` and `procedures`
-for the continental US. Everything else is opt-in: by region for terrain,
+for the continental US, and `gnss` once one is published. Everything else is opt-in: by region for terrain,
 water, roads and plates, and by pack id for any pack. The updater stores packs under
 its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 
@@ -123,6 +126,7 @@ its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 | `highways` | `highways/current/highways.sqlite` |
 | `airports` | `airports/<pack id>/current/airports.sqlite` |
 | `plates` | `plates/<pack id>/current/plates.sqlite`, one per region |
+| `gnss` | `gnss/current/gnss.json` |
 | `terrain` | `terrain/tiles/`, one tree shared by every region |
 
 `current` is a symlink to the folder for the installed cycle. Selection,
