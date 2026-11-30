@@ -10,6 +10,7 @@ import pytest
 
 from packtools import publish as _publish
 from packtools import signing
+from packtools.gate import GateError
 from packtools.manifest import Manifest
 from packtools.publish import ManifestConflict, publish, retract
 from packtools.run_cyclical import CyclicalRunner
@@ -142,6 +143,55 @@ def test_a_manifest_that_never_settles_fails_without_writing(tmp_path):
     with pytest.raises(ManifestConflict, match="every one of"):
         publish(store, sk, [(entry, path)], generated=GEN, sign=signing.sign, gate=STANDIN, **quiet)
     assert store.get_bytes("manifest.json") is None
+
+
+class MidPut(LocalStore):
+    """A busy manifest: each of the first ``busy`` reads of the signature
+    finds it stale, because another writer has just put a newer manifest
+    and not yet its signature. After that the last writer's signature is
+    in place."""
+
+    def __init__(self, root, sk, busy):
+        super().__init__(root)
+        self.sk, self.busy = sk, busy
+        self.put_bytes("manifest.json", Manifest.new("2026-07-01T00:00:00Z").to_bytes())
+        self.put_bytes("manifest.json.minisig", b"stale")
+
+    def get_bytes(self, key):
+        if key != "manifest.json.minisig":
+            return super().get_bytes(key)
+        if not self.busy:
+            return signing.sign(super().get_bytes("manifest.json"), self.sk).encode()
+        self.busy -= 1
+        stale = super().get_bytes(key)
+        self.put_bytes("manifest.json", Manifest.new(f"2026-07-{2 + self.busy:02d}T00:00:00Z").to_bytes())
+        return stale
+
+
+def test_a_reader_among_writers_mid_put_waits_for_them(tmp_path):
+    # Four reads in a row each meet a different writer mid-put; three
+    # failed reads in all used to be the end of it.
+    sk, _pub = signing.generate_keypair()
+    store, sleeps = MidPut(tmp_path / "r2", sk, busy=4), []
+    live, _obj, _etag = _publish.read_live(store, sk, sleep=sleeps.append)
+    assert live.generated == "2026-07-02T00:00:00Z" and len(sleeps) == 4
+
+
+def test_a_signature_that_stays_bad_still_stops_the_read(tmp_path):
+    sk, _pub = signing.generate_keypair()
+    store, sleeps = LocalStore(tmp_path / "r2"), []
+    store.put_bytes("manifest.json", Manifest.new(GEN).to_bytes())
+    store.put_bytes("manifest.json.minisig", signing.sign(b"other", sk).encode())
+    with pytest.raises(GateError, match="does not verify"):
+        _publish.read_live(store, sk, sleep=sleeps.append)
+    assert len(sleeps) == 2
+
+
+def test_a_manifest_that_never_settles_stops_the_read_at_the_cap(tmp_path):
+    sk, _pub = signing.generate_keypair()
+    store = MidPut(tmp_path / "r2", sk, busy=_publish.READ_CAP + 5)
+    with pytest.raises(GateError, match=f"in {_publish.READ_CAP} reads"):
+        _publish.read_live(store, sk, sleep=lambda s: None)
 
 
 # --- the store's compare-and-set ----------------------------------------------
