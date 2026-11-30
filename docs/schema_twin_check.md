@@ -62,9 +62,11 @@ command line is wrong.
 | note | a type or option a twin restates is absent from this schema. Older branches (qa, main) lag dev, and the editor being ahead of them is not drift |
 
 `PLACEHOLDER_ONLY` is in the tool: `about`, `checklist`, `data_status`,
-`flight_plan`, `listbox`, `nav_status`, `weston`. These types draw their palette
-picture instead of a twin. A new type has to get a twin or be added to this
-list.
+`flight_plan`, `listbox`, `nav_status`, `weather_page`, `weston`. These types
+draw their palette picture instead of a twin. A new type has to get a twin or
+be added to this list. A type may be listed before the schema the editor is
+checked against declares it (`weather_page` was added for pyEfis PR #662);
+that is a note, not an error.
 
 ## What pyEfis needs to do (INS4's pyEfis half, AVIONICS)
 

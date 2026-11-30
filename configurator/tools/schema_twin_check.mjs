@@ -41,7 +41,8 @@ import { editorSource, extractConst, extractFunction } from "../test/support/ext
 // thumbnail) instead of a live twin. A new type must either get a twin or be
 // added here, so a type never lands in the static state unnoticed.
 export const PLACEHOLDER_ONLY = [
-  "about", "checklist", "data_status", "flight_plan", "listbox", "nav_status", "weston",
+  "about", "checklist", "data_status", "flight_plan", "listbox", "nav_status", "weather_page",
+  "weston",
 ];
 
 const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "VALUE_TEXT_DEFAULTS",
