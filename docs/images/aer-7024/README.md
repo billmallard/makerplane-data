@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # AER-7024: the HSI twin's ADF bearing pointer
 
-Evidence for the configurator twin of pyEfis#629 (pyEfis PR #675, rendered
-from its head `909fc89e`).
+Evidence for the configurator twin of pyEfis#629: pyEfis PR #675 plus its
+label follow-up (Bill, 2026-12-01: OFF reads `n ADF OFF` in cyan, ident at
+alpha 205), rendered from `aer-7013/adf2-label-followup` head `fffe8317`.
 
 - `sheet_1x.png`: rows are the four states the editor's "Preview bearing
   pointers as" control offers (ADF receiving, no station, ANT, OFF). Columns
