@@ -63,21 +63,25 @@ function corners(svg) {
   return out;
 }
 
-// Which needles are drawn. Rendered in a colour nothing else uses: each bar
-// is one <line> per shaft, two shafts on the rose and one in arc view, and
-// pointer 2 has two bars, so the count decodes to the pair uniquely.
+// Which needles are drawn, and at what angle. Rendered in a colour nothing
+// else uses: on the rose each bar is a head shaft then a tail shaft, pointer
+// 1 has one bar and pointer 2 two, so the line count decodes to the pair
+// uniquely, and a pointer's first line (its head shaft, inner end to outer)
+// gives its on-screen angle, deg clockwise from the lubber.
 const NEEDLE_C = "#123456";
 function needles(options, state) {
   const svg = render({ ...options, bearing_color: NEEDLE_C }, state);
-  const lines = (svg.match(new RegExp(`<line [^>]*stroke="${NEEDLE_C}"[^>]*stroke-linecap="round"`, "g")) || []).length;
-  const per = options.orientation === "arc" ? 1 : 2;
-  const decode = { 0: [false, false], [per]: [true, false], [2 * per]: [false, true], [3 * per]: [true, true] };
-  assert.ok(lines in decode, `unexpected needle line count ${lines}`);
-  return decode[lines];
+  const lines = [...svg.matchAll(new RegExp(`<line x1="([-\\d.e]+)" y1="([-\\d.e]+)" x2="([-\\d.e]+)" y2="([-\\d.e]+)" stroke="${NEEDLE_C}"[^>]*stroke-linecap="round"`, "g"))]
+    .map((m) => m.slice(1, 5).map(Number));
+  const decode = { 0: [false, false], 2: [true, false], 4: [false, true], 6: [true, true] };
+  assert.ok(lines.length in decode, `unexpected needle line count ${lines.length}`);
+  const vis = decode[lines.length];
+  const angle = ([x1, y1, x2, y2]) => ((Math.atan2(x2 - x1, -(y2 - y1)) * 180 / Math.PI) % 360 + 360) % 360;
+  return [vis[0] ? angle(lines[0]) : null, vis[1] ? angle(lines[vis[0] ? 2 : 0]) : null].map((a, i) => ({ vis: vis[i], angle: a }));
 }
 
-test("the fixture covers every state, source pair, layout and orientation", () => {
-  assert.equal(ORACLE.cases.length, 4 * 4 * 2 * 2 * 10);
+test("the fixture covers every state, source pair and layout", () => {
+  assert.equal(ORACLE.cases.length, 4 * 4 * 2 * 10);
   for (const c of ORACLE.cases) {
     for (const n of ["1", "2"]) {
       const want = c.options[`bearing${n}_source`] === "adf1" ? 4 : Number(n) - 1;
@@ -94,7 +98,11 @@ for (const c of ORACLE.cases) {
     const vis = needles(c.options, c.state);
     for (const n of [1, 2]) {
       assert.deepEqual(got[n], c.pointers[n].label, `pointer ${n} label`);
-      assert.equal(vis[n - 1], c.pointers[n].needle, `pointer ${n} needle`);
+      assert.equal(vis[n - 1].vis, c.pointers[n].needle, `pointer ${n} needle`);
+      if (c.pointers[n].needle) {
+        const d = Math.abs(((vis[n - 1].angle - c.pointers[n].angle) % 360 + 540) % 360 - 180);
+        assert.ok(d < 1e-6, `pointer ${n} needle angle ${vis[n - 1].angle} vs widget ${c.pointers[n].angle}`);
+      }
     }
   });
 }

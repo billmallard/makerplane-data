@@ -20,15 +20,16 @@ real lookup is pinned by pyEfis's own tests.
 
 Per case and pointer it records each corner-label drawText (text and pen
 RGBA, through a proxy painter handed to the widget's own
-_draw_bearing_corner_label) and whether the needle is drawn
-(_bearing_visible, and in arc view _arc_in_sector).
+_draw_bearing_corner_label), whether the needle is drawn (_bearing_visible)
+and, when it is, its on-screen angle (_bearing_angle_deg). Heading-up only: pyEfis HSIO1 (#696) removed the HSI's
+orientation option and arc view, so the twin's arc branch has no device
+to check against; HSIO1b removes it from the editor.
 
     QT_QPA_PLATFORM=offscreen PYEFIS=/path/to/pyEfis \\
       python3 tools/hsi_adf_oracle.py test/fixtures/hsi_adf_pyefis.json
 
 With --grab DIR it instead saves the widget's grab for the evidence cases
-(bearing2_source adf1, top_panel, heading_up and arc, the four editor
-states) as DIR/<state>_<orientation>.png, for docs/images/aer-7024.
+(bearing2_source adf1, top_panel, the four editor states) as DIR/<state>_<orientation>.png, for docs/images/aer-7024.
 """
 
 import json
@@ -54,9 +55,8 @@ HEAD, VOR1, VOR2, ADF = 87.0, 30.0, 250.0, 95.0
 #: (state, ADF1MODE, ADF1FREQ or None for unknown, ADF1BRG bad, ADF1BRG,
 #: ADF1BRG failed in ANT and OFF). The names are the editor's
 #: HSI_BRG_PREVIEWS keys, plus nofreq (ADF1FREQ failed), two with the NDB
-#: behind (250, outside the arc's sector), where a valid needle drops its
-#: label but ANT and OFF, which have no needle, keep it, and
-#: ANT and OFF with ADF1BRG's flags clean: the mode alone hides the needle.
+#: behind (250, the needle's tail up), and ANT and OFF with ADF1BRG's flags
+#: clean: the mode alone hides the needle.
 STATES = (
     ("on", 2, 209.0, False, ADF, True),
     ("nostation", 2, 400.0, True, ADF, True),
@@ -71,7 +71,7 @@ STATES = (
 )
 SOURCES = (("vor1", "adf1"), ("adf1", "vor2"), ("adf1", "adf1"), ("vor1", "vor2"))
 LAYOUTS = ("top_panel", "corners", "split", "none")
-ORIENTATIONS = ("heading_up", "arc")
+ORIENTATIONS = ("heading_up",)
 
 
 class _StubNdb:
@@ -192,9 +192,10 @@ def render(app, opts, state, grab=None):
     out = {}
     for n in (1, 2):
         needle = h._bearing_visible(n)
-        if needle and h.orientation == "arc":
-            needle = h._arc_in_sector(h._brg[n])
+        # On-screen needle angle, deg clockwise from the lubber, when drawn:
+        # pins which bearing an ADF pointer follows.
         out[str(n)] = {"label": drawn[n], "needle": bool(needle),
+                       "angle": round(h._bearing_angle_deg(n), 6) if needle else None,
                        "src": int(round(fix.db.get_item("BRG%dSRC" % n).value))}
     if grab:
         host.setStyleSheet("background: black")

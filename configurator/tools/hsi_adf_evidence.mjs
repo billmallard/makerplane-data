@@ -10,8 +10,8 @@
 //   PW=/path/to/playwright-core CHROME=/path/to/chrome-headless-shell \
 //     node tools/hsi_adf_evidence.mjs DEVICE_DIR OUT_DIR
 //
-// Writes OUT_DIR/sheet_1x.png (rows: the states; columns: device and twin,
-// heading_up then arc) and OUT_DIR/labels_zoom4x.png (the pointer-2 label,
+// Writes OUT_DIR/sheet_1x.png (rows: the states; columns: device, twin;
+// heading-up, the HSI's only view since pyEfis HSIO1) and OUT_DIR/labels_zoom4x.png (the pointer-2 label,
 // device above twin, nearest-neighbour 4x).
 
 import { readFileSync } from "node:fs";
@@ -31,7 +31,7 @@ const body = CONSTS.map((c) => extractConst(src, c)).join("\n") + "\n"
 
 const SIZE = 425;
 const STATES = [["on", "ADF, HGT heard"], ["nostation", "no station (400 kHz)"], ["ant", "ANT"], ["off", "OFF"]];
-const ORIENTATIONS = ["heading_up", "arc"];
+const ORIENTATIONS = ["heading_up"];
 const OPTS = { heading_bug_enabled: true, track_indicator_enabled: true, bearing1_enabled: true,
   bearing2_enabled: true, bearing2_source: "adf1", navaid_db_path: "navaids.sqlite", readout_layout: "top_panel" };
 const png = (p) => `data:image/png;base64,${readFileSync(p).toString("base64")}`;
@@ -43,7 +43,7 @@ const twin = (id, state, orientation) => `<div class="cell" id="${id}"></div><sc
 
 let cells = "";
 for (const [state, title] of STATES) {
-  cells += `<div class="row"><div class="title">${title}: device | twin, heading_up then arc</div>`;
+  cells += `<div class="row"><div class="title">${title}: device | twin</div>`;
   for (const o of ORIENTATIONS) {
     cells += `<img class="cell" id="d_${state}_${o}" src="${png(`${deviceDir}/${state}_${o}.png`)}">`
       + twin(`t_${state}_${o}`, state, o);
@@ -51,7 +51,7 @@ for (const [state, title] of STATES) {
   cells += "</div>";
 }
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
-const page = await browser.newPage({ viewport: { width: 4 * (SIZE + 12) + 12, height: 400 } });
+const page = await browser.newPage({ viewport: { width: 2 * (SIZE + 12) + 12, height: 400 } });
 page.on("pageerror", (e) => { throw e; });
 await page.setContent(`<!doctype html><meta charset="utf-8"><style>${style}</style><style>
   html, body { margin: 0; background: #282828; color: #e6e6e6; font: 13px "DejaVu Sans"; }
