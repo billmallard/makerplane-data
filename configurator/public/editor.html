@@ -3413,10 +3413,10 @@ function rect(inst, space) {
 // valid one becomes a palette type whose properties panel is its `options`.
 // Its twin is the file itself, evaluated and painted by /instrument_draw.js,
 // the module pyEfis's conformance corpus holds to the device's evaluator.
-// Uploads stay in this browser (localStorage) and are preview-only: the
-// device cannot draw one until pyEfis INS9 ships and the file has a way onto
-// the device, so a design that uses one is not saved (save()).
-const DESCRIBED_STORE = "makerplane.instrumentDescriptions";
+// The file travels with the design (INS11): save() sends the file of every
+// described type the design uses, the Worker checks it again and stores it
+// beside the panel, the device's pull installs it where pyEfis loads it, and
+// load() brings it back with the design.
 // What the preview evaluates against: a value and limits on a 0..100 key. The
 // device draws the key's own Min, Max and limits from fix-gateway.
 const DESCRIBED_SAMPLE = { value: 62, aux: { Min: 0, Max: 100, lowAlarm: 10, lowWarn: 25, highWarn: 80, highAlarm: 95 } };
@@ -3431,15 +3431,11 @@ async function loadInstrumentDraw() {
     state.instrumentDraw = { mod, schema, displayList };
   } catch (_) { state.instrumentDraw = null; return; }   // no described instruments
   state.shippedTypes = Object.keys(state.schema.instruments);
-  let stored = [];
-  try { stored = JSON.parse(localStorage.getItem(DESCRIBED_STORE) || "[]"); } catch (_) { stored = []; }
-  // Stored files are checked again: a file the rules now refuse is dropped.
-  for (const text of Array.isArray(stored) ? stored : []) if (typeof text === "string") addDescription(text, true);
 }
 
 // Check a description (text or bytes) and register it when valid. Returns the
 // refusals; empty means it was added (or replaced the same type's).
-function addDescription(input, quiet) {
+function addDescription(input) {
   const D = state.instrumentDraw;
   const { doc, refusals } = D.mod.validateText(input, {
     jsyaml: window.jsyaml, schema: D.schema, tokens: COLOR_TOKENS.map((t) => t[0]), shippedTypes: state.shippedTypes });
@@ -3453,10 +3449,6 @@ function addDescription(input, quiet) {
     label: doc.label, category: "described", options, described: true,
     offscreen_renderable: true, keep_aspect: false, containers: [],
   };
-  if (!quiet) {
-    try { localStorage.setItem(DESCRIBED_STORE, JSON.stringify(Object.values(state.described).map((d) => d.text))); }
-    catch (_) { /* not kept past this session */ }
-  }
   return [];
 }
 
@@ -3470,7 +3462,7 @@ function renderDescribedUpload(pal) {
   file.addEventListener("change", async () => {
     const f = file.files && file.files[0];
     if (!f) return;
-    const refusals = addDescription(new Uint8Array(await f.arrayBuffer()), false);
+    const refusals = addDescription(new Uint8Array(await f.arrayBuffer()));
     state.describedRefusal = refusals.length
       ? `${f.name} refused:\n` + refusals.slice(0, 6).map((r) => `${r.rule} ${r.path || "(file)"}: ${r.message}`).join("\n")
         + (refusals.length > 6 ? `\n... ${refusals.length - 6} more` : "")
@@ -3516,8 +3508,8 @@ function describedPreviewControl() {
   const a = DESCRIBED_SAMPLE.aux;
   wrap.appendChild(Object.assign(document.createElement("p"), { className: "cond-help", textContent:
     `Sample key: ${DESCRIBED_SAMPLE.value} on ${a.Min} to ${a.Max}, limits ${a.lowAlarm}, ${a.lowWarn}, ${a.highWarn} and ${a.highAlarm}. `
-    + "The device draws the key's own range and limits from fix-gateway. Preview only: the device cannot draw "
-    + "a described instrument yet, so a design that uses one is not saved." }));
+    + "The device draws the key's own range and limits from fix-gateway. The description file is saved "
+    + "with the design and installed on the device with it." }));
   return wrap;
 }
 
@@ -6214,10 +6206,15 @@ $("save").addEventListener("click", save);
 $("download").addEventListener("click", downloadServed);
 async function save() {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
-  const described = describedTypesIn(jsyaml.load(serializeDesign()));
-  if (described.length) {
-    setStatus(`Not saved: ${described.join(", ")} ${described.length > 1 ? "are" : "is"} a described instrument. `
-      + "The device cannot draw one yet, and a type it does not know stops the screen from building. Remove it to save.");
+  const yaml = serializeDesign();
+  // A described instrument is saved with its description file (INS11); a
+  // type whose file this page does not hold is not, or the device would
+  // draw INVALID INSTRUMENT in its place.
+  const described = describedTypesIn(jsyaml.load(yaml));
+  const missing = described.filter((t) => !state.described[t]);
+  if (missing.length) {
+    setStatus(`Not saved: no description file for ${missing.join(", ")}. `
+      + "Add the file with \"Add instrument file...\", or remove the instrument.");
     return;
   }
   setStatus("Saving...");
@@ -6225,11 +6222,14 @@ async function save() {
   const res = await fetch(`/api/devices/${deviceId}/config`, {
     method: "PUT", credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ yaml: serializeDesign() }),
+    body: JSON.stringify({ yaml, instruments: Object.fromEntries(described.map((t) => [t, state.described[t].text])) }),
   });
   if (res.ok) { const { version } = await res.json(); setStatus("Saved (v" + version + ")"); }
   else if (res.status === 401) { setStatus("Signed out - reload."); }
-  else { setStatus("Save failed (" + res.status + ")"); }
+  else {
+    const err = await res.json().catch(() => ({}));
+    setStatus("Save failed (" + res.status + ")" + (err.error ? ": " + err.error : ""));
+  }
 }
 
 // The last SAVED version, resolved and with its profile blocks, from the
@@ -6254,9 +6254,21 @@ async function load() {
   try {
     const text = await res.text();
     const doc = window.jsyaml ? jsyaml.load(text) : JSON.parse(text);
+    await loadDescriptions();
     const parsed = fromStoredDoc(doc);
     if (parsed) applyState(parsed);
   } catch (_) { /* unreadable / not ours; start empty */ }
+}
+
+// The description files saved with the design (INS11), registered before the
+// design is applied so its described instruments draw. A file the rules now
+// refuse is not registered; save() then names it.
+async function loadDescriptions() {
+  if (!state.instrumentDraw) return;
+  const res = await fetch(`/api/devices/${deviceId}/instruments`, { credentials: "same-origin" });
+  if (!res.ok) return;
+  const { instruments } = await res.json().catch(() => ({}));
+  for (const text of Object.values(instruments || {})) if (typeof text === "string") addDescription(text);
 }
 
 function setStatus(s) { $("status").textContent = s; }

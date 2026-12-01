@@ -70,7 +70,10 @@ network/CLI/file boundary; (c) fully greenfield.
   rule *requires* porting pyEfis drawing logic, so this file is and will
   remain GPL; the SPDX header and NOTICE make the boundary explicit inside
   an otherwise AGPL directory. AGPL-3.0 §13 / GPL-3.0 §13 expressly permit
-  conveying the combined service.
+  conveying the combined service. Since INS11 the Worker itself also imports
+  `instrument_draw.js` (it re-validates a description on save,
+  `src/instrument_descriptions.ts`), so the same §13 combination now runs
+  server-side too; the file keeps its GPL-3.0-or-later header.
 
 ## License selection rationale (decided with Bill, 2026-07-04)
 

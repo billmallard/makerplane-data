@@ -90,6 +90,18 @@ which includes the device's own main config and then sets just those keys, and
 ``main:`` key stays the device's. A served block without them (a one-device
 project) removes the override only if config-pull wrote it.
 
+**Instrument descriptions** (INS11, AER-7019): a panel that uses a described
+``user.*`` instrument is served with a top-level ``instrument_descriptions:``
+block, ``{<type>: {sha256, base64}}``, the description file stored with the
+design. Each is written to ``instruments/managed_<type>.yaml``, the folder
+pyEfis (INS9) loads at startup, and a ``managed_*.yaml`` there that the panel
+no longer serves is removed. The files are part of the panel snapshot, so a
+crashed install rolls them back with the screens. A file without the
+``managed_`` prefix is the builder's and is never touched. The device's pyEfis
+validates each file again and draws ``INVALID INSTRUMENT`` for one it refuses,
+so config-pull checks only that each file arrived intact; a block that did not
+changes nothing.
+
 The shipped config files are never modified. Before each install the current
 panel state is snapshotted to ``.panel_backup/`` so a config that crashes pyEfis
 is rolled back to the last working panel. Every write is atomic (temp +
@@ -157,6 +169,14 @@ _VARS_REL = "database/variables.yaml"
 _VARS_BACKUP = "fixgw/variables.yaml"
 _INI_TANK = re.compile(r"FUELQ(\d+)(\.[A-Za-z0-9]+)? =")
 _VARS_TANK = re.compile(r"([ \t]+t[ \t]*:[ \t]*)(\d+)([ \t]*(#.*)?)$")
+
+# Instrument descriptions (INS11): the folder pyEfis loads ``user.*`` types
+# from (pyefis.screens.instrument_table.DESCRIPTIONS_DIR), the prefix of the
+# files config-pull owns there, and the type names it accepts (the spec's
+# ``user.<name>``, lower case, digits and ``_``).
+_DESC_DIR = "instruments"
+_DESC_PREFIX = "managed_"
+_DESC_TYPE = re.compile(r"user\.[a-z0-9_]+")
 
 # Standard on-device SVS data layout (the makerplane-data updater installs here).
 # Injected into a virtual_vfr instrument so it renders terrain, mirroring the
@@ -455,7 +475,70 @@ def _managed_rel_paths(cd: Path) -> list[str]:
         rels += [f"buttons/{p.name}" for p in sorted(bd.glob("managed-next*.yaml"))]
     if (cd / _MAIN_MANAGED).exists():
         rels.append(_MAIN_MANAGED)
+    rels += _managed_descriptions(cd)
     return rels
+
+
+def _managed_descriptions(cd: Path) -> list[str]:
+    """Config-relative paths of the instrument descriptions config-pull
+    installed (``instruments/managed_*.yaml``)."""
+    dd = cd / _DESC_DIR
+    if not dd.is_dir():
+        return []
+    return [f"{_DESC_DIR}/{p.name}" for p in sorted(dd.glob(f"{_DESC_PREFIX}*.yaml"))]
+
+
+def _served_descriptions(block):
+    """The files of a served ``instrument_descriptions:`` block,
+    ``{type: text}``.
+
+    ``{}`` when the block is absent (the panel uses no described
+    instrument); ``(_MALFORMED, reason)`` when it is not a mapping of
+    ``user.<name>`` to ``{sha256, base64}`` whose bytes decode as UTF-8 and
+    match the hash. One bad entry spoils the block. Never raises."""
+    import base64
+    import binascii
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        return (_MALFORMED, "instrument_descriptions is not a mapping")
+    out = {}
+    for t, entry in block.items():
+        if not (isinstance(t, str) and _DESC_TYPE.fullmatch(t)):
+            return (_MALFORMED, f"{t!r} is not a user.<name> type")
+        if not (isinstance(entry, dict) and isinstance(entry.get("base64"), str)
+                and isinstance(entry.get("sha256"), str)):
+            return (_MALFORMED, f"{t}: base64 or sha256 is not a string")
+        try:
+            raw = base64.b64decode(entry["base64"], validate=True)
+        except (binascii.Error, ValueError):
+            return (_MALFORMED, f"{t}: not base64")
+        if hashlib.sha256(raw).hexdigest() != entry["sha256"].strip().lower():
+            return (_MALFORMED, f"{t}: does not match its sha256")
+        try:
+            out[t] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return (_MALFORMED, f"{t}: not UTF-8")
+    return out
+
+
+def _apply_descriptions(cd: Path, block) -> dict:
+    """Write each served description to ``instruments/managed_<type>.yaml``
+    and remove a ``managed_*.yaml`` the panel no longer serves. Returns
+    ``{"types": [...]}`` (the types now installed), plus ``skipped`` when a
+    malformed block changed nothing."""
+    served = _served_descriptions(block)
+    if isinstance(served, tuple):
+        return {"types": [], "skipped": served[1]}
+    dd = cd / _DESC_DIR
+    want = {f"{_DESC_PREFIX}{t}.yaml": text for t, text in served.items()}
+    for name, text in want.items():
+        if _read_text(dd / name) != text:
+            _atomic_write(dd / name, text)
+    for rel in _managed_descriptions(cd):
+        if Path(rel).name not in want:
+            (cd / rel).unlink(missing_ok=True)
+    return {"types": sorted(served)}
 
 
 def _snapshot(cd: Path, fcd: Path | None = None) -> None:
@@ -1172,6 +1255,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
         summary = _install_single(cd, screens[default_name], boot, prefs, legacy, main)
     else:
         summary = _install_multi(cd, screens, default_name, boot, prefs, legacy, main)
+    summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
     summary["aircraft_ini"] = _apply_aircraft_ini(cd, fcd, doc.get("fixgw"), maintenance)
     summary["config_dir"] = str(cd)
@@ -1532,12 +1616,18 @@ def restart_and_verify(wait_s: int = 16, scope: str | None = None) -> str:
 def rollback(cd: Path | None = None) -> str:
     """Revert to the last working config after a failed swap: restore every file
     captured in the pre-install ``.panel_backup/`` snapshot (the override + all
-    managed screen/button files). Falls back to the pristine (stock) override if
+    managed screen/button files and instrument descriptions), and remove a
+    description the failed install added. Falls back to the pristine (stock) override if
     there's no snapshot. The caller restarts pyEfis afterwards."""
     cd = cd or config_dir()
     manifest = cd / _BACKUP_DIR / "manifest.txt"
     if manifest.exists():
         rels = [r.strip() for r in manifest.read_text("utf-8").splitlines() if r.strip()]
+        # pyEfis loads every file in instruments/, so a description the failed
+        # install added goes too, not only the ones it changed.
+        for rel in _managed_descriptions(cd):
+            if rel not in rels:
+                (cd / rel).unlink(missing_ok=True)
         restored_any = False
         for rel in rels:
             src = cd / _BACKUP_DIR / rel

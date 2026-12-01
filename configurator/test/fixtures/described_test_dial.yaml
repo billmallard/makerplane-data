@@ -1,0 +1,18 @@
+format: makerplane.instrument/1
+type: user.test_dial
+label: Test dial
+family: scale_gauge
+options:
+  - {name: dbkey, kind: fixkey, default: OILP1, label: Oil pressure key}
+  - {name: show_readout, kind: boolean, default: true}
+  - {name: face, kind: color, default: surface.base, token: surface.base, label: Face}
+inputs:
+  value: {option: dbkey}
+canvas: {width: 200, height: 200}
+scale:
+  input: value
+  range: {from: 0, to: 100}
+  angle: {start: -135, sweep: 270}
+draw:
+  - circle: {cx: 100, cy: 100, r: 97, fill: face}
+  - pointer: {pivot: {x: 100, y: 100}, shape: [[-3, 10], [0, -80], [3, 10]], fill: ink.primary}
