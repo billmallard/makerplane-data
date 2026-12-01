@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 Bill Mallard
-"""AER-7024 (ADF2 twin of pyEfis#629, pyEfis PR #675): drive the REAL pyEfis
+"""AER-7024 (ADF2 twin of pyEfis#629, pyEfis PR #675 and its label follow-up,
+Bill 2026-12-01: OFF reads "n ADF OFF", ident alpha 205): drive the REAL pyEfis
 HSI through each bearing-pointer preview state the editor offers, and dump
 what it drew.
 
@@ -54,9 +55,8 @@ HEAD, VOR1, VOR2, ADF = 87.0, 30.0, 250.0, 95.0
 #: ADF1BRG failed in ANT and OFF). The names are the editor's
 #: HSI_BRG_PREVIEWS keys, plus nofreq (ADF1FREQ failed), two with the NDB
 #: behind (250, outside the arc's sector), where a valid needle drops its
-#: label but ANT, which has no needle, keeps it, and ANT and OFF with
-#: ADF1BRG's flags clean: the mode alone hides the needle and, for OFF,
-#: marks the label invalid.
+#: label but ANT, which has no needle, keeps it (OFF is not exempted), and
+#: ANT and OFF with ADF1BRG's flags clean: the mode alone hides the needle.
 STATES = (
     ("on", 2, 209.0, False, ADF, True),
     ("nostation", 2, 400.0, True, ADF, True),
@@ -65,6 +65,7 @@ STATES = (
     ("nofreq", 2, None, False, ADF, True),
     ("on_aft", 2, 209.0, False, 250.0, True),
     ("ant_aft", 1, 209.0, False, 250.0, True),
+    ("off_aft", 0, 209.0, False, 250.0, True),
     ("ant_flagless", 1, 209.0, False, ADF, False),
     ("off_flagless", 0, 209.0, False, ADF, False),
 )

@@ -40,7 +40,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -133,7 +133,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -172,21 +172,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -277,7 +268,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -328,7 +319,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -372,6 +363,48 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       },
       {
@@ -379,7 +412,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -418,21 +451,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -591,12 +615,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -760,6 +784,47 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       }
      ],
@@ -796,12 +861,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -850,7 +915,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -943,7 +1008,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -982,21 +1047,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -1119,7 +1175,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -1129,6 +1185,38 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -1170,7 +1258,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -1209,21 +1297,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -1382,12 +1461,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -1533,6 +1612,37 @@
      "src": 0
     },
     "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
      "label": [
       {
        "rgba": [
@@ -1577,12 +1687,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -1631,7 +1741,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -1724,7 +1834,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -1763,21 +1873,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -1868,7 +1969,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -1919,7 +2020,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -1963,6 +2064,48 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       },
       {
@@ -1970,7 +2113,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -2009,21 +2152,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -2182,12 +2316,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -2351,6 +2485,47 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       }
      ],
@@ -2387,12 +2562,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -2441,7 +2616,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -2534,7 +2709,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -2573,21 +2748,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -2710,7 +2876,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -2720,6 +2886,38 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -2761,7 +2959,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -2800,21 +2998,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -2973,12 +3162,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -3124,6 +3313,37 @@
      "src": 0
     },
     "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
      "label": [
       {
        "rgba": [
@@ -3168,12 +3388,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -3222,7 +3442,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -3315,7 +3535,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -3354,21 +3574,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -3459,7 +3670,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -3510,7 +3721,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -3554,6 +3765,48 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       },
       {
@@ -3561,7 +3814,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -3600,21 +3853,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -3773,12 +4017,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -3942,6 +4186,47 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       }
      ],
@@ -3978,12 +4263,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -4032,7 +4317,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -4125,7 +4410,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -4164,21 +4449,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -4301,7 +4577,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -4311,6 +4587,38 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -4352,7 +4660,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -4391,21 +4699,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -4564,12 +4863,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -4715,6 +5014,37 @@
      "src": 0
     },
     "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
      "label": [
       {
        "rgba": [
@@ -4759,12 +5089,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -4813,7 +5143,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -4906,7 +5236,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -4945,21 +5275,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -5050,7 +5371,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5101,7 +5422,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5145,6 +5466,48 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       },
       {
@@ -5152,7 +5515,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5191,21 +5554,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -5364,12 +5718,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -5533,6 +5887,47 @@
         255,
         255
        ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "2 ANT 209"
       }
      ],
@@ -5569,12 +5964,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -5623,7 +6018,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5716,7 +6111,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5755,21 +6150,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -5892,7 +6278,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5902,6 +6288,38 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -5943,7 +6361,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -5982,21 +6400,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -6155,12 +6564,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -6306,6 +6715,37 @@
      "src": 0
     },
     "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
      "label": [
       {
        "rgba": [
@@ -6350,12 +6790,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -6389,7 +6829,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -6482,7 +6922,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -6521,21 +6961,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -6626,7 +7057,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -6677,7 +7108,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -6721,6 +7152,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -6728,7 +7201,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -6767,21 +7240,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -6940,12 +7404,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -7109,6 +7573,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -7145,12 +7650,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -7199,7 +7704,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -7272,7 +7777,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -7301,21 +7806,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -7408,7 +7904,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -7423,6 +7919,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -7449,7 +7967,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -7478,21 +7996,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -7611,12 +8120,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -7722,6 +8231,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -7756,12 +8286,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -7800,7 +8330,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -7893,7 +8423,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -7932,21 +8462,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -8037,7 +8558,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8088,7 +8609,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8132,6 +8653,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -8139,7 +8702,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8178,21 +8741,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -8351,12 +8905,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -8520,6 +9074,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -8556,12 +9151,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -8610,7 +9205,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8683,7 +9278,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8712,21 +9307,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -8819,7 +9405,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8834,6 +9420,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -8860,7 +9468,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -8889,21 +9497,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -9022,12 +9621,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -9133,6 +9732,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -9167,12 +9787,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -9211,7 +9831,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -9304,7 +9924,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -9343,21 +9963,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -9448,7 +10059,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -9499,7 +10110,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -9543,6 +10154,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -9550,7 +10203,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -9589,21 +10242,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -9762,12 +10406,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -9931,6 +10575,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -9967,12 +10652,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -10021,7 +10706,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10094,7 +10779,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10123,21 +10808,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -10230,7 +10906,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10245,6 +10921,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -10271,7 +10969,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10300,21 +10998,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -10433,12 +11122,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -10544,6 +11233,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -10578,12 +11288,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -10622,7 +11332,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10715,7 +11425,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10754,21 +11464,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -10859,7 +11560,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10910,7 +11611,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -10954,6 +11655,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -10961,7 +11704,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -11000,21 +11743,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -11173,12 +11907,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -11342,6 +12076,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -11378,12 +12153,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -11432,7 +12207,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -11505,7 +12280,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -11534,21 +12309,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -11641,7 +12407,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -11656,6 +12422,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -11682,7 +12470,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -11711,21 +12499,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -11844,12 +12623,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -11955,6 +12734,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -11989,12 +12789,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -12033,7 +12833,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12057,7 +12857,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12135,7 +12935,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12159,7 +12959,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12183,21 +12983,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -12207,21 +12998,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -12297,7 +13079,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12321,7 +13103,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12357,7 +13139,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12381,7 +13163,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12410,6 +13192,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -12417,7 +13241,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12441,7 +13265,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12465,21 +13289,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -12489,21 +13304,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -12647,12 +13453,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -12662,12 +13468,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -12816,6 +13622,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -12852,12 +13699,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -12867,12 +13714,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -12906,7 +13753,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -12930,7 +13777,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13008,7 +13855,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13032,7 +13879,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13056,21 +13903,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -13080,21 +13918,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -13192,7 +14021,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13216,7 +14045,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13226,6 +14055,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -13252,7 +14103,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13276,7 +14127,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13300,21 +14151,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -13324,21 +14166,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -13482,12 +14315,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -13497,12 +14330,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -13623,6 +14456,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -13667,12 +14521,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -13682,12 +14536,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -13721,7 +14575,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13745,7 +14599,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13823,7 +14677,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13847,7 +14701,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -13871,21 +14725,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -13895,21 +14740,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -13985,7 +14821,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14009,7 +14845,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14045,7 +14881,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14069,7 +14905,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14098,6 +14934,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -14105,7 +14983,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14129,7 +15007,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14153,21 +15031,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -14177,21 +15046,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -14335,12 +15195,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -14350,12 +15210,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -14504,6 +15364,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -14540,12 +15441,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -14555,12 +15456,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -14594,7 +15495,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14618,7 +15519,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14696,7 +15597,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14720,7 +15621,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14744,21 +15645,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -14768,21 +15660,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -14880,7 +15763,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14904,7 +15787,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14914,6 +15797,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -14940,7 +15845,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14964,7 +15869,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -14988,21 +15893,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -15012,21 +15908,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -15170,12 +16057,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -15185,12 +16072,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -15311,6 +16198,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -15355,12 +16263,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -15370,12 +16278,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -15409,7 +16317,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15433,7 +16341,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15511,7 +16419,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15535,7 +16443,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15559,21 +16467,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -15583,21 +16482,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -15673,7 +16563,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15697,7 +16587,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15733,7 +16623,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15757,7 +16647,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15786,6 +16676,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -15793,7 +16725,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15817,7 +16749,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -15841,21 +16773,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -15865,21 +16788,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -16023,12 +16937,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -16038,12 +16952,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -16192,6 +17106,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -16228,12 +17183,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -16243,12 +17198,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -16282,7 +17237,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16306,7 +17261,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16384,7 +17339,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16408,7 +17363,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16432,21 +17387,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -16456,21 +17402,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -16568,7 +17505,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16592,7 +17529,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16602,6 +17539,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -16628,7 +17587,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16652,7 +17611,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -16676,21 +17635,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -16700,21 +17650,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -16858,12 +17799,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -16873,12 +17814,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -16999,6 +17940,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -17043,12 +18005,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -17058,12 +18020,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -17097,7 +18059,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17121,7 +18083,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17199,7 +18161,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17223,7 +18185,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17247,21 +18209,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -17271,21 +18224,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -17361,7 +18305,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17385,7 +18329,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17421,7 +18365,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17445,7 +18389,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17474,6 +18418,48 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       },
       {
@@ -17481,7 +18467,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17505,7 +18491,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17529,21 +18515,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -17553,21 +18530,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -17711,12 +18679,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -17726,12 +18694,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -17880,6 +18848,47 @@
         255,
         255
        ],
+       "text": "1 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
        "text": "1 ANT 209"
       }
      ],
@@ -17916,12 +18925,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -17931,12 +18940,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -17970,7 +18979,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -17994,7 +19003,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18072,7 +19081,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18096,7 +19105,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18120,21 +19129,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -18144,21 +19144,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -18256,7 +19247,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18280,7 +19271,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18290,6 +19281,28 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -18316,7 +19329,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18340,7 +19353,7 @@
         0,
         255,
         255,
-        150
+        205
        ],
        "text": "HGT"
       }
@@ -18364,21 +19377,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -18388,21 +19392,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
-      },
-      {
-       "rgba": [
-        255,
-        150,
-        0,
-        150
-       ],
-       "text": "HGT"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -18546,12 +19541,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -18561,12 +19556,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -18687,6 +19682,27 @@
    },
    "pointers": {
     "1": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 4
+    }
+   },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "adf1",
+    "bearing2_source": "adf1",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
      "label": [
       {
        "rgba": [
@@ -18731,12 +19747,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "1 ADF 209 X"
+       "text": "1 ADF OFF"
       }
      ],
      "needle": false,
@@ -18746,12 +19762,12 @@
      "label": [
       {
        "rgba": [
-        255,
-        150,
         0,
+        255,
+        255,
         255
        ],
-       "text": "2 ADF 209 X"
+       "text": "2 ADF OFF"
       }
      ],
      "needle": false,
@@ -19094,6 +20110,48 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -19464,6 +20522,47 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -19761,6 +20860,38 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -20041,6 +21172,37 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "top_panel"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -20408,6 +21570,48 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -20778,6 +21982,47 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -21075,6 +22320,38 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -21355,6 +22632,37 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "corners"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -21722,6 +23030,48 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -22092,6 +23442,47 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -22389,6 +23780,38 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -22669,6 +24092,37 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "split"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -23036,6 +24490,48 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -23406,6 +24902,47 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "heading_up",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 VOR2"
+      }
+     ],
+     "needle": true,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -23703,6 +25240,38 @@
      "src": 1
     }
    },
+   "state": "off_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "navaid_db_path": "navaids.sqlite",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
    "state": "ant_flagless"
   },
   {
@@ -23953,6 +25522,37 @@
     }
    },
    "state": "ant_aft"
+  },
+  {
+   "options": {
+    "bearing1_source": "vor1",
+    "bearing2_source": "vor2",
+    "orientation": "arc",
+    "readout_layout": "none"
+   },
+   "pointers": {
+    "1": {
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 VOR1"
+      }
+     ],
+     "needle": true,
+     "src": 0
+    },
+    "2": {
+     "label": [],
+     "needle": false,
+     "src": 1
+    }
+   },
+   "state": "off_aft"
   },
   {
    "options": {
@@ -24017,6 +25617,6 @@
    "state": "off_flagless"
   }
  ],
- "pyefis_commit": "909fc89e6af168c6fb60c7426ffe1826bc1b69b7",
+ "pyefis_commit": "fffe831757b009adb12a424a52ec68b587911e56",
  "size": 425
 }

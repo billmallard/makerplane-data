@@ -1354,21 +1354,23 @@ function buildHSI(inst, brgPreview) {
     return Number.isInteger(f) ? String(f) : f.toFixed(1);
   };
   // Twin of HSI._bearing_corner_label for a pointer that is on: [text,
-  // invalid, ident]. "1 VOR1"; "2 ADF 209", "2 ANT 209" in ANT (the pilot's
-  // choice, never invalid); a trailing " X" when BRGn is invalid or the ADF
-  // is OFF. The ident is the looked-up NDB's (HSI._bearing_ident), drawn
-  // after the X.
+  // invalid, ident]. "1 VOR1"; "2 ADF 209", "2 ANT 209" in ANT; a trailing
+  // " X" when BRGn is invalid. ANT and OFF are the pilot's choice, never
+  // invalid; OFF reads "2 ADF OFF", no frequency and no ident (Bill,
+  // 2026-12-01). The ident is the looked-up NDB's (HSI._bearing_ident),
+  // drawn after the X.
   const brgOnLabel = (n) => {
     if (!isAdf(n)) return [`${n} VOR${n}`, false, ""];
+    if (adf.mode === ADFMODE_OFF) return [`${n} ADF OFF`, false, ""];
     const ant = brgInAnt(n);
-    const invalid = !ant && (!adf.valid || adf.mode === ADFMODE_OFF);
+    const invalid = !ant && !adf.valid;
     const txt = `${n} ${ant ? "ANT" : "ADF"} ${adfFreqText()}`;
     // No ident without a pack (navaid_db_path) or a known frequency.
     const ident = o.navaid_db_path && adfFreqText() !== "---" ? (adf.ident || "") : "";
     return [invalid ? txt + " X" : txt, invalid, ident];
   };
-  // Opacity of the looked-up ident (HSI._IDENT_ALPHA, 150 of 255).
-  const IDENT_ALPHA = 150 / 255;
+  // Opacity of the looked-up ident (HSI._IDENT_ALPHA, 205 of 255).
+  const IDENT_ALPHA = 205 / 255;
   // The widget's fontSize in this viewBox: its top panel is 12.5 fontSize
   // wide (_draw_readouts), and the twin's panel is 44.
   const FS = 44 / 12.5;
@@ -1459,8 +1461,9 @@ function buildHSI(inst, brgPreview) {
   // amber #ff9600 when invalid, with an ADF's ident after it in the same
   // colour at IDENT_ALPHA (_draw_bearing_corner_label). In arc view a valid
   // pointer whose needle is outside the sector drops its label, except in
-  // ANT, which has no needle to outlive (_draw_arc_source_labels): `shown`
-  // is the arc's sector test, absent on the rose.
+  // ANT, which has no needle to outlive (_draw_arc_source_labels; OFF is not
+  // exempted there, so its label drops too): `shown` is the arc's sector
+  // test, absent on the rose.
   const bearingCorners = (shown) => {
     const fs = FS * 0.85, y = layout === "split" ? 86 : 100 - FS * 0.5;
     const corner = (n, fill, body) => n === 1
