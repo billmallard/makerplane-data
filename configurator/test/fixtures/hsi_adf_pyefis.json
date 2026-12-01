@@ -1211,7 +1211,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -1612,7 +1622,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -2912,7 +2932,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -3313,7 +3343,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -4613,7 +4653,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -5014,7 +5064,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -6314,7 +6374,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -6715,7 +6785,17 @@
      "src": 0
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -7930,7 +8010,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -8231,7 +8321,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -9431,7 +9531,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -9732,7 +9842,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -10932,7 +11052,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -11233,7 +11363,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -12433,7 +12573,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -12734,7 +12884,17 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
@@ -14066,12 +14226,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -14456,12 +14636,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -15808,12 +16008,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -16198,12 +16418,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -17550,12 +17790,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -17940,12 +18200,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -19292,12 +19572,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -19682,12 +19982,32 @@
    },
    "pointers": {
     "1": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "1 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     },
     "2": {
-     "label": [],
+     "label": [
+      {
+       "rgba": [
+        0,
+        255,
+        255,
+        255
+       ],
+       "text": "2 ADF OFF"
+      }
+     ],
      "needle": false,
      "src": 4
     }
@@ -25617,6 +25937,6 @@
    "state": "off_flagless"
   }
  ],
- "pyefis_commit": "fffe831757b009adb12a424a52ec68b587911e56",
+ "pyefis_commit": "394b3783a47c98d852fe6666b63aff644b36fdf1",
  "size": 425
 }

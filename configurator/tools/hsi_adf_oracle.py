@@ -55,7 +55,7 @@ HEAD, VOR1, VOR2, ADF = 87.0, 30.0, 250.0, 95.0
 #: ADF1BRG failed in ANT and OFF). The names are the editor's
 #: HSI_BRG_PREVIEWS keys, plus nofreq (ADF1FREQ failed), two with the NDB
 #: behind (250, outside the arc's sector), where a valid needle drops its
-#: label but ANT, which has no needle, keeps it (OFF is not exempted), and
+#: label but ANT and OFF, which have no needle, keep it, and
 #: ANT and OFF with ADF1BRG's flags clean: the mode alone hides the needle.
 STATES = (
     ("on", 2, 209.0, False, ADF, True),
