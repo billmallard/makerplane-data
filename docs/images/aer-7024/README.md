@@ -4,11 +4,11 @@
 Evidence for the configurator twin of pyEfis#629: pyEfis PR #675 (merged as
 `9361436d`) plus its label follow-up, pyEfis PR #689 (Bill, 2026-12-01: OFF
 reads `n ADF OFF` in cyan, ident at alpha 205), rendered from #689's head
-`aab4b869`.
+`0137f92b`, after pyEfis HSIO1 (#696) made the HSI heading-up only.
 
 - `sheet_1x.png`: rows are the four states the editor's "Preview bearing
   pointers as" control offers (ADF receiving, no station, ANT, OFF). Columns
-  are device then twin, heading_up, then device then twin, arc. Every cell is
+  are device, then twin. Every cell is
   `top_panel`, pointer 1 on VOR1, pointer 2 on the ADF (`bearing2_source:
   adf1`), `navaid_db_path` set, both pointers stepped on (BOTH).
 - `labels_zoom4x.png`: the pointer-2 label in each state, device above twin,
