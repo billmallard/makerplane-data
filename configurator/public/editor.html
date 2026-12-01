@@ -449,6 +449,7 @@ const state = {
   shippedTypes: null,
   described: {},
   describedPreview: "live",
+  hsiBrgPreview: "boot",
   describedRefusal: "",
   screen: { width: 1280, height: 800, inches: 10.1 },  // device physical display (shared by all screens)
   // A device can hold several screens (PFD / EMS / RADIO ...) the pilot switches
@@ -1250,6 +1251,34 @@ function buildHeadingTape(inst) {
   return wrap;
 }
 
+// The HSI's bearing-pointer preview states (ADF2, pyEfis#629): at boot every
+// pointer is Off, so the receiver states are only visible with the pointers
+// stepped on. Each sets buildHSI's `brgPreview`; the ADF samples match the
+// pyEfis evidence renders (Hunter Liggett NDB, HGT, 209 kHz; a 400 kHz
+// detune hears nothing, so ADF1BRG is invalid and no NDB is found). In ANT
+// and OFF fix-gateway fails ADF1BRG, as the receiver measures no bearing.
+const HSI_BRG_PREVIEWS = {
+  boot: null,
+  on: { on: true },
+  nostation: { on: true, adf: { freq: 400, valid: false, ident: "" } },
+  ant: { on: true, adf: { mode: 1, valid: false } },
+  off: { on: true, adf: { mode: 0, valid: false } },
+};
+const HSI_BRG_PREVIEW_LABELS = [["boot", "At boot (all Off)"], ["on", "On, ADF receiving"],
+  ["nostation", "On, ADF no station"], ["ant", "On, ADF in ANT"], ["off", "On, ADF switched OFF"]];
+
+function hsiBrgPreviewControl() {
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview bearing pointers as" }));
+  const ps = document.createElement("select");
+  for (const [v, t] of HSI_BRG_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
+  ps.value = state.hsiBrgPreview;
+  ps.title = "Canvas preview only; not saved. The device boots with every pointer Off.";
+  ps.addEventListener("change", () => { state.hsiBrgPreview = ps.value; renderCanvas(); });
+  pv.appendChild(ps);
+  return pv;
+}
+
 // Horizontal situation indicator -- faithful to the pyEfis HSI widget: a
 // rotating compass card (ticks + labels), a small selected-course pointer
 // (course_color, driven by COURSE), fixed yellow lubber index marks, the
@@ -1259,7 +1288,7 @@ function buildHeadingTape(inst) {
 // nav source -- the preview shows a GPS source (magenta); a VOR/LOC source uses
 // vloc_color (green). Off, the needles use needle_color. Reflects fg_color,
 // bg_opacity and the cdi/gsi toggles.
-function buildHSI(inst) {
+function buildHSI(inst, brgPreview) {
   // Twin of the pyEfis HSI (P5a redesign). Faithful to the widget: rotating card
   // (heading-up) with UPRIGHT numerals, tick weight/length hierarchy, a top
   // lubber triangle (no yellow cardinal marks), a centre aircraft symbol,
@@ -1286,17 +1315,65 @@ function buildHSI(inst) {
   // available; at run time each starts Off until the pilot steps it on, so
   // the preview shows the panel as it boots: no needles, the BRG tab reading
   // NONE (or the corner labels reading OFF). brgOn twins HSI._brgOn at boot.
-  // Each pointer has one fixed source (HSIBRG4, pyEfis#504): 1 is VOR1, 2 is
-  // VOR2, as BRGnSRC values (HSI._BEARING_SOURCE). A pointer whose source is
-  // the CDI's is not offered (_bearing_offered). The preview's CDI is GPS
+  // Each pointer has one fixed source (HSIBRG4, pyEfis#504), set by the
+  // bearingN_source installation option (ADF2, pyEfis#629): pointer 1 is VOR1
+  // or the ADF, pointer 2 is VOR2 or the ADF, as BRGnSRC values -- twin of
+  // HSI._bearing_source (anything else falls back to the pointer's VOR). A
+  // pointer whose source is the CDI's is not offered (_bearing_offered); an
+  // ADF never drives the CDI, so it always is. The preview's CDI is GPS
   // (cdiSrc, NAVSRC 2), so today both are always offered.
+  // `brgPreview` (HSI_BRG_PREVIEWS, the "Preview bearing pointers as"
+  // control, not saved) turns every offered pointer on and sets the ADF
+  // receiver's sample state; absent, the preview is the panel at boot.
   const bearingC = o.bearing_color || "#00ffff";
   const brg1 = 30, brg2 = 250;                             // sample values
   const cdiSrc = 2;
-  const BEARING_SOURCE = { 1: 0, 2: 1 };
+  const BRGSRC_ADF = 4;
+  const BEARING_SOURCE_OPTIONS = { 1: { vor1: 0, adf1: BRGSRC_ADF }, 2: { vor2: 1, adf1: BRGSRC_ADF } };
+  const BEARING_SOURCE = Object.fromEntries([1, 2].map((n) => [n,
+    BEARING_SOURCE_OPTIONS[n][String(o[`bearing${n}_source`] ?? "").trim().toLowerCase()] ?? n - 1]));
+  const isAdf = (n) => BEARING_SOURCE[n] === BRGSRC_ADF;
   const brgAvail = [1, 2].filter((n) => o[`bearing${n}_enabled`]);
-  const brgOffered = brgAvail.filter((n) => BEARING_SOURCE[n] !== cdiSrc);
+  const brgOffered = brgAvail.filter((n) => isAdf(n) || BEARING_SOURCE[n] !== cdiSrc);
   const brgOn = { 1: false, 2: false };
+  if (brgPreview && brgPreview.on) for (const n of brgOffered) brgOn[n] = true;
+  // The ADF receiver (ADF1BRG / ADF1FREQ / ADF1MODE): one bearing for any
+  // pointer on the ADF, a few degrees right of the nose as in the pyEfis
+  // evidence renders. Modes: 0 OFF, 1 ANT, 2 ADF, 3 BFO.
+  const adf = { brg: 95, valid: true, freq: 209, mode: 2, ident: "HGT", ...(brgPreview && brgPreview.adf) };
+  const ADFMODE_OFF = 0, ADFMODE_ANT = 1;
+  const brgSample = (n) => isAdf(n) ? adf.brg : n === 1 ? brg1 : brg2;
+  // Twin of HSI._bearing_adf_no_bearing: an ADF in ANT or OFF, the pilot's
+  // selections that measure no bearing -- a readout, never a needle.
+  const brgNoBearing = (n) => isAdf(n) && (adf.mode === ADFMODE_ANT || adf.mode === ADFMODE_OFF);
+  const brgInAnt = (n) => isAdf(n) && adf.mode === ADFMODE_ANT;
+  // Twin of HSI._bearing_visible: on, BRGn valid, and an ADF neither OFF
+  // nor in ANT (neither measures a bearing). The preview's VORs are valid.
+  const brgVisible = (n) => brgOn[n] && (!isAdf(n) || (adf.valid && adf.mode !== ADFMODE_OFF && adf.mode !== ADFMODE_ANT));
+  // Twin of HSI._adf_freq_text: the 0.5 kHz step, whole when whole.
+  const adfFreqText = () => {
+    if (adf.freq == null || !Number.isFinite(Number(adf.freq))) return "---";
+    const f = Math.round(Number(adf.freq) * 2) / 2;
+    return Number.isInteger(f) ? String(f) : f.toFixed(1);
+  };
+  // Twin of HSI._bearing_corner_label for a pointer that is on: [text,
+  // invalid, ident]. "1 VOR1"; "2 ADF 209", "2 ANT 209" in ANT; a trailing
+  // " X" when BRGn is invalid. ANT and OFF are the pilot's choice, never
+  // invalid; OFF reads "2 ADF OFF", no frequency and no ident (Bill,
+  // 2026-12-01). The ident is the looked-up NDB's (HSI._bearing_ident),
+  // drawn after the X.
+  const brgOnLabel = (n) => {
+    if (!isAdf(n)) return [`${n} VOR${n}`, false, ""];
+    if (adf.mode === ADFMODE_OFF) return [`${n} ADF OFF`, false, ""];
+    const ant = brgInAnt(n);
+    const invalid = !ant && !adf.valid;
+    const txt = `${n} ${ant ? "ANT" : "ADF"} ${adfFreqText()}`;
+    // No ident without a pack (navaid_db_path) or a known frequency.
+    const ident = o.navaid_db_path && adfFreqText() !== "---" ? (adf.ident || "") : "";
+    return [invalid ? txt + " X" : txt, invalid, ident];
+  };
+  // Opacity of the looked-up ident (HSI._IDENT_ALPHA, 205 of 255).
+  const IDENT_ALPHA = 205 / 255;
   // The widget's fontSize in this viewBox: its top panel is 12.5 fontSize
   // wide (_draw_readouts), and the twin's panel is 44.
   const FS = 44 / 12.5;
@@ -1383,12 +1460,24 @@ function buildHSI(inst) {
   // only where no BRG tab carries the state: under `top_panel` the corners
   // stay clear. Font 0.85 fontSize at 3% / 97% of the width; in `split` the
   // baseline rises to clear the CRS/HDG boxes (_bearing_label_baseline).
-  const bearingCorners = () => {
-    if (layout === "top_panel") return "";
+  // A pointer that is on carries its source in every layout (brgOnLabel),
+  // amber #ff9600 when invalid, with an ADF's ident after it in the same
+  // colour at IDENT_ALPHA (_draw_bearing_corner_label). In arc view a valid
+  // pointer whose needle is outside the sector drops its label, except in
+  // ANT and OFF, which have no needle to outlive (_draw_arc_source_labels):
+  // `shown` is the arc's sector test, absent on the rose.
+  const bearingCorners = (shown) => {
     const fs = FS * 0.85, y = layout === "split" ? 86 : 100 - FS * 0.5;
-    return brgOffered.filter((n) => !brgOn[n]).map((n) => n === 1
-      ? `<text x="3" y="${y}" fill="${bearingC}" font-size="${fs}">1 OFF</text>`
-      : `<text x="97" y="${y}" text-anchor="end" fill="${bearingC}" font-size="${fs}">2 OFF</text>`).join("");
+    const corner = (n, fill, body) => n === 1
+      ? `<text x="3" y="${y}" fill="${fill}" font-size="${fs}">${body}</text>`
+      : `<text x="97" y="${y}" text-anchor="end" fill="${fill}" font-size="${fs}">${body}</text>`;
+    return brgOffered.map((n) => {
+      if (!brgOn[n]) return layout === "top_panel" ? "" : corner(n, bearingC, `${n} OFF`);
+      const [txt, invalid, ident] = brgOnLabel(n);
+      if (shown && !invalid && !brgNoBearing(n) && !shown(brgSample(n))) return "";
+      const fill = invalid ? "#ff9600" : bearingC;
+      return corner(n, fill, ident ? `${txt} <tspan fill-opacity="${IDENT_ALPHA}">${ident}</tspan>` : txt);
+    }).join("");
   };
 
   // Static-element drop shadow (AER-393, lockstep with AER-392's shipped
@@ -1520,8 +1609,8 @@ function buildHSI(inst) {
       return g;
     };
     let abp = "";
-    if (brgOn[1]) abp += abn(brg1, false, bearingC);
-    if (brgOn[2]) abp += abn(brg2, true, bearingC);
+    if (brgVisible(1)) abp += abn(brgSample(1), false, bearingC);
+    if (brgVisible(2)) abp += abn(brgSample(2), true, bearingC);
     // Course pointer + lateral CDI from ownship (in-sector).
     let acourse = "";
     if (o.cdi_enabled !== false && inSec(course)) {
@@ -1586,7 +1675,7 @@ function buildHSI(inst) {
       : aPanel ? navTab(aPanel.px, aPanel.py, aPanel.ph, PANEL_RR, navColor, "GPS")
       : `<text x="4" y="${TOPY - 3}" fill="${navColor}" font-size="7" font-weight="600">GPS</text>`;
     const abtab = aPanel ? bearingTab(aPanel.px + aPanel.pw, aPanel.py, aPanel.ph, PANEL_RR, 0.5) : "";
-    const ablab = bearingCorners();
+    const ablab = bearingCorners(inSec);
     return svgFromString(`
 <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="gauge-svg" font-family="${font}">
   ${aticks}
@@ -1744,8 +1833,8 @@ function buildHSI(inst) {
     return g;
   };
   let bpointers = "";
-  if (brgOn[1]) bpointers += _bearingNeedle(brg1, false, bearingC);
-  if (brgOn[2]) bpointers += _bearingNeedle(brg2, true, bearingC);
+  if (brgVisible(1)) bpointers += _bearingNeedle(brgSample(1), false, bearingC);
+  if (brgVisible(2)) bpointers += _bearingNeedle(brgSample(2), true, bearingC);
   const blabels = bearingCorners();
   // Integral readouts: one sectioned panel (top_panel) or boxes (corners/split).
   const roBox = (x, y, w, h, label, value, color) =>
@@ -3649,7 +3738,7 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
     } else if (inst.type === "heading_tape") {
       el.appendChild(buildHeadingTape(inst));
     } else if (inst.type === "horizontal_situation_indicator") {
-      el.appendChild(buildHSI(inst));
+      el.appendChild(buildHSI(inst, HSI_BRG_PREVIEWS[state.hsiBrgPreview]));
     } else if (inst.type === "airspeed_dial") {
       el.appendChild(buildAirspeedDial(inst));
     } else if (inst.type === "altimeter_dial") {
@@ -4331,6 +4420,7 @@ function renderProps() {
     }
   }
   if (meta.described) p.appendChild(describedPreviewControl());
+  if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
   if (knobCapable(inst)) renderKnobInstrument(p, inst);
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
