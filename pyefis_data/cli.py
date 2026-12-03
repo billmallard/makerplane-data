@@ -677,6 +677,12 @@ def _report_aircraft_ini(ini: dict) -> None:
         if ini.get("cylinders"):
             print(f"set fix-gateway's cylinder count to {ini['cylinders']} "
                   f"(database/variables.yaml c)")
+        kept = ini.get("cylinders_kept")
+        if kept:
+            print(f"kept fix-gateway's cylinder count at {kept['c']} (the profile has "
+                  f"{kept['profile']}): this fix-gateway would fail on a plugin write "
+                  f"past the lower count. Update fix-gateway, then run "
+                  f"`pyefis-data config-pull --maintenance` again", file=sys.stderr)
     if ini.get("state") == "pending":
         print(f"aircraft.ini (sha256 {sha}) is staged; fix-gateway restarts only in "
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
