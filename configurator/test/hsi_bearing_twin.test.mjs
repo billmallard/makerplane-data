@@ -51,7 +51,7 @@ const TAB_LABELS = ["NONE", "BRG 1", "BRG 2", "BOTH"];
 const tabTexts = (svg) => texts(svg).filter((t) => TAB_LABELS.includes(t.text));
 const navTabText = (svg) => texts(svg).find((t) => t.text === "GPS" && t.anchor === "middle");
 const cornerTexts = (svg) => texts(svg).filter((t) => /^[12] /.test(t.text));
-// The twin's panel rect (segPanel / arc inline rect share the literal).
+// The twin's panel rect.
 function panel(svg) {
   const m = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="1\.4" fill="rgba\(0,0,0,0\.62\)"/);
   return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] };
@@ -132,12 +132,10 @@ for (const [name, cfg] of Object.entries(ORACLE.configs)) {
   });
 }
 
-test("no bearing needle is drawn at boot, in either orientation", () => {
-  for (const orientation of ["heading_up", "arc"]) {
-    const svg = render({ orientation, bearing1_enabled: true, bearing2_enabled: true, bearing_color: "#123456" });
-    assert.doesNotMatch(svg, /stroke="#123456" stroke-width="[\d.]+" stroke-linecap="round"/, orientation);
-    assert.doesNotMatch(svg, /#00ff00/, `${orientation}: nothing source-green from a bearing pointer`);
-  }
+test("no bearing needle is drawn at boot", () => {
+  const svg = render({ bearing1_enabled: true, bearing2_enabled: true, bearing_color: "#123456" });
+  assert.doesNotMatch(svg, /stroke="#123456" stroke-width="[\d.]+" stroke-linecap="round"/);
+  assert.doesNotMatch(svg, /#00ff00/, "nothing source-green from a bearing pointer");
 });
 
 test("bearing_color drives the tab and the corner labels, not the source colour", () => {
