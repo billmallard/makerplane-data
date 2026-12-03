@@ -324,6 +324,35 @@ def test_dry_run_names_each_line_fixgw_would_refuse(fake_fixgw, tmp_path):
     assert "bad.ini:3: TACH1.Max = 2700.5 (ValueError" in why
 
 
+def test_dry_run_expands_a_templated_key_as_fixgw_does(fake_fixgw, tmp_path):
+    # fix-gateway#199: load_init_file expands CHTec over variables.yaml before
+    # writing, and the stock default.ini has such lines (the bench Pi's does).
+    # A dry run writing the raw key refused every aircraft.ini on that device.
+    (fake_fixgw / "database").mkdir()
+    (fake_fixgw / "database" / "variables.yaml").write_text("variables:\n  c: 4\n")
+    with open(fake_fixgw / "database.yaml", "a") as f:
+        f.write("CHT1c.Max float\n")
+    (fake_fixgw / "init_data" / "default.ini").write_text("CHT1c.Max = 315.5\n")
+    db = fake_fixgw.parent / "site" / "fixgw" / "database.py"
+    db.write_text(db.read_text() + textwrap.dedent('''\
+        def expand_key(key):
+            name, dot, aux = key.partition(".")
+            if not name[-1].islower():
+                return [key]
+            v = os.path.join(_cfg, "database", "variables.yaml")
+            with open(v) as fh:
+                n = yaml.safe_load(fh)["variables"][name[-1]]
+            return [name[:-1] + str(i + 1) + dot + aux for i in range(n)]
+        '''))
+    db.write_text(db.read_text().replace("def init(f):\n", "def init(f):\n    global _cfg\n    _cfg = os.path.dirname(f)\n"))
+    staged = tmp_path / "ok.ini"
+    staged.write_text(_INI)
+    assert config_pull.validate_ini(fake_fixgw, staged) == (True, "")
+    staged.write_text(_INI + "CHT1c.Max = 300\nCHT15.Max = 300\n")
+    ok, why = config_pull.validate_ini(fake_fixgw, staged)
+    assert ok is False and "CHT15.Max = 300 (KeyError" in why and "CHT1c" not in why
+
+
 def test_dry_run_replaces_the_live_file_with_the_staged_one(fake_fixgw, tmp_path):
     (fake_fixgw / "init_data" / "aircraft.ini").write_text("NOPE.Max = 1\n")
     (fake_fixgw / "default.yaml").write_text(config_pull._enrol_ini(_MAIN))
