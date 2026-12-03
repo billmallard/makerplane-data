@@ -3161,21 +3161,29 @@
           "type": "boolean",
           "default": false
         },
-        "orientation": {
-          "type": "enum",
-          "default": "heading_up"
-        },
         "bearing1_enabled": {
           "type": "boolean",
           "default": false
+        },
+        "bearing1_source": {
+          "type": "enum",
+          "default": "vor1"
         },
         "bearing2_enabled": {
           "type": "boolean",
           "default": false
         },
+        "bearing2_source": {
+          "type": "enum",
+          "default": "vor2"
+        },
         "bearing_color": {
           "type": "color",
           "default": "#00ffff"
+        },
+        "navaid_db_path": {
+          "type": "string",
+          "default": ""
         }
       },
       "required_options": [],
@@ -3346,35 +3354,49 @@
           "label": "Drop shadow",
           "help": "soft drop shadow on the static elements -- the rose disc and the readout panel -- for a raised, layered look; off by default"
         },
-        "orientation": {
-          "type": "enum",
-          "default": "heading_up",
-          "label": "Orientation",
-          "enum": [
-            "heading_up",
-            "north_up",
-            "track_up",
-            "arc"
-          ],
-          "help": "compass presentation. heading_up/north_up/track_up show the full 360 rotating rose (today's look); arc shows an expanded forward ~120 sector (finer resolution on the tracked heading, decluttered of the rear rose)"
-        },
         "bearing1_enabled": {
           "type": "boolean",
           "default": false,
           "label": "Bearing pointer 1",
-          "help": "make the single-bar RMI bearing needle (BRG1) available. It points at VOR1 only (BRG1SRC). It starts Off; the BRG tab steps NONE, BRG 1, BRG 2, BOTH, skipping a pointer on the CDI's own source"
+          "help": "make the single-bar RMI bearing needle (BRG1) available. It points at its one source, VOR1 or the ADF (Bearing pointer 1 source). It starts Off; the BRG tab steps NONE, BRG 1, BRG 2, BOTH, skipping a pointer on the CDI's own source"
+        },
+        "bearing1_source": {
+          "type": "enum",
+          "default": "vor1",
+          "label": "Bearing pointer 1 source",
+          "enum": [
+            "vor1",
+            "adf1"
+          ],
+          "help": "what the single-bar pointer points at, fixed for this installation: VOR1 (NAV1), or ADF1 for an aircraft with an ADF. An ADF pointer's readout shows ADF, the tuned frequency and the NDB ident looked up from the navaid db (not decoded); ANT mode shows ANT and no needle"
         },
         "bearing2_enabled": {
           "type": "boolean",
           "default": false,
           "label": "Bearing pointer 2",
-          "help": "make the double-bar RMI bearing needle (BRG2) available. It points at VOR2 only (BRG2SRC). It starts Off; the BRG tab steps NONE, BRG 1, BRG 2, BOTH, skipping a pointer on the CDI's own source"
+          "help": "make the double-bar RMI bearing needle (BRG2) available. It points at its one source, VOR2 or the ADF (Bearing pointer 2 source). It starts Off; the BRG tab steps NONE, BRG 1, BRG 2, BOTH, skipping a pointer on the CDI's own source"
+        },
+        "bearing2_source": {
+          "type": "enum",
+          "default": "vor2",
+          "label": "Bearing pointer 2 source",
+          "enum": [
+            "vor2",
+            "adf1"
+          ],
+          "help": "what the double-bar pointer points at, fixed for this installation: VOR2 (NAV2), or ADF1 -- the usual choice for a panel with one NAV and one ADF"
         },
         "bearing_color": {
           "type": "color",
           "default": "#00ffff",
           "label": "Bearing pointer color",
           "help": "colour of both bearing needles, their labels and the BRG tab, whatever the source (source colour is the CDI's)"
+        },
+        "navaid_db_path": {
+          "type": "string",
+          "default": "",
+          "label": "Navaid db path",
+          "help": "navaids.sqlite (tools/build_navaid_db.py; on the Pi /data/makerplane-data/navaids/current/navaids.sqlite), for the ident of the NDB an ADF pointer is tuned to: the nearest NDB on that frequency within 75 NM. Empty: no ident is shown"
         }
       },
       "offscreen_renderable": true,
@@ -3483,6 +3505,18 @@
           "type": "fixkey",
           "default": ""
         },
+        "declutter": {
+          "type": "enum",
+          "default": 0
+        },
+        "declutter_key": {
+          "type": "fixkey",
+          "default": ""
+        },
+        "declutter_levels": {
+          "type": "string",
+          "default": ""
+        },
         "touch_gestures": {
           "type": "boolean",
           "default": true
@@ -3563,6 +3597,10 @@
           "type": "boolean",
           "default": true
         },
+        "roads_max_nm": {
+          "type": "number",
+          "default": 80.0
+        },
         "highway_db_path": {
           "type": "string",
           "default": ""
@@ -3579,6 +3617,10 @@
           "type": "boolean",
           "default": true
         },
+        "rivers_max_nm": {
+          "type": "number",
+          "default": 60.0
+        },
         "river_db_path": {
           "type": "string",
           "default": ""
@@ -3591,6 +3633,14 @@
           "type": "boolean",
           "default": true
         },
+        "airports_max_nm": {
+          "type": "number",
+          "default": 80.0
+        },
+        "airports_ident_max_nm": {
+          "type": "number",
+          "default": 40.0
+        },
         "nasr_db_path": {
           "type": "string",
           "default": ""
@@ -3599,13 +3649,33 @@
           "type": "boolean",
           "default": true
         },
+        "navaids_max_nm": {
+          "type": "number",
+          "default": 160.0
+        },
+        "navaids_freq_max_nm": {
+          "type": "number",
+          "default": 40.0
+        },
         "layer_fixes": {
           "type": "boolean",
           "default": false
         },
+        "fixes_max_nm": {
+          "type": "number",
+          "default": 20.0
+        },
         "layer_airways": {
           "type": "boolean",
           "default": false
+        },
+        "airways_max_nm": {
+          "type": "number",
+          "default": 160.0
+        },
+        "airways_label_max_nm": {
+          "type": "number",
+          "default": 80.0
         },
         "navaid_db_path": {
           "type": "string",
@@ -3615,9 +3685,29 @@
           "type": "boolean",
           "default": true
         },
+        "flight_plan_max_nm": {
+          "type": "number",
+          "default": 160.0
+        },
+        "flight_plan_ident_max_nm": {
+          "type": "number",
+          "default": 80.0
+        },
         "layer_traffic": {
           "type": "boolean",
           "default": true
+        },
+        "layer_nexrad": {
+          "type": "boolean",
+          "default": false
+        },
+        "nexrad_control": {
+          "type": "boolean",
+          "default": false
+        },
+        "nexrad_refresh_s": {
+          "type": "number",
+          "default": 15
         },
         "terrain_mode": {
           "type": "enum",
@@ -3743,6 +3833,34 @@
           "default": "",
           "label": "ND mode control key",
           "help": "optional FIX key that switches the ND mode at runtime (0=off, 1=expanded, 2=ctr). Empty = fixed"
+        },
+        "declutter": {
+          "type": "enum",
+          "default": 0,
+          "label": "Declutter level",
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "help": "0 = the map as configured; 1 hides roads and rivers; 2 also fixes and airways; 3 also navaids and airports. The route, traffic, terrain, radar and range rings stay. A layer that is off stays off at every level",
+          "bindable": {
+            "semantics": "enum",
+            "key_option": "declutter_key"
+          }
+        },
+        "declutter_key": {
+          "type": "fixkey",
+          "default": "",
+          "label": "Declutter control key",
+          "help": "optional FIX key that sets the declutter level at runtime (0-3; outside that is clamped). Empty = fixed"
+        },
+        "declutter_levels": {
+          "type": "string",
+          "default": "",
+          "label": "Declutter table override",
+          "help": "comma list of layer:level moving a layer in the declutter table, e.g. 'airports:2,roads:2'; level 0 = never hidden. The route, traffic and terrain cannot be moved"
         },
         "touch_gestures": {
           "type": "boolean",
@@ -3888,7 +4006,16 @@
           "type": "boolean",
           "default": true,
           "label": "Layer: roads",
-          "help": "roads from the highways pack, LOD by range: interstates when zoomed out (<=80 NM), arterials added as you zoom in (primary <=20 NM, secondary <=5 NM)"
+          "help": "roads from the highways pack, LOD by range: interstates when zoomed out (<= roads_max_nm), arterials added as you zoom in (trunk <=40 NM, primary <=20 NM, secondary <=5 NM)"
+        },
+        "roads_max_nm": {
+          "type": "number",
+          "default": 80.0,
+          "label": "Roads: max range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "roads hidden above this range; interstates alone draw from 40 NM out to it. The closer-in class bands do not move"
         },
         "highway_db_path": {
           "type": "string",
@@ -3914,6 +4041,15 @@
           "label": "Layer: rivers",
           "help": "rivers/waterways as lines from the rivers pack (#92), LOD by range: major rivers when zoomed out, canals and streams added close in"
         },
+        "rivers_max_nm": {
+          "type": "number",
+          "default": 60.0,
+          "label": "Rivers: max range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "rivers hidden above this range; major rivers alone draw from 25 NM out to it. The closer-in class bands do not move"
+        },
         "river_db_path": {
           "type": "string",
           "default": "",
@@ -3932,6 +4068,24 @@
           "label": "Layer: airports",
           "help": "FAA sectional airport symbols with ident labels (declutters by zoom)"
         },
+        "airports_max_nm": {
+          "type": "number",
+          "default": 80.0,
+          "label": "Airports: max range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "airport symbols hidden above this range"
+        },
+        "airports_ident_max_nm": {
+          "type": "number",
+          "default": 40.0,
+          "label": "Airports: ident range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "airport ident labels shown at/below this range; symbols alone above it"
+        },
         "nasr_db_path": {
           "type": "string",
           "default": "",
@@ -3944,17 +4098,62 @@
           "label": "Layer: navaids",
           "help": "VOR/NDB symbols with ident and frequency"
         },
+        "navaids_max_nm": {
+          "type": "number",
+          "default": 160.0,
+          "label": "Navaids: max range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "navaid symbols hidden above this range"
+        },
+        "navaids_freq_max_nm": {
+          "type": "number",
+          "default": 40.0,
+          "label": "Navaids: frequency range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "navaid frequencies shown beside the ident at/below this range; ident alone above it"
+        },
         "layer_fixes": {
           "type": "boolean",
           "default": false,
           "label": "Layer: waypoints",
-          "help": "named fixes as open triangles (shown at/below 20 NM)"
+          "help": "named fixes as open triangles (shown at/below fixes_max_nm)"
+        },
+        "fixes_max_nm": {
+          "type": "number",
+          "default": 20.0,
+          "label": "Waypoints: max range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "named fixes hidden above this range (at most 400 drawn at any range)"
         },
         "layer_airways": {
           "type": "boolean",
           "default": false,
           "label": "Layer: airways",
           "help": "victor/T-route segments with idents"
+        },
+        "airways_max_nm": {
+          "type": "number",
+          "default": 160.0,
+          "label": "Airways: max range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "airway lines hidden above this range"
+        },
+        "airways_label_max_nm": {
+          "type": "number",
+          "default": 80.0,
+          "label": "Airways: ident range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "airway idents shown at/below this range; lines alone above it"
         },
         "navaid_db_path": {
           "type": "string",
@@ -3968,11 +4167,47 @@
           "label": "Layer: flight plan",
           "help": "active route: past/active/future legs, waypoint symbols, direct-to and the suspended-at-MAP extended final course (FP6; no database, reads the FIX flight-plan bus)"
         },
+        "flight_plan_max_nm": {
+          "type": "number",
+          "default": 160.0,
+          "label": "Flight plan: symbol range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "waypoint symbols hidden above this range; the legs always draw"
+        },
+        "flight_plan_ident_max_nm": {
+          "type": "number",
+          "default": 80.0,
+          "label": "Flight plan: ident range (NM)",
+          "min": 0,
+          "max": 320,
+          "step": 5,
+          "help": "waypoint idents shown at/below this range; symbols alone above it"
+        },
         "layer_traffic": {
           "type": "boolean",
           "default": true,
           "label": "Layer: traffic",
           "help": "ADS-B traffic from the FIX TFC block: relative altitude (needs PALT), trend arrow, alerted targets flash yellow, degraded targets drawn open, stale ones grey; TFC FAIL when a working receiver stops (no database)"
+        },
+        "layer_nexrad": {
+          "type": "boolean",
+          "default": false,
+          "label": "Layer: radar",
+          "help": "FIS-B NEXRAD radar from the gateway's @xnexrad request (needs a stratux plugin with fisb: true): green, yellow, red, magenta from 20 dBZ, a legend with the oldest block's time; whether the map starts with it on"
+        },
+        "nexrad_control": {
+          "type": "boolean",
+          "default": false,
+          "label": "Radar toggle on the map",
+          "help": "a RADAR key at the bottom right: tap the legend to turn the radar off, RADAR OFF to turn it on (pilot declutter)"
+        },
+        "nexrad_refresh_s": {
+          "type": "number",
+          "default": 15,
+          "label": "Radar refresh (s)",
+          "help": "how often the map asks the gateway for the radar; with no answer for three periods the radar is taken off and the legend says NOT UPDATED"
         },
         "terrain_mode": {
           "type": "enum",
@@ -6164,6 +6399,15 @@
       "help": "give the knob to the value on the showing screen that edits this key, as a touch on it would (nothing if none shows)"
     },
     {
+      "verb": "release focus",
+      "label": "Release the knob",
+      "group": "value",
+      "arg": {
+        "kind": "none"
+      },
+      "help": "the value holding the knob lets go of it, as a touch elsewhere on the glass makes it (nothing if none holds it)"
+    },
+    {
       "verb": "step value",
       "label": "Step on the value's scale",
       "group": "value",
@@ -6324,7 +6568,7 @@
       "arg": {
         "kind": "string"
       },
-      "help": "switch the flight_plan instrument's page ('fpl', 'dto', 'catalog', 'proc' or 'charts')"
+      "help": "switch the flight_plan instrument's page ('fpl', 'entry', 'dto', 'catalog', 'proc' or 'charts'), or 'menu' to open the FPL page's menu"
     },
     {
       "verb": "flightplan direct to",
@@ -6495,5 +6739,5 @@
     ],
     "alert_fallback_level": "advisory"
   },
-  "pyefis_commit": "cedfc15a4fabe29d1806a578f7956bb68d404ef4"
+  "pyefis_commit": "3625d7d08f9b5dcade376e12c7bdd1c2c9069b1f"
 }

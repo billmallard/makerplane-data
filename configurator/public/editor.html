@@ -260,6 +260,8 @@
     border: 1px solid #30363d; border-radius: 5px; padding: 5px 7px;
   }
   .field input[type=checkbox] { width: auto; }
+  /* A layer's range options under its switch (layerGroupedOptions, DCLTR6). */
+  .field.sub { margin-left: 10px; padding-left: 8px; border-left: 2px solid #30363d; }
   .field input[type=color] { height: 30px; padding: 2px; }
   .color-row { display: flex; gap: 6px; align-items: center; }
   .color-row .swatch { flex: 0 0 22px; height: 22px; border-radius: 4px; border: 1px solid #30363d; }
@@ -4414,9 +4416,11 @@ function renderProps() {
   if (knobCapable(inst)) delete opts.encoder_order;   // owned by the Knob section below
   if (Object.keys(opts).length) {
     const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, spec] of Object.entries(opts)) {
+    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
       if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
-      p.appendChild(optionField(inst, name, spec));
+      const f = optionField(inst, name, opts[name]);
+      if (sub) f.className += " sub";
+      p.appendChild(f);
     }
   }
   if (meta.described) p.appendChild(describedPreviewControl());
@@ -4471,9 +4475,11 @@ function renderNestedProps(p, container, ns, tab, inst) {
   const opts = { ...state.schema.common_options, ...meta.options };
   if (Object.keys(opts).length) {
     const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, spec] of Object.entries(opts)) {
+    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
       if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
-      p.appendChild(optionField(inst, name, spec));
+      const f = optionField(inst, name, opts[name]);
+      if (sub) f.className += " sub";
+      p.appendChild(f);
     }
   }
   const offer = migrationOffer(inst);
@@ -5088,6 +5094,30 @@ function colorTokenField(inst, name, spec, cur) {
   wrap.append(row, pick);
   refresh();
   return wrap;
+}
+
+// The panel order of an instrument's options, as [name, sub] pairs: each
+// map layer's range options (`<id>_max_nm`, `<id>_<what>_max_nm`; DCLTR5,
+// pyEfis#697) follow that layer's `layer_<id>` switch, indented (sub), in the
+// order the schema declares them. pyEfis declares them there already; this
+// keeps them there if it ever appends one. Every other option keeps the
+// schema's order. Display only: the saved options are untouched (DCLTR6).
+function layerGroupedOptions(names) {
+  const owner = {};
+  for (const sw of names) {
+    const id = /^layer_([a-z0-9_]+)$/.exec(sw)?.[1];
+    if (!id) continue;
+    const re = new RegExp(`^${id}_(?:[a-z0-9]+_)?max_nm$`);
+    // The longest layer id wins, should one id prefix another.
+    for (const n of names) if (re.test(n) && !(owner[n] && owner[n].length > sw.length)) owner[n] = sw;
+  }
+  const out = [];
+  for (const n of names) {
+    if (owner[n]) continue;
+    out.push([n, false]);
+    for (const r of names) if (owner[r] === n) out.push([r, true]);
+  }
+  return out;
 }
 
 function optionField(inst, name, spec) {

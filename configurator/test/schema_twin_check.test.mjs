@@ -4,10 +4,10 @@
 // against the schema.json it has just built, finds each kind of drift the
 // twins can have from the spec, and nothing on a schema they agree with.
 //
-// The fixture is the dev schema.json the editor loaded on 2026-11-30
+// The fixture is the dev schema.json the editor loaded on 2026-12-02
 // (https://pyefis-dev.aerocommons.org/assets/editor/schema.json, sha256
-// 47fdd7c72f498c5c6e9cee9474839c2893d5a35a66d432b277283851fa9fbfbf,
-// pyefis_commit cedfc15, the pyEfis#665 merge), unmodified. Every seeded
+// 2256449fc54441330c4a80a391f7fe57bd48f7abe43d8bcfc406731edbca41be,
+// pyefis_commit 3625d7d, the pyEfis#697 merge), unmodified. Every seeded
 // change below is applied to a copy of it.
 
 import { test } from "node:test";
