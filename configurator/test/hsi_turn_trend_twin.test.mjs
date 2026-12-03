@@ -7,14 +7,13 @@
 // at 24 deg with an arrowhead above 4 deg/s. Runs the REAL buildHSI() out of
 // editor.html against test/fixtures/hsi_turn_trend_pyefis.json, written by
 // tools/hsi_turn_trend_oracle.py from the merged widget's own
-// _draw_turn_trend_rose / _draw_turn_trend_arc at 425 px. Regenerate the
-// fixture with that tool; never hand-edit it.
+// _draw_turn_trend_rose at 425 px. Regenerate the fixture with that tool;
+// never hand-edit it. Rose only: pyEfis HSIO1 (#696) removed the arc view.
 //
-// The twin's ring and band are its own (the rose radius sits up to 0.8 under
-// the widget's, the arc band in `corners` up to 3 lower), so the trend is
-// pinned RELATIVE to them: mark angles and x, radial offsets from the ring,
-// offsets from the arc's root on the band, pen widths. Those are the
-// quantities this change owns.
+// The twin's ring is its own (the rose radius sits up to 0.8 under the
+// widget's), so the trend is pinned RELATIVE to it: mark angles, radial
+// offsets from the ring, pen widths. Those are the quantities this change
+// owns.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -59,12 +58,8 @@ function roseArc(svg) {
   const m = svg.match(/<path d="M([\d.-]+) ([\d.-]+) A([\d.]+) [\d.]+ 0 0 ([01]) ([\d.-]+) ([\d.-]+)" fill="none" stroke="([^"]+)" stroke-width="([\d.]+)" stroke-linecap="butt"\/>/);
   return m && { x0: +m[1], y0: +m[2], r: +m[3], sweep: +m[4], x1: +m[5], y1: +m[6], stroke: m[7], w: +m[8] };
 }
-function polyline(svg) {
-  const m = svg.match(/<polyline points="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([\d.]+)" stroke-linecap="butt"\/>/);
-  return m && { pts: m[1].split(" ").map((p) => p.split(",").map(Number)), stroke: m[2], w: +m[3] };
-}
 // The arrowhead: a 3-point path in the trend colour IMMEDIATELY after the
-// trend's arc/polyline (the course pointer's head is the same shape and, on
+// trend's arc (the course pointer's head is the same shape and, on
 // GPS, the same magenta).
 function arrow(svg, color) {
   const at = svg.search(/stroke-linecap="butt"\/>/);
@@ -129,64 +124,20 @@ test("rose_top_panel_l5: above 4 deg/s the arc stops at 24 deg and grows the wid
   });
 });
 
-for (const [name, opts, rot] of [["arc_top_panel_r3", { readout_layout: "top_panel" }, 3],
-                                 ["arc_corners_r5", { readout_layout: "corners" }, 5]]) {
-  test(`${name}: arc-view marks and trend match the widget, relative to the arc's root`, () => {
-    const cfg = ORACLE.configs[name], svg = render({ ...opts, orientation: "arc" }, rot);
-    const wl = ops(cfg, "polyline")[0], pl = polyline(svg);
-    assert.ok(pl, "no trend polyline");
-    const [wx0, wy0] = wl.pts[0], [gx0, gy0] = pl.pts[0];
-    assert.ok(Math.abs(gx0 - 50) < 1e-9, "root not under the lubber");
-    // Lift off the band: the twin's band y at the lubber is its lubber
-    // triangle's tip less 0.35 of its tick unit (3.4), the widget's is dumped.
-    const tip = Number(svg.match(/ L50 ([\d.]+) Z" fill="#ffffff"/)[1]);
-    assert.ok(Math.abs((tip - 3.4 * 0.35 - gy0) - (cfg.band_top_y - wy0)) < TOL, "lift off the band");
-    const want = ops(cfg, "line"), got = marks(svg);
-    assert.equal(got.length, 4);
-    want.forEach((w, i) => {
-      const g = got[i];
-      assert.ok(Math.abs(g.x1 - g.x2) < 1e-9, `mark ${i} not vertical`);
-      assert.ok(Math.abs(g.x1 - w.pts[0][0]) < TOL, `mark ${i} x`);
-      assert.ok(Math.abs((g.y1 - gy0) - (w.pts[0][1] - wy0)) < TOL, `mark ${i} top`);
-      assert.ok(Math.abs((g.y2 - gy0) - (w.pts[1][1] - wy0)) < TOL, `mark ${i} bottom`);
-      assert.ok(Math.abs(g.w - w.w) < TOL);
-    });
-    assert.equal(pl.pts.length, wl.pts.length, "polyline sampling");
-    const [wxe, wye] = wl.pts.at(-1), [gxe, gye] = pl.pts.at(-1);
-    assert.ok(Math.abs(gxe - wxe) < TOL && Math.abs((gye - gy0) - (wye - wy0)) < TOL, "trend end");
-    assert.ok(Math.abs(pl.w - wl.w) < TOL);
-    assert.equal(pl.stroke, wl.color);
-    const wp = ops(cfg, "polygon")[0], ga = arrow(svg, wl.color);
-    if (!wp) { assert.equal(ga, null, "uncapped trend drew an arrowhead"); return; }
-    assert.ok(ga, "no arrowhead");
-    wp.pts.forEach(([x, y], i) => {
-      assert.ok(Math.abs(ga[i][0] - x) < TOL, `arrow ${i} x`);
-      assert.ok(Math.abs((ga[i][1] - gy0) - (y - wy0)) < TOL, `arrow ${i} y`);
-    });
-  });
-}
-
-test("turn_rate_enabled false draws neither the arc nor the marks, rose or arc view", () => {
-  for (const o of [{}, { orientation: "arc" }]) {
-    const svg = render({ ...o, turn_rate_enabled: false });
-    assert.equal(marks(svg).length, 0);
-    assert.equal(roseArc(svg), null);
-    assert.equal(polyline(svg), null);
-  }
+test("turn_rate_enabled false draws neither the arc nor the marks", () => {
+  const svg = render({ turn_rate_enabled: false });
+  assert.equal(marks(svg).length, 0);
+  assert.equal(roseArc(svg), null);
 });
 
 test("turn_rate_color colours the arc and arrowhead; the marks stay fg_color", () => {
-  for (const o of [{}, { orientation: "arc" }]) {
-    const svg = render({ ...o, turn_rate_color: "#00ff00" }, 5);
-    const line = o.orientation ? polyline(svg) : roseArc(svg);
-    assert.equal(line.stroke, "#00ff00");
-    assert.ok(arrow(svg, "#00ff00"));
-    assert.ok(marks(svg).every((m) => m.stroke === "#ffffff"));
-  }
+  const svg = render({ turn_rate_color: "#00ff00" }, 5);
+  assert.equal(roseArc(svg).stroke, "#00ff00");
+  assert.ok(arrow(svg, "#00ff00"));
+  assert.ok(marks(svg).every((m) => m.stroke === "#ffffff"));
 });
 
 test("the trend paints under the lubber triangle, as the widget's does", () => {
-  const rose = render({}), arc = render({ orientation: "arc" });
+  const rose = render({});
   assert.ok(rose.indexOf("stroke-linecap=\"butt\"") < rose.indexOf("Z\" fill=\"#ffffff\""));
-  assert.ok(arc.indexOf("<polyline") < arc.indexOf("Z\" fill=\"#ffffff\""));
 });

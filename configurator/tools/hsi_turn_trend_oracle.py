@@ -5,16 +5,18 @@
 turn rate on ROT and dump the turn-rate trend it drew.
 
 The widget is built at the editor preview's sample pose (heading 87, bug 50,
-course 110) and painted once. Then its own _draw_turn_trend_rose /
-_draw_turn_trend_arc run again on a recording painter, so the dump is what
-the widget draws, not a reading of its source:
+course 110) and painted once. Then its own _draw_turn_trend_rose runs
+again on a recording painter, so the dump is what the widget draws, not a
+reading of its source:
 
 - `<name>.png`, the widget grab (square, so it lines up with the twin's
   0..100 viewBox);
 - `hsi_turn_trend_oracle.json`: per config, every mark line, the arc (as its
-  circle and sweep on the rose, as its polyline points in the arc view) and
-  the arrowhead polygon, with pen widths, all in 0..100 viewBox units; the
-  ring (rose) or the band's y at the lubber (arc view) they hang off.
+  circle and sweep) and the arrowhead polygon, with pen widths, all in
+  0..100 viewBox units; the ring they hang off.
+
+Rose only: pyEfis HSIO1 (#696) removed the HSI's arc view, and with it
+_draw_turn_trend_arc.
 
     QT_QPA_PLATFORM=offscreen PYEFIS=/path/to/pyEfis [FONT_DIR=/path/to/dejavu] \\
       python3 tools/hsi_turn_trend_oracle.py OUTDIR [SIZE]
@@ -37,13 +39,11 @@ from PyQt6.QtGui import QImage, QPainter  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 # (name, rot deg/s, options). Standard rate is the preview's own sample; the
-# 5 deg/s configs exercise the capped arc and its arrowhead.
+# -5 deg/s config exercises the capped arc and its arrowhead.
 CONFIGS = (
     ("rose_top_panel_r3", 3.0, dict(readout_layout="top_panel")),
     ("rose_corners_r3", 3.0, dict(readout_layout="corners")),
     ("rose_top_panel_l5", -5.0, dict(readout_layout="top_panel")),
-    ("arc_top_panel_r3", 3.0, dict(readout_layout="top_panel", orientation="arc")),
-    ("arc_corners_r5", 5.0, dict(readout_layout="corners", orientation="arc")),
 )
 
 
@@ -145,17 +145,11 @@ def render(app, size, rot, opts):
 
     scratch = QImage(size, size, QImage.Format.Format_ARGB32)
     rec = Rec(scratch)
-    if opts.get("orientation") == "arc":
-        h._draw_turn_trend_arc(rec)
-    else:
-        h._draw_turn_trend_rose(rec)
+    h._draw_turn_trend_rose(rec)
     rec.end()
     k = 100.0 / size
-    out = {"rot": rot, "font_size": h.fontSize * k, "ops": _scale(rec.ops, k)}
-    if opts.get("orientation") == "arc":
-        out.update(band_top_y=h._arc_params()[1] * k)   # band y at the lubber
-    else:
-        out.update(r=h.r * k, cx=h.cx * k, cy=h.cy * k)
+    out = {"rot": rot, "font_size": h.fontSize * k, "ops": _scale(rec.ops, k),
+           "r": h.r * k, "cx": h.cx * k, "cy": h.cy * k}
     host.close()
     return img, out
 

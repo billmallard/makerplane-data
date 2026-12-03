@@ -62,14 +62,13 @@ function makeSandbox() {
 
 const { darkenToContrast, contrastRatio, SOURCE_LABEL_MIN_CONTRAST } = makeSandbox();
 
-function render(layout, orientation, options = {}) {
+function render(layout, options = {}) {
   const { buildHSI } = makeSandbox();
-  const inst = { options: { readout_layout: layout, orientation, ...options } };
+  const inst = { options: { readout_layout: layout, ...options } };
   return buildHSI(inst).outerHTML;
 }
 
-// Panel rect: `<rect x="P" y="P" width="P" height="P" rx="1.4" fill="rgba(0,0,0,0.62)" ...>`
-// (shared literal between segPanel's rect and the arc path's inline rect).
+// Panel rect: `<rect x="P" y="P" width="P" height="P" rx="1.4" fill="rgba(0,0,0,0.62)" ...>`.
 function panelRect(svg) {
   const m = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="1\.4" fill="rgba\(0,0,0,0\.62\)"/);
   assert.ok(m, "expected a top_panel readout panel rect in the SVG");
@@ -100,87 +99,83 @@ const SOURCE_TAB_LABELS = new Function(
   `${extractConst(editorSource(), "SOURCE_TAB_LABELS")}\nreturn SOURCE_TAB_LABELS;`,
 )();
 
-for (const orientation of [undefined, "arc"]) {
-  const tag = orientation === "arc" ? "arc" : "rose";
+test("HSI: top_panel renders the nav-source tab flush against the panel's left edge", () => {
+  const svg = render("top_panel");
+  const panel = panelRect(svg);
+  const tab = tabMarkup(svg);
+  assert.ok(tab, "expected a rounded-left tab path + white GPS text");
 
-  test(`${tag} HSI: top_panel renders the nav-source tab flush against the panel's left edge`, () => {
-    const svg = render("top_panel", orientation);
-    const panel = panelRect(svg);
-    const tab = tabMarkup(svg);
-    assert.ok(tab, "expected a rounded-left tab path + white GPS text");
+  // Right edge of the tab is flush with the panel's left edge (px) --
+  // the two L-commands that draw the tab's square right side both land
+  // on panel.x, e.g. "...L28 3.32 L28 12.68...".
+  const rightEdgeCount = (tab.d.match(new RegExp(`L${panel.x} `, "g")) || []).length;
+  assert.equal(rightEdgeCount, 2, `both right-edge vertices of the tab should sit at the panel's left edge (x=${panel.x})`);
 
-    // Right edge of the tab is flush with the panel's left edge (px) --
-    // the two L-commands that draw the tab's square right side both land
-    // on panel.x, e.g. "...L28 3.32 L28 12.68...".
-    const rightEdgeCount = (tab.d.match(new RegExp(`L${panel.x} `, "g")) || []).length;
-    assert.equal(rightEdgeCount, 2, `both right-edge vertices of the tab should sit at the panel's left edge (x=${panel.x})`);
+  // Tab height is the panel height less both corner radii (rr = 1.4, the
+  // same rx the panel rect itself uses) -- top edge at the bottom of the
+  // panel's top-left arc, bottom edge at the top of the bottom-left arc.
+  const rr = 1.4;
+  const ys = [...tab.d.matchAll(/[ML]-?[\d.]+ (-?[\d.]+)/g)].map((m) => +m[1]);
+  const top = Math.min(...ys), bottom = Math.max(...ys);
+  assert.ok(Math.abs(top - (panel.y + rr)) < 1e-6, "tab top should be panel.y + rr");
+  assert.ok(Math.abs(bottom - (panel.y + panel.h - rr)) < 1e-6, "tab bottom should be panel.y + panel.h - rr");
 
-    // Tab height is the panel height less both corner radii (rr = 1.4, the
-    // same rx the panel rect itself uses) -- top edge at the bottom of the
-    // panel's top-left arc, bottom edge at the top of the bottom-left arc.
-    const rr = 1.4;
-    const ys = [...tab.d.matchAll(/[ML]-?[\d.]+ (-?[\d.]+)/g)].map((m) => +m[1]);
-    const top = Math.min(...ys), bottom = Math.max(...ys);
-    assert.ok(Math.abs(top - (panel.y + rr)) < 1e-6, "tab top should be panel.y + rr");
-    assert.ok(Math.abs(bottom - (panel.y + panel.h - rr)) < 1e-6, "tab bottom should be panel.y + panel.h - rr");
+  // Fill is the active source colour, full brightness (HSI-COLOR-001).
+  // Label is a darkened tint of that SAME fill (pyEfis#147/AER-473), not
+  // hardcoded white -- verify both the exact derived hex (independently
+  // reproduced here) and that it clears the WCAG floor against the fill.
+  assert.equal(tab.fill, "#ff00ff", "default source is GPS -- magenta");
+  assert.equal(tab.textFill, darkenToContrast(tab.fill));
+  assert.notEqual(tab.textFill, "#fff", "no longer hardcoded white");
+  assert.ok(contrastRatio(tab.textFill, tab.fill) >= SOURCE_LABEL_MIN_CONTRAST);
+});
 
-    // Fill is the active source colour, full brightness (HSI-COLOR-001).
-    // Label is a darkened tint of that SAME fill (pyEfis#147/AER-473), not
-    // hardcoded white -- verify both the exact derived hex (independently
-    // reproduced here) and that it clears the WCAG floor against the fill.
-    assert.equal(tab.fill, "#ff00ff", "default source is GPS -- magenta");
-    assert.equal(tab.textFill, darkenToContrast(tab.fill));
-    assert.notEqual(tab.textFill, "#fff", "no longer hardcoded white");
-    assert.ok(contrastRatio(tab.textFill, tab.fill) >= SOURCE_LABEL_MIN_CONTRAST);
+test("HSI: top_panel tab fill follows a VLOC source colour (green)", () => {
+  const svg = render("top_panel", { source_auto_color: false, needle_color: "#00ff00" });
+  const tab = tabMarkup(svg);
+  assert.ok(tab);
+  assert.equal(tab.fill, "#00ff00");
+  assert.equal(tab.textFill, darkenToContrast(tab.fill));
+});
+
+test("HSI: top_panel tab label colour tracks a custom source colour", () => {
+  // vloc_color/course_color are config-selectable (pyEfis#147 anchor #1) --
+  // the derivation must be parametric, not two hardcoded dark hexes.
+  const svg = render("top_panel", { source_auto_color: false, needle_color: "#00ccff" });
+  const tab = tabMarkup(svg);
+  assert.ok(tab);
+  assert.equal(tab.fill, "#00ccff");
+  assert.ok(contrastRatio(tab.textFill, tab.fill) >= SOURCE_LABEL_MIN_CONTRAST);
+});
+
+test("HSI: top_panel tab width is pinned to the widest SOURCE_TAB_LABELS candidate", () => {
+  // The call sites always draw the "GPS" sample label, but the width must
+  // not track it (pyEfis#148/AER-473) -- it's the widest of
+  // SOURCE_TAB_LABELS, so the tab wouldn't breathe if a future preview
+  // ever cycled the label. AER-5848 (twin of HSI._side_tab_metrics,
+  // pyEfis#504): that label's DejaVu Sans Condensed advance at fontSize
+  // plus 0.35 fontSize a side, in a non-bold font of fontSize. The
+  // twin's fontSize is 44/12.5: the panel is 12.5 fontSize wide.
+  const svg = render("top_panel");
+  const panel = panelRect(svg);
+  const tab = tabMarkup(svg);
+  assert.ok(tab && tab.x0 != null, "expected to recover the tab's left edge (x0) from its path");
+  const FS = panel.w / 12.5;
+  assert.ok(Math.abs(tab.size - FS) < 1e-9, `font ${tab.size} vs fontSize ${FS}`);
+  assert.doesNotMatch(svg, /font-weight="700"[^>]*>GPS</, "the tab label is not bold");
+  // VLOC1 is the widest; its advance (V L O C 1 less the L-O kern) is
+  // 6122 font units of 2048.
+  assert.equal(SOURCE_TAB_LABELS.reduce((a, l) => (l.length > a.length ? l : a)), "VLOC1");
+  const expectedWidth = 6122 / 2048 * FS + 2 * 0.35 * FS;
+  const actualWidth = panel.x - tab.x0;
+  assert.ok(Math.abs(actualWidth - expectedWidth) < 1e-6,
+    `expected width ${expectedWidth} (widest of ${SOURCE_TAB_LABELS}), got ${actualWidth}`);
+});
+
+for (const layout of ["corners", "split", "none"]) {
+  test(`HSI: ${layout} layout keeps the plain corner label, no tab`, () => {
+    const svg = render(layout);
+    assert.equal(tabMarkup(svg), null, `${layout} draws no readout panel, so there is nothing for a tab to hang off of`);
+    assert.match(svg, />GPS<\/text>/, "the old plain source-coloured label should still render");
   });
-
-  test(`${tag} HSI: top_panel tab fill follows a VLOC source colour (green)`, () => {
-    const svg = render("top_panel", orientation, { source_auto_color: false, needle_color: "#00ff00" });
-    const tab = tabMarkup(svg);
-    assert.ok(tab);
-    assert.equal(tab.fill, "#00ff00");
-    assert.equal(tab.textFill, darkenToContrast(tab.fill));
-  });
-
-  test(`${tag} HSI: top_panel tab label colour tracks a custom source colour`, () => {
-    // vloc_color/course_color are config-selectable (pyEfis#147 anchor #1) --
-    // the derivation must be parametric, not two hardcoded dark hexes.
-    const svg = render("top_panel", orientation, { source_auto_color: false, needle_color: "#00ccff" });
-    const tab = tabMarkup(svg);
-    assert.ok(tab);
-    assert.equal(tab.fill, "#00ccff");
-    assert.ok(contrastRatio(tab.textFill, tab.fill) >= SOURCE_LABEL_MIN_CONTRAST);
-  });
-
-  test(`${tag} HSI: top_panel tab width is pinned to the widest SOURCE_TAB_LABELS candidate`, () => {
-    // The call sites always draw the "GPS" sample label, but the width must
-    // not track it (pyEfis#148/AER-473) -- it's the widest of
-    // SOURCE_TAB_LABELS, so the tab wouldn't breathe if a future preview
-    // ever cycled the label. AER-5848 (twin of HSI._side_tab_metrics,
-    // pyEfis#504): that label's DejaVu Sans Condensed advance at fontSize
-    // plus 0.35 fontSize a side, in a non-bold font of fontSize. The
-    // twin's fontSize is 44/12.5: the panel is 12.5 fontSize wide.
-    const svg = render("top_panel", orientation);
-    const panel = panelRect(svg);
-    const tab = tabMarkup(svg);
-    assert.ok(tab && tab.x0 != null, "expected to recover the tab's left edge (x0) from its path");
-    const FS = panel.w / 12.5;
-    assert.ok(Math.abs(tab.size - FS) < 1e-9, `font ${tab.size} vs fontSize ${FS}`);
-    assert.doesNotMatch(svg, /font-weight="700"[^>]*>GPS</, "the tab label is not bold");
-    // VLOC1 is the widest; its advance (V L O C 1 less the L-O kern) is
-    // 6122 font units of 2048.
-    assert.equal(SOURCE_TAB_LABELS.reduce((a, l) => (l.length > a.length ? l : a)), "VLOC1");
-    const expectedWidth = 6122 / 2048 * FS + 2 * 0.35 * FS;
-    const actualWidth = panel.x - tab.x0;
-    assert.ok(Math.abs(actualWidth - expectedWidth) < 1e-6,
-      `expected width ${expectedWidth} (widest of ${SOURCE_TAB_LABELS}), got ${actualWidth}`);
-  });
-
-  for (const layout of ["corners", "split", "none"]) {
-    test(`${tag} HSI: ${layout} layout keeps the plain corner label, no tab`, () => {
-      const svg = render(layout, orientation);
-      assert.equal(tabMarkup(svg), null, `${layout} draws no readout panel, so there is nothing for a tab to hang off of`);
-      assert.match(svg, />GPS<\/text>/, "the old plain source-coloured label should still render");
-    });
-  }
 }
