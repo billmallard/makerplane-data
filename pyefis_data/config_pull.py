@@ -1074,6 +1074,9 @@ try:
     database.init(config["database file"].format(CONFIG=path))
     files = [f.format(CONFIG=path) for f in (config.get("initialization files") or [])]
     files = [f for f in files if os.path.realpath(f) != os.path.realpath(live)] + [staged]
+    # load_init_file expands a templated key (CHTec -> CHT11..CHT1c) first,
+    # since fix-gateway#199; an older fix-gateway has no expand_key.
+    expand = getattr(database, "expand_key", lambda k: [k])
     for fn in files:
         with open(fn) as f:
             for n, line in enumerate(f, 1):
@@ -1082,7 +1085,8 @@ try:
                     x = l.split("=")
                     if len(x) >= 2:
                         try:
-                            database.write(x[0].strip(), x[1].strip())
+                            for key in expand(x[0].strip()):
+                                database.write(key, x[1].strip())
                         except Exception as e:
                             bad += 1
                             print("%s:%d: %s (%s: %s)" % (os.path.basename(fn), n, l,
