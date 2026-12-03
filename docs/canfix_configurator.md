@@ -269,6 +269,15 @@ above:
   written first. It is put back if the install stops, and on rollback after
   the ini is. A `variables.yaml` the edit cannot change safely keeps the ini
   staged.
+- The cylinder count (CYL3, AER-7230). The same edit for `c`: fixgw has
+  `CHT1<n>`/`EGT1<n>` only for n up to `c` (stock `c: 6`), and pyEfis's stock
+  EMS screens draw one bar per cylinder fixgw defines (CYL2, pyEfis #635).
+  The install sets `c` to exactly the highest cylinder slot the ini names,
+  raising it for a radial and lowering it for a four (Bill's ruling on
+  AER-7212). Lowering is safe because fixgw drops, and logs once, a plugin
+  write to a cylinder slot its database lacks (AER-7232). An ini naming no
+  cylinder slot leaves `c` alone. Same order, dry run, put-back and rollback
+  as `t`.
 
 This makes the last un-versioned deployed state (fixgw config's
 aircraft numbers) versioned, signed and reproducible.

@@ -184,7 +184,10 @@ shipped files are never modified, and every write is atomic.
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
   fix-gateway's tank count (`t` in `database/variables.yaml`), the count is
-  raised to that slot first. It is never lowered. The file is then run
+  raised to that slot first. It is never lowered. The cylinder count (`c`)
+  is set to the highest cylinder slot the file names (`CHT1<n>`/`EGT1<n>`),
+  up or down, so the EMS screens draw one bar per cylinder; a file naming
+  no cylinder leaves it alone. The file is then run
   through fix-gateway's own loader, which refuses a key its database lacks
   or a value of the wrong type: either one would stop fix-gateway at
   startup. Then it is installed as `init_data/aircraft.ini` and listed last
