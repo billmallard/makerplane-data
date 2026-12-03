@@ -618,3 +618,194 @@ def test_a_five_tank_file_passes_fixgws_own_loader(fake_fixgw, dirs):
     s = config_pull.install_config(_served(_INI5), cd=cd, fcd=fcd, maintenance=True)
     assert s["aircraft_ini"]["state"] == "installed", s["aircraft_ini"]
     assert _t(fcd) == 5
+
+
+# ---- CYL3 (AER-7230): fix-gateway's cylinder count is the profile's ----------
+
+def _cyl_ini(n):
+    return _INI + "".join(f"\nCHT1{i}.Max = 230\nEGT1{i}.Max = 870\n" for i in range(1, n + 1))
+
+
+def _c(fcd):
+    return yaml.safe_load((fcd / "database" / "variables.yaml").read_text())["variables"]["c"]
+
+
+@pytest.fixture
+def drops(monkeypatch):
+    """This device's fix-gateway drops a plugin write past c (fix-gateway #382)."""
+    monkeypatch.setattr(config_pull, "fixgw_drops_cylinder_writes", lambda: True)
+
+
+def test_ini_cylinders_is_the_highest_slot_named():
+    assert config_pull._ini_cylinders(_cyl_ini(9)) == 9
+    assert config_pull._ini_cylinders(_cyl_ini(4)) == 4
+    assert config_pull._ini_cylinders("EGT13 = 800\nCHT12.Max = 230\n") == 3
+    assert config_pull._ini_cylinders(_INI) == 0
+    assert config_pull._ini_cylinders("# CHT19.Max = 1\nCHTX.Max = 2\n") == 0
+
+
+def test_set_var_changes_only_the_number():
+    assert config_pull._set_var(_VARS, "c", 4) == _VARS.replace("  c: 6  # Cylinders",
+                                                               "  c: 4  # Cylinders")
+    assert config_pull._set_var(_VARS, "c", 9) == _VARS.replace("  c: 6  # Cylinders",
+                                                               "  c: 9  # Cylinders")
+    assert config_pull._set_var(_VARS, "c", 6) == _VARS
+
+
+@pytest.mark.parametrize("text", [
+    "variables:\n  e: 1\n",                          # no c to set
+    "variables:\n  c: six\n",
+    "variables: {c: 6}\n",
+    "variables:\n  c: 6\nother:\n  c: 6\n",
+])
+def test_set_var_refuses_what_it_cannot_edit_safely(text):
+    assert config_pull._set_var(text, "c", 4) is None
+
+
+def test_maintenance_raises_c_before_the_dry_run(tanks, monkeypatch):
+    cd, fcd = tanks
+    seen = []
+    monkeypatch.setattr(config_pull, "validate_ini",
+                        lambda fcd, staged: seen.append(_c(fcd)) or (True, ""))
+    s = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and s["aircraft_ini"]["cylinders"] == 9
+    assert seen == [9]
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS.replace(
+        "  c: 6  # Cylinders", "  c: 9  # Cylinders")
+    again = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert again["aircraft_ini"]["state"] == "unchanged"
+
+
+def test_a_four_cylinder_profile_lowers_c(tanks, valid, drops):
+    cd, fcd = tanks
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and s["aircraft_ini"]["cylinders"] == 4
+    assert _c(fcd) == 4
+    assert "tanks" not in s["aircraft_ini"]
+
+
+def test_tanks_and_cylinders_in_one_file_edit_both_lines(tanks, valid, drops):
+    cd, fcd = tanks
+    text = _INI5 + _cyl_ini(4)[len(_INI):]
+    s = config_pull.install_config(_served(text), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["tanks"] == 5 and s["aircraft_ini"]["cylinders"] == 4
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS.replace(
+        "c: 6", "c: 4").replace("t: 3", "t: 5")
+
+
+def test_a_file_with_no_cylinder_lines_leaves_c_alone(tanks, valid):
+    cd, fcd = tanks
+    s = config_pull.install_config(_served(_INI), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and "cylinders" not in s["aircraft_ini"]
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+def test_a_file_matching_c_leaves_variables_untouched(tanks, valid):
+    cd, fcd = tanks
+    s = config_pull.install_config(_served(_cyl_ini(6)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and "cylinders" not in s["aircraft_ini"]
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+def test_outside_maintenance_c_is_not_touched(tanks, valid):
+    cd, fcd = tanks
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd)
+    assert s["aircraft_ini"]["state"] == "pending"
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+@pytest.mark.parametrize("verdict, state", [
+    ((False, "fix-gateway would refuse: X"), None),
+    ((None, "no fix-gateway service found"), "pending"),
+])
+def test_c_is_put_back_when_the_install_stops(tanks, monkeypatch, verdict, state, drops):
+    cd, fcd = tanks
+    monkeypatch.setattr(config_pull, "validate_ini", lambda fcd, staged: verdict)
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == state
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+def test_a_c_that_cannot_be_set_keeps_the_file_staged(tanks, valid):
+    cd, fcd = tanks
+    (fcd / "database" / "variables.yaml").write_text("variables:\n  e: 1\n  t: 3\n")
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "pending"
+    assert "cylinder 4" in s["aircraft_ini"]["skipped"]
+    assert valid == []
+    assert (fcd / "database" / "variables.yaml").read_text() == "variables:\n  e: 1\n  t: 3\n"
+
+
+def test_rollback_puts_c_back(tanks, valid, drops):
+    cd, fcd = tanks
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert _c(fcd) == 4
+    assert config_pull.rollback_fixgw(cd=cd, fcd=fcd) is True
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+def test_a_hand_edited_c_is_set_again_on_the_next_maintenance_pull(tanks, valid, drops):
+    cd, fcd = tanks
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    (fcd / "database" / "variables.yaml").write_text(_VARS)       # c: 6 by hand
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and s["aircraft_ini"]["cylinders"] == 4
+    assert _c(fcd) == 4
+
+
+def test_a_nine_cylinder_file_passes_fixgws_own_loader(fake_fixgw, dirs):
+    # The radial: with c: 6, CHT17.Max is a KeyError (fix-gateway would not
+    # start); the install raises c first, so the same loader accepts it.
+    cd, fcd = dirs
+    (fcd / "database").mkdir()
+    (fcd / "database" / "variables.yaml").write_text(_VARS)
+    with open(fcd / "database.yaml", "a") as f:
+        f.write("CHT1c.Max float\nEGT1c.Max float\n")
+    staged = fcd / "nine.ini"
+    staged.write_text(_cyl_ini(9))
+    ok, why = config_pull.validate_ini(fcd, staged)
+    assert ok is False and "CHT17.Max = 230 (KeyError" in why
+    s = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed", s["aircraft_ini"]
+    assert _c(fcd) == 9
+
+
+def test_c_is_not_lowered_on_a_fixgw_that_would_raise(tanks, valid, monkeypatch):
+    # A device whose fix-gateway predates #382: a lowered c would make a plugin
+    # writing CHT15/16 by name throw, so c stays and the pull says so.
+    cd, fcd = tanks
+    monkeypatch.setattr(config_pull, "fixgw_drops_cylinder_writes", lambda: False)
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed"
+    assert s["aircraft_ini"]["cylinders_kept"] == {"c": 6, "profile": 4}
+    assert "cylinders" not in s["aircraft_ini"]
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    # Pulled again on the same fix-gateway: nothing to do, no restart.
+    again = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert again["aircraft_ini"]["state"] == "unchanged"
+    # Once fix-gateway is updated, the next maintenance pull lowers c.
+    monkeypatch.setattr(config_pull, "fixgw_drops_cylinder_writes", lambda: True)
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and s["aircraft_ini"]["cylinders"] == 4
+    assert _c(fcd) == 4
+
+
+def test_raising_c_needs_no_fixgw_check(tanks, valid, monkeypatch):
+    cd, fcd = tanks
+    monkeypatch.setattr(config_pull, "fixgw_drops_cylinder_writes",
+                        lambda: pytest.fail("asked fix-gateway to raise c"))
+    s = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["cylinders"] == 9
+
+
+def test_the_drop_check_asks_the_device_fixgw(fake_fixgw):
+    # The stand-in fixgw has no plugin_write (as before fix-gateway #382).
+    assert config_pull.fixgw_drops_cylinder_writes() is False
+    db = fake_fixgw.parent / "site" / "fixgw" / "database.py"
+    db.write_text(db.read_text() + "def plugin_write(key, value):\n    pass\n")
+    assert config_pull.fixgw_drops_cylinder_writes() is True
+
+
+def test_no_fixgw_found_means_c_is_not_lowered(monkeypatch):
+    monkeypatch.setattr(config_pull, "_fixgw_unit", lambda: None)
+    assert config_pull.fixgw_drops_cylinder_writes() is False
