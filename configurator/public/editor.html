@@ -6192,6 +6192,10 @@ function toScreenInstrument(inst) {
   const meta = state.schema.instruments[inst.type];
   const opts = coerceNumericOptions(inst.options || {}, { ...state.schema.common_options, ...meta?.options });
   delete opts.preview_scene;          // editor-only: which SVS preview image to show
+  // The HSI is heading-up only (HSIO1, pyEfis#687): its `orientation` option
+  // is gone, so one left in an older save is dropped here rather than passed
+  // through with the other unknown options.
+  if (inst.type === "horizontal_situation_indicator") delete opts.orientation;
   // Every moving map follows MAPRANGE, the range in NM (MAPNM1, AER-6964), so
   // the panel's external controls (Tessera, Knobster) and RANGE keys reach it
   // with no Bind-a-control on the screen. Two maps on one screen zoom together;

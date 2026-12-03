@@ -2,9 +2,14 @@
 // Copyright (c) 2026 Bill Mallard
 //
 // HSIO1b (AER-7250, twin of pyEfis HSIO1, #687/#696): the HSI is heading-up
-// only. pyEfis removed its `orientation` option and the arc view, so
-// buildHSI draws the heading-up rose whatever `orientation` an older save
-// carries -- "arc" included.
+// only. pyEfis removed its `orientation` option and the arc view, so the
+// editor must not preview or save either:
+//
+//   1. buildHSI draws the heading-up rose whatever `orientation` an older
+//      save carries -- "arc" included.
+//   2. Saving an HSI writes no `orientation`, though unknown options otherwise
+//      pass through. The moving map's own `orientation` (track_up/north_up) is
+//      untouched.
 //
 // Runs the REAL functions out of editor.html (test/support/extract.mjs).
 
@@ -48,3 +53,39 @@ for (const layout of ["top_panel", "corners", "split", "none"]) {
       assert.equal(render({ ...opts, orientation }), rose, orientation);
   });
 }
+
+// Save path: toScreenInstrument as toPyefisDoc calls it.
+const SAVE = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument"];
+const saveBody = SAVE.map((f) => extractFunction(src, f)).join("\n\n");
+const state = {
+  schema: {
+    common_options: {},
+    instruments: {
+      horizontal_situation_indicator: { options: { readout_layout: { type: "enum", default: "top_panel" } } },
+      moving_map: { options: { orientation: { type: "enum", default: "track_up" } } },
+    },
+  },
+  groupsById: {},
+};
+const toScreenInstrument = new Function("state", `${saveBody}\nreturn toScreenInstrument;`)(state);
+const at = { row: 0, column: 0, span: { rows: 50, columns: 50 } };
+
+test("saving an HSI drops a stale orientation and keeps its other options", () => {
+  for (const orientation of ["arc", "north_up", "track_up", "heading_up"]) {
+    const inst = { type: "horizontal_situation_indicator", ...at,
+      options: { orientation, readout_layout: "corners", some_future_option: 1 } };
+    const out = toScreenInstrument(inst);
+    assert.deepEqual(out.options, { readout_layout: "corners", some_future_option: 1 }, orientation);
+    assert.equal(inst.options.orientation, orientation, "the editor's record is not mutated");
+  }
+});
+
+test("an HSI whose only option was orientation saves with no options block", () => {
+  const out = toScreenInstrument({ type: "horizontal_situation_indicator", ...at, options: { orientation: "arc" } });
+  assert.equal(out.options, undefined);
+});
+
+test("the moving map keeps its own orientation", () => {
+  const out = toScreenInstrument({ type: "moving_map", ...at, options: { orientation: "north_up", range_key: "X" } });
+  assert.equal(out.options.orientation, "north_up");
+});
