@@ -34,6 +34,7 @@ in the workspace ledger (`makerplane/STATE.md`, local umbrella dir).
 | [canfix_configurator.md](canfix_configurator.md) | SPEC — V-speed/gauge-band profiles → fixgw init_data; **awaiting Bill's review** |
 | [control_bindings.md](control_bindings.md) | SPEC — control-bindings umbrella (Button shipped) |
 | [knob_encoder_configurator.md](knob_encoder_configurator.md) | SPEC — knob/encoder bindings (awaiting hardware) |
+| [control_head_configurator.md](control_head_configurator.md) | BRIEF 2026-12-03 (TESS8, AER-7224) — the Tessera control head in the configurator: module catalogue, touch-size and legibility rules, free-page writes, delivery, preview; **awaiting Bill's decisions, no code until approved** |
 | [soft_controls_configurator.md](soft_controls_configurator.md) | Soft-controls configurator notes |
 | [hpf_holds.md](hpf_holds.md) | VERIFIED 2026-11-22 (HOLDFIX3, AER-6323) — NASR HPF as the source of published holds: fields, CIFP cross-check, proposed `holds` tables, rollout order |
 | [gnss.md](gnss.md) | RAIM1 (AER-6755) — the `gnss` pack: NAVCEN almanac + NANUs, the `mp-gnss/1` JSON, fail-closed checks, the device path for fix-gateway; built, not yet published |
