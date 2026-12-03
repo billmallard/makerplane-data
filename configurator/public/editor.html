@@ -1292,7 +1292,8 @@ function hsiBrgPreviewControl() {
 // bg_opacity and the cdi/gsi toggles.
 function buildHSI(inst, brgPreview) {
   // Twin of the pyEfis HSI (P5a redesign). Faithful to the widget: rotating card
-  // (heading-up) with UPRIGHT numerals, tick weight/length hierarchy, a top
+  // (heading-up, the only orientation since HSIO1, pyEfis#687) with UPRIGHT
+  // numerals, tick weight/length hierarchy, a top
   // lubber triangle (no yellow cardinal marks), a centre aircraft symbol,
   // optional depth rings (default off), the source-coloured course/CDI/TO-FROM
   // assembly + glideslope, and layout-selectable integral readouts.
@@ -1345,9 +1346,6 @@ function buildHSI(inst, brgPreview) {
   const adf = { brg: 95, valid: true, freq: 209, mode: 2, ident: "HGT", ...(brgPreview && brgPreview.adf) };
   const ADFMODE_OFF = 0, ADFMODE_ANT = 1;
   const brgSample = (n) => isAdf(n) ? adf.brg : n === 1 ? brg1 : brg2;
-  // Twin of HSI._bearing_adf_no_bearing: an ADF in ANT or OFF, the pilot's
-  // selections that measure no bearing -- a readout, never a needle.
-  const brgNoBearing = (n) => isAdf(n) && (adf.mode === ADFMODE_ANT || adf.mode === ADFMODE_OFF);
   const brgInAnt = (n) => isAdf(n) && adf.mode === ADFMODE_ANT;
   // Twin of HSI._bearing_visible: on, BRGn valid, and an ADF neither OFF
   // nor in ANT (neither measures a bearing). The preview's VORs are valid.
@@ -1464,11 +1462,8 @@ function buildHSI(inst, brgPreview) {
   // baseline rises to clear the CRS/HDG boxes (_bearing_label_baseline).
   // A pointer that is on carries its source in every layout (brgOnLabel),
   // amber #ff9600 when invalid, with an ADF's ident after it in the same
-  // colour at IDENT_ALPHA (_draw_bearing_corner_label). In arc view a valid
-  // pointer whose needle is outside the sector drops its label, except in
-  // ANT and OFF, which have no needle to outlive (_draw_arc_source_labels):
-  // `shown` is the arc's sector test, absent on the rose.
-  const bearingCorners = (shown) => {
+  // colour at IDENT_ALPHA (_draw_bearing_corner_label).
+  const bearingCorners = () => {
     const fs = FS * 0.85, y = layout === "split" ? 86 : 100 - FS * 0.5;
     const corner = (n, fill, body) => n === 1
       ? `<text x="3" y="${y}" fill="${fill}" font-size="${fs}">${body}</text>`
@@ -1476,7 +1471,6 @@ function buildHSI(inst, brgPreview) {
     return brgOffered.map((n) => {
       if (!brgOn[n]) return layout === "top_panel" ? "" : corner(n, bearingC, `${n} OFF`);
       const [txt, invalid, ident] = brgOnLabel(n);
-      if (shown && !invalid && !brgNoBearing(n) && !shown(brgSample(n))) return "";
       const fill = invalid ? "#ff9600" : bearingC;
       return corner(n, fill, ident ? `${txt} <tspan fill-opacity="${IDENT_ALPHA}">${ident}</tspan>` : txt);
     }).join("");
@@ -1525,177 +1519,6 @@ function buildHSI(inst, brgPreview) {
       + `</filter></defs>`
       + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#000" filter="url(#${fid})"/>`;
   };
-
-  // --- Arc orientation (P5b.3) -----------------------------------------------
-  // Twin of the widget's _paint_arc: the forward +/-60 heading sector spread
-  // linearly across the width and bowed into an arc, decluttered of the rear
-  // rose. north_up/heading_up/track_up fall through to the full rose below.
-  if (o.orientation === "arc") {
-    const halfDeg = 60, HALFW = 47, SAG = 16, OWNY = 82;
-    // Drop the band below the top-panel/split readouts (gutter = 16 in the
-    // 0..100 box), mirroring _arc_params.
-    const TOPY = (layout === "top_panel" || layout === "split") ? 20 : 9;
-    const tk = 3.4;                                    // arc tick unit
-    const relA = (a) => { let d = (((a - heading) % 360) + 360) % 360; if (d > 180) d -= 360; return d; };
-    const inSec = (a) => Math.abs(relA(a)) <= halfDeg + 1e-9;
-    const band = (a) => { const f = relA(a) / halfDeg; return { x: 50 + f * HALFW, y: TOPY + SAG * f * f }; };
-    const afmt = (v) => String((((Math.round(v)) % 360) + 360) % 360).padStart(3, "0") + "°";
-    const hStart = Math.round(heading) - halfDeg - 5, hEnd = Math.round(heading) + halfDeg + 5;
-    // Ticks (5-deg, weight/length hierarchy), fanned toward ownship.
-    let aticks = "";
-    for (let dd = hStart; dd <= hEnd; dd += 5) {
-      const cnt = ((dd % 360) + 360) % 360;
-      if (!inSec(cnt)) continue;
-      let len, w;
-      if (cnt % 90 === 0) { len = tk * 1.25; w = 0.7; }
-      else if (cnt % 30 === 0) { len = tk * 1.15; w = 0.6; }
-      else if (cnt % 10 === 0) { len = tk; w = 0.42; }
-      else { len = tk * 0.5; w = 0.28; }
-      const b = band(cnt), dx = 50 - b.x, dy = OWNY - b.y, dl = Math.hypot(dx, dy) || 1;
-      aticks += `<line x1="${b.x}" y1="${b.y}" x2="${b.x + dx / dl * len}" y2="${b.y + dy / dl * len}" stroke="${fg}" stroke-width="${w}"/>`;
-    }
-    // Numerals upright (30-deg) / cardinal (90-deg), just inside the band.
-    const anfs = 3.1 * numScale;
-    let anums = "";
-    for (let dd = hStart; dd <= hEnd; dd += 5) {
-      const cnt = ((dd % 360) + 360) % 360;
-      if (cnt % 30 !== 0 || !inSec(cnt)) continue;
-      const b = band(cnt), dx = 50 - b.x, dy = OWNY - b.y, dl = Math.hypot(dx, dy) || 1;
-      const off = tk * 1.4 + anfs * 0.7, lx = b.x + dx / dl * off, ly = b.y + dy / dl * off;
-      anums += `<text x="${lx}" y="${ly + anfs * 0.35}" fill="${fg}" font-size="${anfs}" text-anchor="middle">${headingLabel(cnt)}</text>`;
-    }
-    // Turn-rate trend along the band (twin of _draw_turn_trend_arc): marks and
-    // arc follow the band at (heading + rel), lifted 0.35 fontSize toward the
-    // lubber; marks vertical, the standard-rate pair longer. Painted under the
-    // lubber, as the widget does.
-    let aturn = "";
-    if (turnOn) {
-      const tp = (rel) => { const b = band(heading + rel); return { x: b.x, y: b.y - FS * 0.35 }; };
-      for (const m of ttMarks) {
-        const p = tp(m), half = FS * (Math.abs(m) >= TT_STD ? 0.3 : 0.2);
-        aturn += `<line x1="${p.x}" y1="${p.y - half}" x2="${p.x}" y2="${p.y + half}" stroke="${fg}" stroke-width="${ttMarkW}"/>`;
-      }
-      if (Math.abs(ttDeg) > 1e-6) {
-        const n = Math.max(2, Math.ceil(Math.abs(ttDeg) / 0.5) + 1);
-        const pts = Array.from({ length: n }, (_, i) => tp(ttDeg * i / (n - 1)));
-        aturn += `<polyline points="${pts.map((p) => `${p.x},${p.y}`).join(" ")}" fill="none" stroke="${turnC}" stroke-width="${ttArcW}" stroke-linecap="butt"/>`;
-        if (ttCapped) {
-          const sg = Math.sign(ttDeg), p = tp(ttDeg), s = FS * 0.4;
-          aturn += `<path d="M${p.x + sg * s} ${p.y} L${p.x} ${p.y - s * 0.6} L${p.x} ${p.y + s * 0.6} Z" fill="${turnC}"/>`;
-        }
-      }
-    }
-    // Top lubber triangle (points up at the band).
-    const alub = `<path d="M${50 - tk * 0.55} ${TOPY - tk} L${50 + tk * 0.55} ${TOPY - tk} L50 ${TOPY + tk * 0.35} Z" fill="${fg}"/>`;
-    // Ownship symbol (silhouette).
-    let asym = "";
-    if (centerSym !== "none") {
-      const s = 4.2, sw = Math.max(0.6, needleW * 1.1);
-      asym = `<g stroke="${fg}" stroke-width="${sw}" stroke-linecap="round" fill="none">`
-        + `<line x1="50" y1="${OWNY - s}" x2="50" y2="${OWNY + s}"/>`
-        + `<line x1="${50 - s}" y1="${OWNY}" x2="${50 + s}" y2="${OWNY}"/>`
-        + `<line x1="${50 - s * 0.4}" y1="${OWNY + s * 0.7}" x2="${50 + s * 0.4}" y2="${OWNY + s * 0.7}"/></g>`;
-    }
-    // Bearing needles (ownship -> band), forward-clipped.
-    const abn = (brg, dbl, color) => {
-      if (!inSec(brg)) return "";
-      const b = band(brg), dx = b.x - 50, dy = b.y - OWNY, dl = Math.hypot(dx, dy) || 1;
-      const ux = dx / dl, uy = dy / dl, px = -uy, py = ux, arr = tk, gap = Math.min(dl * 0.28, tk * 2);
-      const bnw = Math.max(0.5, needleW), offs = dbl ? [-arr * 0.35, arr * 0.35] : [0];
-      let g = "";
-      for (const of of offs) {
-        const sx = 50 + px * of, sy = OWNY + py * of;
-        g += `<line x1="${sx + ux * gap}" y1="${sy + uy * gap}" x2="${b.x - ux * arr}" y2="${b.y - uy * arr}" stroke="${color}" stroke-width="${bnw}" stroke-linecap="round"/>`;
-      }
-      g += `<path d="M${b.x} ${b.y} L${b.x - ux * arr + px * arr * 0.55} ${b.y - uy * arr + py * arr * 0.55} L${b.x - ux * arr - px * arr * 0.55} ${b.y - uy * arr - py * arr * 0.55} Z" fill="${color}"/>`;
-      return g;
-    };
-    let abp = "";
-    if (brgVisible(1)) abp += abn(brgSample(1), false, bearingC);
-    if (brgVisible(2)) abp += abn(brgSample(2), true, bearingC);
-    // Course pointer + lateral CDI from ownship (in-sector).
-    let acourse = "";
-    if (o.cdi_enabled !== false && inSec(course)) {
-      const b = band(course), dx = b.x - 50, dy = b.y - OWNY, dl = Math.hypot(dx, dy) || 1;
-      const ux = dx / dl, uy = dy / dl, px = -uy, py = ux, bar = Math.min(HALFW, OWNY - TOPY) * 0.22, arr = tk;
-      for (const dv of [-1, -2 / 3, -1 / 3, 1 / 3, 2 / 3, 1])
-        acourse += `<circle cx="${50 + px * dv * bar}" cy="${OWNY + py * dv * bar}" r="0.6" fill="${fg}"/>`;
-      acourse += `<line x1="${50 + ux * bar}" y1="${OWNY + uy * bar}" x2="${b.x - ux * arr}" y2="${b.y - uy * arr}" stroke="${navColor}" stroke-width="${needleW}"/>`
-        + `<path d="M${b.x} ${b.y} L${b.x - ux * arr + px * arr * 0.55} ${b.y - uy * arr + py * arr * 0.55} L${b.x - ux * arr - px * arr * 0.55} ${b.y - uy * arr - py * arr * 0.55} Z" fill="${navColor}"/>`;
-      const off = cdi * bar;
-      acourse += `<line x1="${50 + px * off - ux * bar}" y1="${OWNY + py * off - uy * bar}" x2="${50 + px * off + ux * bar}" y2="${OWNY + py * off + uy * bar}" stroke="${navColor}" stroke-width="${needleW}"/>`;
-    }
-    // Glideslope scale (right, screen-fixed).
-    let aglide = "";
-    if (o.gsi_enabled !== false) {
-      const gx = 95, gr = 16, gy0 = OWNY;
-      aglide += `<line x1="${gx - tk * 0.55}" y1="${gy0}" x2="${gx + tk * 0.55}" y2="${gy0}" stroke="${fg}" stroke-width="0.4"/>`;
-      for (const dv of [-1, -0.5, 0.5, 1]) aglide += `<circle cx="${gx}" cy="${gy0 - dv * gr}" r="0.6" fill="${fg}"/>`;
-      const gy = gy0 - gsi * gr, ds = tk * 0.6;
-      aglide += `<path d="M${gx} ${gy - ds} L${gx + ds} ${gy} L${gx} ${gy + ds} L${gx - ds} ${gy} Z" fill="${navColor}"/>`;
-    }
-    // Heading bug + track diamond as band markers (in-sector).
-    let abug = "";
-    if (o.heading_bug_enabled && inSec(headbug)) {
-      const b = band(headbug), s = tk * 0.55, w = s * 1.1, h = s * 1.6;
-      abug = `<path d="M${b.x - w} ${b.y + h} L${b.x - w} ${b.y} L${b.x - w * 0.35} ${b.y} L${b.x - w * 0.35} ${b.y + h * 0.5} L${b.x + w * 0.35} ${b.y + h * 0.5} L${b.x + w * 0.35} ${b.y} L${b.x + w} ${b.y} L${b.x + w} ${b.y + h} Z" fill="${hbC}"/>`;
-    }
-    let atd = "";
-    if (o.track_indicator_enabled !== false && inSec(track)) {
-      const b = band(track), s = tk * 0.55;
-      atd = `<path d="M${b.x} ${b.y - s} L${b.x + s} ${b.y} L${b.x} ${b.y + s} L${b.x - s} ${b.y} Z" fill="${trackC}"/>`;
-    }
-    // Integral readouts (same three layouts as the rose path).
-    const aBox = (x, y, w, h, label, value, color) =>
-      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.2" fill="rgba(0,0,0,0.6)" stroke="${color}" stroke-width="0.5"/>`
-      + `<text x="${x + w / 2}" y="${y + h * 0.36}" fill="${color}" font-size="${h * 0.3}" font-weight="700" text-anchor="middle">${label}</text>`
-      + `<text x="${x + w / 2}" y="${y + h * 0.86}" fill="${fg}" font-size="${h * 0.44}" font-weight="700" text-anchor="middle">${value}</text>`;
-    const HDG = afmt(headbug), MAG = afmt(heading), CRS = afmt(course);
-    let aro = "", aPanel = null;
-    const PANEL_RR = 1.4;                    // matches the panel rect's own rx
-    if (layout === "top_panel") {
-      const segs = [["HDG", HDG, hbC], ["MAG", MAG, fg], ["CRS", CRS, navColor]];
-      const pw = 44, ph = 12, px = 50 - pw / 2, py = 2;
-      aPanel = { px, py, pw, ph };
-      aro = readoutShadow(px, py, pw, ph, PANEL_RR)
-        + `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${PANEL_RR}" fill="rgba(0,0,0,0.62)" stroke="rgba(255,255,255,0.85)" stroke-width="0.5"/>`;
-      segs.forEach((sg, i) => {
-        const sx = px + pw * i / 3, sw = pw / 3;
-        if (i > 0) aro += `<line x1="${sx}" y1="${py + ph * 0.14}" x2="${sx}" y2="${py + ph * 0.86}" stroke="rgba(255,255,255,0.8)" stroke-width="0.4"/>`;
-        aro += `<text x="${sx + sw / 2}" y="${py + ph * 0.36}" fill="${sg[2]}" font-size="${ph * 0.28}" font-weight="700" text-anchor="middle">${sg[0]}</text>`
-          + `<text x="${sx + sw / 2}" y="${py + ph * 0.84}" fill="${fg}" font-size="${ph * 0.44}" font-weight="700" text-anchor="middle">${sg[1]}</text>`;
-      });
-    } else if (layout === "corners") {
-      aro = aBox(2, 2, 15, 9, "HDG", HDG, hbC) + aBox(83, 2, 15, 9, "CRS", CRS, navColor);
-    } else if (layout === "split") {
-      aro = aBox(50 - 7.5, 1, 15, 9, "MAG", MAG, fg) + aBox(2, 89, 15, 9, "CRS", CRS, navColor) + aBox(83, 89, 15, 9, "HDG", HDG, hbC);
-    }
-    // Nav-source annunciation: a tab on the panel's left edge in top_panel
-    // layout (AER-388/#140); the old plain corner label elsewhere, since
-    // corners/split/none draw no panel for the tab to hang off of.
-    const asrc = o.source_label_enabled === false ? ""
-      : aPanel ? navTab(aPanel.px, aPanel.py, aPanel.ph, PANEL_RR, navColor, "GPS")
-      : `<text x="4" y="${TOPY - 3}" fill="${navColor}" font-size="7" font-weight="600">GPS</text>`;
-    const abtab = aPanel ? bearingTab(aPanel.px + aPanel.pw, aPanel.py, aPanel.ph, PANEL_RR, 0.5) : "";
-    const ablab = bearingCorners(inSec);
-    return svgFromString(`
-<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="gauge-svg" font-family="${font}">
-  ${aticks}
-  ${anums}
-  ${aturn}
-  ${alub}
-  ${abp}
-  ${acourse}
-  ${aglide}
-  ${abug}
-  ${atd}
-  ${asym}
-  ${asrc}
-  ${abtab}
-  ${ablab}
-  ${aro}
-</svg>`);
-  }
 
   // Gutter geometry (mirror of resizeEvent) in the 0..100 viewBox.
   let CX = 50, CY = 50, R = 48, gutter = 0;
