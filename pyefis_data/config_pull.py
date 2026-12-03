@@ -85,7 +85,10 @@ install sets ``c`` to the highest cylinder slot the file names, raising or
 lowering it (Bill's ruling on AER-7212): a 4-cylinder profile on a stock
 ``c: 6`` shows four bars, and a 9-cylinder one loads at all. Lowering it is
 safe only on a fix-gateway that drops a plugin write to a slot its database
-lacks rather than raising. A file naming no cylinder slot leaves ``c`` alone.
+lacks rather than raising (``database.plugin_write``, fix-gateway #382), so
+the device's own fix-gateway is asked first; on an older one ``c`` is only
+raised, and the pull says so. A file naming no cylinder slot leaves ``c``
+alone.
 
 Every fix-gateway restart, including the one the ownship address asks for,
 happens only in maintenance mode.
@@ -1145,6 +1148,36 @@ def validate_ini(fcd: Path, staged: Path) -> tuple[bool | None, str]:
     return (None, msg or f"fix-gateway dry run exited {out.returncode}")
 
 
+_DROPS_PROBE = ("import sys\nfrom fixgw import database\n"
+                "sys.exit(0 if callable(getattr(database, 'plugin_write', None)) else 1)\n")
+
+
+def fixgw_drops_cylinder_writes() -> bool:
+    """True when this device's fix-gateway drops a plugin write to a cylinder
+    slot past ``c`` instead of raising (fix-gateway #382), so ``c`` may be
+    lowered. False when it does not, or when that cannot be found out here.
+    Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return False
+    try:
+        out = subprocess.run([py[0], "-c", _DROPS_PROBE], cwd=py[1],
+                             capture_output=True, text=True, timeout=60)
+    except Exception:
+        return False
+    return out.returncode == 0
+
+
+def _cylinders_to_set(have: int | None, cyls: int) -> int:
+    """The ``c`` to write for a file naming ``cyls`` cylinders over a current
+    ``have``: ``cyls``, unless that lowers ``c`` on a fix-gateway that would
+    raise on a plugin write past it, when ``have`` stays."""
+    if have is not None and cyls < have and not fixgw_drops_cylinder_writes():
+        return have
+    return cyls
+
+
 def _stage_ini(cd: Path, fcd: Path, text: str) -> None:
     _durable_write(fcd / _INI_PENDING_REL, text)
     _update_record(cd, "fixgw_aircraft_ini_pending", _ini_sha(text))
@@ -1188,9 +1221,11 @@ def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) ->
     cyls = _ini_cylinders(served)
     vars_text = _read_text(fcd / _VARS_REL)
     tanks_ok = not need or (_vars_tanks(vars_text) or 0) >= need
-    cyls_ok = not cyls or _vars_int(vars_text, "c") == cyls
+    have_c = _vars_int(vars_text, "c")
     if (_read_text(fcd / _INI_REL) == served and main is not None
-            and _enrol_ini(main) == main and tanks_ok and cyls_ok):
+            and _enrol_ini(main) == main and tanks_ok
+            and (not cyls or have_c == cyls or (
+                have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))):
         _drop_pending(cd, fcd)
         return {"state": "unchanged", "changed": False, "sha256": sha}
     _stage_ini(cd, fcd, served)
@@ -1206,7 +1241,7 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     cylinder count was set. The staged file is checked against its recorded
     hash; fix-gateway's ``t`` is raised to the highest FUELQ slot it names
     (never lowered) and its ``c`` set to the highest CHT/EGT cylinder slot
-    (raised or lowered); it is dry-run through fix-gateway's loader, which so
+    (raised, or lowered when fix-gateway can take it); it is dry-run through fix-gateway's loader, which so
     sees the edited counts; then written in place and listed in default.yaml,
     in that order (a default.yaml naming a missing file stops fix-gateway).
     The edited counts alone load with the old files, and are put back when
@@ -1231,8 +1266,10 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
                     "skipped": f"aircraft.ini names fuel tank {need}; could not set "
                                f"t: {need} in {vars_path} safely"}
     tanks_vars = new_vars
+    want_c = cyls
     if cyls:
-        new_vars = _set_var(new_vars, "c", cyls) if new_vars is not None else None
+        want_c = _cylinders_to_set(_vars_int(new_vars, "c"), cyls)
+        new_vars = _set_var(new_vars, "c", want_c) if new_vars is not None else None
         if new_vars is None:
             return {"state": "pending", "changed": False, "sha256": sha,
                     "skipped": f"aircraft.ini names cylinder {cyls}; could not set "
@@ -1264,7 +1301,9 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     if tanks_vars != old_vars:
         res["tanks"] = need
     if new_vars != tanks_vars:
-        res["cylinders"] = cyls
+        res["cylinders"] = want_c
+    if want_c != cyls:
+        res["cylinders_kept"] = {"c": want_c, "profile": cyls}
     return res
 
 
