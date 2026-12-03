@@ -674,6 +674,9 @@ def _report_aircraft_ini(ini: dict) -> None:
         if ini.get("tanks"):
             print(f"raised fix-gateway's fuel tank count to {ini['tanks']} "
                   f"(database/variables.yaml t)")
+        if ini.get("cylinders"):
+            print(f"set fix-gateway's cylinder count to {ini['cylinders']} "
+                  f"(database/variables.yaml c)")
     if ini.get("state") == "pending":
         print(f"aircraft.ini (sha256 {sha}) is staged; fix-gateway restarts only in "
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
