@@ -236,6 +236,49 @@ YAML (claim-code pairing -> device token -> signed pack ->
   staged, atomic move — a bad download never disturbs the flying
   config.
 
+**As built (ACINI1, AER-5993, 2026-11-18).** Where it differs from the plan
+above:
+
+- The "config pack" is the served panel YAML from `GET /device/config`. The
+  file rides its `fixgw:` block as `aircraft_ini` with `aircraft_ini_sha256`
+  ([panel_config_format.md](panel_config_format.md)). That channel is
+  token-authorised HTTPS and **not minisign-signed**: the hash catches a file
+  mangled in the YAML layer or a torn write on the device, not a forged
+  server. Signing the config channel is its own item.
+- No timestamp or profile version in the header: either would make a save
+  that changes no value a new file, so a fixgw restart.
+- The on-ground guard (Bill's ruling, packet AER-5973: ground/maintenance mode
+  only, as AVI-CON-4 requires of every config-write path) is **explicit**:
+  `pyefis-data config-pull --maintenance`, run by a person on the ground. The
+  boot pull stages the file and changes nothing fixgw reads. Every fixgw
+  restart config-pull makes, the ownship one included, takes the same gate.
+  An automatic ground test (airspeed or ground speed below some value, a
+  weight-on-wheels key) would need a threshold that has not been chosen.
+- Before install the staged file is dry-run through fixgw's own database and
+  init-file loader, by fixgw's interpreter. One key its database lacks, or a
+  value its type refuses, is an exception that stops fixgw at startup (and
+  `Restart=always` loops it). After the restart fixgw must keep one PID and
+  stay active, or the ini and `default.yaml` are put back.
+- The tank count (FUEL1h, AER-6135; [fuel_provider_model.md](fuel_provider_model.md)
+  row F8). fixgw has keys only for `FUELQ1..FUELQ<t>`, `t` from its
+  `database/variables.yaml` (stock `t: 3`), so an ini naming `FUELQ5` is one
+  of those startup-stopping keys. Before the dry run, the install raises `t`
+  to the highest slot the ini names, so the dry run checks the raised count.
+  `t` is never lowered, so no slot a served config used disappears. A raised
+  `t` loads with the old files too (more keys, none written), so it is
+  written first. It is put back if the install stops, and on rollback after
+  the ini is. A `variables.yaml` the edit cannot change safely keeps the ini
+  staged.
+- The cylinder count (CYL3, AER-7230). The same edit for `c`: fixgw has
+  `CHT1<n>`/`EGT1<n>` only for n up to `c` (stock `c: 6`), and pyEfis's stock
+  EMS screens draw one bar per cylinder fixgw defines (CYL2, pyEfis #635).
+  The install sets `c` to exactly the highest cylinder slot the ini names,
+  raising it for a radial and lowering it for a four (Bill's ruling on
+  AER-7212). Lowering is safe because fixgw drops, and logs once, a plugin
+  write to a cylinder slot its database lacks (AER-7232). An ini naming no
+  cylinder slot leaves `c` alone. Same order, dry run, put-back and rollback
+  as `t`.
+
 This makes the last un-versioned deployed state (fixgw config's
 aircraft numbers) versioned, signed and reproducible.
 

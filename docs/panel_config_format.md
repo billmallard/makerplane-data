@@ -129,6 +129,55 @@ saved before this change, it also accepts the **legacy "design" form**
 next save rewrites them in the native form. (`fromStoredDoc()` /
 `toPyefisDoc()` in `public/editor.html`.)
 
+## The layout advisory header (LAYADV1)
+
+Once the schema carries `cas_window` or `cas_marker`, the editor runs a short
+rule list over the layout and writes what it finds as YAML comments at the head
+of the saved file. The same text shows above the canvas as **Layout advisory**.
+It advises and never blocks a save. pyEfis never reads comments, so the panel
+the device runs is unchanged.
+
+```yaml
+# Layout advisory, written by the configurator when this layout was saved.
+# It advises; it does not block. Rules: makerplane-data configurator/public/layout_advisory.js
+#  - WARNING: Screen "PFD" carries an attitude instrument but no CAS window or CAS marker, so
+#    crew alerts do not show while it is up. These alerts have no other cue on that screen: AP
+#    LINK LOST, FUEL QTY <n> NO DATA. This breaks the installation requirement below.
+#  - Installation requirement (pyEfis wiki, Designing Your Panel): ...
+#  - Alert tones: warnings and cautions sound a tone, until acknowledged, from the display ...
+main:
+  ...
+```
+
+The rules (`public/layout_advisory.js`; agreed with Safety and Compliance on
+AER-6355) check the installation requirement in the pyEfis wiki page
+*Designing Your Panel*, section **Installation requirement: crew alerts in your
+primary field of view**:
+
+| Rule | When | Level |
+|---|---|---|
+| 1 | CAS is in use (a window or marker anywhere) and a screen has none always showing. A screen carrying `atitude_indicator` or `virtual_vfr` is one you fly from; any other screen gets the conditional form ("if it is ever up in front of you in flight"). Lists the shipped fix-gateway alerts with no cue of their own on that screen | warning |
+| 2 | A window or marker that runs past its screen's grid, has no size, or is disabled (`disabled` at top level or under `options`; a preference-driven one is taken as possibly hidden). A disabled one never counts as shown for rule 1 | warning |
+| 3 | No window or marker anywhere: failures reach the pilot only through each instrument's own flags | note |
+| - | The field-of-view requirement and one sense only, whenever a window, marker or annunciator lamp is placed | requirement |
+
+What the header is and is not:
+
+- **Fixed at save.** It is part of the saved version, so the Code pane, **Download
+  YAML** and the device's pull all carry it, and the served bytes (and the
+  device's panel-change hash) for a version never change under it when the
+  rules change. A layout saved before LAYADV1 has no header until it is saved
+  again.
+- **Kept when the Worker re-dumps.** A panel with a bound tank reference is
+  parsed and dumped to resolve it (`src/aircraft_refs.ts`); the leading comment
+  block is put back in front of the dump.
+- **Not kept on the device.** `pyefis-data config-pull` parses the pulled file
+  and writes pyEfis's own screen files, which carry no comments.
+- **Judged from the layout alone.** The configurator cannot see fix-gateway's
+  `cas.yaml`, so "CAS is in use" means a window or marker is placed, and the
+  alert list is the one fix-gateway ships. A layout edited outside the
+  configurator gets no advisory; pyEfis only logs it (FHA row CAS-1u).
+
 ## How it reaches the device
 
 The saved YAML is stored per device (R2 + a versioned `configs` row) and pulled
@@ -183,6 +232,48 @@ preferences:
   `GET /api/devices/:id/preferences` and shows a `pressure: true`
   `numeric_display` in that unit.
 
+### Display roles in `main:`: one aural host, one node each (DSP1)
+
+Two pyEfis `main:` keys only make sense across the whole aircraft. `nodeID`
+replaces `{id}` in touchscreen-button and HMI keys, so two displays on one
+fix-gateway need different ones. `AuralEnabled` (CAS4, pyEfis #567) turns the
+alert tones on, and it defaults to on, so two displays into one intercom would
+play every tone twice. In a project with two or more devices the server writes
+both into the served panel's `main:` block (`src/device_roles.ts`):
+
+```yaml
+main:
+  nodeID: 2
+  AuralEnabled: false
+  screenWidth: 1280
+  ...
+```
+
+- **Defaults:** the first device created in the project plays the tones and the
+  others do not; nodes follow creation order (1, 2, ...). The dashboard shows
+  each device's values and can override either (`PATCH /api/devices/:id`,
+  `{aural: true|false|null, node_id: 1-5|null}`, null = automatic, stored in
+  `devices.aural` / `devices.node_id`). One device set to "plays them" makes
+  every automatic device silent. A node number another device has set is
+  refused; automatic numbers move around it. fix-gateway defines node keys for
+  nodes 1 to 5 only (`database/variables.yaml`, `n: 5`).
+- **One device:** served only what was set by hand, so with nothing set the body
+  and the ETag are exactly what they were before DSP1.
+- **ETag** covers the roles, so a device whose node or tone switch changes
+  re-pulls. Adding or removing a device can change a sibling's automatic roles
+  and so its ETag; that device reinstalls on its next pull.
+- The keys are written into the existing block as text, not re-serialised. A
+  key the stored panel's own `main:` sets is left to the panel.
+- **On the device**, `pyefis-data config-pull` writes `main/managed.yaml`: an
+  `include:` of the device's own main config (the base `preferences.yaml`
+  `MAIN_CONFIG`), then the served keys, which pyEfis's loader lets win. It points
+  `MAIN_CONFIG` at that file in `preferences.yaml.custom`. Every other `main:`
+  key stays the device's. A pull with no roles removes the override only if it
+  is config-pull's. The file is snapshotted with the panel and rolled back with
+  it.
+- A display that does not play the tones has visual-only local alerts: its own
+  `GATEWAY LINK LOST` or `CAS FAIL` cannot sound on another display.
+
 ### fix-gateway block: the ownship address (P3f)
 
 The ADS-B traffic writer in fix-gateway drops reports carrying the aircraft's
@@ -217,7 +308,50 @@ fixgw:
 - fix-gateway (`fixgw` or `fixgateway` unit, user or system scope) is restarted
   only when its file changed. Its override is in the panel snapshot, so a
   crashed install puts it back (or removes a file the install created) and
-  restarts fix-gateway again.
+  restarts fix-gateway again. Since ACINI1 that restart happens only in
+  maintenance mode (below); the boot pull writes the line, and fix-gateway
+  reads it when it next starts.
+
+### fix-gateway block: aircraft.ini (ACINI1)
+
+When the profile holds at least one parameter value, the `fixgw:` block also
+carries the compiled `aircraft.ini` (the file the Aircraft page's Download
+button writes, from the same compiler, `public/aircraft_ini.js`) and its hash:
+
+```yaml
+fixgw:
+  aircraft_ini_sha256: "8f2bc3d6..."   # sha256 of the text below, 64 hex digits
+  aircraft_ini: |
+    # aircraft.ini -- compiled by the pyEfis configurator from this aircraft's profile.
+    ...
+
+    IAS.Vne = 139
+    IAS.Vs0 = 45
+```
+
+- Lines are blank, `#` comments, or `KEY.aux = <number>`: fix-gateway's
+  loader skips only `#` lines and reads any other line holding `=` as a key.
+  The file ends in one newline and never a blank line, so the literal block
+  reads back byte for byte. No date or profile version is in the header, so
+  a save that changes no value is the same file.
+- The ETag hash covers it: a value change is a new config. Each device whose
+  profile holds values re-pulls once when this ships. A profile with no values
+  sends no file and its ETag is unchanged; an absent key means "not managed",
+  so the device keeps whatever `aircraft.ini` it has.
+- On the device, `config-pull` checks the text against the hash and line by
+  line, and stages it as `init_data/aircraft.ini.pending`. Nothing fix-gateway
+  reads changes until **maintenance mode**, `config-pull --maintenance`: a
+  person, on the ground, says so (AVI-CON-4; Bill's ruling on AER-5973). Then
+  the staged file is dry-run through fix-gateway's own database and init-file
+  loader, run by fix-gateway's interpreter: one key the database lacks, or a
+  value its type refuses (`21.5` for an integer key), stops fix-gateway at
+  startup. A file it refuses is dropped and reported. Otherwise it is written
+  as `init_data/aircraft.ini`, then listed last under `initialization files`
+  in `default.yaml` (edited as text, idempotent, re-parsed), both writes
+  fsynced. fix-gateway is restarted and must keep one PID and stay active;
+  if it does not, both files are put back and it is restarted on those.
+- Both files are in the panel snapshot, so a new panel that crashes pyEfis
+  puts them back too.
 - The preview endpoint returns the block as `fixgw` beside `preferences`.
 
 ### Aircraft references: a gauge bound to a tank (FUEL1 F3)

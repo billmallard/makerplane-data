@@ -79,7 +79,9 @@ preserve verify-then-swap; don't introduce a path that installs before verifying
 
 **Pack kinds** (`packmeta.KINDS`): `navdata` (airports/runways), `navaids`
 (NASR NAV/FIX/AWY), `obstacles` (FAA DOF), `terrain` (Copernicus GLO-30 region
-tiles), `water` + `highways` (OSM, ODbL), plus `airports`/`cifp`. **CIFP build
+tiles), `water` + `highways` (OSM, ODbL), `gnss` (NAVCEN GPS almanac + NANUs,
+one JSON file, RAIM1; built and installable, not yet published, docs/gnss.md),
+plus `airports`/`cifp`. **CIFP build
 is deferred** — its indexer is GPL and the tools here are permissively licensed;
 it's registered as a source but not built.
 
@@ -105,6 +107,7 @@ pyefis-data import <dir>                              # USB path, same verify co
 pyefis-data verify [path]                            # check a manifest signature
 pyefis-data pair <code>                              # redeem a configurator claim code -> device token
 pyefis-data config-pull [--wait-online N]            # pull this device's panel, install, restart pyEfis, roll back on crash
+                        [--maintenance]              # on the ground: install a staged aircraft.ini, restart fix-gateway
 pyefis-data panel-ack [--yes --hash H]               # acknowledge a panel change a pull made (clears the Data Status cue)
 pyefis-data advisories [--enable|--disable|--check]  # opt-in signed safety advisory feed, matched on the device
 ```
@@ -177,7 +180,7 @@ placeholder).
   (Worker + D1 migrations). Old feature branches (`feat/accounts-auth`, …) are
   parked history. Live thread state: `../STATE.md`.
 - `packtools`/`pyefis_data` Phases A–F are complete and live end-to-end.
-  Package version **0.7.0** (`pyproject.toml`; README agrees).
+  Package version **0.8.0** (`pyproject.toml`; README agrees).
 - `ssh pyefis` reaches the Pi 5 test bench; mid-flight patching is explicitly OK
   (it's a debug bench, not a certified article).
 

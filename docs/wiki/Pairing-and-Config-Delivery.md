@@ -57,8 +57,8 @@ newest version:
 Every request, including a `304`, updates the device's **pulled** time on the
 dashboard.
 
-The body is the panel YAML as saved, with three additions from the project's
-active aircraft profile
+The body is the panel YAML as saved, with these additions from the project's
+active aircraft profile and its devices
 ([`configurator/src/device_prefs.ts`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/src/device_prefs.ts)):
 
 - **Tank references resolved.** A bar or arc gauge bound to a fuel tank holds
@@ -76,20 +76,41 @@ active aircraft profile
     units:
       Pressure: inHg      # or hPa
   ```
-- **A `fixgw:` block**, when the profile's ownship identity yields an address:
+- **A `fixgw:` block**, when the profile's ownship identity yields an address,
+  or the profile holds any parameter value:
 
   ```yaml
   fixgw:
     ownship_address: "AB4549"   # always quoted, six upper-case hex digits
+    aircraft_ini_sha256: "8f2bc3d6..."
+    aircraft_ini: |
+      # aircraft.ini -- compiled by the pyEfis configurator ...
+
+      IAS.Vne = 139
+  ```
+- **Display roles in `main:`**, in a project with two or more devices:
+  `nodeID` (unique in the project) and `AuralEnabled` (true on one device
+  only), as set on the dashboard
+  ([`configurator/src/device_roles.ts`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/src/device_roles.ts)).
+  They are written into the panel's own `main:` block as text (a panel with
+  none gets one appended). A key that block already sets is left to the
+  panel. A project with one device gets only a role set on it by hand.
+
+  ```yaml
+  main:
+    nodeID: 2
+    AuralEnabled: false
   ```
 
 A panel that already has its own top-level `preferences:` or `fixgw:` key does
-not get a second one. The ETag is `"v<version>"` when none of the three
-applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks and the
-resolved tank bindings. So changing only the unit, the address, or a bound
-tank's label or slot is a new config, while editing a profile value the device
-does not receive is not. Everything else in the profile reaches the aircraft
-only through `aircraft.ini`; see [[Aircraft Parameters]].
+not get a second one. The ETag is `"v<version>"` when none of these
+applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks, the
+resolved tank bindings and the display roles. So changing the unit, the
+address, a bound tank's label or slot, any parameter value, or a device's node
+or alert tones is a new config, while a save that changes none of them is not.
+Adding or removing a device can move a sibling's automatic roles, and that
+sibling then reinstalls on its next pull. The parameter values arrive as `aircraft.ini`;
+see [[Aircraft Parameters]].
 
 **Download YAML** in the Panel Editor (`GET /api/devices/:id/config/served`)
 returns the last saved version exactly as the device's next pull would
@@ -104,7 +125,15 @@ catalog, the panel is not signed.
 pyefis-data config-pull                    # pull, install, restart pyEfis
 pyefis-data config-pull --no-restart       # pull and install only
 pyefis-data config-pull --wait-online 60   # retry every 3 s for up to 60 s with no network
+pyefis-data config-pull --maintenance      # on the ground: also apply fix-gateway changes
 ```
+
+**Maintenance mode.** fix-gateway is the aircraft's data bus, so `config-pull`
+restarts it only with `--maintenance`: you are on the ground and say so. The
+boot pull never does. A new `aircraft.ini` waits, staged, until a
+maintenance-mode pull (one that finds the panel up to date still applies it),
+and a new ownship address is written but read only when fix-gateway next
+starts.
 
 It runs once at every boot, after pyEfis has started, from
 `pyefis-config-pull.service` (`config-pull --wait-online 60`). There is no
@@ -149,7 +178,39 @@ shipped files are never modified, and every write is atomic.
   that key changed. fix-gateway's stratux connection uses the address when
   its own `ownship_address` setting is blank. A line you changed by hand is
   never removed. fix-gateway (unit `fixgw` or `fixgateway`) is restarted only
-  when the file changed, and a rollback restores the file too.
+  when the file changed, in maintenance mode, and a rollback restores the
+  file too.
+- **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
+  and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
+  folder. In maintenance mode, when the file names a fuel tank slot above
+  fix-gateway's tank count (`t` in `database/variables.yaml`), the count is
+  raised to that slot first. It is never lowered. The cylinder count (`c`)
+  is set to the highest cylinder slot the file names (`CHT1<n>`/`EGT1<n>`),
+  up or down, so the EMS screens draw one bar per cylinder; a file naming
+  no cylinder leaves it alone. The file is then run
+  through fix-gateway's own loader, which refuses a key its database lacks
+  or a value of the wrong type: either one would stop fix-gateway at
+  startup. Then it is installed as `init_data/aircraft.ini` and listed last
+  under `initialization files` in `default.yaml`, once, keeping every other
+  line. fix-gateway is restarted and checked; if it does not stay up,
+  `default.yaml`, `aircraft.ini` and `variables.yaml` are put back.
+- **Display roles:** a served `nodeID` or `AuralEnabled` is written to
+  `main/managed.yaml`, which includes the device's own main config (the base
+  `preferences.yaml` `MAIN_CONFIG`, else `main/default.yaml`) and then sets
+  just those keys. `preferences.yaml.custom` points `MAIN_CONFIG` at it, so
+  every other `main:` key stays the device's. A pull with no roles removes
+  that override only if `config-pull` wrote it. The file is backed up and
+  rolled back with the panel.
+- **Described instruments:** a panel that uses a described (`user.*`)
+  instrument is served with its description file, in an
+  `instrument_descriptions:` block (base64, with its sha256). Each is written
+  to `instruments/managed_<type>.yaml`, the folder pyEfis loads described
+  types from at startup, and a `managed_*.yaml` there the panel no longer
+  uses is removed. A file in that folder without the `managed_` prefix is
+  yours and is never touched. The files are backed up and rolled back with
+  the panel, including one the failed install added. pyEfis checks each file
+  again and draws `INVALID INSTRUMENT` for one it refuses; a block that
+  arrived damaged changes nothing.
 - **The change record:** a pull that changed the panel is recorded for the
   Data Status screen until someone acknowledges it; see
   [[The On-Device Updater]].
@@ -191,9 +252,15 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 | `new config crashed pyEfis on load; rolled back to ...` | 1 |
 
 Before the restart it may also print `aircraft units: ...`,
-`fix-gateway ownship address: <address>` (or `removed`), and the result of
-restarting fix-gateway. A fix-gateway problem is reported and never fails the
-pull.
+`display role: node <n>, plays alert tones` (or `alert tones off`),
+`fix-gateway ownship address: <address>` (or `removed`), what happened to
+`aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel tank
+count to <n> ...`, `aircraft.ini ... is staged ...` or `aircraft.ini not
+installed: ...`), and the result of restarting fix-gateway. In maintenance
+mode the command exits 1 when fix-gateway could not be restarted or did not
+stay up, and, on a pull that found the panel up to date, when the staged
+`aircraft.ini` could not be installed. The new panel stays installed either
+way.
 
 On success it stores the new `config_version` and `config_etag` in `data.yaml`,
 so the next pull sends `If-None-Match` and gets a `304` when nothing changed.

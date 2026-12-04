@@ -55,6 +55,16 @@
   .screen-tab.active { color: #e6edf3; background: #0d1117; border-color: #30363d; }
   .screen-add { font: inherit; background: none; border: 1px dashed #30363d; color: #8b949e;
     padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+  .screen-tab.cas-missing::after { content: " !"; color: #d29922; font-weight: 600; }
+  .screen-warn { margin: 6px 10px 0; padding: 5px 10px; border: 1px solid #9e6a03; border-radius: 6px;
+    background: #2b2111; color: #e3b341; font-size: 12px; }
+  .advisory { margin: 6px 10px 0; padding: 5px 10px; border: 1px solid #30363d; border-radius: 6px;
+    background: #161b22; color: #c9d1d9; font-size: 12px; }
+  .advisory summary { cursor: pointer; color: #8b949e; }
+  .advisory.has-warning summary { color: #e3b341; }
+  .advisory ul { margin: 6px 0 2px; padding-left: 18px; }
+  .advisory li { margin: 3px 0; }
+  .advisory li.warning { color: #e3b341; }
   .screen-actions { margin-left: auto; display: flex; gap: 6px; }
   .screen-act { font: inherit; font-size: 12px; background: none; border: 1px solid #30363d; color: #8b949e;
     padding: 4px 9px; border-radius: 6px; cursor: pointer; }
@@ -75,6 +85,9 @@
   }
   .pal-item:hover { border-color: #8b949e; }
   .pal-item img { width: 44px; height: 30px; object-fit: contain; background: #000; border-radius: 3px; }
+  .pal-item svg { width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
+  .pal-described { margin: 0 0 6px; }
+  .pal-described .refused { font-size: 11px; color: #f85149; margin: 4px 0; white-space: pre-line; }
   .pal-item .lbl { font-size: 12px; color: #e6edf3; }
   .pal-group { position: relative; width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
   .pal-group img { position: absolute; object-fit: fill; }
@@ -98,6 +111,7 @@
   .align-h { position: absolute; left: 0; right: 0; height: 1px; background: #e24bd0; }
   .inst { position: absolute; outline: 1px solid rgba(120,140,160,.4); }
   .inst img { width: 100%; height: 100%; display: block; pointer-events: none; object-fit: fill; }
+  .inst svg.described { width: 100%; height: 100%; display: block; pointer-events: none; }
   .inst.lock img { object-fit: contain; }
   .inst-text {
     width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
@@ -246,6 +260,8 @@
     border: 1px solid #30363d; border-radius: 5px; padding: 5px 7px;
   }
   .field input[type=checkbox] { width: auto; }
+  /* A layer's range options under its switch (layerGroupedOptions, DCLTR6). */
+  .field.sub { margin-left: 10px; padding-left: 8px; border-left: 2px solid #30363d; }
   .field input[type=color] { height: 30px; padding: 2px; }
   .color-row { display: flex; gap: 6px; align-items: center; }
   .color-row .swatch { flex: 0 0 22px; height: 22px; border-radius: 4px; border: 1px solid #30363d; }
@@ -263,6 +279,25 @@
   }
   ul.layers .layer:hover { border-color: #8b949e; }
   ul.layers .layer.sel { border-color: #2ea043; color: #e6edf3; }
+  /* --- Knob (encoder) panel + ring badges (G96) ---------------------------- */
+  .knob-panel { margin: 10px 0 4px; }
+  .knob-panel > summary { font-size: 13px; font-weight: 600; color: #e6edf3; cursor: pointer; margin-bottom: 8px; }
+  .knob-check { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #c9d1d9; margin-bottom: 8px; cursor: pointer; }
+  .knob-note { font-size: 12px; margin: 0 0 8px; }
+  .knob-ring-head { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #6e7681; margin: 6px 0 4px; }
+  ol.knob-ring { list-style: none; padding: 0; margin: 0 0 6px; }
+  ol.knob-ring .knob-item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid #21262d;
+    border-radius: 5px; margin-bottom: 4px; font-size: 12px; color: #8b949e; cursor: grab; }
+  ol.knob-ring .knob-item.sel { border-color: #2ea043; color: #e6edf3; }
+  ol.knob-ring .knob-item.over { border-color: #d29922; }
+  ol.knob-ring .knob-t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ol.knob-ring .knob-n, .knob-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px;
+    padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #d29922; color: #0d1117; font: 700 11px/1 system-ui, sans-serif; }
+  .knob-adv summary { font-size: 11px; color: #8b949e; cursor: pointer; margin-bottom: 6px; }
+  /* Editor chrome over the twin's top-left corner, like the selection outline. */
+  .knob-badge { position: absolute; left: 3px; top: 3px; z-index: 55; pointer-events: none;
+    box-shadow: 0 0 0 2px #0d1117; }
+  .knob-badge.inert { background: #0d1117; color: #d29922; box-shadow: inset 0 0 0 1.5px #d29922; }
   hr.sep { border: none; border-top: 1px solid #21262d; margin: 14px 0; }
   .tsel { font-size: 12px; color: #8b949e; display: flex; align-items: center; gap: 5px; }
   .tsel select, .num {
@@ -291,6 +326,7 @@
   .act-head select { flex: 1; }
   .act-args { display: grid; gap: 5px; }
   .act-args.two { grid-template-columns: 1fr 1fr; }
+  .act-args.three { grid-template-columns: 1fr 1fr 1fr; }
   .act input, .act select, .clause input, .clause select {
     width: 100%; font: inherit; font-size: 12px; background: #0d1117; color: #e6edf3;
     border: 1px solid #30363d; border-radius: 5px; padding: 4px 6px;
@@ -314,6 +350,7 @@
 <header>
   <span class="brand">AeroCommons</span><span class="muted">Panel Editor</span>
   <span class="muted" id="ctx"></span>
+  <span id="schema-note" class="hidden" style="color: #e3b341"></span>
   <label class="tsel">Screen <select id="res"></select></label>
   <span id="custom" class="hidden"><input id="cw" type="number" class="num"> × <input id="ch" type="number" class="num"></span>
   <label class="tsel">Size <select id="inches"></select></label>
@@ -321,6 +358,7 @@
   <span class="muted" id="readout"></span>
   <label class="tsel"><input type="checkbox" id="gridToggle" checked> Grid</label>
   <label class="tsel"><input type="checkbox" id="snapToggle"> Snap</label>
+  <label class="tsel" title="Number each knob-reachable instrument in the order a turn of the knob visits it"><input type="checkbox" id="knobToggle" checked> Knob order</label>
   <label class="tsel">Guides
     <select id="guides-sel">
       <option value="none">none</option>
@@ -345,6 +383,8 @@
   <aside class="palette" id="palette"></aside>
   <div class="center">
     <div class="screens-bar" id="screens-bar"></div>
+    <div class="screen-warn hidden" id="screen-warn"></div>
+    <details class="advisory hidden" id="advisory"><summary id="advisory-sum"></summary><ul id="advisory-body"></ul></details>
     <div class="stage" id="stage"><div id="canvas"><div id="guides"></div><div id="align"></div></div></div>
     <div id="code-pane">
       <div class="code-bar"><span class="muted">YAML — edits apply live</span><span id="code-msg" class="muted"></span></div>
@@ -357,6 +397,28 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const ASSETS = "/assets/editor";
+// The newest schema.json version this editor has been taught (INS4). A newer
+// one still loads, but the header says so: an option the editor does not
+// know may preview or save wrong. tools/schema_twin_check.mjs refuses a
+// newer schema in pyEfis CI, so the bump lands here first.
+const SCHEMA_VERSION_MAX = 4;
+
+// The header's account of the loaded schema: `title` says which version and
+// which pyEfis commit built it (`pyefis_commit`, when pyEfis stamps it);
+// `warn` is set only when the version is missing or newer than this editor.
+function schemaNotice(schema) {
+  const v = schema && schema.schema_version;
+  const sha = schema && typeof schema.pyefis_commit === "string" && /^[0-9a-f]{7,40}$/.test(schema.pyefis_commit)
+    ? schema.pyefis_commit : null;
+  const title = `Instrument schema v${Number.isInteger(v) ? v : "?"}, `
+    + (sha ? `built from pyEfis ${sha.slice(0, 12)}` : "pyEfis build commit not stated");
+  let warn = null;
+  if (!Number.isInteger(v))
+    warn = "schema.json states no version: previews may be wrong";
+  else if (v > SCHEMA_VERSION_MAX)
+    warn = `schema.json is v${v}; this editor knows up to v${SCHEMA_VERSION_MAX}: some options may preview or save wrong`;
+  return { title, warn };
+}
 const params = new URLSearchParams(location.search);
 const deviceId = params.get("device");
 
@@ -366,18 +428,31 @@ const state = {
   // device will receive it in preferences units.Pressure. inHg = pyEfis default.
   baroUnit: "inHg",
   // Aircraft references (FUEL1 F3): the shared resolver module
-  // (/aircraft_refs.js, the one GET /device/config runs) and the profile's
+  // (/aircraft_refs.js, the one GET /device/config runs), the reference table
+  // schema.json declares (refsFromSchema), and the profile's
   // items and retired labels per source, so a gauge bound to a tank previews
   // the dbkey and name the device will receive. null = no device / no module.
   aircraftRefs: null,
   // The tank-label module (/fuel_label.js, FUEL1 F6): the bar twin's name
   // line. null until it loads.
   fuelLabel: null,
+  // The layout advisory module (/layout_advisory.js, LAYADV1), loaded at boot.
+  layoutAdvisory: null,
   // A stock-bar migration being previewed in the twin (hover on its offer):
   // {inst, id}, or null.
   migrationPreview: null,
   // Panel colour theme (PANEL_THEMES id) the twin resolves colour tokens with.
   theme: "builtin",
+  // Instrument descriptions (INS10): the interpreter module (/instrument_draw.js)
+  // and its schemas, null until they load; the shipped type names B9 checks
+  // against; the uploaded descriptions by type; the preview state; the last
+  // upload's refusals.
+  instrumentDraw: null,
+  shippedTypes: null,
+  described: {},
+  describedPreview: "live",
+  hsiBrgPreview: "boot",
+  describedRefusal: "",
   screen: { width: 1280, height: 800, inches: 10.1 },  // device physical display (shared by all screens)
   // A device can hold several screens (PFD / EMS / RADIO ...) the pilot switches
   // between. Each: { name, layout, instruments }. `layout` + `instruments` below
@@ -459,18 +534,26 @@ function baroSample(o) {
 // pyEfis text-widget defaults, matched class-by-class so an unset font / size /
 // alignment previews exactly what the device draws (fidelity rule):
 //   static_text      misc.StaticText        DejaVu Sans Condensed, AlignLeft, full height
-//   value_text       misc.ValueDisplay      Open Sans, AlignLeft, 0.9 height
+//   value_text       misc.ValueDisplay      DejaVu Sans Condensed, AlignLeft, 0.9 height
 //   numeric_display  gauges.NumericDisplay  DejaVu Sans Condensed, AlignLeft (fits "000")
 //   heading_display  hsi.HeadingDisplay     DejaVu Sans Condensed, centred (fits "999")
+// value_text's font is the screen builder's, not ValueDisplay's: its
+// constructor says Open Sans, but apply_preferences passes "DejaVu Sans
+// Condensed" whenever a config names no font, so Open Sans is never drawn.
 // Colours are not here: an unset fg_color / bg_color previews the schema's
 // default (the widget's own, exported from its Prop), so a pyEfis default
 // change reaches the preview with the next schema.json and no edit here.
 const TEXT_DEFAULTS = {
   static_text:     { font: "DejaVu Sans Condensed", pct: 1.0 },
-  value_text:      { font: "Open Sans",             pct: 0.9 },
+  value_text:      { font: "DejaVu Sans Condensed", pct: 0.9 },
   numeric_display: { font: "DejaVu Sans Condensed", pct: 0.85 },
   heading_display: { font: "DejaVu Sans Condensed", pct: 0.75, bold: true, framed: true },
 };
+// value_text's box and prefix when the option is unset: misc.ValueDisplay's
+// own defaults, which schema.json states too. tools/schema_twin_check.mjs
+// compares these with the schema in pyEfis CI.
+const VALUE_TEXT_DEFAULTS = { prefix_color: "#ffffff", prefix_font_percent: 50, border_color: "#ffffff",
+  border_width: 0, border_opacity: 100, bg_opacity: 0 };
 // Apply an opacity (0-1) to a hex colour -> rgba(); pass-through for names/opaque.
 function rgbaFromColor(c, op) {
   if (op == null || op >= 1) return c;
@@ -677,14 +760,65 @@ function buildAttitude(inst) {
   return svgFromString(attitudeSVG(inst,
     pv.pitch !== undefined ? pv.pitch : 4,
     pv.roll !== undefined ? pv.roll : -9,
-    pv.slip !== undefined ? pv.slip : 2, true, r.w / r.h));
+    pv.slip !== undefined ? pv.slip : 2, true, r.w / r.h,
+    mapDevicePx(inst).h));
+}
+
+// The flight director preview's sample command (AFC5, pyEfis#519), as the
+// error from the preview attitude: 4 deg above it and 25 deg of bank to the
+// left, the "both" column of pyEfis docs/aer-6052-evidence/styles.png. The
+// bars show command minus attitude, so the picture is the same on any pose.
+const FD_PREVIEW_ERROR = { pitch: 4, roll: -25 };
+const FD_STYLES = ["single_cue", "cross_pointer", "off"];  // [0]: the widget's default
+const FD_ROLL_FULL_SCALE_DEG = 30;
+
+// Port of pyEfis AI._draw_flight_director. Returns the magenta bars as SVG in
+// attitudeSVG's symbol frame (viewBox units, origin at the fixed aircraft
+// symbol), or "" for fd_style off. pitchErr / rollErr are command minus
+// attitude in the device's sense (+ = nose up / right bank). The widget sizes
+// the cue in device px (span off width, thickness off height, 1.5 px outline,
+// px floors), so devH converts: one viewBox unit is devH * sc / 100 px.
+function flightDirectorSVG(o, pitchErr, rollErr, opts) {
+  const { sc, aspect, devH, ppd, hoff, conformal } = opts;
+  let style = String(o.fd_style ?? FD_STYLES[0]).toLowerCase();
+  if (!FD_STYLES.includes(style)) style = FD_STYLES[0];
+  if (style === "off") return "";
+  const u = devH * sc / 100;
+  const ss = Math.max(0.3, Math.min(3, Number(o.symbol_scale) || 1));
+  // _pitch_px: the ladder's scale; under SVS, the terrain camera's tangent.
+  const d = conformal ? Math.max(-89, Math.min(89, -pitchErr)) : -pitchErr;
+  const y = conformal ? ppd * Math.tan(d * Math.PI / 180) * 180 / Math.PI : d * ppd;
+  const re = ((rollErr + 180) % 360 + 360) % 360 - 180;
+  const span = 16 * aspect * ss / sc;
+  const thick = Math.max(3, devH * 0.014 * ss) / u;
+  // Pinned inside the glass, so a large error still points the way.
+  const margin = thick * 3, cy = 50 / sc - hoff, hh = 100 / sc;
+  const ay = Math.max(margin - cy, Math.min(hh - margin - cy, y));
+  const poly = (pts) => `<polygon points="${pts.map(([px, py]) =>
+    `${px.toFixed(3)},${py.toFixed(3)}`).join(" ")}"/>`;
+  let shapes;
+  if (style === "cross_pointer") {
+    const x = Math.max(-1, Math.min(1, re / FD_ROLL_FULL_SCALE_DEG)) * span;
+    const t2 = thick / 2, yb = 50 + ay;
+    shapes = poly([[50 - span, yb - t2], [50 + span, yb - t2], [50 + span, yb + t2], [50 - span, yb + t2]])
+      + poly([[50 + x - t2, 50 - span], [50 + x + t2, 50 - span], [50 + x + t2, 50 + span], [50 + x - t2, 50 + span]]);
+  } else {
+    const gap = Math.max(2, devH * 0.006) / u, drop = span * 0.30;
+    const c = Math.cos(re * Math.PI / 180), s = Math.sin(re * Math.PI / 180);
+    shapes = poly([[0, -gap], [span, drop - gap], [span, drop - gap - thick],
+      [0, -gap - thick * 1.6], [-span, drop - gap - thick], [-span, drop - gap]]
+      .map(([px, py]) => [50 + px * c - py * s, 50 + ay + px * s + py * c]));
+  }
+  return `<g class="fd fd-${style}" fill="#ff00ff" stroke="#000000" stroke-width="${(1.5 / u).toFixed(4)}" stroke-linejoin="miter">${shapes}</g>`;
 }
 
 // Shared attitude symbology -- used by buildAttitude AND buildVirtualVfr (the SVS
 // preview draws the SAME symbology over a captured clean-terrain image). Returns
 // SVG markup. withBackground draws the sky/ground gradient; when false the SVG is
 // transparent so the terrain <img> behind shows through.
-function attitudeSVG(inst, pitch, roll, slip, withBackground, aspect) {
+// devH: the widget's height in device px, which sizes the flight director;
+// fdErr: its command minus attitude (FD_PREVIEW_ERROR unless given).
+function attitudeSVG(inst, pitch, roll, slip, withBackground, aspect, devH, fdErr = FD_PREVIEW_ERROR) {
   const o = inst.options || {};
   const sym = o.symbol_color || "#ffff00";
   const font = o.font_family || "DejaVu Sans Condensed";  // pyEfis AI uses self.font_family
@@ -865,6 +999,13 @@ function attitudeSVG(inst, pitch, roll, slip, withBackground, aspect) {
       <line x1="${fx + fr * 1.1}" y1="${fy}" x2="${fx + fr * 2.4}" y2="${fy}"/>
       <line x1="${fx}" y1="${fy - fr * 1.1}" x2="${fx}" y2="${fy - fr * 2}"/>
     </g>`;
+  // Flight director (AFC5): the single cue goes under the aircraft symbol,
+  // which nests in it; the cross-pointer bars cross over it. Under SVS the
+  // pitch error uses the terrain camera's tangent, as the ladder does there.
+  const fd = flightDirectorSVG(o, fdErr.pitch, fdErr.roll,
+    { sc, aspect: aspect || 1, devH: devH || 300, ppd, hoff, conformal: !withBackground });
+  const fdCue = fd.includes("fd-single_cue") ? fd : "";
+  const fdBars = fd.includes("fd-cross_pointer") ? fd : "";
   // Compass heading scale on the horizon (matches ai._draw_horizon_heading):
   // ticks every interval deg + an upright label every label-interval deg, on
   // the y=50 horizon line so it rides the rolled/pitched horizon. Sample
@@ -909,11 +1050,103 @@ function attitudeSVG(inst, pitch, roll, slip, withBackground, aspect) {
     <circle cx="${(50 + slip).toFixed(1)}" cy="${(arcTop + 1.9).toFixed(2)}" r="0.5" fill="#fff"/>
     </g>` : ``}
     <g transform="translate(0 ${(-hoff).toFixed(2)})">
+      ${fdCue}
       ${symbol}
       ${fpm}
+      ${fdBars}
     </g>
   </g>
 </svg>`;
+}
+
+// --- autopilot target cues on the tapes (AER-6286) ---------------------------
+// pyEfis #499 (AFC4): the IASSEL box and bug on Airspeed_Tape, the ALTSEL
+// box's capture look and the VSSEL bug on Altimeter_Tape, the VSSEL bug on
+// VSI_PFD. On the device each shows only while the autopilot reports its mode;
+// the preview shows them in the states of pyEfis's own evidence sheet
+// (docs/aer-5808-evidence/tapes.png): IAS active at 90 kt, the ALTSEL box
+// capturing 4,000 ft, VS active at +500 fpm (the ap_annunciator preview's).
+// Each cue's shape is a port of the device's paint, pinned by
+// tools/ap_tape_cues_oracle.py; where it sits follows the editor's own tape
+// scale, which is an approximation of the device's.
+const AP_CUE_PREVIEW = { iassel: 90, altsel: 4000, vssel: 500, vs: 480 };
+// bugs.tape_bug_path: a block standing on the edge at x, its V notch facing
+// the scale (pointRight: the scale is to the right of x), apex on y.
+function tapeBugPath(x, y, width, height, pointRight) {
+  const h2 = height / 2, nh = height / 3, nd = width * 0.45, s = pointRight ? 1 : -1, far = x + s * width;
+  return [[x, y - h2], [far, y - h2], [far, y - nh / 2], [far - s * nd, y], [far, y + nh / 2], [far, y + h2], [x, y + h2]];
+}
+// An option the device reads as on unless it is set false (YAML or a string).
+function apCueOn(v, dflt) {
+  if (v == null || v === "") return dflt;
+  if (typeof v === "string") return ["true", "1", "yes", "on"].includes(v.trim().toLowerCase());
+  return Boolean(v);
+}
+// The cues one tape draws, in device px: { boxes, bugs }. bugY maps a value
+// on this tape's scale to y. A box is helpers.draw_readout_panel plus its
+// text; a bug is a filled tapeBugPath, pegged as bugs.clamp_to_span pegs it.
+function apTapeCues(type, o, w, h, bugY, tasTop) {
+  o = o || {};
+  const boxes = [], bugs = [], clamp = (y, lo, hi) => Math.min(hi, Math.max(lo, y));
+  const family = o.font_family || "DejaVu Sans Condensed";
+  if (type === "airspeed_tape" && apCueOn(o.ias_bug, true)) {
+    // ias_box_zone: the box's height plus the edit ring's margin each side.
+    const m = 4.5, zh = Math.max(16, Math.round(w * 0.30)) + 2 * m;
+    const r = { x: m, y: m, w: w - 2 * m, h: zh - 2 * m };
+    const color = apColor(o.ias_bug_color || "#00ffff");
+    boxes.push({ which: "iassel", rect: r, radius: 0.145 * r.h, stroke: ["#00ff00", 0.85],
+      strokeW: Math.max(1, r.h * 0.05), fill: 1, text: String(AP_CUE_PREVIEW.iassel), color,
+      px: Math.max(6, Math.round(r.h * 0.62)), bold: true, family,
+      icon: apCueOn(o.touch_edit, true) ? editIconGeom(r, w) : null });
+    const y = clamp(bugY(AP_CUE_PREVIEW.iassel), zh + 1, tasTop);
+    bugs.push({ which: "iassel", points: tapeBugPath(w, y, Math.max(5, w * 0.10), Math.max(10, w * 0.24), false), color });
+  }
+  if (type === "altimeter_tape") {
+    const dbkey = o.dbkey || "ALT";
+    let top = 0;
+    if (apCueOn(o.altsel_box, dbkey === "ALT")) {
+      // AltSelBox at (0, 0, w, bh), its value rect inset for the edit ring,
+      // in the capture look: altsel_capture_color, the border twice as thick.
+      const bh = Math.max(16, Math.round(w * 0.34)), m = 4.5;
+      const r = { x: m, y: m, w: w - 2 * m, h: bh - 2 * m };
+      // draw_readout_panel sets the border's alpha to 0.85 whatever the colour's.
+      const pt = apFitToMask(r.w * 0.86, r.h * 0.78, "00000", family);
+      boxes.push({ which: "altsel", rect: r, radius: 0.145 * r.h,
+        stroke: [apColor(o.altsel_capture_color || "#00ff00")[0], 0.85],
+        strokeW: Math.max(1, r.h * 0.10), fill: 1, text: String(AP_CUE_PREVIEW.altsel),
+        color: apColor(o.alt_bug_color || "#00ffff"), px: Math.max(1, pt) * 96 / 72, pt, bold: false, family,
+        icon: editIconGeom(r, w) });
+      top = bh;
+    }
+    if (apCueOn(o.vs_bug, dbkey === "VS")) {
+      const y = clamp(bugY(AP_CUE_PREVIEW.vssel), top, h);
+      bugs.push({ which: "vssel", points: tapeBugPath(w, y, Math.max(5, w * 0.12), Math.max(10, w * 0.26), false),
+        color: apColor(o.vs_bug_color || "#00ffff") });
+    }
+  }
+  if (type === "vsi_pfd" && apCueOn(o.vs_bug, true)) {
+    const y = clamp(bugY(AP_CUE_PREVIEW.vssel), 0, h);
+    bugs.push({ which: "vssel", points: tapeBugPath(0, y, Math.max(5, w * 0.30), Math.max(8, w * 0.45), true),
+      color: apColor(o.vs_bug_color || "#00ffff") });
+  }
+  return { w, h, boxes, bugs };
+}
+function apTapeCuesSvg(g) {
+  if (!g.boxes.length && !g.bugs.length) return "";
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" preserveAspectRatio="none" class="ap-cues" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible">`];
+  for (const b of g.bugs) {
+    out.push(`<path data-cue="${b.which}" d="M ${b.points.map((p) => p.join(" ")).join(" L ")} Z" fill="${apEsc(b.color[0])}" fill-opacity="${b.color[1]}"/>`);
+  }
+  for (const b of g.boxes) {
+    const r = b.rect;
+    out.push(`<rect data-cue="${b.which}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${b.radius}" ry="${b.radius}" fill="#000000" fill-opacity="${b.fill}"` +
+      ` stroke="${apEsc(b.stroke[0])}" stroke-opacity="${b.stroke[1]}" stroke-width="${b.strokeW}"/>`);
+    out.push(`<text x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" dominant-baseline="central" text-anchor="middle" font-family="${apEsc(b.family)}" font-size="${b.px}"` +
+      `${b.bold ? ' font-weight="bold"' : ""} fill="${apEsc(b.color[0])}" fill-opacity="${b.color[1]}">${apEsc(b.text)}</text>`);
+    if (b.icon) out.push(editIconSvg(b.icon));
+  }
+  out.push("</svg>");
+  return out.join("\n");
 }
 
 // Vertical tape (airspeed / altimeter): scrolling numbers around a sample value
@@ -926,7 +1159,9 @@ function buildTape(inst) {
   const isAlt = inst.type === "altimeter_tape";
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const pv = meta.preview || {};
-  const value = isAlt ? 3500 : (pv.value ?? 110), step = isAlt ? 200 : 20, span = 6 * step;
+  // A VS tape (dbkey VS) previews AP_CUE_PREVIEW's climb, not an altitude.
+  const isVs = isAlt && (o.dbkey || "ALT") === "VS";
+  const value = isVs ? AP_CUE_PREVIEW.vs : isAlt ? 3500 : (pv.value ?? 110), step = isAlt ? 200 : 20, span = 6 * step;
   const r = rect(inst);
   const wrap = document.createElement("div");
   wrap.className = "gauge tape" + (isAlt ? " alt" : "");
@@ -977,6 +1212,12 @@ function buildTape(inst) {
     tas.innerHTML = `<div class="lbl">TAS</div><div class="val">${pv.tas ?? 118}</div>`;
     wrap.appendChild(tas);
   }
+  // The autopilot cues, in device px over the tape, placed on this tape's
+  // scale (ticks: top% = 50 - (n - value) / span * 100).
+  const dev = mapDevicePx(inst);
+  const cues = apTapeCuesSvg(apTapeCues(inst.type, o, dev.w, dev.h,
+    (v) => (50 - (v - value) / span * 100) / 100 * dev.h, (100 - botPad) / 100 * dev.h));
+  if (cues) wrap.appendChild(svgFromString(cues));
   return wrap;
 }
 
@@ -1012,6 +1253,34 @@ function buildHeadingTape(inst) {
   return wrap;
 }
 
+// The HSI's bearing-pointer preview states (ADF2, pyEfis#629): at boot every
+// pointer is Off, so the receiver states are only visible with the pointers
+// stepped on. Each sets buildHSI's `brgPreview`; the ADF samples match the
+// pyEfis evidence renders (Hunter Liggett NDB, HGT, 209 kHz; a 400 kHz
+// detune hears nothing, so ADF1BRG is invalid and no NDB is found). In ANT
+// and OFF fix-gateway fails ADF1BRG, as the receiver measures no bearing.
+const HSI_BRG_PREVIEWS = {
+  boot: null,
+  on: { on: true },
+  nostation: { on: true, adf: { freq: 400, valid: false, ident: "" } },
+  ant: { on: true, adf: { mode: 1, valid: false } },
+  off: { on: true, adf: { mode: 0, valid: false } },
+};
+const HSI_BRG_PREVIEW_LABELS = [["boot", "At boot (all Off)"], ["on", "On, ADF receiving"],
+  ["nostation", "On, ADF no station"], ["ant", "On, ADF in ANT"], ["off", "On, ADF switched OFF"]];
+
+function hsiBrgPreviewControl() {
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview bearing pointers as" }));
+  const ps = document.createElement("select");
+  for (const [v, t] of HSI_BRG_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
+  ps.value = state.hsiBrgPreview;
+  ps.title = "Canvas preview only; not saved. The device boots with every pointer Off.";
+  ps.addEventListener("change", () => { state.hsiBrgPreview = ps.value; renderCanvas(); });
+  pv.appendChild(ps);
+  return pv;
+}
+
 // Horizontal situation indicator -- faithful to the pyEfis HSI widget: a
 // rotating compass card (ticks + labels), a small selected-course pointer
 // (course_color, driven by COURSE), fixed yellow lubber index marks, the
@@ -1021,9 +1290,10 @@ function buildHeadingTape(inst) {
 // nav source -- the preview shows a GPS source (magenta); a VOR/LOC source uses
 // vloc_color (green). Off, the needles use needle_color. Reflects fg_color,
 // bg_opacity and the cdi/gsi toggles.
-function buildHSI(inst) {
+function buildHSI(inst, brgPreview) {
   // Twin of the pyEfis HSI (P5a redesign). Faithful to the widget: rotating card
-  // (heading-up) with UPRIGHT numerals, tick weight/length hierarchy, a top
+  // (heading-up, the only orientation since HSIO1, pyEfis#687) with UPRIGHT
+  // numerals, tick weight/length hierarchy, a top
   // lubber triangle (no yellow cardinal marks), a centre aircraft symbol,
   // optional depth rings (default off), the source-coloured course/CDI/TO-FROM
   // assembly + glideslope, and layout-selectable integral readouts.
@@ -1048,20 +1318,80 @@ function buildHSI(inst) {
   // available; at run time each starts Off until the pilot steps it on, so
   // the preview shows the panel as it boots: no needles, the BRG tab reading
   // NONE (or the corner labels reading OFF). brgOn twins HSI._brgOn at boot.
-  // Each pointer has one fixed source (HSIBRG4, pyEfis#504): 1 is VOR1, 2 is
-  // VOR2, as BRGnSRC values (HSI._BEARING_SOURCE). A pointer whose source is
-  // the CDI's is not offered (_bearing_offered). The preview's CDI is GPS
+  // Each pointer has one fixed source (HSIBRG4, pyEfis#504), set by the
+  // bearingN_source installation option (ADF2, pyEfis#629): pointer 1 is VOR1
+  // or the ADF, pointer 2 is VOR2 or the ADF, as BRGnSRC values -- twin of
+  // HSI._bearing_source (anything else falls back to the pointer's VOR). A
+  // pointer whose source is the CDI's is not offered (_bearing_offered); an
+  // ADF never drives the CDI, so it always is. The preview's CDI is GPS
   // (cdiSrc, NAVSRC 2), so today both are always offered.
+  // `brgPreview` (HSI_BRG_PREVIEWS, the "Preview bearing pointers as"
+  // control, not saved) turns every offered pointer on and sets the ADF
+  // receiver's sample state; absent, the preview is the panel at boot.
   const bearingC = o.bearing_color || "#00ffff";
   const brg1 = 30, brg2 = 250;                             // sample values
   const cdiSrc = 2;
-  const BEARING_SOURCE = { 1: 0, 2: 1 };
+  const BRGSRC_ADF = 4;
+  const BEARING_SOURCE_OPTIONS = { 1: { vor1: 0, adf1: BRGSRC_ADF }, 2: { vor2: 1, adf1: BRGSRC_ADF } };
+  const BEARING_SOURCE = Object.fromEntries([1, 2].map((n) => [n,
+    BEARING_SOURCE_OPTIONS[n][String(o[`bearing${n}_source`] ?? "").trim().toLowerCase()] ?? n - 1]));
+  const isAdf = (n) => BEARING_SOURCE[n] === BRGSRC_ADF;
   const brgAvail = [1, 2].filter((n) => o[`bearing${n}_enabled`]);
-  const brgOffered = brgAvail.filter((n) => BEARING_SOURCE[n] !== cdiSrc);
+  const brgOffered = brgAvail.filter((n) => isAdf(n) || BEARING_SOURCE[n] !== cdiSrc);
   const brgOn = { 1: false, 2: false };
+  if (brgPreview && brgPreview.on) for (const n of brgOffered) brgOn[n] = true;
+  // The ADF receiver (ADF1BRG / ADF1FREQ / ADF1MODE): one bearing for any
+  // pointer on the ADF, a few degrees right of the nose as in the pyEfis
+  // evidence renders. Modes: 0 OFF, 1 ANT, 2 ADF, 3 BFO.
+  const adf = { brg: 95, valid: true, freq: 209, mode: 2, ident: "HGT", ...(brgPreview && brgPreview.adf) };
+  const ADFMODE_OFF = 0, ADFMODE_ANT = 1;
+  const brgSample = (n) => isAdf(n) ? adf.brg : n === 1 ? brg1 : brg2;
+  const brgInAnt = (n) => isAdf(n) && adf.mode === ADFMODE_ANT;
+  // Twin of HSI._bearing_visible: on, BRGn valid, and an ADF neither OFF
+  // nor in ANT (neither measures a bearing). The preview's VORs are valid.
+  const brgVisible = (n) => brgOn[n] && (!isAdf(n) || (adf.valid && adf.mode !== ADFMODE_OFF && adf.mode !== ADFMODE_ANT));
+  // Twin of HSI._adf_freq_text: the 0.5 kHz step, whole when whole.
+  const adfFreqText = () => {
+    if (adf.freq == null || !Number.isFinite(Number(adf.freq))) return "---";
+    const f = Math.round(Number(adf.freq) * 2) / 2;
+    return Number.isInteger(f) ? String(f) : f.toFixed(1);
+  };
+  // Twin of HSI._bearing_corner_label for a pointer that is on: [text,
+  // invalid, ident]. "1 VOR1"; "2 ADF 209", "2 ANT 209" in ANT; a trailing
+  // " X" when BRGn is invalid. ANT and OFF are the pilot's choice, never
+  // invalid; OFF reads "2 ADF OFF", no frequency and no ident (Bill,
+  // 2026-12-01). The ident is the looked-up NDB's (HSI._bearing_ident),
+  // drawn after the X.
+  const brgOnLabel = (n) => {
+    if (!isAdf(n)) return [`${n} VOR${n}`, false, ""];
+    if (adf.mode === ADFMODE_OFF) return [`${n} ADF OFF`, false, ""];
+    const ant = brgInAnt(n);
+    const invalid = !ant && !adf.valid;
+    const txt = `${n} ${ant ? "ANT" : "ADF"} ${adfFreqText()}`;
+    // No ident without a pack (navaid_db_path) or a known frequency.
+    const ident = o.navaid_db_path && adfFreqText() !== "---" ? (adf.ident || "") : "";
+    return [invalid ? txt + " X" : txt, invalid, ident];
+  };
+  // Opacity of the looked-up ident (HSI._IDENT_ALPHA, 205 of 255).
+  const IDENT_ALPHA = 205 / 255;
   // The widget's fontSize in this viewBox: its top panel is 12.5 fontSize
   // wide (_draw_readouts), and the twin's panel is 44.
   const FS = 44 / 12.5;
+
+  // Turn-rate trend (ATT1b, pyEfis#520) -- twin of HSI._turn_trend_deg /
+  // _turn_trend_marks: an arc from the lubber to the heading reached in 6 s at
+  // the present ROT, fixed white marks at half (9 deg) and standard (18 deg)
+  // rate each side, and above 4 deg/s the arc stops at 24 deg with an
+  // arrowhead. Screen-fixed at the lubber, not the card. The preview shows a
+  // standard-rate right turn (rotSample), so the arc ends on the long mark.
+  const turnOn = o.turn_rate_enabled !== false;
+  const turnC = o.turn_rate_color || "#ff00ff";
+  const rotSample = 3;                                      // deg/s, + = right
+  const TT_SEC = 6, TT_STD = 3 * TT_SEC, TT_LIM = 4 * TT_SEC;
+  const ttMarks = [-TT_STD, -TT_STD / 2, TT_STD / 2, TT_STD];
+  const ttRaw = rotSample * TT_SEC, ttCapped = Math.abs(ttRaw) > TT_LIM;
+  const ttDeg = ttCapped ? Math.sign(ttRaw) * TT_LIM : ttRaw;
+  const ttMarkW = Math.max(0.25, FS * 0.08), ttArcW = Math.max(0.5, FS * 0.2);
 
   // Every label the widget's nav-source tab can show (GPS, VOR/LOC/VLOC x
   // NAV1/NAV2) -- twin of hsi._SOURCE_TAB_LABELS (pyEfis#148/AER-473). Width
@@ -1130,12 +1460,20 @@ function buildHSI(inst) {
   // only where no BRG tab carries the state: under `top_panel` the corners
   // stay clear. Font 0.85 fontSize at 3% / 97% of the width; in `split` the
   // baseline rises to clear the CRS/HDG boxes (_bearing_label_baseline).
+  // A pointer that is on carries its source in every layout (brgOnLabel),
+  // amber #ff9600 when invalid, with an ADF's ident after it in the same
+  // colour at IDENT_ALPHA (_draw_bearing_corner_label).
   const bearingCorners = () => {
-    if (layout === "top_panel") return "";
     const fs = FS * 0.85, y = layout === "split" ? 86 : 100 - FS * 0.5;
-    return brgOffered.filter((n) => !brgOn[n]).map((n) => n === 1
-      ? `<text x="3" y="${y}" fill="${bearingC}" font-size="${fs}">1 OFF</text>`
-      : `<text x="97" y="${y}" text-anchor="end" fill="${bearingC}" font-size="${fs}">2 OFF</text>`).join("");
+    const corner = (n, fill, body) => n === 1
+      ? `<text x="3" y="${y}" fill="${fill}" font-size="${fs}">${body}</text>`
+      : `<text x="97" y="${y}" text-anchor="end" fill="${fill}" font-size="${fs}">${body}</text>`;
+    return brgOffered.map((n) => {
+      if (!brgOn[n]) return layout === "top_panel" ? "" : corner(n, bearingC, `${n} OFF`);
+      const [txt, invalid, ident] = brgOnLabel(n);
+      const fill = invalid ? "#ff9600" : bearingC;
+      return corner(n, fill, ident ? `${txt} <tspan fill-opacity="${IDENT_ALPHA}">${ident}</tspan>` : txt);
+    }).join("");
   };
 
   // Static-element drop shadow (AER-393, lockstep with AER-392's shipped
@@ -1182,155 +1520,6 @@ function buildHSI(inst) {
       + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#000" filter="url(#${fid})"/>`;
   };
 
-  // --- Arc orientation (P5b.3) -----------------------------------------------
-  // Twin of the widget's _paint_arc: the forward +/-60 heading sector spread
-  // linearly across the width and bowed into an arc, decluttered of the rear
-  // rose. north_up/heading_up/track_up fall through to the full rose below.
-  if (o.orientation === "arc") {
-    const halfDeg = 60, HALFW = 47, SAG = 16, OWNY = 82;
-    // Drop the band below the top-panel/split readouts (gutter = 16 in the
-    // 0..100 box), mirroring _arc_params.
-    const TOPY = (layout === "top_panel" || layout === "split") ? 20 : 9;
-    const tk = 3.4;                                    // arc tick unit
-    const relA = (a) => { let d = (((a - heading) % 360) + 360) % 360; if (d > 180) d -= 360; return d; };
-    const inSec = (a) => Math.abs(relA(a)) <= halfDeg + 1e-9;
-    const band = (a) => { const f = relA(a) / halfDeg; return { x: 50 + f * HALFW, y: TOPY + SAG * f * f }; };
-    const afmt = (v) => String((((Math.round(v)) % 360) + 360) % 360).padStart(3, "0") + "°";
-    const hStart = Math.round(heading) - halfDeg - 5, hEnd = Math.round(heading) + halfDeg + 5;
-    // Ticks (5-deg, weight/length hierarchy), fanned toward ownship.
-    let aticks = "";
-    for (let dd = hStart; dd <= hEnd; dd += 5) {
-      const cnt = ((dd % 360) + 360) % 360;
-      if (!inSec(cnt)) continue;
-      let len, w;
-      if (cnt % 90 === 0) { len = tk * 1.25; w = 0.7; }
-      else if (cnt % 30 === 0) { len = tk * 1.15; w = 0.6; }
-      else if (cnt % 10 === 0) { len = tk; w = 0.42; }
-      else { len = tk * 0.5; w = 0.28; }
-      const b = band(cnt), dx = 50 - b.x, dy = OWNY - b.y, dl = Math.hypot(dx, dy) || 1;
-      aticks += `<line x1="${b.x}" y1="${b.y}" x2="${b.x + dx / dl * len}" y2="${b.y + dy / dl * len}" stroke="${fg}" stroke-width="${w}"/>`;
-    }
-    // Numerals upright (30-deg) / cardinal (90-deg), just inside the band.
-    const anfs = 3.1 * numScale;
-    let anums = "";
-    for (let dd = hStart; dd <= hEnd; dd += 5) {
-      const cnt = ((dd % 360) + 360) % 360;
-      if (cnt % 30 !== 0 || !inSec(cnt)) continue;
-      const b = band(cnt), dx = 50 - b.x, dy = OWNY - b.y, dl = Math.hypot(dx, dy) || 1;
-      const off = tk * 1.4 + anfs * 0.7, lx = b.x + dx / dl * off, ly = b.y + dy / dl * off;
-      anums += `<text x="${lx}" y="${ly + anfs * 0.35}" fill="${fg}" font-size="${anfs}" text-anchor="middle">${headingLabel(cnt)}</text>`;
-    }
-    // Top lubber triangle (points up at the band).
-    const alub = `<path d="M${50 - tk * 0.55} ${TOPY - tk} L${50 + tk * 0.55} ${TOPY - tk} L50 ${TOPY + tk * 0.35} Z" fill="${fg}"/>`;
-    // Ownship symbol (silhouette).
-    let asym = "";
-    if (centerSym !== "none") {
-      const s = 4.2, sw = Math.max(0.6, needleW * 1.1);
-      asym = `<g stroke="${fg}" stroke-width="${sw}" stroke-linecap="round" fill="none">`
-        + `<line x1="50" y1="${OWNY - s}" x2="50" y2="${OWNY + s}"/>`
-        + `<line x1="${50 - s}" y1="${OWNY}" x2="${50 + s}" y2="${OWNY}"/>`
-        + `<line x1="${50 - s * 0.4}" y1="${OWNY + s * 0.7}" x2="${50 + s * 0.4}" y2="${OWNY + s * 0.7}"/></g>`;
-    }
-    // Bearing needles (ownship -> band), forward-clipped.
-    const abn = (brg, dbl, color) => {
-      if (!inSec(brg)) return "";
-      const b = band(brg), dx = b.x - 50, dy = b.y - OWNY, dl = Math.hypot(dx, dy) || 1;
-      const ux = dx / dl, uy = dy / dl, px = -uy, py = ux, arr = tk, gap = Math.min(dl * 0.28, tk * 2);
-      const bnw = Math.max(0.5, needleW), offs = dbl ? [-arr * 0.35, arr * 0.35] : [0];
-      let g = "";
-      for (const of of offs) {
-        const sx = 50 + px * of, sy = OWNY + py * of;
-        g += `<line x1="${sx + ux * gap}" y1="${sy + uy * gap}" x2="${b.x - ux * arr}" y2="${b.y - uy * arr}" stroke="${color}" stroke-width="${bnw}" stroke-linecap="round"/>`;
-      }
-      g += `<path d="M${b.x} ${b.y} L${b.x - ux * arr + px * arr * 0.55} ${b.y - uy * arr + py * arr * 0.55} L${b.x - ux * arr - px * arr * 0.55} ${b.y - uy * arr - py * arr * 0.55} Z" fill="${color}"/>`;
-      return g;
-    };
-    let abp = "";
-    if (brgOn[1]) abp += abn(brg1, false, bearingC);
-    if (brgOn[2]) abp += abn(brg2, true, bearingC);
-    // Course pointer + lateral CDI from ownship (in-sector).
-    let acourse = "";
-    if (o.cdi_enabled !== false && inSec(course)) {
-      const b = band(course), dx = b.x - 50, dy = b.y - OWNY, dl = Math.hypot(dx, dy) || 1;
-      const ux = dx / dl, uy = dy / dl, px = -uy, py = ux, bar = Math.min(HALFW, OWNY - TOPY) * 0.22, arr = tk;
-      for (const dv of [-1, -2 / 3, -1 / 3, 1 / 3, 2 / 3, 1])
-        acourse += `<circle cx="${50 + px * dv * bar}" cy="${OWNY + py * dv * bar}" r="0.6" fill="${fg}"/>`;
-      acourse += `<line x1="${50 + ux * bar}" y1="${OWNY + uy * bar}" x2="${b.x - ux * arr}" y2="${b.y - uy * arr}" stroke="${navColor}" stroke-width="${needleW}"/>`
-        + `<path d="M${b.x} ${b.y} L${b.x - ux * arr + px * arr * 0.55} ${b.y - uy * arr + py * arr * 0.55} L${b.x - ux * arr - px * arr * 0.55} ${b.y - uy * arr - py * arr * 0.55} Z" fill="${navColor}"/>`;
-      const off = cdi * bar;
-      acourse += `<line x1="${50 + px * off - ux * bar}" y1="${OWNY + py * off - uy * bar}" x2="${50 + px * off + ux * bar}" y2="${OWNY + py * off + uy * bar}" stroke="${navColor}" stroke-width="${needleW}"/>`;
-    }
-    // Glideslope scale (right, screen-fixed).
-    let aglide = "";
-    if (o.gsi_enabled !== false) {
-      const gx = 95, gr = 16, gy0 = OWNY;
-      aglide += `<line x1="${gx - tk * 0.55}" y1="${gy0}" x2="${gx + tk * 0.55}" y2="${gy0}" stroke="${fg}" stroke-width="0.4"/>`;
-      for (const dv of [-1, -0.5, 0.5, 1]) aglide += `<circle cx="${gx}" cy="${gy0 - dv * gr}" r="0.6" fill="${fg}"/>`;
-      const gy = gy0 - gsi * gr, ds = tk * 0.6;
-      aglide += `<path d="M${gx} ${gy - ds} L${gx + ds} ${gy} L${gx} ${gy + ds} L${gx - ds} ${gy} Z" fill="${navColor}"/>`;
-    }
-    // Heading bug + track diamond as band markers (in-sector).
-    let abug = "";
-    if (o.heading_bug_enabled && inSec(headbug)) {
-      const b = band(headbug), s = tk * 0.55, w = s * 1.1, h = s * 1.6;
-      abug = `<path d="M${b.x - w} ${b.y + h} L${b.x - w} ${b.y} L${b.x - w * 0.35} ${b.y} L${b.x - w * 0.35} ${b.y + h * 0.5} L${b.x + w * 0.35} ${b.y + h * 0.5} L${b.x + w * 0.35} ${b.y} L${b.x + w} ${b.y} L${b.x + w} ${b.y + h} Z" fill="${hbC}"/>`;
-    }
-    let atd = "";
-    if (o.track_indicator_enabled !== false && inSec(track)) {
-      const b = band(track), s = tk * 0.55;
-      atd = `<path d="M${b.x} ${b.y - s} L${b.x + s} ${b.y} L${b.x} ${b.y + s} L${b.x - s} ${b.y} Z" fill="${trackC}"/>`;
-    }
-    // Integral readouts (same three layouts as the rose path).
-    const aBox = (x, y, w, h, label, value, color) =>
-      `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.2" fill="rgba(0,0,0,0.6)" stroke="${color}" stroke-width="0.5"/>`
-      + `<text x="${x + w / 2}" y="${y + h * 0.36}" fill="${color}" font-size="${h * 0.3}" font-weight="700" text-anchor="middle">${label}</text>`
-      + `<text x="${x + w / 2}" y="${y + h * 0.86}" fill="${fg}" font-size="${h * 0.44}" font-weight="700" text-anchor="middle">${value}</text>`;
-    const HDG = afmt(headbug), MAG = afmt(heading), CRS = afmt(course);
-    let aro = "", aPanel = null;
-    const PANEL_RR = 1.4;                    // matches the panel rect's own rx
-    if (layout === "top_panel") {
-      const segs = [["HDG", HDG, hbC], ["MAG", MAG, fg], ["CRS", CRS, navColor]];
-      const pw = 44, ph = 12, px = 50 - pw / 2, py = 2;
-      aPanel = { px, py, pw, ph };
-      aro = readoutShadow(px, py, pw, ph, PANEL_RR)
-        + `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${PANEL_RR}" fill="rgba(0,0,0,0.62)" stroke="rgba(255,255,255,0.85)" stroke-width="0.5"/>`;
-      segs.forEach((sg, i) => {
-        const sx = px + pw * i / 3, sw = pw / 3;
-        if (i > 0) aro += `<line x1="${sx}" y1="${py + ph * 0.14}" x2="${sx}" y2="${py + ph * 0.86}" stroke="rgba(255,255,255,0.8)" stroke-width="0.4"/>`;
-        aro += `<text x="${sx + sw / 2}" y="${py + ph * 0.36}" fill="${sg[2]}" font-size="${ph * 0.28}" font-weight="700" text-anchor="middle">${sg[0]}</text>`
-          + `<text x="${sx + sw / 2}" y="${py + ph * 0.84}" fill="${fg}" font-size="${ph * 0.44}" font-weight="700" text-anchor="middle">${sg[1]}</text>`;
-      });
-    } else if (layout === "corners") {
-      aro = aBox(2, 2, 15, 9, "HDG", HDG, hbC) + aBox(83, 2, 15, 9, "CRS", CRS, navColor);
-    } else if (layout === "split") {
-      aro = aBox(50 - 7.5, 1, 15, 9, "MAG", MAG, fg) + aBox(2, 89, 15, 9, "CRS", CRS, navColor) + aBox(83, 89, 15, 9, "HDG", HDG, hbC);
-    }
-    // Nav-source annunciation: a tab on the panel's left edge in top_panel
-    // layout (AER-388/#140); the old plain corner label elsewhere, since
-    // corners/split/none draw no panel for the tab to hang off of.
-    const asrc = o.source_label_enabled === false ? ""
-      : aPanel ? navTab(aPanel.px, aPanel.py, aPanel.ph, PANEL_RR, navColor, "GPS")
-      : `<text x="4" y="${TOPY - 3}" fill="${navColor}" font-size="7" font-weight="600">GPS</text>`;
-    const abtab = aPanel ? bearingTab(aPanel.px + aPanel.pw, aPanel.py, aPanel.ph, PANEL_RR, 0.5) : "";
-    const ablab = bearingCorners();
-    return svgFromString(`
-<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="gauge-svg" font-family="${font}">
-  ${aticks}
-  ${anums}
-  ${alub}
-  ${abp}
-  ${acourse}
-  ${aglide}
-  ${abug}
-  ${atd}
-  ${asym}
-  ${asrc}
-  ${abtab}
-  ${ablab}
-  ${aro}
-</svg>`);
-  }
-
   // Gutter geometry (mirror of resizeEvent) in the 0..100 viewBox.
   let CX = 50, CY = 50, R = 48, gutter = 0;
   if (layout === "top_panel" || layout === "split") {
@@ -1372,6 +1561,28 @@ function buildHSI(inst) {
   let rings = "";
   if (depthRings) for (const [rad, op] of [[R * 0.78, 0.35], [R * 0.52, 0.22]])
     rings += `<circle cx="${CX}" cy="${CY}" r="${rad}" fill="none" stroke="${rgbaFromColor(fg, op)}" stroke-width="0.3"/>`;
+  // Turn-rate trend on the rose (twin of _draw_turn_trend_rose), in screen
+  // space, 0 deg = the lubber, clockwise +. Radial marks start just outside
+  // the ring and end past the arc's radius (r + 0.25 fontSize); the arc runs
+  // from 12 o'clock, clockwise for a right turn. Painted under the lubber.
+  let turn = "";
+  if (turnOn) {
+    const rt = R + FS * 0.25, r0 = R + FS * 0.08;
+    for (const m of ttMarks) {
+      const r1 = rt + FS * (Math.abs(m) >= TT_STD ? 0.4 : 0.15);
+      const p0 = _polar(CX, CY, r0, m), p1 = _polar(CX, CY, r1, m);
+      turn += `<line x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" stroke="${fg}" stroke-width="${ttMarkW}"/>`;
+    }
+    if (Math.abs(ttDeg) > 1e-6) {
+      const end = _polar(CX, CY, rt, ttDeg);
+      turn += `<path d="M${CX} ${CY - rt} A${rt} ${rt} 0 0 ${ttDeg > 0 ? 1 : 0} ${end.x} ${end.y}" fill="none" stroke="${turnC}" stroke-width="${ttArcW}" stroke-linecap="butt"/>`;
+      if (ttCapped) {
+        const a = ttDeg * Math.PI / 180, sg = Math.sign(ttDeg), s = FS * 0.4;
+        const ux = sg * Math.cos(a), uy = sg * Math.sin(a), px = Math.sin(a), py = -Math.cos(a);
+        turn += `<path d="M${end.x + ux * s} ${end.y + uy * s} L${end.x + px * s * 0.6} ${end.y + py * s * 0.6} L${end.x - px * s * 0.6} ${end.y - py * s * 0.6} Z" fill="${turnC}"/>`;
+      }
+    }
+  }
   // Top lubber triangle (points down at the rose).
   const lub = `<path d="M${CX - t * 0.9} ${CY - R - t * 1.4} L${CX + t * 0.9} ${CY - R - t * 1.4} L${CX} ${CY - R + t * 0.7} Z" fill="${fg}"/>`;
   // Centre aircraft symbol (silhouette, not a triangle). Config: center_symbol.
@@ -1447,8 +1658,8 @@ function buildHSI(inst) {
     return g;
   };
   let bpointers = "";
-  if (brgOn[1]) bpointers += _bearingNeedle(brg1, false, bearingC);
-  if (brgOn[2]) bpointers += _bearingNeedle(brg2, true, bearingC);
+  if (brgVisible(1)) bpointers += _bearingNeedle(brgSample(1), false, bearingC);
+  if (brgVisible(2)) bpointers += _bearingNeedle(brgSample(2), true, bearingC);
   const blabels = bearingCorners();
   // Integral readouts: one sectioned panel (top_panel) or boxes (corners/split).
   const roBox = (x, y, w, h, label, value, color) =>
@@ -1495,6 +1706,7 @@ function buildHSI(inst) {
   ${rings}
   <g transform="rotate(${-heading} ${CX} ${CY})">${ticks}</g>
   ${nums}
+  ${turn}
   ${lub}
   ${sym}
   ${bpointers}
@@ -1627,6 +1839,11 @@ function buildVsiPfd(inst) {
     const num = document.createElement("span"); num.className = "vp-num"; num.textContent = Math.abs(v);
     row.appendChild(line); row.appendChild(num); wrap.appendChild(row);
   }
+  // The VSSEL bug on the left edge, under the rate dot (drawn after it on
+  // the device too).
+  const dev = mapDevicePx(inst);
+  const cues = apTapeCuesSvg(apTapeCues("vsi_pfd", o, dev.w, dev.h, (v) => (50 - v / (2 * max) * 100) / 100 * dev.h));
+  if (cues) wrap.appendChild(svgFromString(cues));
   const ind = document.createElement("div"); ind.className = "vp-ind"; ind.style.top = (50 - sample / (2 * max) * 100) + "%"; wrap.appendChild(ind);
   return wrap;
 }
@@ -1675,9 +1892,11 @@ function buildAirspeedTrend(inst) {
 // The virtual_vfr twin renders REAL terrain: a per-scene JSON patch (exported
 // by pyEfis tools/export_svs_preview_patch.py from SRTM + NASR, served from
 // R2) drawn on a canvas as a static frame and re-rendered on option change.
-// The colour model is a direct port of svs.py/svs_gl.py: the palette
-// constants, clearance bands, elevation-gated airport-proximity collapse,
-// SAFE_LOW gradient, exponential haze, world grid/texture. Like the device,
+// The colour model is a direct port of svs.py/svs_gl.py and the shared
+// terrain_shading.py: the palette constants, clearance bands,
+// elevation-gated airport-proximity collapse, the relief base and hazard
+// lighting floor (terrain_shading: relief), the SAFE_LOW gradient
+// (clearance), exponential haze, world grid/texture. Like the device,
 // there is no depth test -- painter's order, far to near.
 // HANDOFF: full notes (fidelity constants with their pyEfis source locations,
 // asset regeneration + Pi capture recipes, validation workflow, known gaps)
@@ -1690,8 +1909,63 @@ const SVS_PALETTES = {   // safe, caution, warning, conflict, water (svs.py)
   high_contrast: [[0,170,0],[245,190,0],[235,35,0],[230,0,230],[0,120,215]],
 };
 const SVS_HAZE_RGB = [166, 196, 230];   // svs_gl HAZE_COLOR
+// SVSSHADE2 (pyEfis terrain_shading.py): one band rule and one hypsometric
+// base for the SVS and the moving map. `terrain_shading: relief` (the
+// default) paints HYPSO under the hazard bands and lifts a lit band to at
+// least the floor; `clearance` is the all-over clearance colouring from
+// before. test/svs_shading_twin.test.mjs pins these against the module.
+const SVS_HYPSO_STOPS = [   // elevation ft, r, g, b
+  [-1000, 60, 110, 160], [0, 92, 130, 82], [1000, 110, 145, 88], [2000, 150, 160, 95],
+  [4000, 185, 160, 100], [7000, 170, 130, 90], [10000, 160, 120, 105], [14000, 235, 235, 235],
+];
+const SVS_BAND = { NONE: 0, CAUTION: 1, WARNING: 2, CONFLICT: 3 };
+const SVS_HAZARD_LIGHT_FLOOR = 0.7;
+const SVS_LIGHT = { ambient: 0.35, diffuse: 0.65, sun: [-1, 1, 2] };   // svs_gl AMBIENT/DIFFUSE/sun_dir
 function _svsNum(v, d) { const x = Number(v); return (v == null || v === "" || !isFinite(x)) ? d : x; }
 function _svsBool(v, d) { if (v == null || v === "") return d; return v === true || v === "true" || v === 1 || v === "1"; }
+// terrain_shading.shading_mode: anything unknown is relief.
+function _svsShading(v) { const s = String(v == null ? "" : v).toLowerCase(); return s === "clearance" ? "clearance" : "relief"; }
+// terrain_shading.hypso_rgb: linear between stops, clamped at both ends.
+function _svsHypso(e) {
+  const S = SVS_HYPSO_STOPS;
+  if (e <= S[0][0]) return S[0].slice(1);
+  for (let i = 1; i < S.length; i++) {
+    if (e < S[i][0]) {
+      const t = (e - S[i - 1][0]) / (S[i][0] - S[i - 1][0]);
+      return [1, 2, 3].map(k => S[i - 1][k] + (S[i][k] - S[i - 1][k]) * t);
+    }
+  }
+  return S[S.length - 1].slice(1);
+}
+// terrain_shading.collapse_gate_ft: MSL elevation below which terrain near an
+// airport gets no band; null when not near one, 1e9 when the field has no
+// elevation (collapse everything, the pre-#32 scheme).
+function _svsGate(near, fieldElevFt, aglFt) {
+  if (!near) return null;
+  return fieldElevFt == null ? 1.0e9 : fieldElevFt + aglFt;
+}
+// svs_gl terrain_band() / terrain_shading.band(): conflict, airport
+// collapse, warning, caution -- in that order.
+function _svsBand(clr, elev, gate, greenFt, yellowFt) {
+  if (clr < 0) return SVS_BAND.CONFLICT;
+  if (gate != null && elev < gate) return SVS_BAND.NONE;
+  if (clr < yellowFt) return SVS_BAND.WARNING;
+  if (clr < greenFt) return SVS_BAND.CAUTION;
+  return SVS_BAND.NONE;
+}
+// svs_gl vertex lighting, AMBIENT + DIFFUSE * max(0, n . sun), with the
+// normal from the cell's corner elevations (m; nw, ne, se, sw) over its
+// east/north size (m) -- the same finite difference the vertex shader takes.
+function _svsLight(nw, ne, se, sw, wM, hM) {
+  const dE = ((ne - nw) + (se - sw)) / 2 / Math.max(wM, 1);
+  const dN = ((nw - sw) + (ne - se)) / 2 / Math.max(hM, 1);
+  const mag = Math.sqrt(dE * dE + dN * dN + 1);
+  const [sx, sy, sz] = SVS_LIGHT.sun, sl = Math.hypot(sx, sy, sz);
+  const diff = Math.max(0, Math.min(1, (-dE * sx - dN * sy + sz) / mag / sl));
+  return SVS_LIGHT.ambient + SVS_LIGHT.diffuse * diff;
+}
+// hazard_light(): a painted band is never lit below the floor.
+function _svsHazardLight(band, lit) { return band > SVS_BAND.NONE ? Math.max(lit, SVS_HAZARD_LIGHT_FLOOR) : lit; }
 function _svsHash(i, j) { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }
 function _svsNoise(x, y) {   // smooth value noise on the SRTM sample lattice
   const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
@@ -1719,10 +1993,12 @@ function renderSVS(canvas, patch, o) {
   const gridAmp = _svsNum(o.svs_terrain_grid, 0.35);
   const texAmp = _svsNum(o.svs_terrain_texture, 0.35);
   const safeGrad = _svsBool(o.svs_safe_gradient, true);
+  const relief = _svsShading(o.svs_terrain_shading) === "relief";
   const curve = _svsBool(o.svs_earth_curvature, true);
   const rangeM = Math.min(_svsNum(o.svs_range_nm, meta.range_nm), meta.range_nm) * 1852 * 1.35;
-  const nearApt = meta.near_airport;
-  const gateFt = (meta.field_elev_ft != null ? meta.field_elev_ft : 0) + 400;
+  // near_airport and field elevation are resolved at export time; the gate
+  // height is terrain_shading.AIRPORT_GATE_AGL_FT (no editor option).
+  const gateFt = _svsGate(meta.near_airport, meta.field_elev_ft, 400);
   // sky (the AI scene gradient) + hazy far-field backdrop below the horizon
   const sky = ctx.createLinearGradient(0, 0, 0, Math.max(horizonY, 1));
   sky.addColorStop(0, "#1f6fd0"); sky.addColorStop(1, "#57a0e8");
@@ -1792,20 +2068,30 @@ function renderSVS(canvas, patch, o) {
     if (water) c = pal[4].slice();
     else {
       const clear = altFt - elevFt;              // svs_gl fragment shader
-      if (clear < 0) c = pal[3].slice();
-      else if (nearApt && elevFt < gateFt) c = pal[0].slice();
-      else if (clear < yellowFt) c = pal[2].slice();
-      else if (clear < greenFt) c = pal[1].slice();
+      const band = _svsBand(clear, elevFt, gateFt, greenFt, yellowFt);
+      if (band === SVS_BAND.CONFLICT) c = pal[3].slice();
+      else if (band === SVS_BAND.WARNING) c = pal[2].slice();
+      else if (band === SVS_BAND.CAUTION) c = pal[1].slice();
+      else if (relief) c = _svsHypso(elevFt);
       else {
         c = pal[0].slice();
-        if (safeGrad) {                          // mix(SAFE_LOW, SAFE, t/2500)
+        if (safeGrad && !(gateFt != null && elevFt < gateFt)) {   // mix(SAFE_LOW, SAFE, t/2500)
           const t = Math.max(0, Math.min(1, (clear - greenFt) / 2500));
           c = [lerp(128, c[0], t), lerp(117, c[1], t), lerp(56, c[2], t)];
         }
       }
-      // slope shading + world-anchored texture noise (faded by ~4 NM)
-      const sl = Math.max(-1, Math.min(1, (raw[3] - raw[0] + raw[2] - raw[1]) / (60 * (ti === 0 ? 1 : 0.35))));
-      c = c.map(v => v * (1 + sl * 0.12));
+      if (relief) {
+        // the device's lighting, base * max(lit, floor) on a hazard band
+        const lit = _svsLight(el(raw[0]), el(raw[1]), el(raw[2]), el(raw[3]),
+                              tier.dlon * mPerLon, tier.dlat * mPerLat);
+        const k = _svsHazardLight(band, lit);
+        c = c.map(v => v * k);
+      } else {
+        // clearance: the preview's own slope tone, unchanged since AER-1424
+        const sl = Math.max(-1, Math.min(1, (raw[3] - raw[0] + raw[2] - raw[1]) / (60 * (ti === 0 ? 1 : 0.35))));
+        c = c.map(v => v * (1 + sl * 0.12));
+      }
+      // world-anchored texture noise (faded by ~4 NM)
       if (texAmp > 0) {
         const nse = _svsNoise(lat0 * 1200 / 3, lon0 * 1200 / 3);
         const fade = Math.max(0.15, 1 - dSl / (4 * 1852));
@@ -2707,7 +2993,8 @@ function buildVirtualVfr(inst) {
   // LIVE from the user's options (aircraft symbol, pitch ladder, bank scale,
   // FPM, heading marks). Drawn at level (pitch 0 / roll 0) so it aligns with the
   // level terrain; transparent background so the terrain shows through.
-  const ov = svgFromString(attitudeSVG(inst, 0, 0, 0, false, r.w / r.h));
+  const ov = svgFromString(attitudeSVG(inst, 0, 0, 0, false, r.w / r.h,
+    mapDevicePx(inst).h));
   ov.style.position = "absolute";
   ov.style.left = "0";
   ov.style.top = "0";
@@ -2944,10 +3231,132 @@ function rect(inst, space) {
   };
 }
 
+// --- described instruments (INS10) ------------------------------------------
+// A described instrument is a makerplane.instrument/1 file (pyEfis
+// docs/instrument_description_spec.md). The builder uploads one; it is checked
+// against pyEfis's schema and rules S1, B1-B9 and refused with the rule id; a
+// valid one becomes a palette type whose properties panel is its `options`.
+// Its twin is the file itself, evaluated and painted by /instrument_draw.js,
+// the module pyEfis's conformance corpus holds to the device's evaluator.
+// The file travels with the design (INS11): save() sends the file of every
+// described type the design uses, the Worker checks it again and stores it
+// beside the panel, the device's pull installs it where pyEfis loads it, and
+// load() brings it back with the design.
+// What the preview evaluates against: a value and limits on a 0..100 key. The
+// device draws the key's own Min, Max and limits from fix-gateway.
+const DESCRIBED_SAMPLE = { value: 62, aux: { Min: 0, Max: 100, lowAlarm: 10, lowWarn: 25, highWarn: 80, highAlarm: 95 } };
+const DESCRIBED_PREVIEW_LABELS = [["live", "Live"], ["bad", "Bad"], ["old", "Old"], ["failed", "Failed"]];
+
+async function loadInstrumentDraw() {
+  try {
+    const mod = await import("/instrument_draw.js");
+    const [schema, displayList] = await Promise.all(
+      ["/instrument_description.schema.json", "/instrument_display_list.schema.json"]
+        .map(async (u) => (await fetch(u)).json()));
+    state.instrumentDraw = { mod, schema, displayList };
+  } catch (_) { state.instrumentDraw = null; return; }   // no described instruments
+  state.shippedTypes = Object.keys(state.schema.instruments);
+}
+
+// Check a description (text or bytes) and register it when valid. Returns the
+// refusals; empty means it was added (or replaced the same type's).
+function addDescription(input) {
+  const D = state.instrumentDraw;
+  const { doc, refusals } = D.mod.validateText(input, {
+    jsyaml: window.jsyaml, schema: D.schema, tokens: COLOR_TOKENS.map((t) => t[0]), shippedTypes: state.shippedTypes });
+  if (refusals.length) return refusals;
+  const options = {};
+  for (const o of doc.options || [])
+    options[o.name] = { type: o.kind, default: o.default, label: o.label || o.name, ...(o.token ? { token: o.token } : {}) };
+  const text = typeof input === "string" ? input : new TextDecoder().decode(input);
+  state.described[doc.type] = { doc, text };
+  state.schema.instruments[doc.type] = {
+    label: doc.label, category: "described", options, described: true,
+    offscreen_renderable: true, keep_aspect: false, containers: [],
+  };
+  return [];
+}
+
+function renderDescribedUpload(pal) {
+  if (!state.instrumentDraw) return;
+  const wrap = document.createElement("div"); wrap.className = "pal-described";
+  const file = Object.assign(document.createElement("input"), { type: "file", accept: ".yaml,.yml,.json", hidden: true });
+  const add = Object.assign(document.createElement("button"), { textContent: "Add instrument file..." });
+  add.title = "A makerplane.instrument/1 description. It is checked against pyEfis's rules and refused if it breaks one.";
+  add.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    const refusals = addDescription(new Uint8Array(await f.arrayBuffer()));
+    state.describedRefusal = refusals.length
+      ? `${f.name} refused:\n` + refusals.slice(0, 6).map((r) => `${r.rule} ${r.path || "(file)"}: ${r.message}`).join("\n")
+        + (refusals.length > 6 ? `\n... ${refusals.length - 6} more` : "")
+      : "";
+    renderPalette(); renderCanvas(); renderProps();
+  });
+  wrap.append(add, file);
+  if (state.describedRefusal) wrap.appendChild(Object.assign(document.createElement("p"), { className: "refused", textContent: state.describedRefusal }));
+  pal.appendChild(wrap);
+}
+
+// The twin of a described instrument: its file evaluated against the preview
+// state and painted as SVG nodes. `inst` absent = the palette's live sample.
+function describedSvg(type, { inst, span }) {
+  const D = state.instrumentDraw;
+  const doc = state.described[type].doc;
+  const st = D.mod.previewState(inst ? state.describedPreview : "live", DESCRIBED_SAMPLE.value, DESCRIBED_SAMPLE.aux);
+  const o = (inst && inst.options) || {};
+  const list = D.mod.evaluate(doc, {
+    options: o, state: Object.fromEntries(Object.keys(doc.inputs).map((n) => [n, st])),
+    span: { width: Math.max(1, span.width ?? span.w), height: Math.max(1, span.height ?? span.h) },
+    tokens: COLOR_TOKENS.map(([name, value]) => ({ name, value })),
+    theme: themeColors(activeThemePreferences()),
+    font: o.font_family,
+  });
+  const svg = D.mod.paintSvg(list, document);
+  svg.classList.add("described");
+  return svg;
+}
+
+// Preview the described instruments as live, bad, old or failed (the family's
+// quality look, spec section 6), as the annunciator previews its tiles.
+function describedPreviewControl() {
+  const wrap = document.createElement("div");
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview as" }));
+  const ps = document.createElement("select");
+  for (const [v, t] of DESCRIBED_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
+  ps.value = state.describedPreview;
+  ps.title = "Canvas preview only; not saved";
+  ps.addEventListener("change", () => { state.describedPreview = ps.value; renderCanvas(); });
+  pv.appendChild(ps); wrap.appendChild(pv);
+  const a = DESCRIBED_SAMPLE.aux;
+  wrap.appendChild(Object.assign(document.createElement("p"), { className: "cond-help", textContent:
+    `Sample key: ${DESCRIBED_SAMPLE.value} on ${a.Min} to ${a.Max}, limits ${a.lowAlarm}, ${a.lowWarn}, ${a.highWarn} and ${a.highAlarm}. `
+    + "The device draws the key's own range and limits from fix-gateway. The description file is saved "
+    + "with the design and installed on the device with it." }));
+  return wrap;
+}
+
+// Every user.* type a design uses, at any depth (a tab_section's tabs too).
+function describedTypesIn(doc) {
+  const out = new Set();
+  const walk = (v) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      if (typeof v.type === "string" && v.type.startsWith("user.")) out.add(v.type);
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(doc);
+  return [...out].sort();
+}
+
 // --- palette ----------------------------------------------------------------
 function renderPalette() {
   const pal = $("palette");
   pal.innerHTML = "";
+  renderDescribedUpload(pal);
 
   if (state.groups.length) {
     const h = document.createElement("h3"); h.textContent = "groups"; pal.appendChild(h);
@@ -2978,8 +3387,9 @@ function renderPalette() {
       item.className = "pal-item";
       item.draggable = true;
       item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", type));
-      const img = document.createElement("img");
-      img.src = `${ASSETS}/palette/${type}.svg`; img.alt = type;
+      let img;
+      if (meta.described) img = describedSvg(type, { span: { width: 44, height: 30 } });
+      else { img = document.createElement("img"); img.src = `${ASSETS}/palette/${type}.svg`; img.alt = type; }
       const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = meta.label;
       item.append(img, lbl);
       pal.appendChild(item);
@@ -3043,6 +3453,15 @@ function buildButton(inst) {
 // fix-gateway variables.yaml) among the design's own buttons. Cross-device
 // collision avoidance (stock + injected switch buttons) is Phase C hardening
 // (makerplane-data/docs/soft_controls_configurator.md).
+//
+// The keys in TSBTN_BOUND are skipped: pyEfis binds them to panel commands on
+// every screen (baro, trim, dimmer, heading bug, CDI source, map range, baro
+// and map focus -- pyEfis src/pyefis/config/databindings/default.yaml, DSP2;
+// a new binding there needs its key added here). A button on a
+// bound key makes pyEfis switch that binding off, so the panel command stops
+// working, and a simple button there would fire whenever hardware writes the
+// key. Only new buttons are allocated here; a loaded design keeps its keys.
+const TSBTN_BOUND = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 27, 28, 29, 30, 31, 32, 33, 36, 37, 38, 39]);
 function allocateTsbtn() {
   const used = new Set();
   for (const it of state.instruments) {
@@ -3051,13 +3470,15 @@ function allocateTsbtn() {
       if (m) used.add(Number(m[1]));
     }
   }
-  for (let n = 1; n <= 40; n++) if (!used.has(n)) return "TSBTN{id}" + n;
+  for (let n = 1; n <= 40; n++) if (!used.has(n) && !TSBTN_BOUND.has(n)) return "TSBTN{id}" + n;
   return "TSBTN{id}40";
 }
 
 function renderCanvas() {
   const c = $("canvas");
   c.querySelectorAll(".inst").forEach((e) => e.remove());
+  const badges = $("knobToggle").checked ? knobBadges(state.instruments) : new Map();
+  const knobInert = !knobBindingMode(state.screens[state.active]);
   state.instruments.forEach((inst, i) => {
     const meta = state.schema.instruments[inst.type] || {};
     const el = document.createElement("div");
@@ -3066,12 +3487,21 @@ function renderCanvas() {
     el.dataset.i = i;
     positionEl(el, inst);
     buildInstrumentTwin(el, inst, meta, i, 0);
+    if (badges.has(i)) {
+      const b = document.createElement("div");
+      b.className = "knob-badge" + (knobInert ? " inert" : "");
+      b.textContent = badges.get(i);
+      b.title = knobInert ? "Knob ring stop " + badges.get(i) + " - the knob is not bound on this screen"
+                          : "Knob ring stop " + badges.get(i);
+      el.appendChild(b);
+    }
     const handle = document.createElement("div"); handle.className = "handle";
     el.appendChild(handle);
     el.addEventListener("mousedown", (e) => startMove(e, i, el));
     handle.addEventListener("mousedown", (e) => startResize(e, i, el));
     c.appendChild(el);
   });
+  renderCasWarning();
   syncCode();
 }
 
@@ -3118,6 +3548,10 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
         gi.style.width = (ch.span.columns / def.grid.columns * 100) + "%"; gi.style.height = (ch.span.rows / def.grid.rows * 100) + "%";
         el.appendChild(gi);
       }
+    } else if (meta.described) {
+      // The stored options: the evaluator resolves tokens through the theme
+      // itself, with B6's fallback for a red the theme or instance supplies.
+      el.appendChild(describedSvg(inst.type, { inst: stored, span: rect(inst) }));
     } else if (inst.type === "atitude_indicator") {
       el.appendChild(buildAttitude(inst));
     } else if (inst.type === "moving_map") {
@@ -3129,7 +3563,7 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
     } else if (inst.type === "heading_tape") {
       el.appendChild(buildHeadingTape(inst));
     } else if (inst.type === "horizontal_situation_indicator") {
-      el.appendChild(buildHSI(inst));
+      el.appendChild(buildHSI(inst, HSI_BRG_PREVIEWS[state.hsiBrgPreview]));
     } else if (inst.type === "airspeed_dial") {
       el.appendChild(buildAirspeedDial(inst));
     } else if (inst.type === "altimeter_dial") {
@@ -3152,6 +3586,12 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       el.appendChild(buildDataAnnunciation(inst));
     } else if (inst.type === "autopilot_panel") {
       el.appendChild(buildAutopilotPanel(inst));
+    } else if (inst.type === "ap_annunciator") {
+      el.appendChild(buildApAnnunciator(inst));
+    } else if (inst.type === "cas_window" || inst.type === "cas_marker") {
+      el.appendChild(buildCas(inst));
+    } else if (inst.type === "annunciator") {
+      el.appendChild(buildAnnunciator(inst));
     } else if (inst.type === "button") {
       el.classList.remove("placeholder");   // has a real twin, not a placeholder
       el.appendChild(buildButton(inst));
@@ -3189,13 +3629,13 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       // value_text: optional box (border + background) on the widget bounds.
       // bg_opacity defaults to 0 (transparent), matching misc.ValueDisplay.
       if (inst.type === "value_text") {
-        const _bgo = o.bg_opacity != null ? Math.max(0, Math.min(1, Number(o.bg_opacity) / 100)) : 0;
+        const _bgo = Math.max(0, Math.min(1, Number(o.bg_opacity ?? VALUE_TEXT_DEFAULTS.bg_opacity) / 100));
         content.style.background = o.bg_color ? rgbaFromColor(o.bg_color, _bgo) : "transparent";
-        const _bw = Number(o.border_width) || 0;
+        const _bw = Number(o.border_width ?? VALUE_TEXT_DEFAULTS.border_width) || 0;
         if (_bw > 0) {
           content.style.boxSizing = "border-box";
-          const _bo = o.border_opacity != null ? Math.max(0, Math.min(1, Number(o.border_opacity) / 100)) : 1;
-          content.style.border = _bw + "px solid " + rgbaFromColor(o.border_color || "#ffffff", _bo);
+          const _bo = Math.max(0, Math.min(1, Number(o.border_opacity ?? VALUE_TEXT_DEFAULTS.border_opacity) / 100));
+          content.style.border = _bw + "px solid " + rgbaFromColor(o.border_color || VALUE_TEXT_DEFAULTS.border_color, _bo);
         } else {
           content.style.border = "none";
         }
@@ -3207,8 +3647,8 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
         const pre = document.createElement("span");
         pre.textContent = o.prefix_text;
         pre.style.fontFamily = '"' + (o.prefix_font_family || o.font_family || def.font) + '"';
-        pre.style.color = o.prefix_color || "#ffffff";
-        let _pfp = o.prefix_font_percent != null ? Number(o.prefix_font_percent) : 50;
+        pre.style.color = o.prefix_color || VALUE_TEXT_DEFAULTS.prefix_color;
+        let _pfp = Number(o.prefix_font_percent ?? VALUE_TEXT_DEFAULTS.prefix_font_percent);
         if (_pfp > 1) _pfp = _pfp / 100;
         pre.style.fontSize = Math.max(6, _pfp * _vh) + "px";
         pre.style.marginRight = "0.3em";
@@ -3450,6 +3890,252 @@ function selectNested(ci, slot, ti, ii) {
   renderProps();
 }
 
+// --- The knob (rotary encoder): screen binding + navigation ring (G96) ------
+// The knob is a physical device, so there is no twin to draw. What the editor
+// owns is (a) the screen's binding -- `encoder` (rotation), `encoder_button`
+// (push), `encoder_timeout` in the `screens.<name>` block, where
+// screenbuilder.init_screen reads them -- and (b) the ring: every instrument
+// whose options carry `encoder_order`, visited in ascending order. pyEfis
+// builds the ring with a stable sort on that integer (EncoderController
+// configure_inputs), enrols only types with enc_selectable (the schema's
+// `encoder.selectable`), and leaves the whole layer inert unless BOTH keys
+// are set. Spec: docs/knob_encoder_configurator.md, Phase A.
+const KNOB_DEFAULTS = { encoder: "ENC3", encoder_button: "BTN3", encoder_timeout: 10000 };
+const KNOB_ORDER_STEP = 10;   // spacing of generated encoder_order values
+
+function knobCapable(inst) {
+  return !!(inst && state.schema.instruments[inst.type]?.encoder?.selectable);
+}
+
+// The instrument's encoder_order as a number, or null when it is not on the
+// ring (absent, blank, or not a number -- coerceNumericOptions drops those on
+// save, so the device never sees them either).
+function knobOrderOf(inst) {
+  const v = inst && inst.options ? inst.options.encoder_order : undefined;
+  if (v === undefined || v === null || (typeof v === "string" && v.trim() === "")) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Indices into `instruments`, in the order the knob visits them. Array.sort is
+// stable, so equal orders keep instrument order -- the same tie-break the
+// device's sorted() gives (instruments enrol in list order).
+function knobRing(instruments) {
+  const ring = [];
+  instruments.forEach((inst, i) => { if (knobCapable(inst) && knobOrderOf(inst) !== null) ring.push(i); });
+  return ring.sort((a, b) => knobOrderOf(instruments[a]) - knobOrderOf(instruments[b]));
+}
+
+// Put an instrument on the ring (at the end) or take it off. Joining takes the
+// next spaced integer above the current last, so a hand-authored panel's
+// existing values (100011, 600031, ...) are left alone until the ring is
+// reordered.
+function setKnobReachable(instruments, i, on) {
+  const inst = instruments[i];
+  inst.options = inst.options || {};
+  if (!on) { delete inst.options.encoder_order; return; }
+  if (knobOrderOf(inst) !== null) return;
+  const ring = knobRing(instruments);
+  const last = ring.length ? Math.floor(knobOrderOf(instruments[ring[ring.length - 1]])) : 0;
+  inst.options.encoder_order = last + KNOB_ORDER_STEP;
+}
+
+// Move the ring entry at position `from` to position `to`, then renumber the
+// whole ring 10, 20, 30, ... in its new order.
+function moveKnobRing(instruments, from, to) {
+  const ring = knobRing(instruments);
+  if (from < 0 || from >= ring.length || to < 0 || to >= ring.length) return;
+  const [idx] = ring.splice(from, 1);
+  ring.splice(to, 0, idx);
+  ring.forEach((j, k) => { instruments[j].options.encoder_order = (k + 1) * KNOB_ORDER_STEP; });
+}
+
+// How this screen's knob is wired: "keys" (both keys set on the screen),
+// "include" (the device's HMI_ENCODER_BUTTONS file supplies them), or null
+// (inert on the device).
+function knobBindingMode(sc) {
+  const x = (sc && sc.extra) || {};
+  if (x.encoder && x.encoder_button) return "keys";
+  const inc = x.include;
+  if ((Array.isArray(inc) ? inc : [inc]).includes("HMI_ENCODER_BUTTONS")) return "include";
+  return null;
+}
+
+// Write the screen's binding keys (value undefined = remove). Each written key
+// is re-inserted so it serialises after any `include:` -- pyEfis merges an
+// include's keys in YAML order, so the later key wins, and a key the builder
+// set here has to beat the include.
+function setKnobBinding(sc, patch) {
+  const x = { ...(sc.extra || {}) };
+  for (const [k, v] of Object.entries(patch)) {
+    delete x[k];
+    if (v !== undefined) x[k] = v;
+  }
+  if (Object.keys(x).length) sc.extra = x; else delete sc.extra;
+}
+
+// The catalogue's keys matching ENC<n> / BTN<n>, in numeric order, plus the
+// current value when the catalogue does not list it. The editor offers what
+// fix-gateway advertises and does not invent keys.
+function knobKeyChoices(prefix, current) {
+  const re = new RegExp("^" + prefix + "(\\d+)$");
+  const keys = (state.fixKeys || []).map((k) => k.key).filter((k) => re.test(k))
+    .sort((a, b) => Number(re.exec(a)[1]) - Number(re.exec(b)[1]));
+  if (current && !keys.includes(current)) keys.push(current);
+  return keys;
+}
+
+function knobItemLabel(inst) {
+  const meta = state.schema.instruments[inst.type] || {};
+  const o = inst.options || {};
+  const what = o.name || o.dbkey || o.title || "";
+  return (meta.label || inst.type) + (what ? " - " + what : "");
+}
+
+// The screen-level "Knob / encoder" panel: binding + the ring list.
+function renderKnobPanel(p) {
+  const sc = state.screens[state.active];
+  const det = document.createElement("details"); det.className = "knob-panel";
+  det.open = state.knobPanelOpen !== false;
+  det.addEventListener("toggle", () => { state.knobPanelOpen = det.open; });
+  const sum = document.createElement("summary"); sum.textContent = "Knob / encoder - " + sc.name;
+  det.appendChild(sum);
+
+  const x = sc.extra || {};
+  const mode = knobBindingMode(sc);
+  const bound = mode === "keys";
+  const bf = document.createElement("label"); bf.className = "knob-check";
+  const bcb = document.createElement("input"); bcb.type = "checkbox"; bcb.checked = bound;
+  bcb.addEventListener("change", () => {
+    setKnobBinding(sc, bcb.checked
+      ? { encoder: x.encoder || KNOB_DEFAULTS.encoder,
+          encoder_button: x.encoder_button || KNOB_DEFAULTS.encoder_button,
+          encoder_timeout: x.encoder_timeout ?? KNOB_DEFAULTS.encoder_timeout }
+      : { encoder: undefined, encoder_button: undefined, encoder_timeout: undefined });
+    renderCanvas(); renderProps();
+  });
+  bf.append(bcb, document.createTextNode(" The knob drives this screen"));
+  det.appendChild(bf);
+
+  if (bound) {
+    const keySel = (label, key, prefix) => {
+      const f = document.createElement("div"); f.className = "field";
+      const l = document.createElement("label"); l.textContent = label; f.appendChild(l);
+      const sel = document.createElement("select");
+      for (const k of knobKeyChoices(prefix, x[key])) {
+        const op = document.createElement("option"); op.value = k;
+        const d = (state.fixKeys || []).find((e) => e.key === k);
+        op.textContent = d ? `${k} - ${d.description}` : `${k} (not in the FIX catalogue)`;
+        sel.appendChild(op);
+      }
+      sel.value = x[key];
+      sel.addEventListener("change", () => { setKnobBinding(sc, { [key]: sel.value }); syncCode(); });
+      f.appendChild(sel);
+      return f;
+    };
+    det.appendChild(keySel("Rotation (encoder)", "encoder", "ENC"));
+    det.appendChild(keySel("Push (encoder_button)", "encoder_button", "BTN"));
+    const tf = document.createElement("div"); tf.className = "field";
+    const tl = document.createElement("label"); tl.textContent = "Selection timeout (ms)";
+    tl.title = "Inactivity before the knob's highlight clears; blank or 0 is the device default, 10000";
+    const ti = document.createElement("input"); ti.type = "number"; ti.min = "0"; ti.step = "500";
+    ti.value = x.encoder_timeout ?? "";
+    ti.placeholder = String(KNOB_DEFAULTS.encoder_timeout);
+    ti.addEventListener("change", () => {
+      const n = parseInt(ti.value, 10);
+      setKnobBinding(sc, { encoder_timeout: Number.isFinite(n) && n > 0 ? n : KNOB_DEFAULTS.encoder_timeout });
+      syncCode();
+    });
+    tf.append(tl, ti); det.appendChild(tf);
+  } else {
+    const note = document.createElement("p"); note.className = "muted knob-note";
+    note.textContent = mode === "include"
+      ? "Wired by the device's HMI_ENCODER_BUTTONS include (normally ENC3 / BTN3). Tick to set the keys here instead."
+      : "Not bound: on the device the knob does nothing on this screen, even for instruments on the ring.";
+    det.appendChild(note);
+  }
+
+  const rh = document.createElement("div"); rh.className = "knob-ring-head";
+  rh.textContent = "Ring - the order a turn visits";
+  det.appendChild(rh);
+  const ring = knobRing(state.instruments);
+  if (!ring.length) {
+    const e = document.createElement("p"); e.className = "muted knob-note";
+    e.textContent = "No instrument is reachable yet. Select one and tick \"Reachable by knob\".";
+    det.appendChild(e);
+  }
+  const list = document.createElement("ol"); list.className = "knob-ring";
+  ring.forEach((idx, k) => {
+    const li = document.createElement("li");
+    li.className = "knob-item" + (idx === state.selected ? " sel" : "");
+    li.draggable = true;
+    li.dataset.pos = k;
+    const n = document.createElement("span"); n.className = "knob-n"; n.textContent = k + 1;
+    const t = document.createElement("span"); t.className = "knob-t"; t.textContent = knobItemLabel(state.instruments[idx]);
+    li.append(n, t);
+    const mv = (lbl, tip, to) => {
+      const b = document.createElement("button"); b.className = "mini"; b.textContent = lbl; b.title = tip;
+      b.disabled = to < 0 || to >= ring.length;
+      b.addEventListener("click", (e) => { e.stopPropagation(); moveKnobRing(state.instruments, k, to); renderCanvas(); renderProps(); });
+      return b;
+    };
+    li.append(mv("↑", "Earlier in the ring", k - 1), mv("↓", "Later in the ring", k + 1));
+    li.addEventListener("click", () => select(idx));
+    li.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-knob-pos", String(k)); e.dataTransfer.effectAllowed = "move"; });
+    li.addEventListener("dragover", (e) => { e.preventDefault(); li.classList.add("over"); });
+    li.addEventListener("dragleave", () => li.classList.remove("over"));
+    li.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const from = Number(e.dataTransfer.getData("text/x-knob-pos"));
+      if (Number.isInteger(from) && from !== k) { moveKnobRing(state.instruments, from, k); renderCanvas(); renderProps(); }
+    });
+    list.appendChild(li);
+  });
+  det.appendChild(list);
+  p.appendChild(det);
+}
+
+// The selected instrument's knob section: the "Reachable by knob" toggle and,
+// behind Advanced, the raw encoder_order for parity with hand-authored panels.
+function renderKnobInstrument(p, inst) {
+  const h = document.createElement("h3"); h.textContent = "Knob"; p.appendChild(h);
+  const order = knobOrderOf(inst);
+  const lab = document.createElement("label"); lab.className = "knob-check";
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = order !== null;
+  cb.addEventListener("change", () => {
+    setKnobReachable(state.instruments, state.selected, cb.checked);
+    renderCanvas(); renderProps();
+  });
+  lab.append(cb, document.createTextNode(" Reachable by knob"));
+  p.appendChild(lab);
+  if (order === null) return;
+  const ring = knobRing(state.instruments);
+  const note = document.createElement("p"); note.className = "muted knob-note";
+  note.textContent = `Stop ${ring.indexOf(state.selected) + 1} of ${ring.length} on this screen's ring.`;
+  p.appendChild(note);
+  const adv = document.createElement("details"); adv.className = "knob-adv";
+  const s = document.createElement("summary"); s.textContent = "Advanced"; adv.appendChild(s);
+  const f = document.createElement("div"); f.className = "field";
+  const l = document.createElement("label"); l.textContent = "encoder_order (raw)";
+  l.title = "Generated from the ring order. Set by hand only to match an existing panel's numbering.";
+  const inp = document.createElement("input"); inp.type = "number"; inp.step = "1"; inp.value = inst.options.encoder_order;
+  inp.addEventListener("change", () => {
+    const n = parseInt(inp.value, 10);
+    if (Number.isFinite(n)) inst.options.encoder_order = n;
+    renderCanvas(); renderProps();
+  });
+  f.append(l, inp); adv.appendChild(f);
+  p.appendChild(adv);
+}
+
+// Canvas overlay: the ring position on each reachable instrument, keyed by
+// instrument index. The badge is editor chrome, never part of the twin.
+function knobBadges(instruments) {
+  const out = new Map();
+  knobRing(instruments).forEach((idx, k) => out.set(idx, k + 1));
+  return out;
+}
+
 // --- properties panel -------------------------------------------------------
 function renderProps() {
   const p = $("props");
@@ -3479,6 +4165,7 @@ function renderProps() {
     }
     p.appendChild(list);
   }
+  renderKnobPanel(p);
 
   // A nested selection (AER-345) takes over the panel until it's cleared or
   // stale (its tab/container got deleted out from under it -- tab CRUD
@@ -3549,10 +4236,19 @@ function renderProps() {
   // make it a real object so the fields render AND edits have somewhere to land.
   inst.options = inst.options || {};
   const opts = { ...state.schema.common_options, ...meta.options };
+  if (knobCapable(inst)) delete opts.encoder_order;   // owned by the Knob section below
   if (Object.keys(opts).length) {
     const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, spec] of Object.entries(opts)) p.appendChild(optionField(inst, name, spec));
+    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
+      if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
+      const f = optionField(inst, name, opts[name]);
+      if (sub) f.className += " sub";
+      p.appendChild(f);
+    }
   }
+  if (meta.described) p.appendChild(describedPreviewControl());
+  if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
+  if (knobCapable(inst)) renderKnobInstrument(p, inst);
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
 
@@ -3565,6 +4261,9 @@ function renderProps() {
   // Soft-controls: a Button's behaviour is a list of conditions, each firing a
   // list of actions. Its own dedicated editor (below the plain options).
   if (inst.type === "button") p.appendChild(renderConditions(inst));
+  // An annunciator's lamps: the same clause editor, plus the flag and
+  // value-to-text binding kinds (ANN2).
+  if (inst.type === "annunciator") p.appendChild(renderTiles(inst));
 }
 
 // Properties panel for an instrument nested inside a tab_section's active tab
@@ -3599,10 +4298,16 @@ function renderNestedProps(p, container, ns, tab, inst) {
   const opts = { ...state.schema.common_options, ...meta.options };
   if (Object.keys(opts).length) {
     const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, spec] of Object.entries(opts)) p.appendChild(optionField(inst, name, spec));
+    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
+      if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
+      const f = optionField(inst, name, opts[name]);
+      if (sub) f.className += " sub";
+      p.appendChild(f);
+    }
   }
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
+  if (inst.type === "annunciator") p.appendChild(renderTiles(inst));
 
   const rm = document.createElement("button");
   rm.textContent = "Remove from tab"; rm.style.marginTop = "8px";
@@ -3989,7 +4694,7 @@ const COLOR_TOKENS = [
   ["accent", "#00ffff", "interactive / selected / focused"],
   ["state.valid", "#00ff00", "received, complete, in-range"],
   ["state.caution", "#ffaa00", "attention"],
-  ["state.warning", null, "exceeded, failed"],
+  ["state.warning", "#ff0000", "exceeded, failed"],
   ["nav.course", "#ff00ff", "active course and track"],
   ["nav.reference", "#00ffff", "bugs, selected values"],
   ["nav.ownship", "#ffff00", "own-ship symbology"],
@@ -4003,26 +4708,34 @@ const COLOR_TOKEN_INDEX = Object.fromEntries(COLOR_TOKENS.map((t) => [t[0], t]))
 const COLOR_TOKEN_IMMUTABLE = ["nav", "state"];
 // {type: {colour prop: token}}; "" = a declared colour prop with no token.
 const COLOR_PROP_TOKENS = {
-  altimeter_tape: { alt_bug_color: "", alt_bug_alert_color: "" },
+  airspeed_tape: { ias_bug_color: "" },
+  altimeter_tape: { alt_bug_color: "", alt_bug_alert_color: "", altsel_capture_color: "", vs_bug_color: "" },
   altimeter_trend_tape: { bg_color: "surface.base" },
   atitude_indicator: { symbol_color: "nav.ownship", horizon_heading_color: "ink.primary" },
+  annunciator: { bg_color: "surface.base", status_color: "state.valid", advisory_color: "ink.primary",
+    info_color: "accent", off_color: "ink.muted", caution_color: "state.caution", warning_color: "state.warning" },
+  ap_annunciator: { active_color: "", armed_color: "", warning_color: "", background_color: "" },
   autopilot_panel: { active_color: "state.valid", armed_color: "ink.primary", caution_color: "state.caution",
     key_color: "surface.raised", level_color: "", text_color: "ink.primary", muted_color: "ink.muted",
     line_color: "line.border", target_color: "nav.reference", bg_color: "surface.base" },
   button: { bg_color: "surface.raised", fg_color: "accent" },
+  cas_marker: { warning_color: "", caution_color: "", advisory_color: "", background_color: "" },
+  cas_window: { warning_color: "", caution_color: "", advisory_color: "", background_color: "" },
   checklist: { text_color: "ink.primary", response_color: "accent", done_color: "state.valid",
     current_color: "state.caution", section_color: "ink.muted" },
   flight_plan: { active_color: "", future_color: "", past_color: "" },
   heading_display: { fg_color: "ink.primary", bg_color: "surface.base" },
   horizontal_situation_indicator: { fg_color: "ink.primary", bg_color: "surface.base",
     needle_color: "nav.ownship", course_color: "nav.course", vloc_color: "state.valid",
-    heading_bug_color: "nav.reference", track_color: "nav.course", bearing_color: "nav.reference" },
+    heading_bug_color: "nav.reference", track_color: "nav.course", turn_rate_color: "nav.course",
+    bearing_color: "nav.reference" },
   moving_map: { symbol_color: "nav.ownship", range_ring_color: "", road_color: "map.road",
     road_casing_color: "", river_color: "map.water" },
   nav_status: { active_color: "", text_color: "" },
   tab_section: { fg_color: "", bg_color: "" },
   value_text: { prefix_color: "ink.secondary", value_color: "ink.primary",
     border_color: "line.border", bg_color: "surface.base" },
+  vsi_pfd: { vs_bug_color: "" },
   virtual_vfr: { symbol_color: "nav.ownship", horizon_heading_color: "ink.primary",
     svs_road_color: "", svs_road_casing_color: "" },
 };
@@ -4106,7 +4819,7 @@ function refResolved(inst) {
   if (!R || !inst.options) return inst;
   const pv = state.migrationPreview;
   const opts = pv && pv.inst === inst ? migratedOptions(inst.options, pv.id) : inst.options;
-  const r = R.mod.resolveOptions(inst.type, opts, R.items, R.retired);
+  const r = R.mod.resolveOptions(inst.type, opts, R.items, R.retired, R.refs);
   return r.options === inst.options ? inst : { ...inst, options: r.options };
 }
 
@@ -4118,7 +4831,7 @@ function tankBinding(inst) {
   const id = inst && inst.options ? inst.options.tank : undefined;
   if (id === undefined || id === null || id === "") return null;
   const R = state.aircraftRefs;
-  const spec = R && R.mod.AIRCRAFT_REFS.tank;
+  const spec = R && R.refs.tank;
   if (!R || !spec || !spec.types.includes(inst.type)) return { id: String(id), item: null, orphan: false, label: null };
   const item = (R.items[spec.source] || []).find((i) => i.id === String(id)) || null;
   return { id: String(id), item, orphan: !item,
@@ -4206,6 +4919,30 @@ function colorTokenField(inst, name, spec, cur) {
   return wrap;
 }
 
+// The panel order of an instrument's options, as [name, sub] pairs: each
+// map layer's range options (`<id>_max_nm`, `<id>_<what>_max_nm`; DCLTR5,
+// pyEfis#697) follow that layer's `layer_<id>` switch, indented (sub), in the
+// order the schema declares them. pyEfis declares them there already; this
+// keeps them there if it ever appends one. Every other option keeps the
+// schema's order. Display only: the saved options are untouched (DCLTR6).
+function layerGroupedOptions(names) {
+  const owner = {};
+  for (const sw of names) {
+    const id = /^layer_([a-z0-9_]+)$/.exec(sw)?.[1];
+    if (!id) continue;
+    const re = new RegExp(`^${id}_(?:[a-z0-9]+_)?max_nm$`);
+    // The longest layer id wins, should one id prefix another.
+    for (const n of names) if (re.test(n) && !(owner[n] && owner[n].length > sw.length)) owner[n] = sw;
+  }
+  const out = [];
+  for (const n of names) {
+    if (owner[n]) continue;
+    out.push([n, false]);
+    for (const r of names) if (owner[r] === n) out.push([r, true]);
+  }
+  return out;
+}
+
 function optionField(inst, name, spec) {
   const f = document.createElement("div"); f.className = "field";
   const l = document.createElement("label"); l.textContent = spec.label || name;
@@ -4223,12 +4960,14 @@ function optionField(inst, name, spec) {
   if (spec.type === "boolean") {
     inp = document.createElement("input"); inp.type = "checkbox";
     inp.checked = cur !== undefined ? !!cur : !!spec.default;
-    inp.addEventListener("change", () => setOpt(inst, name, inp.checked));
+    const shown = inp.checked;
+    inp.addEventListener("change", () => setOpt(inst, name, roundTrip(cur, shown, inp.checked)));
   } else if (spec.type === "enum") {
     inp = document.createElement("select");
     for (const o of spec.enum) { const op = document.createElement("option"); op.value = o; op.textContent = o; inp.appendChild(op); }
     inp.value = cur ?? spec.default ?? spec.enum[0];
-    inp.addEventListener("change", () => setOpt(inst, name, inp.value));
+    const shown = inp.value;
+    inp.addEventListener("change", () => setOpt(inst, name, roundTrip(cur, shown, inp.value)));
   } else if (spec.type === "color") {
     inp = colorTokenField(inst, name, spec, cur);
   } else if (spec.type === "number" || spec.type === "integer") {
@@ -4270,7 +5009,7 @@ function optionField(inst, name, spec) {
 function refWrites(inst, name) {
   const R = state.aircraftRefs;
   if (!R || !inst.options) return null;
-  for (const [opt, spec] of Object.entries(R.mod.AIRCRAFT_REFS)) {
+  for (const [opt, spec] of Object.entries(R.refs)) {
     const v = inst.options[opt];
     if (spec.types.includes(inst.type) && v !== undefined && v !== null && v !== ""
         && Object.prototype.hasOwnProperty.call(spec.resolves, name)) return opt;
@@ -4347,7 +5086,7 @@ function unbindTank(inst, name) {
 // a tank in slot n. Never offered for a hand-edited name.
 function migrationTarget(inst) {
   const R = state.aircraftRefs;
-  const spec = R && R.mod.AIRCRAFT_REFS.tank;
+  const spec = R && R.refs.tank;
   const o = inst.options || {};
   if (!spec || !spec.types.includes(inst.type) || !state.schema.instruments[inst.type]?.options?.tank) return null;
   if (o.tank !== undefined && o.tank !== null && o.tank !== "") return null;
@@ -4384,6 +5123,17 @@ function migrationOffer(inst) {
   });
   box.append(txt, btn);
   return box;
+}
+
+// A checkbox or select put back to what it showed when the panel opened
+// restores the option as it was, so an unset option goes back to unset rather
+// than to an explicit copy of the schema default. The schema default is not
+// always what the device does when the option is unset: an altimeter_tape
+// shows Baro and Selected-altitude on, but pyEfis turns both off for a VS
+// tape, and an unset show_baro on an ALT tape yields to the screen's own BARO
+// readout where an explicit true does not (G100, pyEfis #580).
+function roundTrip(orig, shown, value) {
+  return value === shown ? orig : value;
 }
 
 function setOpt(inst, name, value) {
@@ -4476,8 +5226,16 @@ function buildWhen(structured) {
 // button's own dbkey), written to options.condition_keys so the widget
 // subscribes and re-evaluates on change. Raw `when` strings are scanned too.
 function deriveConditionKeys(inst) {
-  const keys = new Set();
   const own = inst.options && inst.options.dbkey;
+  const list = whenKeys((inst.options.conditions || []).map((c) => c.when), own);
+  if (list.length) inst.options.condition_keys = list;
+  else delete inst.options.condition_keys;
+}
+// The FIX keys a list of `when` expressions reads, sorted: flags and aux
+// names (.old, .aux.x) count as their key; magic keys and `own` are left out.
+// Shared by the Button's conditions and the annunciator's tiles.
+function whenKeys(whens, own) {
+  const keys = new Set();
   const add = (raw) => {
     if (!raw) return;
     const k = String(raw).split(".")[0];       // strip .old/.bad/.aux...
@@ -4488,20 +5246,18 @@ function deriveConditionKeys(inst) {
   };
   const KW = new Set(["and", "or", "not", "eq", "ne", "lt", "le", "gt", "ge",
     "contains", "true", "false"]);
-  for (const cond of (inst.options.conditions || [])) {
-    const parsed = parseWhen(cond.when);
+  for (const when of whens) {
+    const parsed = parseWhen(when);
     if (parsed) {
       for (const c of parsed.clauses) add(c.key);
-    } else if (typeof cond.when === "string") {
-      const bare = cond.when.replace(/'[^']*'/g, " ").replace(/"[^"]*"/g, " ");
+    } else if (typeof when === "string") {
+      const bare = when.replace(/'[^']*'/g, " ").replace(/"[^"]*"/g, " ");
       for (const t of bare.split(/[^A-Za-z0-9_{}.]+/)) {
         if (t && !KW.has(t.toLowerCase()) && /^[A-Za-z]/.test(t)) add(t);
       }
     }
   }
-  const list = [...keys].sort();
-  if (list.length) inst.options.condition_keys = list;
-  else delete inst.options.condition_keys;
+  return [...keys].sort();
 }
 
 function commitConditions(inst, restructure) {
@@ -4591,6 +5347,294 @@ function renderConditions(inst) {
   return wrap;
 }
 
+// --- Annunciator tiles (ANN2) -------------------------------------------------
+// options.tiles is a list of lamps (pyEfis instruments/annunciator). Every
+// field, binding kind, flag, level and the level rule comes from the schema's
+// `annunciator` block; a condition is edited with the Button's clause editor
+// (whenBuilder / whenRaw), and its other keys are derived into
+// condition_keys as the Button's are, so the author never lists them.
+const ANN_TILES_OPTION = "tiles";
+const RAW_WHEN_HELP_TILE = ["e.g. OILP lt 25 and not OILP.old",
+  "Raw pycond over FIX keys and their .old .bad .fail .annunciate flags; comparators "
+  + "eq ne lt le gt ge contains; combine with and / or / not."];
+
+function annTileField(rule, name) { return rule.tile_fields.find((f) => f.name === name) || null; }
+function annBindingFields(rule) { return rule.tile_fields.filter((f) => f.binding); }
+// The binding a tile uses: the first binding field set, or "" (lit while the
+// value is truthy). Two set is an error the card reports.
+function annTileBinding(rule, tile) {
+  const set = annBindingFields(rule).filter((f) => {
+    const v = tile[f.name];
+    return v !== undefined && v !== null && v !== "" && !(annIsMap(v) && !Object.keys(v).length);
+  });
+  return set.length ? set[0].name : "";
+}
+// The levels the editor offers a tile: the alert levels only on an alert
+// binding (Bill, 2026-11-22), never on a local condition. A tile already
+// asking for one the rule refuses keeps it listed, marked, so nothing is
+// silently rewritten.
+function annLevelChoices(rule, tile) {
+  const spec = annSpec({ ...tile, key: tile.key || "_" }, rule);
+  const alertOk = !spec.error && annAlertBound(spec, rule);
+  return rule.levels.filter((l) => alertOk || !rule.alert_levels.includes(l));
+}
+// condition_keys for a `when` tile: the other keys it reads (its own key is
+// read anyway). Gone for any other binding.
+function deriveTileConditionKeys(tile) {
+  const list = typeof tile.when === "string" || typeof tile.when === "boolean"
+    ? whenKeys([tile.when], String(tile.key || "").trim()) : [];
+  if (list.length) tile.condition_keys = list;
+  else delete tile.condition_keys;
+}
+function commitTiles(inst, restructure) {
+  for (const t of inst.options[ANN_TILES_OPTION]) if (annIsMap(t)) deriveTileConditionKeys(t);
+  renderCanvas();
+  if (restructure) renderProps();
+}
+
+function renderTiles(inst) {
+  const wrap = document.createElement("div");
+  const h = document.createElement("h3"); h.textContent = "Tiles"; wrap.appendChild(h);
+  const rule = annRule();
+  if (!rule) {
+    const n = document.createElement("p"); n.className = "muted";
+    n.textContent = "Tile editor unavailable (schema.json has no annunciator block).";
+    wrap.appendChild(n);
+    return wrap;
+  }
+  let tiles = inst.options[ANN_TILES_OPTION];
+  if (annIsMap(tiles)) tiles = [tiles];            // the device reads one mapping as one tile
+  if (!Array.isArray(tiles)) tiles = [];
+  inst.options[ANN_TILES_OPTION] = tiles;
+  const help = document.createElement("p"); help.className = "cond-help";
+  help.textContent = "Each tile is a lamp bound to one FIX key. Lit while the value is "
+    + "true, or bind it to a condition, one of the key's own flags, or a value-to-text "
+    + "map. Red and amber are only for the key's own annunciate flag: the limit lives "
+    + "once, in the gateway.";
+  wrap.appendChild(help);
+
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview tiles as" }));
+  const ps = document.createElement("select");
+  for (const [v, t] of [["lit", "Lit"], ["off", "Off"], ["stale", "Stale (keys old)"]]) {
+    const o = document.createElement("option"); o.value = v; o.textContent = t; ps.appendChild(o);
+  }
+  ps.value = ANN_PREVIEW_STATES.includes(state.annPreview) ? state.annPreview : "lit";
+  ps.title = "Canvas preview only; not saved";
+  ps.addEventListener("change", () => { state.annPreview = ps.value; renderCanvas(); });
+  pv.appendChild(ps); wrap.appendChild(pv);
+  if (!tiles.length) {
+    const n = document.createElement("p"); n.className = "cond-help";
+    n.textContent = "No tiles yet: the canvas shows a sample. The device draws nothing until you add one.";
+    wrap.appendChild(n);
+  }
+
+  const list = document.createElement("div"); list.className = "cond-list";
+  tiles.forEach((t, i) => list.appendChild(tileCard(inst, rule, tiles, i)));
+  wrap.appendChild(list);
+  const add = document.createElement("button"); add.className = "mini add";
+  add.textContent = "+ Add tile";
+  add.addEventListener("click", () => {
+    tiles.push({ label: "", key: "", level: rule.alert_fallback_level });
+    commitTiles(inst, true);
+  });
+  wrap.appendChild(add);
+  return wrap;
+}
+
+function tileCard(inst, rule, tiles, i) {
+  const card = document.createElement("div"); card.className = "cond";
+  const head = document.createElement("div"); head.className = "cond-head";
+  const n = document.createElement("span"); n.className = "cond-n"; n.textContent = "Tile #" + (i + 1);
+  head.appendChild(n);
+  const mv = (d, glyph, tip) => {
+    const b = document.createElement("button"); b.className = "mini"; b.textContent = glyph; b.title = tip;
+    const j = i + d;
+    if (j < 0 || j >= tiles.length) b.disabled = true;
+    b.addEventListener("click", () => { [tiles[i], tiles[j]] = [tiles[j], tiles[i]]; commitTiles(inst, true); });
+    head.appendChild(b);
+  };
+  mv(-1, "↑", "Earlier (tiles fill the grid row by row)");
+  mv(1, "↓", "Later");
+  const del = document.createElement("button"); del.className = "mini x"; del.textContent = "✕";
+  del.title = "Delete this tile";
+  del.addEventListener("click", () => { tiles.splice(i, 1); commitTiles(inst, true); });
+  head.appendChild(del);
+  card.appendChild(head);
+
+  const tile = tiles[i];
+  if (!annIsMap(tile)) {
+    const w = document.createElement("p"); w.className = "act-warn";
+    w.textContent = "Not a tile (not a mapping): the device skips it. Delete it, or fix it in the YAML.";
+    card.appendChild(w);
+    return card;
+  }
+  const field = (name, input) => {
+    const spec = annTileField(rule, name);
+    const f = document.createElement("div"); f.className = "field";
+    const l = document.createElement("label"); l.textContent = spec ? spec.label : name;
+    if (spec && spec.help) l.title = spec.help;
+    f.append(l, input);
+    card.appendChild(f);
+    return f;
+  };
+  const text = (name) => {
+    const inp = plainInput(tile[name] == null ? "" : String(tile[name]), (annTileField(rule, name) || {}).help || "", () => {
+      if (inp.value === "") delete tile[name]; else tile[name] = inp.value;
+      commitTiles(inst, false);
+    });
+    return inp;
+  };
+  field("label", text("label"));
+  const key = fixKeyInput(tile.key == null ? "" : String(tile.key), "FIX key", () => {
+    const v = key.value.trim();
+    if (v) tile.key = v; else delete tile.key;
+    commitTiles(inst, false);
+  });
+  field("key", key);
+
+  // The binding kind, then its own editor.
+  const kinds = annBindingFields(rule);
+  const kind = annTileBinding(rule, tile);
+  const ks = document.createElement("select");
+  for (const [v, t] of [["", "Value is true"], ...kinds.map((f) => [f.name, f.label])]) {
+    const o = document.createElement("option"); o.value = v; o.textContent = t; ks.appendChild(o);
+  }
+  ks.value = kind;
+  ks.addEventListener("change", () => {
+    for (const f of kinds) delete tile[f.name];
+    const f = annTileField(rule, ks.value);
+    if (f && f.kind === "condition") tile.when = tile.key ? `${tile.key} gt 0` : "";
+    else if (f && f.kind === "enum") tile[f.name] = f.enum[0];
+    else if (f && f.kind === "map") tile[f.name] = { 0: "" };
+    // A level the new binding may not use falls back, as the device would draw it.
+    if (tile.level && !annLevelChoices(rule, tile).includes(String(tile.level).trim().toLowerCase())) {
+      tile.level = rule.alert_fallback_level;
+    }
+    commitTiles(inst, true);
+  });
+  const bf = document.createElement("div"); bf.className = "field";
+  bf.append(Object.assign(document.createElement("label"), { textContent: "Lit when" }), ks);
+  card.appendChild(bf);
+  const kf = annTileField(rule, kind);
+  if (kf && kf.kind === "condition") {
+    const parsed = parseWhen(tile.when);
+    const raw = !!(inst._tileRaw && inst._tileRaw[i]);
+    const guided = !raw && parsed !== null;
+    const box = document.createElement("div"); box.className = "cond-when";
+    const tgl = document.createElement("button"); tgl.className = "mini";
+    tgl.textContent = guided ? "Raw" : "Guided";
+    tgl.addEventListener("click", () => {
+      inst._tileRaw = inst._tileRaw || [];
+      if (!guided && parseWhen(tile.when) === null) {
+        alert("This expression is too complex for the guided builder; keep editing it as raw text.");
+        return;
+      }
+      inst._tileRaw[i] = guided;
+      renderProps();
+    });
+    box.appendChild(tgl);
+    const commit = (restructure) => commitTiles(inst, restructure);
+    box.appendChild(guided ? whenBuilder(tile, parsed, commit, "fixkeys") : whenRaw(tile, commit, RAW_WHEN_HELP_TILE));
+    card.appendChild(box);
+    const ck = annTileField(rule, "condition_keys");
+    if (ck && tile.condition_keys && tile.condition_keys.length) {
+      const note = document.createElement("p"); note.className = "act-help";
+      note.textContent = `${ck.label}: ${tile.condition_keys.join(", ")} (from the condition; each must be fresh too)`;
+      card.appendChild(note);
+    }
+  } else if (kf && kf.kind === "enum") {
+    const sel = document.createElement("select");
+    const cur = String(tile[kf.name]);
+    for (const v of kf.enum.includes(cur) ? kf.enum : [...kf.enum, cur]) {
+      const o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o);
+    }
+    sel.value = cur;
+    sel.addEventListener("change", () => { tile[kf.name] = sel.value; commitTiles(inst, true); });
+    field(kf.name, sel);
+  } else if (kf && kf.kind === "map") {
+    card.appendChild(annMapEditor(inst, tile, kf));
+  }
+
+  // Level: the rule's choices only.
+  const choices = annLevelChoices(rule, tile);
+  const lf = annTileField(rule, "level");
+  const ls = document.createElement("select");
+  const curLevel = tile.level == null ? lf.default : String(tile.level).trim().toLowerCase();
+  for (const l of choices.includes(curLevel) ? choices : [...choices, curLevel]) {
+    const o = document.createElement("option"); o.value = l;
+    o.textContent = choices.includes(l) ? l : `${l} (drawn ${rule.alert_fallback_level})`;
+    ls.appendChild(o);
+  }
+  ls.value = curLevel;
+  ls.addEventListener("change", () => { tile.level = ls.value; commitTiles(inst, true); });
+  field("level", ls);
+  if (!choices.some((l) => rule.alert_levels.includes(l))) {
+    const note = document.createElement("p"); note.className = "act-help";
+    note.textContent = `${rule.alert_levels.join(" and ")}: only with the key's own annunciate flag.`;
+    card.appendChild(note);
+  }
+
+  field("on_text", text("on_text"));
+  field("off_text", text("off_text"));
+  const ff = annTileField(rule, "flash_on_change");
+  const fl = document.createElement("input"); fl.type = "number"; fl.min = String(ff.minimum ?? 0);
+  fl.placeholder = String(ff.default ?? 0);
+  if (tile.flash_on_change != null) fl.value = tile.flash_on_change;
+  fl.addEventListener("input", () => {
+    if (fl.value === "") delete tile.flash_on_change; else tile.flash_on_change = parseFloat(fl.value);
+    commitTiles(inst, false);
+  });
+  field("flash_on_change", fl);
+
+  // What the device makes of the entry, in its own words.
+  const spec = annSpec(tile, rule);
+  if (spec.error) {
+    const w = document.createElement("p"); w.className = "act-warn";
+    w.textContent = `Not drawn on the device: ${spec.error}.`;
+    card.appendChild(w);
+  } else if (tile.level != null && spec.level !== String(tile.level).trim().toLowerCase()) {
+    const w = document.createElement("p"); w.className = "act-warn";
+    w.textContent = `Drawn at ${spec.level} on the device, not ${String(tile.level).trim()}.`;
+    card.appendChild(w);
+  }
+  return card;
+}
+
+// Value -> text rows for an `enum` binding. Values are stored as written, so
+// a whole number matches the key's value as the device matches it.
+function annMapEditor(inst, tile, f) {
+  const box = document.createElement("div"); box.className = "acts";
+  const lbl = document.createElement("div"); lbl.className = "acts-label"; lbl.textContent = f.label; box.appendChild(lbl);
+  const entries = Object.entries(tile[f.name] || {});
+  const store = () => {
+    const m = {};
+    for (const [k, v] of entries) if (String(k).trim() !== "") m[String(k).trim()] = v;
+    tile[f.name] = m;
+  };
+  entries.forEach((e, j) => {
+    const row = document.createElement("div"); row.className = "clause";
+    const fields = document.createElement("div"); fields.className = "cl-fields"; fields.style.gridTemplateColumns = "0.6fr 1.4fr";
+    const kv = plainInput(String(e[0]), "value", () => { e[0] = kv.value; store(); commitTiles(inst, false); });
+    const tv = plainInput(String(e[1]), "text", () => { e[1] = tv.value; store(); commitTiles(inst, false); });
+    fields.append(kv, tv); row.appendChild(fields);
+    const rm = document.createElement("button"); rm.className = "mini x"; rm.textContent = "✕";
+    rm.addEventListener("click", () => { entries.splice(j, 1); store(); commitTiles(inst, true); });
+    row.appendChild(rm); box.appendChild(row);
+  });
+  const add = document.createElement("button"); add.className = "mini add"; add.textContent = "+ value";
+  add.addEventListener("click", () => {
+    const used = new Set(entries.map((e) => String(e[0])));
+    let k = 0; while (used.has(String(k))) k++;
+    entries.push([String(k), ""]); store(); commitTiles(inst, true);
+  });
+  box.appendChild(add);
+  const hp = document.createElement("p"); hp.className = "act-help";
+  hp.textContent = (f.help || "") + ". An unmapped value shows itself.";
+  box.appendChild(hp);
+  return box;
+}
+
 // --- Phase 2: bind-a-control surface (control_bindings.md section 7) ---------
 // Every instrument option whose schema carries a `bindable` descriptor is a
 // runtime-drivable setting. This lets a Button target one: the editor allocates
@@ -4623,7 +5667,9 @@ function bindKeyName(targetType, prop) {
   return abbrev + base;
 }
 
-function bindOpLabel(semantics) {
+function bindOpLabel(bindable) {
+  const semantics = bindable.semantics;
+  if (bindable.step) return "step along its own ladder";
   if (semantics === "bool") return "toggle it on / off";
   if (semantics === "index_ladder" || semantics === "enum") return "cycle through the options";
   return "step it up";
@@ -4635,9 +5681,13 @@ function applyBinding(inst, target, prop, key, annunciate) {
   // 1. the target instrument reads this key for the setting
   target.options = target.options || {};
   target.options[prop.bindable.key_option] = key;
-  // 2. the button writes it, per the setting's semantics
+  // 2. the button writes it, per the setting's semantics. A setting whose
+  // schema names a `step` action is stepped by it, when a fixed delta on the
+  // key cannot: MAPRANGE is the map's range in NM and RANGE + is one rung of
+  // the map's own ladder, `step value: MAPRANGE, 1` (MAPNM1, pyEfis #665).
   const sem = prop.bindable.semantics;
-  const action = (sem === "bool") ? { "toggle bit": key }
+  const action = prop.bindable.step ? { [prop.bindable.step]: key + ", 1" }
+    : (sem === "bool") ? { "toggle bit": key }
     : (sem === "index_ladder" || sem === "enum") ? { "change value wrap": key + ",1" }
     : { "change value": key + ",1" };
   inst.options.conditions = inst.options.conditions || [];
@@ -4686,7 +5736,7 @@ function renderBindHelper(inst) {
     detail.innerHTML = "";
     if (!p) return;
     const op = document.createElement("p"); op.className = "act-help";
-    op.textContent = "Tapping the button will " + bindOpLabel(p.bindable.semantics) + ".";
+    op.textContent = "Tapping the button will " + bindOpLabel(p.bindable) + ".";
     detail.appendChild(op);
     const kf = document.createElement("div"); kf.className = "field";
     kf.appendChild(Object.assign(document.createElement("label"), { textContent: "FIX key (auto)" }));
@@ -4753,7 +5803,8 @@ function condCard(inst, cond, i) {
   card.appendChild(head);
 
   const when = document.createElement("div"); when.className = "cond-when";
-  when.appendChild(guided ? whenBuilder(inst, cond, parsed) : whenRaw(inst, cond));
+  const commit = (restructure) => commitConditions(inst, restructure);
+  when.appendChild(guided ? whenBuilder(cond, parsed, commit, "condkeys") : whenRaw(cond, commit, RAW_WHEN_HELP_BUTTON));
   card.appendChild(when);
 
   const contWrap = document.createElement("label"); contWrap.className = "cond-join";
@@ -4769,9 +5820,12 @@ function condCard(inst, cond, i) {
   return card;
 }
 
-function whenBuilder(inst, cond, parsed) {
+// The guided `when` editor: clauses of key, comparator, value joined by one
+// and/or. `commit(restructure)` stores the edit (the Button's conditions, an
+// annunciator tile); `keyList` is the datalist its key boxes offer.
+function whenBuilder(cond, parsed, commit, keyList) {
   const box = document.createElement("div");
-  const push = (restructure) => { cond.when = buildWhen(parsed); commitConditions(inst, restructure); };
+  const push = (restructure) => { cond.when = buildWhen(parsed); commit(restructure); };
 
   parsed.clauses.forEach((cl, ci) => {
     const noVal = cl.op === "is true" || cl.op === "is false";
@@ -4779,7 +5833,7 @@ function whenBuilder(inst, cond, parsed) {
     const fields = document.createElement("div"); fields.className = "cl-fields";
 
     const key = document.createElement("input"); key.type = "text";
-    key.setAttribute("list", "condkeys"); key.setAttribute("autocomplete", "off");
+    key.setAttribute("list", keyList); key.setAttribute("autocomplete", "off");
     key.placeholder = "key"; key.value = cl.key;
     key.addEventListener("input", () => { cl.key = key.value.trim(); push(false); });
     fields.appendChild(key);
@@ -4826,22 +5880,24 @@ function whenBuilder(inst, cond, parsed) {
   return box;
 }
 
-function whenRaw(inst, cond) {
+const RAW_WHEN_HELP_BUTTON = ["e.g. CLICKED eq true and NAVSRC lt 0.5",
+  "Raw pycond: FIX keys plus CLICKED, SCREEN, DBKEY; comparators "
+  + "eq ne lt le gt ge contains; combine with and / or / not."];
+function whenRaw(cond, commit, help) {
   const box = document.createElement("div");
   const ta = document.createElement("textarea"); ta.rows = 2;
   ta.value = typeof cond.when === "string" ? cond.when : String(cond.when);
-  ta.placeholder = "e.g. CLICKED eq true and NAVSRC lt 0.5";
+  ta.placeholder = help[0];
   ta.addEventListener("input", () => {
     const v = ta.value.trim();
     if (v === "true") cond.when = true;
     else if (v === "false") cond.when = false;
     else cond.when = ta.value;
-    commitConditions(inst, false);
+    commit(false);
   });
   box.appendChild(ta);
   const hint = document.createElement("p"); hint.className = "act-help";
-  hint.textContent = "Raw pycond: FIX keys plus CLICKED, SCREEN, DBKEY; comparators "
-    + "eq ne lt le gt ge contains; combine with and / or / not.";
+  hint.textContent = help[1];
   box.appendChild(hint);
   return box;
 }
@@ -4914,11 +5970,26 @@ function argEditor(inst, act, verb, meta) {
     const inp = fixKeyInput(String(cur == null ? "" : cur), "FIX key", () => commit(inp.value.trim()));
     w.appendChild(inp);
   } else if (kind === "fixkey_number") {
-    const [k, num] = splitArg(cur, 2);
-    const set = () => commit([keyInp.value.trim(), numInp.value.trim()].join(","));
+    // `change value wrap` takes an optional third field, the period (pyEfis
+    // #608: "HEADBUG, -1, 360" steps 000 to 359; without it HEADBUG lands on
+    // 358.9). Any field past the ones shown is carried through an edit, never
+    // dropped (AER-6708).
+    const parts = String(cur == null ? "" : cur).split(",").map((s) => s.trim());
+    const [k = "", num = ""] = parts;
+    const periodLabel = meta.arg.period_label || (verb === "change value wrap" ? "Period (optional)" : null);
+    const rest = parts.slice(periodLabel ? 3 : 2);
+    const set = () => {
+      const f = [keyInp.value.trim(), numInp.value.trim()];
+      if (periodInp) f.push(periodInp.value.trim());
+      f.push(...rest);
+      while (f.length > 2 && f[f.length - 1] === "") f.pop();
+      commit(f.join(","));
+    };
     const keyInp = fixKeyInput(k, "FIX key", set);
     const numInp = plainInput(num, meta.arg.number_label || "value", set);
-    w.className = "act-args two"; w.append(keyInp, numInp);
+    const periodInp = periodLabel ? plainInput(parts[2] || "", periodLabel, set) : null;
+    w.className = periodInp ? "act-args three" : "act-args two";
+    w.append(keyInp, numInp, ...(periodInp ? [periodInp] : []));
   } else if (kind === "fixkey_fixkey") {
     const [a, b] = splitArg(cur, 2);
     const labels = meta.arg.labels || ["key", "key"];
@@ -4988,16 +6059,30 @@ $("save").addEventListener("click", save);
 $("download").addEventListener("click", downloadServed);
 async function save() {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
+  const yaml = serializeDesign();
+  // A described instrument is saved with its description file (INS11); a
+  // type whose file this page does not hold is not, or the device would
+  // draw INVALID INSTRUMENT in its place.
+  const described = describedTypesIn(jsyaml.load(yaml));
+  const missing = described.filter((t) => !state.described[t]);
+  if (missing.length) {
+    setStatus(`Not saved: no description file for ${missing.join(", ")}. `
+      + "Add the file with \"Add instrument file...\", or remove the instrument.");
+    return;
+  }
   setStatus("Saving...");
   // Store the native pyEfis YAML (what the device runs), not a separate design.
   const res = await fetch(`/api/devices/${deviceId}/config`, {
     method: "PUT", credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ yaml: serializeDesign() }),
+    body: JSON.stringify({ yaml, instruments: Object.fromEntries(described.map((t) => [t, state.described[t].text])) }),
   });
   if (res.ok) { const { version } = await res.json(); setStatus("Saved (v" + version + ")"); }
   else if (res.status === 401) { setStatus("Signed out - reload."); }
-  else { setStatus("Save failed (" + res.status + ")"); }
+  else {
+    const err = await res.json().catch(() => ({}));
+    setStatus("Save failed (" + res.status + ")" + (err.error ? ": " + err.error : ""));
+  }
 }
 
 // The last SAVED version, resolved and with its profile blocks, from the
@@ -5022,9 +6107,21 @@ async function load() {
   try {
     const text = await res.text();
     const doc = window.jsyaml ? jsyaml.load(text) : JSON.parse(text);
+    await loadDescriptions();
     const parsed = fromStoredDoc(doc);
     if (parsed) applyState(parsed);
   } catch (_) { /* unreadable / not ours; start empty */ }
+}
+
+// The description files saved with the design (INS11), registered before the
+// design is applied so its described instruments draw. A file the rules now
+// refuse is not registered; save() then names it.
+async function loadDescriptions() {
+  if (!state.instrumentDraw) return;
+  const res = await fetch(`/api/devices/${deviceId}/instruments`, { credentials: "same-origin" });
+  if (!res.ok) return;
+  const { instruments } = await res.json().catch(() => ({}));
+  for (const text of Object.values(instruments || {})) if (typeof text === "string") addDescription(text);
 }
 
 function setStatus(s) { $("status").textContent = s; }
@@ -5095,6 +6192,15 @@ function toScreenInstrument(inst) {
   const meta = state.schema.instruments[inst.type];
   const opts = coerceNumericOptions(inst.options || {}, { ...state.schema.common_options, ...meta?.options });
   delete opts.preview_scene;          // editor-only: which SVS preview image to show
+  // The HSI is heading-up only (HSIO1, pyEfis#687): its `orientation` option
+  // is gone, so one left in an older save is dropped here rather than passed
+  // through with the other unknown options.
+  if (inst.type === "horizontal_situation_indicator") delete opts.orientation;
+  // Every moving map follows MAPRANGE, the range in NM (MAPNM1, AER-6964), so
+  // the panel's external controls (Tessera, Knobster) and RANGE keys reach it
+  // with no Bind-a-control on the screen. Two maps on one screen zoom together;
+  // accepted (Bill, AER-6705). A key the user chose is kept.
+  if (inst.type === "moving_map" && !opts.range_key) opts.range_key = "MAPRANGE";
   if (Object.keys(opts).length) out.options = opts;
   for (const slot of (meta?.containers || [])) {
     const tabs = inst[slot.name];
@@ -5128,9 +6234,15 @@ function toPyefisDoc() {
   }
   return { main, screens };
 }
+// The advisory rides at the head of the YAML as comments (LAYADV1), so it is
+// in the saved version, the Code pane, the download and the device's pull.
+// pyEfis never reads comments. Fixed at save: the served file for a version
+// does not change under the device when the rules do.
 function serializeDesign() {
-  return window.jsyaml ? jsyaml.dump(toPyefisDoc(), { lineWidth: 100, noRefs: true })
-                       : JSON.stringify(toPyefisDoc(), null, 2);
+  if (!window.jsyaml) return JSON.stringify(toPyefisDoc(), null, 2);
+  const adv = currentAdvisory();
+  const head = adv ? state.layoutAdvisory.advisoryComment(adv) : "";
+  return head + jsyaml.dump(toPyefisDoc(), { lineWidth: 100, noRefs: true });
 }
 function codeMsg(s, err) { const m = $("code-msg"); m.textContent = s; m.style.color = err ? "#ff7b9c" : "#8b949e"; }
 
@@ -5189,7 +6301,32 @@ function applyCode() {
   const parsed = fromStoredDoc(doc);
   if (!parsed) { codeMsg("Expected a pyEfis config with a 'screens:' block.", true); return false; }
   applyState(parsed);
-  codeMsg(""); return true;
+  codeMsg(annDemotionNotes(parsed.screens, annRule()).join("; ")); return true;
+}
+// The annunciator tiles the device will draw at a lower level than they ask
+// for (Bill's ANN1 ruling: logged on the device, never refused). The tile card
+// marks these; YAML typed into the Code pane is kept as written, so the pane
+// names them instead (AER-6540). One note per tile, from annSpec's own level.
+function annDemotionNotes(screens, rule) {
+  if (!rule) return [];
+  const notes = [];
+  for (const sc of screens || []) {
+    for (const inst of sc.instruments || []) {
+      if (!inst || inst.type !== "annunciator") continue;
+      const o = inst.options || {};
+      const raw = Array.isArray(o[ANN_TILES_OPTION]) ? o[ANN_TILES_OPTION]
+        : annIsMap(o[ANN_TILES_OPTION]) ? [o[ANN_TILES_OPTION]] : [];
+      for (const tile of raw) {
+        const spec = annSpec(tile, rule);
+        if (spec.error || tile.level == null) continue;
+        const asked = String(tile.level).trim().toLowerCase();
+        if (rule.levels.includes(asked) && asked !== spec.level) {
+          notes.push(`${spec.label}: ${asked} drawn ${spec.level} on the device`);
+        }
+      }
+    }
+  }
+  return notes;
 }
 
 // --- the DATA flag twin (AER-5654) ------------------------------------------
@@ -5298,6 +6435,25 @@ function apText(text, rect, pt, scale, family, color, bold) {
   return { text, rect, px, family, color, bold,
     x: rect.x + rect.w / 2, baseline: rect.y + (rect.h - (m.ascent + m.descent)) / 2 + m.ascent };
 }
+// edit_focus.draw_edit_marks at rest: the dim icon badging the top-right
+// corner of the value rect r, pulled inside a box boundsW wide.
+function editIconGeom(r, boundsW) {
+  const s = Math.max(6, Math.min(10, Math.trunc(r.h * 0.6))), out = 3;
+  let ix = r.x + r.w + out - s / 2, iy = r.y - out - s / 2;
+  ix += Math.min(0, boundsW - (ix + s)); iy += Math.max(0, -iy);
+  const pw = Math.max(1, s / 7), rr = s / 2 - pw, hh = Math.max(2.5, s * 0.36);
+  return { x: ix, y: iy, s, pw, r: rr, head: hh };
+}
+// edit_focus.edit_icon_path: a 270 deg arc open at the lower right, its
+// arrowhead on the 6 o'clock end, over a black backing disc.
+function editIconSvg(ic) {
+  const c = ic.s / 2, ex = c, ey = c + ic.r;
+  return [`<g transform="translate(${ic.x} ${ic.y})">`,
+    `<circle cx="${c}" cy="${c}" r="${c}" fill="#000000" fill-opacity="${160 / 255}"/>`,
+    `<path d="M ${c + ic.r} ${c} A ${ic.r} ${ic.r} 0 1 0 ${ex} ${ey}" fill="none" stroke="#00ffff" stroke-opacity="${110 / 255}" stroke-width="${ic.pw}"/>`,
+    `<path d="M ${ex + ic.head} ${ey} L ${ex - ic.head * 0.15} ${ey - ic.head * 0.75} L ${ex - ic.head * 0.15} ${ey + ic.head * 0.75} Z" fill="#00ffff" fill-opacity="${110 / 255}"/>`,
+    "</g>"].join("\n");
+}
 function apPanelGeom(o, pv, w, h) {
   o = o || {}; pv = pv || {};
   const col = (k) => apColor(o[k] || AP_COLORS[k]);
@@ -5352,15 +6508,7 @@ function apPanelGeom(o, pv, w, h) {
       value: apText(pv[which] == null || pv[which] === "" ? "---" : String(pv[which]), r,
         apFitToMask(r.w * 0.82, r.h * 0.72, mask, family), scale, family, col("target_color"), false),
       icon: null };
-    if (touch) {
-      // draw_edit_marks at rest: the dim icon badging the ring's top-right
-      // corner, pulled inside the box.
-      const s = Math.max(6, Math.min(10, T(r.h * 0.6))), out = 3;
-      let ix = r.x + r.w + out - s / 2, iy = r.y - out - s / 2;
-      ix += Math.min(0, at.w - (ix + s)); iy += Math.max(0, -iy);
-      const pw = Math.max(1, s / 7), rr = s / 2 - pw, hh = Math.max(2.5, s * 0.36);
-      box.icon = { x: ix, y: iy, s, pw, r: rr, head: hh };
-    }
+    if (touch) box.icon = editIconGeom(r, at.w);
     return box;
   });
   const keys = buttons.map((name) => {
@@ -5415,16 +6563,7 @@ function apPanelSvg(g) {
     out.push(`<g class="ap-box" data-box="${b.which}" transform="translate(${b.at.x} ${b.at.y})">`, apTextSvg(b.label),
       apRectSvg(p.rect, p.radius, `fill="#000000" stroke="${apEsc(p.stroke[0])}" stroke-opacity="${p.stroke[1]}" stroke-width="${p.strokeW}"`),
       apTextSvg(b.value));
-    if (b.icon) {
-      // edit_focus.edit_icon_path: a 270 deg arc open at the lower right, its
-      // arrowhead on the 6 o'clock end, over a black backing disc.
-      const ic = b.icon, c = ic.s / 2, ex = c, ey = c + ic.r;
-      out.push(`<g transform="translate(${ic.x} ${ic.y})">`,
-        `<circle cx="${c}" cy="${c}" r="${c}" fill="#000000" fill-opacity="${160 / 255}"/>`,
-        `<path d="M ${c + ic.r} ${c} A ${ic.r} ${ic.r} 0 1 0 ${ex} ${ey}" fill="none" stroke="#00ffff" stroke-opacity="${110 / 255}" stroke-width="${ic.pw}"/>`,
-        `<path d="M ${ex + ic.head} ${ey} L ${ex - ic.head * 0.15} ${ey - ic.head * 0.75} L ${ex - ic.head * 0.15} ${ey + ic.head * 0.75} Z" fill="#00ffff" fill-opacity="${110 / 255}"/>`,
-        "</g>");
-    }
+    if (b.icon) out.push(editIconSvg(b.icon));
     out.push("</g>");
   }
   for (const k of g.keys) {
@@ -5441,6 +6580,516 @@ function buildAutopilotPanel(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
   return svgFromString(apPanelSvg(apPanelGeom(inst.options || {}, meta.preview || {}, w, h)));
+}
+
+// --- the autopilot mode annunciator twin (AER-6286) --------------------------
+// pyEfis instruments/autopilot/fma.ModeAnnunciator (`ap_annunciator`, AFC4),
+// drawn in device pixels from inst.options and the schema's preview block:
+// AP YD | lateral | vertical, each mode group split active | armed, or with
+// ap_position "center" lateral | AP YD | vertical. On the device every cell
+// comes from the state the autopilot reports; here it is the preview's. The
+// geometry and paint are ports of slot_rects, group_dividers, _fit_px and
+// paintEvent; the tests pin them against what the real widget paints
+// (tools/ap_annunciator_oracle.py), including the boxed and flashing cells,
+// the disconnect warning and NO AP DATA, which the preview does not show.
+// mode_flash_s and touch_ack are timing and touch only: no static look.
+const AP_STRIP_SLOTS = ["lat", "lat_arm", "ap", "yd", "vert", "vert_arm"];
+// fma.TEMPLATES: the worst-case text per slot, which sizes the font.
+const AP_STRIP_TEMPLATES = { lat: "LOC", lat_arm: "LOC GPS", ap: "AP", yd: "YD", vert: "ALT 18000", vert_arm: "ALT GS" };
+// ModeAnnunciator.__init__'s colours, for a prop left unset; the NO AP DATA
+// colours are bugs.BUG_DEGRADED_COLOR and BUG_ALERT_COLOR.
+const AP_STRIP_COLORS = { active_color: "#00ff00", armed_color: "#ffffff", warning_color: "#ff0000", background_color: "#000000" };
+// Qt's bold advances per glyph and pixel size 1..160, ascent/descent, and the
+// kern pairs, over printable ASCII (generated by tools/qt_bold_metrics.py from
+// the annunciator oracle's fixture). Shared by the AP strip and the
+// annunciator, which both fit a bold caption by horizontalAdvance.
+const QT_BOLD_METRICS = {"chars":" !\"#$%&'()*+,-./0123456789:\u003b<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~","families":{"DejaVu Sans Condensed":{"u":[641.0,840.0,960.0,1544.0,1282.0,1846.0,1607.0,564.0,842.0,842.0,963.0,1544.0,700.0,765.0,700.0,673.0,1282.0,1282.0,1282.0,1282.0,1282.0,1282.0,1282.0,1282.0,1282.0,1282.0,737.0,737.0,1544.0,1544.0,1544.0,1069.0,1843.0,1426.0,1404.0,1352.0,1530.0,1259.0,1259.0,1512.0,1542.0,685.0,685.0,1428.0,1174.0,1834.0,1542.0,1566.0,1350.0,1566.0,1419.0,1327.0,1257.0,1496.0,1426.0,2033.0,1421.0,1334.0,1336.0,842.0,673.0,842.0,1544.0,921.0,921.0,1243.0,1319.0,1092.0,1319.0,1250.0,801.0,1319.0,1312.0,631.0,631.0,1225.0,631.0,1920.0,1312.0,1266.0,1319.0,1319.0,909.0,1097.0,881.0,1312.0,1201.0,1702.0,1188.0,1201.0,1072.0,1312.0,673.0,1312.0,1544.0],"d":["0000000000000000000000000000002000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000002000000000000000000000000","0000000000000000000000000000000200000000","0000000000000000000000000000000000000000","0200000000000000010000000000000000800000","0000000000008000000000000000040000000000","0000000000000000000000000000000000000100","0000000000000000000000000000000000000100","0000000000000000000010000000000000000000","0000000000000002000000000000000000000000","0000200000000000000000004000000000000000","1000000000000000000002000000000000000000","0000200000000000000000004000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000200000000","0000000000000000000000000000000000000008","0000000000000000000000000000000000000008","0000000000000002000000000000000000000000","0000000000000002000000000000000000000000","0000000000000002000000000000000000000000","0000000000000000100000200000000000000000","0802008020080200802000000000000000000000","0000001000000000000000000000000000000000","0000000000000000000000008000000010000000","0000000000000000000400000000000000000000","4000000000000000000000000000000000000000","0000000000000008000000000000000000000000","0000000000000008000000000000000000000000","0000000000000000000004000000000000000000","0000000000000000000020000000000000000000","0000000000000000000000000000000000048000","0000000000000000000000000000000000008000","0000000004000000000000000000000000002000","0000000000000000000000000000100000000000","0000010000000000000000000000000000000000","0000000000000000000020000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000080000000000000000000000000","0000002000000000000000004000000000000000","0000000000000000000000000000002000000000","0008000000000000000000000000000000000040","0000001000000000000000000000000000000000","0000000000000000080000000000000000000000","0000000000000000000000000000000000000000","0000000080000000000000000000000000040000","0000000000000000000040000080000000000000","0000000000000000000000000000000000000100","0000000000000000000000000000000000000000","0000000000000000000000000000000000000100","0000000000000002000000000000000000000000","0040000000000000000000000000000000000000","0040000000000000000000000000000000000000","0004000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0080000000000000000000000000000000000000","0000000000000000000000000000001000002000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000004000000000000000000","0000000000000000000004000000000000000000","0000000000000100000000000000000000000000","0000000000000000000004000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000004000000000000000","0004000000400000040000004000000000000000","0000000000200000000000000000000080000000","0000000000000000000000000000000000000000","0000000000001000000000000000000000000000","2000000000000000004000000000000000000000","0000000000000000000000000000000000000010","0000000000001000000000000000000000000000","0000000000000000000008000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000002000000000000000000000000"],"au":1901.0,"du":483.0,"a":"0000000000000000000000000000000000000000","s":"0000000000000000000000000000000000000000","k":{"-T":-301.0,"-V":-149.0,"-W":-92.0,"-X":-167.0,"-Y":-301.0,"A,":38.0,"A.":38.0,"A:":38.0,"A\u003b":38.0,"AT":-159.0,"AU":-63.0,"AV":-139.0,"AW":-92.0,"AY":-196.0,"Av":-73.0,"Ay":-73.0,"BV":-83.0,"BW":-112.0,"BY":-112.0,"C-":47.0,"CS":38.0,"D-":38.0,"DY":-149.0,"F,":-329.0,"F-":-63.0,"F.":-301.0,"F:":-112.0,"F\u003b":-112.0,"FA":-235.0,"Fa":-120.0,"Fe":-83.0,"Fo":-83.0,"Fr":-131.0,"Fu":-102.0,"Fy":-112.0,"GT":-36.0,"GY":-45.0,"K-":-178.0,"KC":-92.0,"KO":-92.0,"KU":-36.0,"Ke":-36.0,"Ko":-36.0,"Ku":-36.0,"Ky":-131.0,"LO":-73.0,"LT":-339.0,"LU":-73.0,"LV":-282.0,"LW":-159.0,"LY":-319.0,"Ly":-139.0,"O,":-45.0,"O-":38.0,"O.":-45.0,"OA":-55.0,"OV":-55.0,"OX":-73.0,"OY":-73.0,"P,":-376.0,"P-":-36.0,"P.":-376.0,"PA":-188.0,"Pa":-55.0,"Ps":-36.0,"Py":38.0,"Q-":38.0,"R,":38.0,"R.":38.0,"RT":-92.0,"RY":-112.0,"Ry":-92.0,"SS":-92.0,"T,":-292.0,"T-":-301.0,"T.":-311.0,"T:":-112.0,"T\u003b":-112.0,"TA":-159.0,"TT":47.0,"Ta":-264.0,"Tc":-272.0,"Te":-272.0,"To":-272.0,"Tr":-225.0,"Ts":-272.0,"Tu":-225.0,"Tw":-225.0,"Ty":-243.0,"UA":-63.0,"V,":-264.0,"V-":-149.0,"V.":-264.0,"V:":-92.0,"V\u003b":-92.0,"VA":-139.0,"VO":-36.0,"Va":-112.0,"Ve":-112.0,"Vi":-36.0,"Vo":-112.0,"Vu":-73.0,"W,":-167.0,"W-":-92.0,"W.":-167.0,"W:":-63.0,"W\u003b":-63.0,"WA":-92.0,"Wa":-73.0,"We":-73.0,"Wo":-73.0,"Wr":-36.0,"X-":-167.0,"XC":-73.0,"XO":-73.0,"Xe":-55.0,"Y,":-339.0,"Y-":-301.0,"Y.":-339.0,"Y:":-178.0,"Y\u003b":-178.0,"YA":-196.0,"YC":-73.0,"YO":-73.0,"Ya":-188.0,"Ye":-188.0,"Yo":-188.0,"Yu":-149.0,"Z-":-36.0,"ay":-63.0,"f,":-112.0,"f-":-36.0,"f.":-112.0,"ff":-109.0,"fi":-66.0,"fl":-66.0,"ke":-55.0,"ko":-55.0,"r,":-301.0,"r.":-292.0,"v,":-167.0,"v.":-167.0,"w,":-131.0,"w.":-131.0,"y,":-159.0,"y.":-188.0}},"DejaVu Sans":{"u":[713.0,934.0,1067.0,1716.0,1425.0,2052.0,1786.0,627.0,936.0,936.0,1071.0,1716.0,778.0,850.0,778.0,748.0,1425.0,1425.0,1425.0,1425.0,1425.0,1425.0,1425.0,1425.0,1425.0,1425.0,819.0,819.0,1716.0,1716.0,1716.0,1188.0,2048.0,1585.0,1561.0,1503.0,1700.0,1399.0,1399.0,1681.0,1714.0,762.0,762.0,1587.0,1305.0,2038.0,1714.0,1741.0,1501.0,1741.0,1577.0,1475.0,1397.0,1663.0,1585.0,2259.0,1579.0,1483.0,1485.0,936.0,748.0,936.0,1716.0,1024.0,1024.0,1382.0,1466.0,1214.0,1466.0,1389.0,891.0,1466.0,1458.0,702.0,702.0,1362.0,702.0,2134.0,1458.0,1407.0,1466.0,1466.0,1010.0,1219.0,979.0,1458.0,1335.0,1892.0,1321.0,1335.0,1192.0,1458.0,748.0,1458.0,1716.0],"d":["0000000000000100000000000000000000000000","0000000000000000000000000000000000001000","0000000000000000000000020000000000000000","0000000000000000000000000010000000008000","0000000000000000000000008000010000020000","0000000000000000000000000000000000000000","0000000000200000000000000000000080000000","0000000000000000000100000000000080000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000002000000000000000000","0000000000000000000000000010000000008000","0000008000000000000000000000000000000000","0000000000000000000000000000000000000000","0000008000000000000000000000000000000000","0000004000000000000000000000000000080000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000008000010000020000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000010000000008000","0000000000000000000000000010000000008000","0000000000000000000000000010000000008000","0000000000000000000000000000000000000010","0000000000000000000000000000000000000000","0000000000000000008000000000000000000000","0000000000000008000000000000000000000000","0000000000020000000000000000000000000000","0000000000000000000000000200000000000010","0000000400000000000000000000000000000000","0000000400000000000000000000000000000000","0000000000000000000000000000010000000000","0000000000040000000000000000000000400000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000100000000010000000000000000000000000","0000000000002000000000000000000000000080","0000000000000000000000000300000000000000","0000000000040000000000000000000000400000","0000000000000000000000000000000000000000","0000000000000000000001000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000800000","0000000000000020000010000000000000000000","0000000000000000000000000000000000100000","0100000000000000000000000000000000080000","0000000000000000008000000000000000000000","0000000000000000000000000000000020000000","0000000000000000000000000020000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000004000000000000000000000000000080000","0000000000000000000000000000000000000000","0000000000000000000000000010000000008000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000100000000000000000000000000000020000","0000000000100000000000000000000000200000","0000000000000000040000008000000000000000","0000000000100000000000000000000000200000","0004000000000000000000000000000000000000","0000000000000400000800000000000000000000","0000000000100000000000000000000000200000","0000000080000000000000100000000000000200","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000240000000000000","0000000000000000000000000000000000000000","0000000000000000000000000020000000000000","0000000080000000000000100000000000000200","0100000000000000000000000000000000200000","0000000000100000000000000000000000200000","0000000000100000000000000000000000200000","8000000000000000004000000000000000002000","0000080000000002000000000080000000002000","0000000000000000000000000000400000000000","0000000080000000000000100000000000000200","0000000000000000000200000000000000000000","0000000000040000000000000000000000000200","0000000000000000000000000000000020000000","0000000000000000000200000000000000000000","0400000000000000000000000000000000000000","0000000080000000000000100000000000000200","0000004000000000000000000000000000080000","0000000080000000000000100000000000000200","0000000000000000000000000010000000008000"],"au":1901.0,"du":483.0,"a":"0000000000000000000000000000000000000000","s":"0000000000000000000000000000000000000000","k":{"-T":-301.0,"-V":-149.0,"-W":-92.0,"-X":-167.0,"-Y":-301.0,"A,":38.0,"A.":38.0,"A:":38.0,"A\u003b":38.0,"AT":-159.0,"AU":-63.0,"AV":-139.0,"AW":-92.0,"AY":-196.0,"Av":-73.0,"Ay":-73.0,"BV":-83.0,"BW":-112.0,"BY":-112.0,"C-":47.0,"CS":38.0,"D-":38.0,"DY":-149.0,"F,":-329.0,"F-":-63.0,"F.":-301.0,"F:":-112.0,"F\u003b":-112.0,"FA":-235.0,"Fa":-120.0,"Fe":-83.0,"Fo":-83.0,"Fr":-131.0,"Fu":-102.0,"Fy":-112.0,"GT":-36.0,"GY":-45.0,"K-":-178.0,"KC":-92.0,"KO":-92.0,"KU":-36.0,"Ke":-36.0,"Ko":-36.0,"Ku":-36.0,"Ky":-131.0,"LO":-73.0,"LT":-339.0,"LU":-73.0,"LV":-282.0,"LW":-159.0,"LY":-319.0,"Ly":-139.0,"O,":-45.0,"O-":38.0,"O.":-45.0,"OA":-55.0,"OV":-55.0,"OX":-73.0,"OY":-73.0,"P,":-376.0,"P-":-36.0,"P.":-376.0,"PA":-188.0,"Pa":-55.0,"Ps":-36.0,"Py":38.0,"Q-":38.0,"R,":38.0,"R.":38.0,"RT":-92.0,"RY":-112.0,"Ry":-92.0,"SS":-92.0,"T,":-292.0,"T-":-301.0,"T.":-311.0,"T:":-112.0,"T\u003b":-112.0,"TA":-159.0,"TT":47.0,"Ta":-264.0,"Tc":-272.0,"Te":-272.0,"To":-272.0,"Tr":-225.0,"Ts":-272.0,"Tu":-225.0,"Tw":-225.0,"Ty":-243.0,"UA":-63.0,"V,":-264.0,"V-":-149.0,"V.":-264.0,"V:":-92.0,"V\u003b":-92.0,"VA":-139.0,"VO":-36.0,"Va":-112.0,"Ve":-112.0,"Vi":-36.0,"Vo":-112.0,"Vu":-73.0,"W,":-167.0,"W-":-92.0,"W.":-167.0,"W:":-63.0,"W\u003b":-63.0,"WA":-92.0,"Wa":-73.0,"We":-73.0,"Wo":-73.0,"Wr":-36.0,"X-":-167.0,"XC":-73.0,"XO":-73.0,"Xe":-55.0,"Y,":-339.0,"Y-":-301.0,"Y.":-339.0,"Y:":-178.0,"Y\u003b":-178.0,"YA":-196.0,"YC":-73.0,"YO":-73.0,"Ya":-188.0,"Ye":-188.0,"Yo":-188.0,"Yu":-149.0,"Z-":-36.0,"ay":-63.0,"f,":-112.0,"f-":-36.0,"f.":-112.0,"ff":-123.0,"fi":-75.0,"fl":-75.0,"ke":-55.0,"ko":-55.0,"r,":-301.0,"r.":-292.0,"v,":-167.0,"v.":-167.0,"w,":-131.0,"w.":-131.0,"y,":-159.0,"y.":-188.0}},"B612":{"u":[717.0,717.0,819.0,1741.0,1126.0,1843.0,1434.0,410.0,922.0,922.0,1126.0,1229.0,512.0,922.0,614.0,1126.0,1331.0,1331.0,1331.0,1331.0,1331.0,1331.0,1331.0,1331.0,1331.0,1331.0,614.0,512.0,1331.0,1024.0,1331.0,1126.0,2048.0,1331.0,1331.0,1229.0,1331.0,1229.0,1126.0,1331.0,1434.0,614.0,922.0,1229.0,1126.0,1843.0,1536.0,1638.0,1229.0,1638.0,1331.0,1126.0,1229.0,1434.0,1331.0,1946.0,1331.0,1229.0,1229.0,922.0,1126.0,1024.0,1536.0,1126.0,1126.0,1075.0,1229.0,1024.0,1229.0,1126.0,819.0,1229.0,1229.0,614.0,614.0,1126.0,717.0,1843.0,1229.0,1229.0,1229.0,1229.0,819.0,922.0,819.0,1229.0,1126.0,1536.0,1126.0,1126.0,1024.0,1329.0,410.0,1229.0,1536.0],"d":["0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0802008020080200802008020080200802008020","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0802008020080200802008020080200802008020","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0802008020080200802008020080200802008020","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0802008020080200802008020080200802008020","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0802008020080200802008020080200802008020","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0000100000000010000000001000000000100000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0802008020080200802008020080200802008020","0802008020080200802008020080200802008020","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0802008020080200802008020080200802008020","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0040000400004000040000400004000040000400","0040000400004000040000400004000040000400","0000000000000000000000000000000000000000","0000000000020000000000000100000000080000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000","0000000000000000000000000000000000000000"],"au":1980.0,"du":729.0,"a":"0000000000000000000000000040000001000000","s":"0000000000000000000000000000000800000000","k":{"//":-205.0,"BO":-102.0,"BT":-102.0,"BV":-102.0,"BW":-102.0,"Bb":-102.0,"Bh":-102.0,"Bi":-102.0,"Bj":-102.0,"Bk":-102.0,"Bm":-102.0,"Bp":-102.0,"Bu":-102.0,"By":-102.0,"CO":-102.0,"DC":102.0,"Dt":102.0,"EO":-102.0,"EV":-102.0,"FA":-102.0,"Fa":-102.0,"Fb":-102.0,"Fc":-102.0,"Fd":-102.0,"Fe":-102.0,"Fg":-102.0,"Fh":-102.0,"Fi":-102.0,"Fj":-102.0,"Fk":-102.0,"Fm":-102.0,"Fn":-102.0,"Fo":-102.0,"Fp":-102.0,"Fq":-102.0,"Fr":-102.0,"Fs":-102.0,"Ft":-102.0,"Fu":-102.0,"Fv":-102.0,"Fw":-102.0,"Fy":-102.0,"GZ":102.0,"Ga":51.0,"Ge":102.0,"Go":102.0,"Gq":102.0,"LO":-102.0,"LQ":-102.0,"LT":-102.0,"LV":-154.0,"LW":-102.0,"LY":-102.0,"Lv":-102.0,"Mu":-102.0,"OD":-102.0,"OT":-102.0,"OV":-102.0,"OW":-102.0,"OX":-102.0,"OY":-102.0,"Ob":-102.0,"Oh":-102.0,"Oi":-102.0,"Oj":-102.0,"PA":-102.0,"PL":-102.0,"PV":-102.0,"PX":-102.0,"PY":-102.0,"Pa":-102.0,"Pc":-102.0,"Pd":-102.0,"Pe":-102.0,"Pg":-102.0,"Ph":-102.0,"Pi":-102.0,"Pj":-102.0,"Pm":-102.0,"Pn":-102.0,"Po":-102.0,"Pp":-102.0,"Pr":-102.0,"Pu":-102.0,"Px":-102.0,"QV":-102.0,"QW":-102.0,"RO":-102.0,"RT":-102.0,"RV":-102.0,"RW":-102.0,"Rd":-102.0,"SV":-102.0,"TA":-102.0,"TO":-102.0,"Ta":-102.0,"Tc":-102.0,"Td":-102.0,"Te":-102.0,"Tg":-102.0,"Tk":-102.0,"Tm":-102.0,"Tn":-102.0,"To":-102.0,"Tp":-102.0,"Tq":-102.0,"Tr":-102.0,"Ts":-102.0,"Tu":-102.0,"Tv":-102.0,"Tw":-102.0,"Tx":-102.0,"Ty":-102.0,"UA":-102.0,"VO":-102.0,"Va":-102.0,"Vd":-102.0,"Ve":-102.0,"Vg":-102.0,"Vi":-102.0,"Vj":-102.0,"Vk":-102.0,"Vm":-102.0,"Vn":-102.0,"Vo":-102.0,"Vp":-102.0,"Vq":-102.0,"Vr":-102.0,"Vu":-102.0,"Vv":-102.0,"Vw":-102.0,"Vx":-102.0,"Vy":-102.0,"Vz":-102.0,"WA":-102.0,"WO":-102.0,"WQ":-102.0,"Wa":-102.0,"Wd":-102.0,"We":-102.0,"Wg":-102.0,"Wh":-102.0,"Wi":-102.0,"Wj":-102.0,"Wk":-102.0,"Wm":-102.0,"Wn":-102.0,"Wo":-102.0,"Wp":-102.0,"Wq":-102.0,"Wr":-102.0,"Wu":-102.0,"Wv":-102.0,"Ww":-102.0,"Wx":-102.0,"Wy":-102.0,"Wz":-102.0,"XO":-102.0,"YA":-102.0,"YO":-102.0,"Ya":-102.0,"Yb":-102.0,"Yc":-102.0,"Yd":-102.0,"Ye":-102.0,"Yg":-102.0,"Yi":-102.0,"Yj":-102.0,"Yk":-102.0,"Ym":-102.0,"Yn":-102.0,"Yp":-102.0,"Yq":-102.0,"Yr":-102.0,"Yu":-102.0,"Yv":-102.0,"Yw":-102.0,"Yx":-102.0,"Yy":-102.0,"Yz":-102.0,"ZO":-102.0,"aT":-102.0,"aY":-102.0,"as":102.0,"cT":-102.0,"dd":-102.0,"eT":-102.0,"ew":-51.0,"fb":-102.0,"fc":-102.0,"fd":-102.0,"fe":-102.0,"ff":-102.0,"fg":-102.0,"fl":-102.0,"fm":-102.0,"fn":-102.0,"fo":-102.0,"fp":-102.0,"fq":-102.0,"fu":-102.0,"fw":-102.0,"gb":-102.0,"hT":-102.0,"hY":-102.0,"ll":-102.0,"ls":102.0,"nd":-51.0,"nj":-102.0,"nm":-102.0,"oT":-205.0,"oV":-102.0,"oY":-102.0,"pT":-102.0,"pl":-102.0,"qT":-102.0,"qY":-102.0,"ql":-102.0,"rS":102.0,"rf":102.0,"rs":102.0,"rt":102.0,"rv":102.0,"ry":102.0,"sT":-102.0,"se":51.0,"tT":-102.0,"tt":-102.0,"uT":-102.0,"uY":-102.0,"uj":-102.0,"vT":-102.0,"vd":-102.0,"vo":-102.0,"wd":-102.0,"yT":-102.0,"zO":-102.0,"zT":-102.0,"zY":-102.0}}}};
+// QFontMetricsF for a bold caption font at a whole pixel size: ascent,
+// descent, and horizontalAdvance = the hinted glyph advances plus the kern
+// pairs, each rounded. The table has DejaVu Sans Condensed, DejaVu Sans and
+// B612; the other font_family choices fall back to DejaVu Sans Condensed's
+// metrics; a glyph outside the table counts 0.6 em.
+function qtBoldFont(family, px) {
+  const t = QT_BOLD_METRICS.families[family] || QT_BOLD_METRICS.families["DejaVu Sans Condensed"];
+  const p = Math.max(1, Math.trunc(px));
+  const bit = (hex) => (p <= 160 ? (parseInt(hex[(p - 1) >> 2], 16) >> (3 - ((p - 1) & 3))) & 1 : 0);
+  const glyph = {};
+  [...QT_BOLD_METRICS.chars].forEach((c, i) => { glyph[c] = Math.round(t.u[i] * p / 2048) + bit(t.d[i]); });
+  const advance = (text) => {
+    let w = 0, prev = "";
+    for (const ch of String(text)) {
+      w += ch in glyph ? glyph[ch] : Math.round(1229 * p / 2048);
+      if (prev) w += Math.round((t.k[prev + ch] || 0) * p / 2048);
+      prev = ch;
+    }
+    return w;
+  };
+  return { px: p, ascent: Math.round(t.au * p / 2048) + bit(t.a), descent: Math.round(t.du * p / 2048) + bit(t.s), advance };
+}
+// _fit_px: step down a pixel at a time until text fits width (floor 4 px).
+function apStripFit(family, text, width, px) {
+  for (let n = 0; n < 40; n++) {
+    if (qtBoldFont(family, px).advance(text) <= width || px <= 4) break;
+    px = Math.max(4, px - 1);
+  }
+  return px;
+}
+// slot_rects: {slot: rect}. ap_position is compared as the device does, so
+// only the exact string "center" moves AP YD to the middle.
+function apStripSlots(pos, w, h) {
+  let groups = [["lat", 0.34], ["ap", 0.20], ["vert", 0.46]];
+  if (pos !== "center") groups = [groups[1], groups[0], groups[2]];
+  const rects = {};
+  let x = 0;
+  for (const [name, frac] of groups) {
+    const gw = w * frac;
+    if (name === "ap") {
+      rects.ap = { x, y: 0, w: gw / 2, h };
+      rects.yd = { x: x + gw / 2, y: 0, w: gw / 2, h };
+    } else {
+      const aw = gw * 0.55;
+      rects[name] = { x, y: 0, w: aw, h };
+      rects[name + "_arm"] = { x: x + aw, y: 0, w: gw - aw, h };
+    }
+    x += gw;
+  }
+  return rects;
+}
+// The cells the preview block shows (FMAModel.cells' shape): AP, YD and the
+// active modes in the active colour, the armed lists in the armed colour.
+function apStripCells(pv) {
+  const cells = {};
+  for (const slot of AP_STRIP_SLOTS) {
+    if (pv && pv[slot]) cells[slot] = { text: String(pv[slot]), role: slot.endsWith("_arm") ? "armed" : "active", boxed: false, blink: false };
+  }
+  return cells;
+}
+// paintEvent as draw ops in widget px. on is the flash phase.
+function apStripGeom(o, cells, w, h, on = true) {
+  o = o || {};
+  const keys = Object.keys(cells || {});
+  if (!keys.length) return { w, h, bg: null, dividers: [], boxes: [], texts: [] };
+  const col = (k) => apColor(o[k] == null || o[k] === "" ? AP_STRIP_COLORS[k] : o[k]);
+  const role = { active: col("active_color"), armed: col("armed_color"), warning: col("warning_color"),
+    nodata: ["#808080", 1], nodata_caution: ["#ffb000", 1] };
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const scale = fontScale(o.font_percent);
+  const op = Number(o.background_opacity == null || o.background_opacity === "" ? 0.75 : o.background_opacity);
+  const bg = [col("background_color")[0], Math.max(0, Math.min(1, Number.isFinite(op) ? op : 0.75))];
+  const pad = h * 0.12;
+  const text = (cell, r, px) => {
+    const f = qtBoldFont(family, px);
+    const adv = f.advance(cell.text);
+    return { text: cell.text, rect: r, px: f.px, family, color: role[cell.role], adv,
+      x: r.x + (r.w - adv) / 2, baseline: r.y + (r.h - (f.ascent + f.descent)) / 2 + f.ascent };
+  };
+  if (cells.nodata) {
+    const r = { x: 0, y: 0, w, h };
+    return { w, h, bg, dividers: [], boxes: [],
+      texts: [text(cells.nodata, r, apStripFit(family, cells.nodata.text, w - 2 * pad, h * 0.6 * scale))] };
+  }
+  const pos = o.ap_position == null ? "left" : o.ap_position;
+  const rects = apStripSlots(pos, w, h);
+  const first = pos === "center" ? 0.34 : 0.20;
+  const T = Math.trunc;
+  const dividers = [w * first, w * 0.54].map((x) => ({ x1: T(x), y1: T(h * 0.15), x2: T(x), y2: T(h * 0.85),
+    width: Math.max(1, h * 0.04), color: ["#808080", 1] }));
+  let px = h * 0.6 * scale;
+  for (const slot of AP_STRIP_SLOTS) px = apStripFit(family, AP_STRIP_TEMPLATES[slot], rects[slot].w - 2 * pad, px);
+  const boxes = [], texts = [];
+  for (const slot of keys) {
+    const cell = cells[slot], r = rects[slot];
+    const cpx = apStripFit(family, cell.text, r.w - 2 * pad, px);
+    if (cell.boxed) {
+      const f = qtBoldFont(family, cpx);
+      const bw = Math.min(r.w - pad, f.advance(cell.text) + 2 * pad);
+      const bh = Math.min(h - 2, f.ascent + f.descent + pad);
+      boxes.push({ slot, rect: { x: r.x + r.w / 2 - bw / 2, y: (h - bh) / 2, w: bw, h: bh },
+        width: Math.max(1, h * 0.06), color: role[cell.role] });
+    }
+    if (cell.blink && !on) continue;
+    texts.push(Object.assign(text(cell, r, cpx), { slot }));
+  }
+  return { w, h, bg, dividers, boxes, texts };
+}
+function apStripSvg(g) {
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`];
+  if (g.bg) out.push(`<rect x="0" y="0" width="${g.w}" height="${g.h}" fill="${apEsc(g.bg[0])}" fill-opacity="${g.bg[1]}"/>`);
+  for (const d of g.dividers) {
+    out.push(`<line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="${d.color[0]}" stroke-width="${d.width}"/>`);
+  }
+  for (const b of g.boxes) {
+    const r = b.rect;
+    out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" stroke="${apEsc(b.color[0])}" stroke-opacity="${b.color[1]}" stroke-width="${b.width}"/>`);
+  }
+  for (const t of g.texts) {
+    // Centred on the slot as Qt centres it; the browser shapes its own width.
+    out.push(`<text x="${t.rect.x + t.rect.w / 2}" y="${t.baseline}" text-anchor="middle" font-family="${apEsc(t.family)}" font-size="${t.px}" font-weight="bold"` +
+      ` fill="${apEsc(t.color[0])}" fill-opacity="${t.color[1]}"${t.slot ? ` data-slot="${t.slot}"` : ""}>${apEsc(t.text)}</text>`);
+  }
+  out.push("</svg>");
+  return out.join("\n");
+}
+function buildApAnnunciator(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(apStripSvg(apStripGeom(inst.options || {}, apStripCells(meta.preview || {}), w, h)));
+}
+
+// --- annunciator (ANN1/ANN2): pyEfis instruments/annunciator + tile.py ------
+// The tile fields, binding kinds, levels and the level rule come from the
+// schema's `annunciator` block; the default colours from the instrument's
+// `<level>_color` option defaults. What the schema does not carry is below,
+// pinned to the device by test/annunciator_twin.test.mjs.
+const ANN_STALE_COLOR = "#808080";       // tile.STALE_COLOR (not themeable)
+const ANN_REVERSE_TEXT = "#000000";      // tile.REVERSE_TEXT_COLOR
+const ANN_QUALITY_FLAGS = ["old", "bad", "fail"];   // annunciator.QUALITY_FLAGS
+// The editor-wide preview state of every annunciator tile (not saved): lit,
+// off, or stale (every key the tile reads marked old).
+const ANN_PREVIEW_STATES = ["lit", "off", "stale"];
+function annRule() { return (state.schema && state.schema.annunciator) || null; }
+function annIsMap(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+// TileSpec._parse: one `tiles` entry, or {error}. Construct-never-raises.
+function annSpec(entry, rule) {
+  if (!annIsMap(entry)) return { error: "not a mapping" };
+  const label0 = entry.label ? String(entry.label) : "";
+  const key = String(entry.key || "").trim();
+  if (!key) return { error: "no key", label: label0 };
+  const bindings = rule.tile_fields.filter((f) => f.binding).map((f) => f.name);
+  const set = (v) => v !== undefined && v !== null && v !== "" && !(annIsMap(v) && !Object.keys(v).length);
+  const kinds = bindings.filter((k) => set(entry[k]));
+  if (kinds.length > 1) return { error: `more than one binding (${kinds.join(", ")})`, label: label0 };
+  const spec = { error: "", key, kind: kinds[0] || "value", when: "", flag: "", enum: [] };
+  if (spec.kind === "when") spec.when = String(entry.when);
+  else if (spec.kind === "flag") {
+    spec.flag = String(entry.flag).trim();
+    const field = rule.tile_fields.find((f) => f.name === "flag");
+    if (!field.enum.includes(spec.flag)) return { error: `flag ${spec.flag} is not one of ${field.enum.join(", ")}`, label: label0 };
+  } else if (spec.kind === "enum") {
+    if (!annIsMap(entry.enum)) return { error: "enum must map values to text", label: label0 };
+    spec.enum = Object.entries(entry.enum).map(([k, v]) => [String(k).trim(), String(v)]);
+  }
+  spec.label = label0 || key;
+  spec.on_text = entry.on_text != null ? String(entry.on_text) : spec.label;
+  spec.off_text = entry.off_text != null ? String(entry.off_text) : spec.label;
+  spec.level = annLevel(entry.level, spec, rule);
+  return spec;
+}
+// TileSpec._level, with Bill's rule (2026-11-22) as the schema states it: an
+// alert level needs one of the alert bindings, else the fallback level.
+function annLevel(raw, spec, rule) {
+  const fallback = rule.alert_fallback_level;
+  const level = String(raw || fallback).trim().toLowerCase();
+  if (!rule.levels.includes(level)) return fallback;
+  if (rule.alert_levels.includes(level) && !annAlertBound(spec, rule)) return fallback;
+  return level;
+}
+function annAlertBound(spec, rule) {
+  return rule.alert_bindings.some((b) => spec.kind === b.field && spec[b.field] === b.value);
+}
+// What AnnunciatorModel.tiles() shows for a usable spec in a preview state:
+// {text, level, stale} or null. An enum tile is always on and shows its first
+// mapped text; a tile on a quality flag is never drawn stale (in the stale
+// preview its keys are old, so only an `old` tile is lit).
+function annPreviewTile(spec, st) {
+  if (!spec || spec.error) return null;
+  const quality = spec.kind === "flag" && ANN_QUALITY_FLAGS.includes(spec.flag);
+  if (st === "stale" && !quality) return { text: spec.label, level: spec.level, stale: true };
+  if (spec.kind === "enum") return { text: spec.enum.length ? spec.enum[0][1] : "", level: spec.level, stale: false };
+  const on = st === "stale" ? spec.flag === "old" : st === "lit";
+  return on ? { text: spec.on_text, level: spec.level, stale: false }
+    : { text: spec.off_text, level: "off", stale: false };
+}
+// Python's int() of an option: a whole number or a numeric string, else null.
+function annInt(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v);
+  if (typeof v === "string" && /^\s*[-+]?\d+\s*$/.test(v)) return parseInt(v, 10);
+  return null;
+}
+function annFloat(v) {
+  if (typeof v === "number") return v;
+  if (typeof v === "string" && v.trim() !== "") { const n = Number(v); if (!Number.isNaN(n)) return n; }
+  return null;
+}
+// Annunciator.grid: (rows, cols); cols 0 = as many as the tiles need.
+function annGrid(o, n) {
+  const rows = Math.max(1, annInt(o.rows ?? 1) ?? 1);
+  let cols = annInt(o.cols ?? 0) ?? 0;
+  if (cols <= 0) cols = Math.ceil(Math.max(1, n) / rows);
+  return [rows, Math.max(1, cols)];
+}
+// Annunciator.tile_rects: one rect per spec, row-major; past the grid, null.
+function annRects(o, n, w, h) {
+  const [rows, cols] = annGrid(o, n);
+  const gap = Math.max(0, annFloat(o.gap_px ?? 4) ?? 0);
+  const tw = (w - gap * (cols + 1)) / cols, th = (h - gap * (rows + 1)) / rows;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols), c = i % cols;
+    out.push(r >= rows || tw <= 0 || th <= 0 ? null : { x: gap + c * (tw + gap), y: gap + r * (th + gap), w: tw, h: th });
+  }
+  return out;
+}
+// tile.fit_px: the largest size, at most px, at which every text fits.
+function annFitPx(family, texts, width, height, px) {
+  px = Math.max(4, px);
+  for (let n = 0; n < 60; n++) {
+    const f = qtBoldFont(family, Math.max(1, Math.trunc(px)));
+    const ok = texts.every((t) => {
+      const lines = String(t).split("\n");
+      return Math.max(...lines.map((l) => f.advance(l))) <= width && (f.ascent + f.descent) * lines.length <= height;
+    });
+    if (ok || px <= 4) return px;
+    px = Math.max(4, px - 1);
+  }
+  return px;
+}
+// The block in device px: Annunciator.paintEvent + tile.paint_tile for each
+// tile, with no flash (the preview has no change to call out). `states` is a
+// preview state per tile; with no tiles configured, the schema's preview
+// sample is drawn (the device draws nothing until tiles are added).
+function annGeom(o, meta, rule, states, w, h) {
+  const g = { w, h, bg: null, tiles: [], sample: false };
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const raw = Array.isArray(o.tiles) ? o.tiles : annIsMap(o.tiles) ? [o.tiles] : [];
+  let specs, tiles;
+  if (raw.length) {
+    specs = raw.map((e) => annSpec(e, rule));
+    tiles = specs.map((s, i) => annPreviewTile(s, states[i] || "lit"));
+  } else {
+    const pv = ((meta.preview || {}).tiles || []);
+    specs = pv.map((t) => ({ error: "", label: t.text, on_text: t.text, off_text: t.text, enum: [] }));
+    tiles = pv.map((t) => ({ text: t.text, level: t.level, stale: false }));
+    g.sample = true;
+  }
+  if (!tiles.some((t) => t)) return g;
+  let alpha = annFloat(o.bg_opacity ?? 75);
+  alpha = alpha === null ? 0.75 : Math.max(0, Math.min(1, alpha / 100));
+  if (alpha > 0) { const c = apColor(o.bg_color || "#000000"); g.bg = [c[0], c[1] * alpha]; }
+  const rects = annRects(o, specs.length, w, h);
+  const sized = rects.filter((r) => r);
+  if (!sized.length) return g;
+  const border = Math.max(1, annFloat(o.border_width ?? 2) ?? 1);
+  const pad = border * 2 + Math.min(sized[0].h, sized[0].w) * 0.06;
+  let fp = annFloat(o.font_percent);
+  if (fp !== null && fp > 1) fp /= 100;
+  const scale = fp ? fp : 1;
+  const templates = [];
+  for (const s of specs) if (!s.error) templates.push(s.label, s.on_text, s.off_text, ...s.enum.map((e) => e[1]));
+  const texts = templates.filter((t) => t);
+  const px = annFitPx(family, texts.length ? texts : [" "], sized[0].w - 2 * pad, sized[0].h - 2 * pad, sized[0].h * 0.5 * scale);
+  const font = qtBoldFont(family, Math.max(1, Math.trunc(px)));
+  const radius = annFloat(o.corner_radius ?? 4) || 0;
+  const colorOf = (level) => {
+    const name = level + "_color";
+    return o[name] || ((meta.options || {})[name] || {}).default || ((meta.options || {}).advisory_color || {}).default;
+  };
+  tiles.forEach((t, i) => {
+    const r = rects[i];
+    if (!t || !r) return;
+    const color = apColor(t.stale ? ANN_STALE_COLOR : colorOf(t.level));
+    const reverse = rule.alert_levels.includes(t.level) && !t.stale;
+    let width = border;
+    if (t.level === "off" && !t.stale) width = Math.max(1, width / 2);
+    const half = width / 2;
+    const box = { x: r.x + half, y: r.y + half, w: r.w - width, h: r.h - width };
+    const lines = t.text ? String(t.text).split("\n") : [];
+    const top = box.y + (box.h - lines.length * (font.ascent + font.descent)) / 2;
+    g.tiles.push({
+      rect: r, box, color, width, radius, stale: t.stale, fill: reverse, cap: "square", join: "bevel",
+      text: t.text, px: font.px, family, textColor: reverse ? apColor(ANN_REVERSE_TEXT) : color,
+      lines: lines.map((l, k) => ({ text: l, baseline: top + font.ascent + k * (font.ascent + font.descent) })),
+    });
+  });
+  return g;
+}
+function annSvg(g) {
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`];
+  if (g.bg) out.push(`<rect x="0" y="0" width="${g.w}" height="${g.h}" fill="${apEsc(g.bg[0])}" fill-opacity="${g.bg[1]}"/>`);
+  for (const t of g.tiles) {
+    // Qt's DashLine is 4 dashes, 2 gaps, in pen widths.
+    const dash = t.stale ? ` stroke-dasharray="${4 * t.width} ${2 * t.width}"` : "";
+    const fill = t.fill ? `fill="${apEsc(t.color[0])}" fill-opacity="${t.color[1]}"` : 'fill="none"';
+    // QPen(colour, width) is a square cap and a bevel join: the cap stretches
+    // each dash by half a width at both ends (8 on 4 off draws 10 on 2 off).
+    out.push(apRectSvg(t.box, t.radius, `${fill} stroke="${apEsc(t.color[0])}" stroke-opacity="${t.color[1]}" stroke-width="${t.width}"` +
+      ` stroke-linecap="${t.cap}" stroke-linejoin="${t.join}"${dash}`));
+    for (const l of t.lines) {
+      out.push(`<text x="${t.box.x + t.box.w / 2}" y="${l.baseline}" text-anchor="middle" font-family="${apEsc(t.family)}" font-size="${t.px}" font-weight="bold"` +
+        ` fill="${apEsc(t.textColor[0])}" fill-opacity="${t.textColor[1]}">${apEsc(l.text)}</text>`);
+    }
+  }
+  out.push("</svg>");
+  return out.join("\n");
+}
+function buildAnnunciator(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const rule = annRule();
+  const { w, h } = mapDevicePx(inst);
+  if (!rule) return svgFromString(`<svg viewBox="0 0 ${w} ${h}" class="gauge-svg"></svg>`);
+  const o = inst.options || {};
+  const n = Array.isArray(o.tiles) ? o.tiles.length : 1;
+  const st = ANN_PREVIEW_STATES.includes(state.annPreview) ? state.annPreview : "lit";
+  return svgFromString(annSvg(annGeom(o, meta, rule, Array(n).fill(st), w, h)));
+}
+
+// --- the crew alerting window and marker twins (AER-6356) --------------------
+// pyEfis instruments/cas CASWindow (`cas_window`) and CASMarker (`cas_marker`),
+// CAS3, drawn in device pixels from inst.options and the schema's preview
+// block. On the device the lines come from the CAS2 list (CASMSG1..12, each
+// `LEVEL|ACK|ID|TEXT|DETAIL`); here the window draws the preview's sample
+// slots and the marker its preview level. Lines are the shared lamp tile
+// (instruments/tile.py paint_tile): warning red and caution amber in reverse
+// video, advisory white outlined; an unacknowledged line swaps reverse video
+// and outline each half-second, so the preview shows the "on" phase. Ports of
+// model.parse_slot / sort_key, CASWindow.rows / row_rects / paintEvent,
+// CASMarker.paintEvent and tile.fit_px / paint_tile; the tests pin them
+// against what the real widgets paint (tools/cas_oracle.py), flash phases,
+// overflow and the quiet window included. Text metrics are the
+// shared Qt bold table (qtBoldFont). status_path has no look.
+const CAS_TILE_LEVEL = { 3: "warning", 2: "caution", 1: "advisory" };
+const CAS_MARKER_TEXT = { 3: "WARNING", 2: "CAUTION", 1: "ADVISORY" };
+// tile.DEFAULT_COLORS for a colour prop left unset; tile.REVERSE_TEXT_COLOR.
+const CAS_COLORS = { warning: "#ff0000", caution: "#ffaa00", advisory: "#ffffff" };
+const CAS_REVERSE_TEXT = "#000000";
+// model.parse_slot: five `|` fields, level 1-3, ack 0/1, text non-empty; any
+// other slot is no message (the device drops and logs it).
+function casParseSlot(v) {
+  if (typeof v !== "string" || v === "") return null;
+  const parts = v.split("|");
+  if (parts.length !== 5) return null;
+  const [level, ack, id, text, detail] = parts;
+  if (!["1", "2", "3"].includes(level) || !["0", "1"].includes(ack) || !text) return null;
+  return { level: Number(level), acked: ack === "1", id, line: detail ? `${text}  ${detail}` : text };
+}
+// CASModel.messages: warnings, cautions, advisories; unacknowledged first
+// within a level; otherwise the bus order (a stable sort, as Python's).
+function casMessages(slots) {
+  const msgs = (Array.isArray(slots) ? slots : []).map(casParseSlot).filter(Boolean);
+  return msgs.map((m, i) => [m, i])
+    .sort((a, b) => (b[0].level - a[0].level) || (a[0].acked - b[0].acked) || (a[1] - b[1]))
+    .map((x) => x[0]);
+}
+// int(lines) as the device reads it; a value Python's int() refuses would stop
+// the device's paint, so the twin keeps the default 4 for it.
+function casLines(v) {
+  const n = Math.trunc(Number(v == null || v === "" ? 4 : v));
+  return Math.max(1, Number.isFinite(n) ? n : 4);
+}
+// CASWindow.rows: at most `lines` rows; past that the last row is +k for the
+// k hidden (count includes messages beyond the slots), coloured by the most
+// urgent hidden line and flashing if any hidden one is unacknowledged.
+function casWindowRows(msgs, count, lines) {
+  const n = casLines(lines);
+  const tile = (m) => ({ text: m.line, level: CAS_TILE_LEVEL[m.level], flash: !m.acked, kind: "line" });
+  const total = Math.max(count || 0, msgs.length);
+  if (total <= n) return msgs.map(tile);
+  const shown = msgs.slice(0, n - 1);
+  const hidden = msgs.slice(n - 1).length ? msgs.slice(n - 1) : msgs.slice(-1);
+  const top = Math.max(...hidden.map((m) => m.level));
+  return shown.map(tile).concat([{ text: `+${total - shown.length}`, level: CAS_TILE_LEVEL[top],
+    flash: hidden.some((m) => !m.acked), kind: "more" }]);
+}
+// tile.fit_px: the largest px, at most px, at which every text fits; one size
+// for the whole block. Metrics are at the whole pixel size Qt sets.
+function casFitPx(family, texts, width, height, px) {
+  px = Math.max(4, px);
+  for (let i = 0; i < 60; i++) {
+    const f = qtBoldFont(family, px);
+    const ok = texts.every((t) => f.advance(t) <= width && f.ascent + f.descent <= height);
+    if (ok || px <= 4) return px;
+    px = Math.max(4, px - 1);
+  }
+  return px;
+}
+// _CASWidget._background: setAlphaF replaces the colour's own alpha, so an
+// #AARRGGBB background_color keeps only its RGB; background_opacity rules.
+function casBackground(o, rect) {
+  const op = Number(o.background_opacity == null || o.background_opacity === "" ? 0.75 : o.background_opacity);
+  const c = apColor(o.background_color == null || o.background_color === "" ? "#000000" : o.background_color);
+  return { rect, color: c[0], alpha: Math.max(0, Math.min(1, Number.isFinite(op) ? op : 0.75)) };
+}
+// tile.paint_tile with flash_blank=False, as draw ops: the outline box (filled
+// in reverse video) and the caption. on is the flash phase.
+function casTile(rect, t, o, family, px, borderPx, on, left) {
+  const opt = o[t.level + "_color"];
+  const color = apColor(opt == null || opt === "" ? CAS_COLORS[t.level] : opt);
+  let reverse = t.level === "warning" || t.level === "caution";
+  if (t.flash && !on) reverse = !reverse;
+  const width = Math.max(1, borderPx), half = width / 2;
+  const box = { x: rect.x + half, y: rect.y + half, w: rect.w - width, h: rect.h - width };
+  const f = qtBoldFont(family, px);
+  const inset = left ? px * 0.4 : 0;
+  const tr = { x: box.x + inset, y: box.y, w: box.w - 2 * inset, h: box.h };
+  const adv = f.advance(t.text);
+  return { box, width, color, fill: reverse,
+    text: { text: t.text, rect: tr, px: f.px, family, adv, left,
+      color: reverse ? [CAS_REVERSE_TEXT, 1] : color,
+      x: left ? tr.x : tr.x + (tr.w - adv) / 2,
+      baseline: tr.y + (tr.h - (f.ascent + f.descent)) / 2 + f.ascent } };
+}
+// CASWindow.paintEvent: rows of height h / lines from the top, background
+// behind the used rows only; nothing at all when there is no message.
+function casWindowGeom(o, msgs, count, w, h, on = true) {
+  o = o || {};
+  const rows = casWindowRows(msgs, count, o.lines);
+  if (!rows.length) return { w, h, bg: null, tiles: [] };
+  const n = casLines(o.lines), rh = h / n;
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const pad = Math.max(1, rh * 0.08);
+  const boxes = rows.map((_, i) => ({ x: pad, y: i * rh + pad / 2, w: w - 2 * pad, h: rh - pad }));
+  const px = casFitPx(family, rows.map((r) => r.text).concat(["GATEWAY LINK LOST"]),
+    boxes[0].w - 4 * pad, boxes[0].h * 0.8, boxes[0].h * 0.7 * fontScale(o.font_percent));
+  const border = Math.max(1, boxes[0].h * 0.06);
+  return { w, h, bg: casBackground(o, { x: 0, y: 0, w, h: rows.length * rh }),
+    tiles: rows.map((r, i) => Object.assign(casTile(boxes[i], r, o, family, px, border, on, true), { kind: r.kind })) };
+}
+// CASMarker.paintEvent: one centred tile naming the level; nothing when quiet.
+function casMarkerGeom(o, level, flash, w, h, on = true) {
+  o = o || {};
+  if (!CAS_MARKER_TEXT[level]) return { w, h, bg: null, tiles: [] };
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const pad = Math.max(1, h * 0.06);
+  const box = { x: pad, y: pad, w: w - 2 * pad, h: h - 2 * pad };
+  const px = casFitPx(family, Object.values(CAS_MARKER_TEXT), box.w - 4 * pad, box.h * 0.8,
+    box.h * 0.6 * fontScale(o.font_percent));
+  const t = { text: CAS_MARKER_TEXT[level], level: CAS_TILE_LEVEL[level], flash };
+  return { w, h, bg: casBackground(o, { x: 0, y: 0, w, h }),
+    tiles: [casTile(box, t, o, family, px, Math.max(1, box.h * 0.08), on, false)] };
+}
+function casSvg(g) {
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`];
+  if (g.bg) {
+    const r = g.bg.rect;
+    out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${apEsc(g.bg.color)}" fill-opacity="${g.bg.alpha}"/>`);
+  }
+  for (const t of g.tiles) {
+    const b = t.box, c = t.color;
+    out.push(`<rect x="${b.x}" y="${b.y}" width="${Math.max(0, b.w)}" height="${Math.max(0, b.h)}"` +
+      (t.fill ? ` fill="${apEsc(c[0])}" fill-opacity="${c[1]}"` : ' fill="none"') +
+      ` stroke="${apEsc(c[0])}" stroke-opacity="${c[1]}" stroke-width="${t.width}"/>`);
+    const x = t.text;
+    // Qt starts the caption at its laid-out x dropped to the whole pixel
+    // (measured on the side-by-side: 14.6 draws at 14, 27.5 at 27); the
+    // epsilon keeps a float 25.99999 at 26. The browser shapes its own width.
+    out.push(`<text x="${Math.floor(x.x + 1e-6)}" y="${x.baseline}" text-anchor="start"` +
+      ` font-family="${apEsc(x.family)}" font-size="${x.px}" font-weight="bold" xml:space="preserve" fill="${apEsc(x.color[0])}" fill-opacity="${x.color[1]}">${apEsc(x.text)}</text>`);
+  }
+  out.push("</svg>");
+  return out.join("\n");
+}
+// The marker's preview names a level ("caution"); anything else is CAUTION.
+const CAS_PREVIEW_LEVEL = { warning: 3, caution: 2, advisory: 1 };
+function buildCas(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const pv = meta.preview || {};
+  const { w, h } = mapDevicePx(inst);
+  const o = inst.options || {};
+  if (inst.type === "cas_marker") {
+    return svgFromString(casSvg(casMarkerGeom(o, CAS_PREVIEW_LEVEL[String(pv.level || "").toLowerCase()] || 2, false, w, h)));
+  }
+  const msgs = casMessages(pv.lines);
+  return svgFromString(casSvg(casWindowGeom(o, msgs, msgs.length, w, h)));
 }
 
 // --- screens (multi-screen) -------------------------------------------------
@@ -5505,12 +7154,87 @@ function renderScreensBar() {
   if (state.screens[state.active].name !== state.defaultScreen) actions.appendChild(mk("Set default", () => setDefaultScreen(state.active)));
   if (state.screens.length > 1) actions.appendChild(mk("Delete", () => deleteScreen(state.active)));
   bar.appendChild(actions);
+  renderCasWarning();
+}
+
+// CAS3 (amendment accepted 2026-11-22): crew alerts must be on every screen, so
+// a screen with no `cas_window` or `cas_marker` gets a warning. It warns, never
+// refuses. Inert until the schema carries one of the two types, so it cannot
+// nag before pyEfis can satisfy it. Only instruments always on the screen count
+// (top level, or inside a group); one on a tab page is hidden behind the tab.
+const CAS_PLACEMENT_TYPES = ["cas_window", "cas_marker"];
+// Bill, AER-6553 (2026-11-25): only when CAS is in use, i.e. a window or marker
+// sits somewhere in the layout, a tab page included. A panel with no CAS at
+// all is not a fault; the layout advisory's note covers it (LAYADV1 rule 3).
+function casPlacedIn(instruments, groupsById) {
+  return (instruments || []).some((inst) => {
+    if (!inst) return false;
+    if (CAS_PLACEMENT_TYPES.includes(inst.type)) return true;
+    const def = inst.type === "group" && groupsById && groupsById[inst.id];
+    if (def && casPlacedIn(def.instruments, groupsById)) return true;
+    return (Array.isArray(inst.tabs) ? inst.tabs : []).some((tab) => tab && casPlacedIn(tab.instruments, groupsById));
+  });
+}
+function screensMissingCas(screens, schemaInstruments, groupsById) {
+  if (!CAS_PLACEMENT_TYPES.some((t) => schemaInstruments && schemaInstruments[t])) return [];
+  if (!screens.some((sc) => casPlacedIn(sc.instruments, groupsById))) return [];
+  const out = [];
+  screens.forEach((sc, i) => {
+    const has = (sc.instruments || []).some((inst) => {
+      if (CAS_PLACEMENT_TYPES.includes(inst.type)) return true;
+      const def = inst.type === "group" && groupsById && groupsById[inst.id];
+      return !!def && (def.instruments || []).some((ch) => CAS_PLACEMENT_TYPES.includes(ch.type));
+    });
+    if (!has) out.push(i);
+  });
+  return out;
+}
+function renderCasWarning() {
+  const missing = screensMissingCas(state.screens, state.schema && state.schema.instruments, state.groupsById);
+  $("screens-bar").querySelectorAll(".screen-tab").forEach((tab, i) =>
+    tab.classList.toggle("cas-missing", missing.includes(i)));
+  const note = $("screen-warn");
+  const on = missing.includes(state.active);
+  note.classList.toggle("hidden", !on);
+  note.textContent = on ? "No CAS window or CAS marker on this screen: crew alerts will not "
+    + "show while it is displayed. pyEfis raises CAS NOT SHOWN. Place one from the palette." : "";
+}
+// LAYADV1: the per-layout advisory (public/layout_advisory.js). Run over the
+// same document the save writes, so what the builder reads here is what the
+// saved file's header says. Inert, like the CAS warning above, until the
+// schema carries a CAS type; absent if the module failed to load.
+function currentAdvisory() {
+  const mod = state.layoutAdvisory;
+  if (!mod || !state.schema) return null;
+  const si = state.schema.instruments || {};
+  return mod.layoutAdvisory(toPyefisDoc(), mod.CAS_SURFACE_TYPES.some((t) => si[t]));
+}
+function renderAdvisory() {
+  const box = $("advisory");
+  const adv = currentAdvisory();
+  const n = adv ? adv.findings.length + adv.requirements.length : 0;
+  box.classList.toggle("hidden", !n);
+  if (!n) return;
+  const warns = adv.findings.filter((f) => f.level === "warning").length;
+  box.classList.toggle("has-warning", warns > 0);
+  $("advisory-sum").textContent = "Layout advisory: " + (warns ? warns + " warning" + (warns > 1 ? "s" : "") : "no warnings")
+    + " (saved with the layout; it never blocks a save)";
+  const ul = $("advisory-body");
+  ul.innerHTML = "";
+  adv.findings.forEach((f) => {
+    const li = document.createElement("li");
+    li.className = f.level;
+    li.textContent = (f.level === "warning" ? "Warning: " : "Note: ") + f.text;
+    ul.appendChild(li);
+  });
+  adv.requirements.forEach((r) => { const li = document.createElement("li"); li.textContent = r; ul.appendChild(li); });
 }
 // canvas -> code: refresh the textarea (unless the user is typing in it, so we
 // never clobber an in-progress edit). Setting .value doesn't fire 'input', so
 // there's no loop back to the canvas.
 let _codeTimer = null;
 function syncCode() {
+  renderAdvisory();
   if (document.activeElement === $("code-text")) return;
   $("code-text").value = serializeDesign(); codeMsg("");
 }
@@ -5533,7 +7257,12 @@ async function boot() {
   if (!me.ok) { location.href = "/"; return; }
   $("ctx").textContent = deviceId ? "device #" + deviceId : "(scratch - no device)";
   state.schema = await (await fetch(ASSETS + "/schema.json")).json();
+  const sn = schemaNotice(state.schema);
+  $("ctx").title = sn.title;
+  if (sn.warn) { $("schema-note").textContent = sn.warn; $("schema-note").title = sn.title; $("schema-note").classList.remove("hidden"); }
   try { state.fuelLabel = await import("/fuel_label.js"); } catch (_) { /* bar names draw whole */ }
+  try { state.layoutAdvisory = await import("/layout_advisory.js"); } catch (_) { /* no advisory shown or saved */ }
+  await loadInstrumentDraw();
   try {
     const fk = await (await fetch(ASSETS + "/fix_keys.json")).json();
     state.fixKeys = fk.keys || [];
@@ -5553,8 +7282,10 @@ async function boot() {
     } catch (_) { /* no profile preferences -- preview the inHg default */ }
     try {
       const mod = await import("/aircraft_refs.js");
-      const refs = { mod, items: {}, retired: {} };
-      for (const src of new Set(Object.values(mod.AIRCRAFT_REFS).map((r) => r.source))) {
+      // The reference table this schema.json declares, as the Worker reads it.
+      const table = mod.refsFromSchema(state.schema) || mod.FALLBACK_REFS;
+      const refs = { mod, refs: table, items: {}, retired: {} };
+      for (const src of new Set(Object.values(table).map((r) => r.source))) {
         const res = await fetch(`/api/devices/${deviceId}/aircraft/refs?source=${encodeURIComponent(src)}`,
           { credentials: "same-origin" });
         if (!res.ok) continue;
@@ -5570,6 +7301,7 @@ async function boot() {
   buildThemeControl();
   $("gridToggle").addEventListener("change", (e) => $("canvas").classList.toggle("grid", e.target.checked));
   $("snapToggle").addEventListener("change", (e) => { state.snap = e.target.checked; });
+  $("knobToggle").addEventListener("change", renderCanvas);
   $("canvas").classList.toggle("grid", $("gridToggle").checked);
   sizeCanvas();
   renderPalette(); renderScreensBar(); renderCanvas(); renderProps(); updateReadout(); renderGuides();

@@ -47,6 +47,7 @@ sources: LICENSE/COPYING files, per-file license headers, and git history.
 | makerplane-data `site/`, `tests/`, `scripts/` | none | (c) greenfield | none | **Apache-2.0** |
 | makerplane-data `configurator/` (Cloudflare Worker, auth, D1/R2, dashboard, aircraft params UI) | none — serves HTTP; devices pull over HTTPS | (c) greenfield service | none | **AGPL-3.0-or-later** |
 | `configurator/public/editor.html` (instrument twins) | pyEfis widget rendering code, **ported** | (a) derived | GPL family required | **GPL-3.0-or-later** (per-file SPDX) |
+| `configurator/public/instrument_draw.js` (instrument-description interpreter, INS10) | pyEfis `editor/instrument_description.py` validator, **ported**; the two `instrument_*.schema.json` beside it are pyEfis's files, copied unchanged and checked equal in CI | (a) derived | GPL family required | **GPL-3.0-or-later** (per-file SPDX) |
 | `docs/` here + AC-/MAOS- design docs | n/a | documentation | n/a | **CC BY 4.0** |
 
 Classification key (from AC-IP-001): (a) derived work of GPL upstream;
@@ -69,7 +70,10 @@ network/CLI/file boundary; (c) fully greenfield.
   rule *requires* porting pyEfis drawing logic, so this file is and will
   remain GPL; the SPDX header and NOTICE make the boundary explicit inside
   an otherwise AGPL directory. AGPL-3.0 §13 / GPL-3.0 §13 expressly permit
-  conveying the combined service.
+  conveying the combined service. Since INS11 the Worker itself also imports
+  `instrument_draw.js` (it re-validates a description on save,
+  `src/instrument_descriptions.ts`), so the same §13 combination now runs
+  server-side too; the file keeps its GPL-3.0-or-later header.
 
 ## License selection rationale (decided with Bill, 2026-07-04)
 

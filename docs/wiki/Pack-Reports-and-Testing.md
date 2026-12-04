@@ -54,10 +54,13 @@ edition never had.
 
 The list depends on the kind
 ([`packtools/report.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/report.py)).
-`packtool report --list-checks` prints it. Blocking checks stop a publish when
-they fail. A check still awaiting review of its definition is marked
+`packtool report --list-checks` prints it, with the DO-200B data quality
+attributes each check protects (`protects:`); the per-kind matrix is
+[`docs/data_quality_requirements.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/data_quality_requirements.md).
+Blocking checks stop a publish when they fail. A check still awaiting review of its definition is marked
 `pending_review` in the record: it runs and is shown, but never stops a
-publish. The `PROC-FAS-*` checks are in that state.
+publish. The `PROC-FAS-*` checks, `TER-006`, `XS-001` and `XS-002` are in
+that state.
 
 | Group | Applies to | Checks |
 |---|---|---|
@@ -72,8 +75,8 @@ publish. The `PROC-FAS-*` checks are in that state.
 | OpenStreetMap | `water`, `highways` | `OSM-001`, `OSM-002`, `OSM-006` counts and length or area per region and per state; `OSM-004` bounding boxes; `IDX-001` spatial indexes cover every row; `OSM-003` highway columns match the schema version |
 | Cross-source | several | `GLD-001` golden facts; `XS-001` airport elevations and `XS-002` obstacle bases against terrain (shown for review, never blocking) |
 
-Kinds not yet allowed to publish (`airspace`, `plates`, `rivers`, `cifp`) can
-be given a record, but it never clears the gate.
+Kinds not yet allowed to publish (`airspace`, `plates`, `rivers`, `cifp`,
+`gnss`) can be given a record, but it never clears the gate.
 
 ## Re-run a report yourself
 

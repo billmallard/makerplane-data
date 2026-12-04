@@ -78,6 +78,11 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
 
 Vanilla JS, no build step. Key internals:
 
+- **Twins vs `schema.json` (INS4, `docs/schema_twin_check.md`):** a twin
+  constant that restates a spec enum/default, a new type's twin coverage
+  (`PLACEHOLDER_ONLY`) and `SCHEMA_VERSION_MAX` are checked against the schema
+  pyEfis builds by `tools/schema_twin_check.mjs`, which pyEfis CI runs.
+  The aircraft reference table is read from the schema (`refsFromSchema`), not listed here.
 - `const ASSETS = "/assets/editor"`. `boot()` loads `schema.json` + `groups.json`,
   checks `/api/me`, then loads the device's saved design via
   `GET /api/devices/:id/config`. **Save** = serialize the design to YAML (js-yaml)
@@ -108,6 +113,18 @@ Vanilla JS, no build step. Key internals:
   `tools/color_tokens_oracle.py` when pyEfis changes its tokens.
 - Complex SVG built via the `svgFromString(...)` template helper; `_polar` for
   dial geometry.
+- **Described instruments** (INS10, pyEfis `docs/instrument_description_spec.md`):
+  "Add instrument file..." in the palette uploads a `makerplane.instrument/1`
+  file. `public/instrument_draw.js` validates it (refused with the rule id),
+  evaluates it to a display list and paints SVG; the twin IS the file, so there
+  is no twin code per type. The two `instrument_*.schema.json` beside it are
+  pyEfis's, copied: `tools/instrument_conformance.mjs <pyEfis root>` (CI, against
+  pyEfis dev) fails when they drift or the corpus disagrees. INS11: `save()`
+  sends each used type's file as `instruments`; the Worker re-validates it
+  with the same module (`src/instrument_descriptions.ts`, 422 with the rule
+  id) and stores it in R2 beside the YAML (`v<n>.instruments.json`);
+  `GET /api/devices/:id/instruments` brings it back on load, and the served
+  config carries it as `instrument_descriptions:` for config-pull to install.
 - Other features in the same file: layers/z-order, screen-size + DPI targeting,
   ghosted grid + snap, composition guides + smart alignment, element groups
   (drag/scale/ungroup), and the **live two-way YAML code pane** (`syncCode` /
@@ -137,10 +154,20 @@ RWY 9), `final` (**1 NM final RWY 7 KSBA at 600 ft AGL** — user-requested).
 **Fidelity: the renderer is a PORT of svs.py/svs_gl.py, not an imitation.**
 If you touch it, keep these tied to the pyEfis source (all verified against
 the GL shader in `src/pyefis/instruments/ai/svs_gl.py`):
-- Palettes + band logic: `_PALETTES`/`_clearance_color` (svs.py) and the
-  fragment shader (conflict < 0 clearance; airport-proximity collapse is
-  **elevation-gated**: `near_airport && elev_ft < field_elev + 400` → SAFE).
-- Safe gradient: `mix(SAFE_LOW(128,117,56), SAFE, clearance-green/2500)`.
+- Palettes + band logic: pyEfis `terrain_shading.py` (SVSSHADE2, #563; the
+  GL shader generates its constants from it) -- `band()` in the order
+  conflict (< 0 clearance), airport collapse (**elevation-gated**:
+  `near_airport && elev_ft < field_elev + 400` -> no band; no field elevation
+  collapses everything), warning, caution. Twin: `_svsBand`, `_svsGate`.
+- `svs_terrain_shading` (default `relief`, AER-6498): relief paints the
+  map's hypsometric stops (`_svsHypso`) where there is no band, lit as the
+  vertex shader does (`_svsLight`: AMBIENT 0.35 + DIFFUSE 0.65 x n.sun, sun
+  (-1,1,2)), with hazard bands lifted to at least 0.7 (`_svsHazardLight`).
+  `clearance` keeps the preview's older approximate slope tone, byte for
+  byte. `test/svs_shading_twin.test.mjs` pins all of it against
+  `test/fixtures/svs_shading_pyefis.json` from `tools/svs_shading_oracle.py`;
+  regenerate the fixture when terrain_shading.py moves.
+- Safe gradient (clearance shading only): `mix(SAFE_LOW(128,117,56), SAFE, clearance-green/2500)`.
 - Haze: `1 - exp(-d/haze_eff)` toward HAZE (166,196,230), where `haze_eff =
   min(max(haze_nm, 0.9*1.22*sqrt(alt_ft)), 200)` NM and `d` is **3D slant**
   distance (GL fogs by v_dist). Runway surface fogs at 0.4 strength.

@@ -53,6 +53,67 @@ removes only a line config-pull wrote. fix-gateway's file is snapshotted with
 the panel, and a crashed install restores it. fix-gateway is restarted only
 when its file changed.
 
+**aircraft.ini** (ACINI1, AER-5993; docs/canfix_configurator.md section 7):
+the ``fixgw:`` block may carry ``aircraft_ini``, the aircraft profile's values
+compiled into fix-gateway's init_data dialect, with ``aircraft_ini_sha256``.
+The text is checked against its hash and line by line, then staged as
+``init_data/aircraft.ini.pending``. Installing it is a fix-gateway change, so
+it happens only in maintenance mode (``config-pull --maintenance``: a person
+on the ground says so; Bill's ruling on AER-5973, roadmap AVI-CON-4). There
+the staged file is dry-run through fix-gateway's own database and init-file
+loader, since one key or value its database refuses stops fix-gateway at
+startup, then written as ``init_data/aircraft.ini``, listed last under
+``initialization files`` in ``default.yaml`` (idempotent, edited as text and
+re-parsed, like the ownship line), and fix-gateway is restarted and checked.
+If fix-gateway does not stay up, both files are put back. Outside maintenance
+mode nothing fix-gateway reads changes; the staged file waits for the next
+``config-pull --maintenance``. Both writes are fsynced: a ``default.yaml``
+lost to a power cut stops fix-gateway.
+
+**Tank count** (FUEL1h, AER-6135; docs/fuel_provider_model.md section 4):
+fix-gateway has keys only for fuel tanks FUELQ1..FUELQ<t>, ``t`` from its
+``database/variables.yaml``, and an aircraft.ini naming a higher slot stops
+it at startup. So before the dry run, the install raises ``t`` to the
+highest slot the file names. It never lowers ``t``, so a slot a served
+config uses always exists. The file is edited as text (one number) and
+re-parsed, snapshotted with the others, and put back on rollback.
+
+**Cylinder count** (CYL3, AER-7230): the same for ``c``, the cylinder count.
+fix-gateway has CHT1<n>/EGT1<n> only for n up to ``c``, and pyEfis's stock
+EMS screens draw one bar per cylinder it defines (CYL2, pyEfis #635). So the
+install sets ``c`` to the highest cylinder slot the file names, raising or
+lowering it (Bill's ruling on AER-7212): a 4-cylinder profile on a stock
+``c: 6`` shows four bars, and a 9-cylinder one loads at all. Lowering it is
+safe only on a fix-gateway that drops a plugin write to a slot its database
+lacks rather than raising (``database.plugin_write``, fix-gateway #382), so
+the device's own fix-gateway is asked first; on an older one ``c`` is only
+raised, and the pull says so. A file naming no cylinder slot leaves ``c``
+alone.
+
+Every fix-gateway restart, including the one the ownship address asks for,
+happens only in maintenance mode.
+
+**Display roles** (DSP1, AER-6686): in a project with more than one device the
+served ``main:`` block also carries ``nodeID`` (unique in the project) and
+``AuralEnabled`` (true on one device only), so two displays on one intercom do
+not both play every alert tone. They are written to ``main/managed.yaml``,
+which includes the device's own main config and then sets just those keys, and
+``MAIN_CONFIG`` is pointed at it in preferences.yaml.custom. Every other
+``main:`` key stays the device's. A served block without them (a one-device
+project) removes the override only if config-pull wrote it.
+
+**Instrument descriptions** (INS11, AER-7019): a panel that uses a described
+``user.*`` instrument is served with a top-level ``instrument_descriptions:``
+block, ``{<type>: {sha256, base64}}``, the description file stored with the
+design. Each is written to ``instruments/managed_<type>.yaml``, the folder
+pyEfis (INS9) loads at startup, and a ``managed_*.yaml`` there that the panel
+no longer serves is removed. The files are part of the panel snapshot, so a
+crashed install rolls them back with the screens. A file without the
+``managed_`` prefix is the builder's and is never touched. The device's pyEfis
+validates each file again and draws ``INVALID INSTRUMENT`` for one it refuses,
+so config-pull checks only that each file arrived intact; a block that did not
+changes nothing.
+
 The shipped config files are never modified. Before each install the current
 panel state is snapshotted to ``.panel_backup/`` so a config that crashes pyEfis
 is rolled back to the last working panel. Every write is atomic (temp +
@@ -60,6 +121,7 @@ is rolled back to the last working panel. Every write is atomic (temp +
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -82,6 +144,13 @@ _BACKUP_DIR = ".panel_backup"
 # removed without touching one the user set by hand. Snapshotted with the panel.
 _PREFS_RECORD = ".panel_prefs.yaml"
 
+# The display-role overlay (DSP1): the pyEfis main: keys config-pull manages,
+# the file that sets them over the device's own main config, and the stock
+# include it falls back to when the base preferences.yaml names none.
+_MAIN_KEYS = ("nodeID", "AuralEnabled")
+_MAIN_MANAGED = "main/managed.yaml"
+_MAIN_STOCK = "main/default.yaml"
+
 # fix-gateway's user config dir (its server copies the package config here and
 # merges preferences.yaml.custom over preferences.yaml) and the one key
 # config-pull writes there. The snapshot copy lives under .panel_backup/.
@@ -91,6 +160,41 @@ _FIXGW_KEY = "ownship_address"
 _FIXGW_BACKUP = "fixgw/preferences.yaml.custom"
 _FIXGW_MARK = ("# ownship_address: set by pyefis-data config-pull from the "
                "configurator's aircraft profile.")
+
+# aircraft.ini (ACINI1): where it goes, how default.yaml lists it, where it
+# waits for maintenance mode, and its snapshot copies under .panel_backup/.
+_FIXGW_MAIN = "default.yaml"
+_INI_REL = "init_data/aircraft.ini"
+_INI_PENDING_REL = "init_data/aircraft.ini.pending"
+_INI_ENTRY = "{CONFIG}/init_data/aircraft.ini"
+_INI_BACKUP = "fixgw/aircraft.ini"
+_MAIN_BACKUP = "fixgw/default.yaml"
+# The only lines the configurator's compiler writes (public/aircraft_ini.js):
+# blank, '#' comment, or a plain FIX key (with aux) and a number.
+_INI_LINE = re.compile(
+    r"[A-Za-z0-9]+(\.[A-Za-z0-9]+)? = [-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
+
+# fix-gateway's database variables (FUEL1h, brief F8): ``t`` is the tank
+# count, and FUELQ1..FUELQ<t> are the only tank keys its database has. An
+# aircraft.ini naming a higher slot is a KeyError that stops fix-gateway.
+_VARS_REL = "database/variables.yaml"
+_VARS_BACKUP = "fixgw/variables.yaml"
+# ``c`` is the cylinder count the same way (CYL3): CHT<e><n>/EGT<e><n> exist
+# for n in 1..c, and config-pull sets it to exactly the highest n named.
+_INI_TANK = re.compile(r"FUELQ(\d+)(\.[A-Za-z0-9]+)? =")
+_INI_CYL = re.compile(r"(?:CHT|EGT)[1-9](\d+)(\.[A-Za-z0-9]+)? =")
+
+
+def _vars_line(key: str) -> re.Pattern:
+    return re.compile(r"([ \t]+" + key + r"[ \t]*:[ \t]*)(\d+)([ \t]*(#.*)?)$")
+
+# Instrument descriptions (INS11): the folder pyEfis loads ``user.*`` types
+# from (pyefis.screens.instrument_table.DESCRIPTIONS_DIR), the prefix of the
+# files config-pull owns there, and the type names it accepts (the spec's
+# ``user.<name>``, lower case, digits and ``_``).
+_DESC_DIR = "instruments"
+_DESC_PREFIX = "managed_"
+_DESC_TYPE = re.compile(r"user\.[a-z0-9_]+")
 
 # Standard on-device SVS data layout (the makerplane-data updater installs here).
 # Injected into a virtual_vfr instrument so it renders terrain, mirroring the
@@ -195,6 +299,28 @@ def _atomic_write(path: Path, text: str) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _durable_write(path: Path, text: str) -> None:
+    """_atomic_write that also survives a power cut: fsync the temp file
+    before the rename and the directory after it (docs: crash consistency).
+    Used for the fix-gateway files, where a lost or empty default.yaml stops
+    fix-gateway at the next start."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    try:
+        fd = os.open(path.parent, os.O_RDONLY)
+    except OSError:
+        return                                # no directory fsync on this OS
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def _device_default_screen(cd: Path) -> str:
@@ -365,7 +491,72 @@ def _managed_rel_paths(cd: Path) -> list[str]:
     bd = cd / "buttons"
     if bd.is_dir():
         rels += [f"buttons/{p.name}" for p in sorted(bd.glob("managed-next*.yaml"))]
+    if (cd / _MAIN_MANAGED).exists():
+        rels.append(_MAIN_MANAGED)
+    rels += _managed_descriptions(cd)
     return rels
+
+
+def _managed_descriptions(cd: Path) -> list[str]:
+    """Config-relative paths of the instrument descriptions config-pull
+    installed (``instruments/managed_*.yaml``)."""
+    dd = cd / _DESC_DIR
+    if not dd.is_dir():
+        return []
+    return [f"{_DESC_DIR}/{p.name}" for p in sorted(dd.glob(f"{_DESC_PREFIX}*.yaml"))]
+
+
+def _served_descriptions(block):
+    """The files of a served ``instrument_descriptions:`` block,
+    ``{type: text}``.
+
+    ``{}`` when the block is absent (the panel uses no described
+    instrument); ``(_MALFORMED, reason)`` when it is not a mapping of
+    ``user.<name>`` to ``{sha256, base64}`` whose bytes decode as UTF-8 and
+    match the hash. One bad entry spoils the block. Never raises."""
+    import base64
+    import binascii
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        return (_MALFORMED, "instrument_descriptions is not a mapping")
+    out = {}
+    for t, entry in block.items():
+        if not (isinstance(t, str) and _DESC_TYPE.fullmatch(t)):
+            return (_MALFORMED, f"{t!r} is not a user.<name> type")
+        if not (isinstance(entry, dict) and isinstance(entry.get("base64"), str)
+                and isinstance(entry.get("sha256"), str)):
+            return (_MALFORMED, f"{t}: base64 or sha256 is not a string")
+        try:
+            raw = base64.b64decode(entry["base64"], validate=True)
+        except (binascii.Error, ValueError):
+            return (_MALFORMED, f"{t}: not base64")
+        if hashlib.sha256(raw).hexdigest() != entry["sha256"].strip().lower():
+            return (_MALFORMED, f"{t}: does not match its sha256")
+        try:
+            out[t] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return (_MALFORMED, f"{t}: not UTF-8")
+    return out
+
+
+def _apply_descriptions(cd: Path, block) -> dict:
+    """Write each served description to ``instruments/managed_<type>.yaml``
+    and remove a ``managed_*.yaml`` the panel no longer serves. Returns
+    ``{"types": [...]}`` (the types now installed), plus ``skipped`` when a
+    malformed block changed nothing."""
+    served = _served_descriptions(block)
+    if isinstance(served, tuple):
+        return {"types": [], "skipped": served[1]}
+    dd = cd / _DESC_DIR
+    want = {f"{_DESC_PREFIX}{t}.yaml": text for t, text in served.items()}
+    for name, text in want.items():
+        if _read_text(dd / name) != text:
+            _atomic_write(dd / name, text)
+    for rel in _managed_descriptions(cd):
+        if Path(rel).name not in want:
+            (cd / rel).unlink(missing_ok=True)
+    return {"types": sorted(served)}
 
 
 def _snapshot(cd: Path, fcd: Path | None = None) -> None:
@@ -392,19 +583,30 @@ def _snapshot(cd: Path, fcd: Path | None = None) -> None:
         _atomic_write(prepanel, custom.read_text("utf-8"))
 
 
+def snapshot(cd: Path | None = None, fcd: Path | None = None) -> None:
+    """Snapshot the working panel and fix-gateway files now, for a change
+    made outside install_config (a staged aircraft.ini installed on a pull
+    that found the panel up to date)."""
+    _snapshot(cd or config_dir(), fcd or fixgw_config_dir())
+
+
 def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
-    """Add fix-gateway's preferences.yaml.custom to the snapshot: its text, or
-    an ``absent`` marker when there is none, so rollback can remove a file the
-    failed install created. Nothing when fix-gateway has no config dir here."""
+    """Add the fix-gateway files config-pull writes (preferences.yaml.custom,
+    init_data/aircraft.ini, default.yaml, database/variables.yaml) to the
+    snapshot: each one's text, or an ``absent`` marker when there is none, so
+    rollback can remove a file the failed install created. Nothing when
+    fix-gateway has no config dir here."""
     if fcd is None or not fcd.is_dir():
         return
-    src = fcd / _FIXGW_CUSTOM
-    dst = bk / _FIXGW_BACKUP
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if src.exists():
-        dst.write_text(src.read_text("utf-8"), encoding="utf-8")
-    else:
-        (bk / (_FIXGW_BACKUP + ".absent")).write_text("", encoding="utf-8")
+    for rel, saved in ((_FIXGW_CUSTOM, _FIXGW_BACKUP), (_INI_REL, _INI_BACKUP),
+                       (_FIXGW_MAIN, _MAIN_BACKUP), (_VARS_REL, _VARS_BACKUP)):
+        src = fcd / rel
+        dst = bk / saved
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if src.exists():
+            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+        else:
+            (bk / (saved + ".absent")).write_text("", encoding="utf-8")
 
 
 def _load_custom(cd: Path) -> dict:
@@ -504,6 +706,62 @@ def _apply_preferences(cd: Path, custom: dict, prefs) -> dict:
     return served
 
 
+def _served_main_roles(main) -> dict:
+    """The display-role keys of a served ``main:`` block (DSP1): ``nodeID`` as
+    a positive int, ``AuralEnabled`` as a bool. A key that is absent or not of
+    that type is left out, so a typo leaves the device's own value. Never
+    raises."""
+    if not isinstance(main, dict):
+        return {}
+    out = {}
+    node = main.get("nodeID")
+    if isinstance(node, int) and not isinstance(node, bool) and node > 0:
+        out["nodeID"] = node
+    aural = main.get("AuralEnabled")
+    if isinstance(aural, bool):
+        out["AuralEnabled"] = aural
+    return out
+
+
+def _base_main_include(cd: Path) -> str:
+    """The device's own ``MAIN_CONFIG`` from the BASE preferences.yaml (not the
+    custom override, which may already point at the managed file)."""
+    import yaml
+    try:
+        prefs = yaml.safe_load((cd / "preferences.yaml").read_text("utf-8")) or {}
+        rel = (prefs.get("includes") or {}).get("MAIN_CONFIG")
+        if isinstance(rel, str) and rel.strip() and rel.strip() != _MAIN_MANAGED:
+            return rel.strip()
+    except Exception:
+        pass
+    return _MAIN_STOCK
+
+
+def _apply_main(cd: Path, custom: dict, main) -> dict:
+    """Set the served display roles over the device's main config (DSP1).
+
+    Writes ``main/managed.yaml`` = ``include:`` the device's own main file,
+    then the served keys (pyEfis's loader lets a later key win, so they come
+    after the include), and points ``MAIN_CONFIG`` in ``custom`` at it.
+    With no served roles, an override config-pull wrote is removed and a
+    ``MAIN_CONFIG`` the user set is left. Returns the roles now set."""
+    import yaml
+    roles = _served_main_roles(main)
+    inc = custom.setdefault("includes", {})
+    if not roles:
+        if inc.get("MAIN_CONFIG") == _MAIN_MANAGED:
+            del inc["MAIN_CONFIG"]
+        return {}
+    doc = {"include": _base_main_include(cd), **roles}
+    _atomic_write(cd / _MAIN_MANAGED,
+                  "# Display roles from the configurator (pyefis-data config-pull):\n"
+                  "# the device's own main config, then this device's node and\n"
+                  "# whether it plays the alert tones.\n"
+                  + yaml.safe_dump(doc, sort_keys=False))
+    inc["MAIN_CONFIG"] = _MAIN_MANAGED
+    return roles
+
+
 def _served_ownship(block):
     """The ``ownship_address`` of a served ``fixgw:`` block, upper case.
 
@@ -590,6 +848,469 @@ def _apply_fixgw(cd: Path, fcd: Path | None, block) -> dict:
     return result
 
 
+def _served_ini(block):
+    """The ``aircraft_ini`` text of a served ``fixgw:`` block.
+
+    None when the block is absent or carries no file (the profile does not
+    manage it); ``(_MALFORMED, reason)`` when the text is not a string, does
+    not match ``aircraft_ini_sha256``, or holds a line the configurator's
+    compiler never writes. Never raises."""
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    text = block.get("aircraft_ini")
+    if text is None:
+        return None
+    want = block.get("aircraft_ini_sha256")
+    if not isinstance(text, str) or not isinstance(want, str):
+        return (_MALFORMED, "aircraft_ini or its sha256 is not a string")
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() != want.strip().lower():
+        return (_MALFORMED, "aircraft_ini does not match its sha256")
+    bad = _ini_bad_line(text)
+    if bad:
+        return (_MALFORMED, f"aircraft_ini line not in the init_data dialect: {bad!r}")
+    return text
+
+
+def _ini_bad_line(text: str) -> str | None:
+    """The first line of ``text`` that is not blank, a '#' comment, or a
+    ``KEY[.aux] = <number>`` assignment; None when every line is one."""
+    for line in text.splitlines():
+        s = line.strip()
+        if s and not s.startswith("#") and not _INI_LINE.fullmatch(s):
+            return line
+    return None
+
+
+def _ini_sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _ini_tanks(text: str) -> int:
+    """The highest fuel tank slot ``text`` names (``FUELQ5.Max = ...`` -> 5);
+    0 when it names none. FUELQT, the total, is not a slot."""
+    return _ini_highest(text, _INI_TANK)
+
+
+def _ini_cylinders(text: str) -> int:
+    """The highest cylinder slot ``text`` names (``CHT19.Max = ...`` -> 9,
+    ``EGT14 = ...`` -> 4); 0 when it names none."""
+    return _ini_highest(text, _INI_CYL)
+
+
+def _ini_highest(text: str, pat: re.Pattern) -> int:
+    slots = [int(m.group(1)) for line in text.splitlines()
+             for m in [pat.match(line.strip())] if m]
+    return max(slots, default=0)
+
+
+def _vars_tanks(text: str | None) -> int | None:
+    """``variables: t`` of a fix-gateway variables.yaml, or None when there
+    is no file, it does not parse, or ``t`` is not a whole number."""
+    return _vars_int(text, "t")
+
+
+def _vars_int(text: str | None, key: str) -> int | None:
+    """``variables: <key>`` of a fix-gateway variables.yaml, or None when
+    there is no file, it does not parse, or the value is not a whole number."""
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text is not None else None
+    except Exception:
+        return None
+    var = doc.get("variables") if isinstance(doc, dict) else None
+    v = var.get(key) if isinstance(var, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _raise_tanks(text: str, need: int) -> str | None:
+    """variables.yaml ``text`` with ``t`` at least ``need``: ``text`` itself
+    when it already is (``t`` is never lowered), the edited text otherwise,
+    or None when it cannot be edited safely."""
+    have = _vars_int(text, "t")
+    if have is None:
+        return None
+    return _set_var(text, "t", max(have, need))
+
+
+def _set_var(text: str, key: str, n: int) -> str | None:
+    """variables.yaml ``text`` with ``variables: <key>`` set to ``n``:
+    ``text`` itself when it already is, the edited text otherwise, or None
+    when it cannot be edited safely. Only the number on the one ``<key>:``
+    line changes; the result must re-parse to the same mapping with only
+    ``variables: <key>`` different."""
+    import yaml
+    have = _vars_int(text, key)
+    if have is None:
+        return None
+    if have == n:
+        return text
+    pat = _vars_line(key)
+    lines = text.splitlines(keepends=True)
+    hits = [i for i, l in enumerate(lines) if pat.match(l.rstrip("\r\n"))]
+    if len(hits) != 1:
+        return None
+    i = hits[0]
+    body = lines[i].rstrip("\r\n")
+    m = pat.match(body)
+    lines[i] = m.group(1) + str(n) + m.group(3) + lines[i][len(body):]
+    new = "".join(lines)
+    want = yaml.safe_load(text)
+    want["variables"] = dict(want["variables"], **{key: n})
+    try:
+        ok = yaml.safe_load(new) == want
+    except Exception:
+        ok = False
+    return new if ok else None
+
+
+def _read_text(path: Path) -> str | None:
+    try:
+        return path.read_text("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _enrol_ini(text: str) -> str | None:
+    """``default.yaml`` text with ``{CONFIG}/init_data/aircraft.ini`` listed
+    LAST under ``initialization files`` -- last wins, so the profile
+    overrides the shipped defaults and custom.ini without touching them.
+
+    Returns ``text`` itself when it is already so (idempotent), the edited
+    text otherwise, or None when the file cannot be edited safely. Edited as
+    text so every other line and comment is kept; an entry already listed
+    elsewhere is moved, and the result must re-parse to exactly the old
+    mapping with only that list changed."""
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text.strip() else {}
+    except Exception:
+        return None
+    if not isinstance(doc, dict):
+        return None
+    files = doc.get("initialization files")
+    if files is None:
+        files = []
+    if not (isinstance(files, list) and all(isinstance(f, str) for f in files)):
+        return None
+    want_files = [f for f in files if f != _INI_ENTRY] + [_INI_ENTRY]
+    if files == want_files:
+        return text
+    want = dict(doc)
+    want["initialization files"] = want_files
+
+    lines = text.splitlines(keepends=True)
+    head = [i for i, l in enumerate(lines)
+            if re.match(r"initialization files[ \t]*:[ \t]*(#.*)?$", l.rstrip("\r\n"))]
+    entry = f'"{_INI_ENTRY}"'
+    if not head:
+        if "initialization files" in doc:
+            return None                       # a form this edit does not know
+        new = "".join(lines)
+        if new and not new.endswith("\n"):
+            new += "\n"
+        new += f"initialization files:\n  - {entry}\n"
+    else:
+        h = head[0]
+        items, end = [], h + 1
+        while end < len(lines):
+            s = lines[end].strip()
+            if s and not s.startswith("#") and not re.match(r"[ \t]*- ", lines[end]):
+                break
+            if re.match(r"[ \t]*- ", lines[end]):
+                items.append(end)
+            end += 1
+        ours = []
+        for i in items:
+            try:
+                if yaml.safe_load(lines[i].strip()[2:]) == _INI_ENTRY:
+                    ours.append(i)
+            except Exception:
+                return None
+        indent = re.match(r"([ \t]*)- ", lines[items[0]]).group(1) if items else "  "
+        keep = [i for i in items if i not in ours]
+        at = (keep[-1] + 1) if keep else h + 1
+        new_lines = list(lines)
+        if not new_lines[at - 1].endswith("\n"):
+            new_lines[at - 1] += "\n"
+        new_lines.insert(at, f"{indent}- {entry}\n")
+        for i in sorted(ours, reverse=True):
+            new_lines.pop(i if i < at else i + 1)
+        new = "".join(new_lines)
+    try:
+        ok = yaml.safe_load(new) == want
+    except Exception:
+        ok = False
+    return new if ok else None
+
+
+# Run by fix-gateway's own interpreter: build its database from its own
+# config the way fixgw/server.py does at startup, then load every init file
+# it lists, with the live aircraft.ini swapped for the staged one. Prints one
+# line per assignment fix-gateway would refuse (each one would stop it).
+_DRY_RUN = r"""
+import os, sys, logging
+logging.disable(logging.CRITICAL)
+cfg_file, staged, live = sys.argv[1:4]
+bad = 0
+try:
+    import yaml
+    from fixgw import cfg, database
+    path = os.path.dirname(cfg_file)
+    def merge(a, b):
+        for k, v in (b or {}).items():
+            if isinstance(v, dict) and isinstance(a.get(k), dict):
+                merge(a[k], v)
+            else:
+                a[k] = v
+    with open(os.path.join(path, "preferences.yaml")) as f:
+        prefs = yaml.safe_load(f) or {}
+    custom = os.path.join(path, "preferences.yaml.custom")
+    if os.path.exists(custom):
+        with open(custom) as f:
+            merge(prefs, yaml.safe_load(f))
+    config = cfg.from_yaml(cfg_file, preferences=prefs)
+    database.init(config["database file"].format(CONFIG=path))
+    files = [f.format(CONFIG=path) for f in (config.get("initialization files") or [])]
+    files = [f for f in files if os.path.realpath(f) != os.path.realpath(live)] + [staged]
+    # load_init_file expands a templated key (CHTec -> CHT11..CHT1c) first,
+    # since fix-gateway#199; an older fix-gateway has no expand_key.
+    expand = getattr(database, "expand_key", lambda k: [k])
+    for fn in files:
+        with open(fn) as f:
+            for n, line in enumerate(f, 1):
+                l = line.strip()
+                if l and l[0] != "#":
+                    x = l.split("=")
+                    if len(x) >= 2:
+                        try:
+                            for key in expand(x[0].strip()):
+                                database.write(key, x[1].strip())
+                        except Exception as e:
+                            bad += 1
+                            print("%s:%d: %s (%s: %s)" % (os.path.basename(fn), n, l,
+                                                          type(e).__name__, e))
+except Exception as e:
+    print("dry run could not run: %s: %s" % (type(e).__name__, e))
+    sys.stdout.flush()
+    os._exit(2)
+sys.stdout.flush()
+os._exit(1 if bad else 0)
+"""
+
+
+def _fixgw_python(scope: str, unit: str) -> tuple[str, str | None] | None:
+    """fix-gateway's interpreter (the shebang of the unit's ExecStart script,
+    or the script itself when it is python) and the unit's WorkingDirectory.
+    None when it cannot be found. Never raises."""
+    show = lambda prop: _systemctl_show(prop, scope, unit)
+    m = re.search(r"path=(\S+)", show("ExecStart"))
+    if not m:
+        return None
+    exe = m.group(1)
+    # systemd marks a missing-ok WorkingDirectory with a leading "!" (the Pi's
+    # fixgw unit shows "!/home/wpballard"); "-" is the unit-file spelling.
+    workdir = show("WorkingDirectory").lstrip("!-") or None
+    if re.search(r"python[\d.]*$", Path(exe).name):
+        return exe, workdir
+    try:
+        with open(exe, "rb") as f:
+            first = f.readline().decode("utf-8", "replace").strip()
+    except OSError:
+        return None
+    if not first.startswith("#!"):
+        return None
+    interp = first[2:].strip().split()[0]
+    return (interp, workdir) if Path(interp).is_file() else None
+
+
+def validate_ini(fcd: Path, staged: Path) -> tuple[bool | None, str]:
+    """Dry-run ``staged`` through fix-gateway's own loader (see _DRY_RUN).
+
+    ``(True, "")`` when fix-gateway would load it, ``(False, why)`` when it
+    would refuse a line (and so stop at startup), ``(None, why)`` when the
+    check could not run here -- no fix-gateway service, or its interpreter
+    cannot be found. Never raises."""
+    found = _fixgw_unit()
+    if found is None:
+        return (None, "no fix-gateway service found to check aircraft.ini against")
+    py = _fixgw_python(found[1], found[0])
+    if py is None:
+        return (None, "could not find fix-gateway's python to check aircraft.ini")
+    try:
+        out = subprocess.run(
+            [py[0], "-c", _DRY_RUN, str(fcd / _FIXGW_MAIN), str(staged), str(fcd / _INI_REL)],
+            cwd=py[1], capture_output=True, text=True, timeout=120)
+    except Exception as e:
+        return (None, f"fix-gateway dry run failed to start: {e}")
+    msg = " | ".join(l for l in out.stdout.splitlines() if l.strip())[-600:]
+    if out.returncode == 0:
+        return (True, "")
+    if out.returncode == 1:
+        return (False, "fix-gateway would refuse: " + msg)
+    return (None, msg or f"fix-gateway dry run exited {out.returncode}")
+
+
+_DROPS_PROBE = ("import sys\nfrom fixgw import database\n"
+                "sys.exit(0 if callable(getattr(database, 'plugin_write', None)) else 1)\n")
+
+
+def fixgw_drops_cylinder_writes() -> bool:
+    """True when this device's fix-gateway drops a plugin write to a cylinder
+    slot past ``c`` instead of raising (fix-gateway #382), so ``c`` may be
+    lowered. False when it does not, or when that cannot be found out here.
+    Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return False
+    try:
+        out = subprocess.run([py[0], "-c", _DROPS_PROBE], cwd=py[1],
+                             capture_output=True, text=True, timeout=60)
+    except Exception:
+        return False
+    return out.returncode == 0
+
+
+def _cylinders_to_set(have: int | None, cyls: int) -> int:
+    """The ``c`` to write for a file naming ``cyls`` cylinders over a current
+    ``have``: ``cyls``, unless that lowers ``c`` on a fix-gateway that would
+    raise on a plugin write past it, when ``have`` stays."""
+    if have is not None and cyls < have and not fixgw_drops_cylinder_writes():
+        return have
+    return cyls
+
+
+def _stage_ini(cd: Path, fcd: Path, text: str) -> None:
+    _durable_write(fcd / _INI_PENDING_REL, text)
+    _update_record(cd, "fixgw_aircraft_ini_pending", _ini_sha(text))
+
+
+def _drop_pending(cd: Path, fcd: Path) -> None:
+    (fcd / _INI_PENDING_REL).unlink(missing_ok=True)
+    if "fixgw_aircraft_ini_pending" in _load_record(cd):
+        _update_record(cd, "fixgw_aircraft_ini_pending", None)
+
+
+def pending_ini(cd: Path | None = None, fcd: Path | None = None) -> str | None:
+    """The sha256 of the aircraft.ini staged for maintenance mode, or None.
+    A staged file whose text no longer matches the recorded hash (a torn
+    write) does not count. Never raises."""
+    cd = cd or config_dir()
+    fcd = fcd or fixgw_config_dir()
+    want = _load_record(cd).get("fixgw_aircraft_ini_pending")
+    text = _read_text(fcd / _INI_PENDING_REL)
+    if isinstance(want, str) and text is not None and _ini_sha(text) == want:
+        return want
+    return None
+
+
+def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
+    """Stage the served aircraft.ini, and in maintenance mode install it.
+    Returns ``{"state": ..., "changed": bool}`` (plus ``sha256``, and a
+    ``skipped`` reason when nothing could be done). ``state`` is None (not
+    managed), ``unchanged``, ``pending`` (staged, waiting for maintenance
+    mode) or ``installed``. ``changed`` means fix-gateway must restart."""
+    served = _served_ini(block)
+    if served is None:
+        return {"state": None, "changed": False}
+    if isinstance(served, tuple):
+        return {"state": None, "changed": False, "skipped": served[1]}
+    if fcd is None or not fcd.is_dir():
+        return {"state": None, "changed": False, "skipped": "no fix-gateway config dir"}
+    sha = _ini_sha(served)
+    main = _read_text(fcd / _FIXGW_MAIN)
+    need = _ini_tanks(served)
+    cyls = _ini_cylinders(served)
+    vars_text = _read_text(fcd / _VARS_REL)
+    tanks_ok = not need or (_vars_tanks(vars_text) or 0) >= need
+    have_c = _vars_int(vars_text, "c")
+    if (_read_text(fcd / _INI_REL) == served and main is not None
+            and _enrol_ini(main) == main and tanks_ok
+            and (not cyls or have_c == cyls or (
+                have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))):
+        _drop_pending(cd, fcd)
+        return {"state": "unchanged", "changed": False, "sha256": sha}
+    _stage_ini(cd, fcd, served)
+    if not maintenance:
+        return {"state": "pending", "changed": False, "sha256": sha}
+    return install_pending_ini(cd, fcd)
+
+
+def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict:
+    """Install the staged aircraft.ini (maintenance mode only -- the caller
+    decides that). Same result shape as _apply_aircraft_ini, plus ``tanks``
+    when fix-gateway's tank count was raised and ``cylinders`` when its
+    cylinder count was set. The staged file is checked against its recorded
+    hash; fix-gateway's ``t`` is raised to the highest FUELQ slot it names
+    (never lowered) and its ``c`` set to the highest CHT/EGT cylinder slot
+    (raised, or lowered when fix-gateway can take it); it is dry-run through fix-gateway's loader, which so
+    sees the edited counts; then written in place and listed in default.yaml,
+    in that order (a default.yaml naming a missing file stops fix-gateway).
+    The edited counts alone load with the old files, and are put back when
+    the install goes no further. A file fix-gateway would refuse is dropped;
+    one that could not be checked stays staged."""
+    cd = cd or config_dir()
+    fcd = fcd or fixgw_config_dir()
+    sha = pending_ini(cd, fcd)
+    if sha is None:
+        return {"state": None, "changed": False}
+    staged = fcd / _INI_PENDING_REL
+    vars_path = fcd / _VARS_REL
+    old_vars = _read_text(vars_path)
+    text = staged.read_text("utf-8")
+    need = _ini_tanks(text)
+    cyls = _ini_cylinders(text)
+    new_vars = old_vars
+    if need:
+        new_vars = _raise_tanks(old_vars, need) if old_vars is not None else None
+        if new_vars is None:
+            return {"state": "pending", "changed": False, "sha256": sha,
+                    "skipped": f"aircraft.ini names fuel tank {need}; could not set "
+                               f"t: {need} in {vars_path} safely"}
+    tanks_vars = new_vars
+    want_c = cyls
+    if cyls:
+        want_c = _cylinders_to_set(_vars_int(new_vars, "c"), cyls)
+        new_vars = _set_var(new_vars, "c", want_c) if new_vars is not None else None
+        if new_vars is None:
+            return {"state": "pending", "changed": False, "sha256": sha,
+                    "skipped": f"aircraft.ini names cylinder {cyls}; could not set "
+                               f"c: {cyls} in {vars_path} safely"}
+    if new_vars != old_vars:
+        _durable_write(vars_path, new_vars)
+
+    def stopped(res: dict) -> dict:
+        if new_vars != old_vars:
+            _durable_write(vars_path, old_vars)
+        return res
+
+    ok, why = validate_ini(fcd, staged)
+    if ok is False:
+        _drop_pending(cd, fcd)
+        return stopped({"state": None, "changed": False, "sha256": sha, "skipped": why})
+    if ok is None:
+        return stopped({"state": "pending", "changed": False, "sha256": sha, "skipped": why})
+    main = _read_text(fcd / _FIXGW_MAIN)
+    new_main = _enrol_ini(main) if main is not None else None
+    if new_main is None:
+        return stopped({"state": "pending", "changed": False, "sha256": sha,
+                        "skipped": f"could not list aircraft.ini in {fcd / _FIXGW_MAIN} safely"})
+    _durable_write(fcd / _INI_REL, staged.read_text("utf-8"))
+    if new_main != main:
+        _durable_write(fcd / _FIXGW_MAIN, new_main)
+    _drop_pending(cd, fcd)
+    res = {"state": "installed", "changed": True, "sha256": sha}
+    if tanks_vars != old_vars:
+        res["tanks"] = need
+    if new_vars != tanks_vars:
+        res["cylinders"] = want_c
+    if want_c != cyls:
+        res["cylinders_kept"] = {"c": want_c, "profile": cyls}
+    return res
+
+
 def _clear_managed_includes(inc: dict, boot: str) -> None:
     """Drop any include keys a prior install (single OR multi) added, so the two
     shapes can switch cleanly and a shrinking screen set leaves no stale entries.
@@ -603,10 +1324,14 @@ def _clear_managed_includes(inc: dict, boot: str) -> None:
 
 
 def install_config(yaml_text: str, cd: Path | None = None,
-                   fcd: Path | None = None, scope: str | None = None) -> dict:
+                   fcd: Path | None = None, scope: str | None = None,
+                   maintenance: bool = False) -> dict:
     """Install a pulled native config ({main, screens}) as the managed panel.
 
-    Returns a summary dict (always with ``boot_screen`` + ``screens``). Raises
+    ``maintenance`` (the aircraft is on the ground and a person said so)
+    lets a served aircraft.ini be installed; without it the file is only
+    staged. Returns a summary dict (always with ``boot_screen`` + ``screens``,
+    and ``aircraft_ini`` from _apply_aircraft_ini). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
     caller can tell the user to re-save.
     """
@@ -626,18 +1351,21 @@ def install_config(yaml_text: str, cd: Path | None = None,
     legacy = legacy_overlay(cd, scope)  # which pyEfis: does virtual_vfr need dbpath?
 
     _snapshot(cd, fcd)                  # capture the working state for rollback
+    main = doc.get("main")
     if len(screens) == 1:
-        summary = _install_single(cd, screens[default_name], boot, prefs, legacy)
+        summary = _install_single(cd, screens[default_name], boot, prefs, legacy, main)
     else:
-        summary = _install_multi(cd, screens, default_name, boot, prefs, legacy)
+        summary = _install_multi(cd, screens, default_name, boot, prefs, legacy, main)
+    summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
+    summary["aircraft_ini"] = _apply_aircraft_ini(cd, fcd, doc.get("fixgw"), maintenance)
     summary["config_dir"] = str(cd)
     summary["legacy_overlay"] = legacy
     return summary
 
 
 def _install_single(cd: Path, screen_def: dict, boot: str, prefs=None,
-                    legacy: str = LEGACY_NONE) -> dict:
+                    legacy: str = LEGACY_NONE, main=None) -> dict:
     """Original proven path: one managed screen named after the device's
     defaultScreen, activated by overriding only that screen's include while
     KEEPING the device's stock screen list."""
@@ -651,9 +1379,10 @@ def _install_single(cd: Path, screen_def: dict, boot: str, prefs=None,
     inc[f"SCREEN_{boot}"] = "screens/managed.yaml"
     _ensure_boot_loaded(cd, inc, boot)   # boot may be a non-stock name
     units = _apply_preferences(cd, custom, prefs)
+    roles = _apply_main(cd, custom, main)
     _write_custom(cd, custom)
     return {"mode": "single", "boot_screen": boot, "screens": 1,
-            "screen_names": [boot], "units": units}
+            "screen_names": [boot], "units": units, "main": roles}
 
 
 _STOCK_SCREEN_LIST = "screens/default_list.yaml"
@@ -708,7 +1437,7 @@ def _ensure_boot_loaded(cd: Path, inc: dict, boot: str) -> None:
 
 
 def _install_multi(cd: Path, screens: dict, default_name: str, boot: str,
-                   prefs=None, legacy: str = LEGACY_NONE) -> dict:
+                   prefs=None, legacy: str = LEGACY_NONE, main=None) -> dict:
     """Multi-screen path (#72). The hard constraint: a SHORT screen list + the
     SVS GL widget segfaults the eglfs ``QOpenGLCompositor`` (a real eglfs bug that
     correlates with screen count, independent of pyEfis #274). So we KEEP the full
@@ -781,9 +1510,10 @@ def _install_multi(cd: Path, screens: dict, default_name: str, boot: str,
     # (boot is stock + no additional screens -> keep the stock SCREENS_CONFIG)
 
     units = _apply_preferences(cd, custom, prefs)
+    roles = _apply_main(cd, custom, main)
     _write_custom(cd, custom)
     return {"mode": "multi", "boot_screen": boot, "screens": len(screens),
-            "screen_names": on_names, "units": units}
+            "screen_names": on_names, "units": units, "main": roles}
 
 
 # The systemd unit that runs pyEfis. The Raspberry Pi image runs it as a
@@ -872,28 +1602,55 @@ def restart_pyefis(timeout: int = 120, scope: str | None = None) -> bool:
 _FIXGW_UNITS = ("fixgw", "fixgateway")
 
 
-def restart_fixgw(timeout: int = 60) -> bool | None:
-    """Restart fix-gateway so it re-reads preferences.yaml.custom. True on a
-    successful restart command, False if it failed, None if no fix-gateway
-    unit is loaded in either scope (nothing to restart here). Never raises."""
+def _fixgw_unit() -> tuple[str, str] | None:
+    """``(unit, scope)`` of the loaded fix-gateway service, or None."""
     for unit in _FIXGW_UNITS:
         for scope in ("user", "system"):
             if _unit_loaded(scope, unit):
-                base, env = _systemctl_base(scope)
-                try:
-                    subprocess.run(base + ["restart", unit], check=True, env=env,
-                                   timeout=timeout, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL)
-                    return True
-                except Exception:
-                    return False
+                return unit, scope
     return None
 
 
-def _systemctl_show(prop: str, scope: str) -> str:
+def restart_fixgw(timeout: int = 60) -> bool | None:
+    """Restart fix-gateway so it re-reads its config. True on a successful
+    restart command, False if it failed, None if no fix-gateway unit is
+    loaded in either scope (nothing to restart here). Never raises.
+
+    The caller restarts fix-gateway only in maintenance mode."""
+    found = _fixgw_unit()
+    if found is None:
+        return None
+    base, env = _systemctl_base(found[1])
+    try:
+        subprocess.run(base + ["restart", found[0]], check=True, env=env,
+                       timeout=timeout, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        return True
+    except Exception:
+        return False
+
+
+def restart_fixgw_and_verify(wait_s: int = 10) -> str | None:
+    """Restart fix-gateway and say whether it stayed up: RESTART_OK,
+    RESTART_CRASHED (it exited and systemd respawned it, or it is not
+    active -- an init file it refuses does exactly this), RESTART_FAILED (the
+    restart command failed), or None (no fix-gateway service here)."""
+    ok = restart_fixgw()
+    if ok is not True:
+        return None if ok is None else RESTART_FAILED
+    unit, scope = _fixgw_unit() or (_FIXGW_UNITS[0], "user")
+    p0 = _systemctl_show("MainPID", scope, unit)
+    time.sleep(wait_s)
+    p1 = _systemctl_show("MainPID", scope, unit)
+    if p0 and p0 != "0" and p0 == p1 and _systemctl_show("ActiveState", scope, unit) == "active":
+        return RESTART_OK
+    return RESTART_CRASHED
+
+
+def _systemctl_show(prop: str, scope: str, unit: str = _UNIT) -> str:
     base, env = _systemctl_base(scope)
     try:
-        out = subprocess.run(base + ["show", _UNIT, "-p", prop, "--value"],
+        out = subprocess.run(base + ["show", unit, "-p", prop, "--value"],
                              env=env, capture_output=True, text=True, timeout=10)
         return out.stdout.strip()
     except Exception:
@@ -960,12 +1717,18 @@ def restart_and_verify(wait_s: int = 16, scope: str | None = None) -> str:
 def rollback(cd: Path | None = None) -> str:
     """Revert to the last working config after a failed swap: restore every file
     captured in the pre-install ``.panel_backup/`` snapshot (the override + all
-    managed screen/button files). Falls back to the pristine (stock) override if
+    managed screen/button files and instrument descriptions), and remove a
+    description the failed install added. Falls back to the pristine (stock) override if
     there's no snapshot. The caller restarts pyEfis afterwards."""
     cd = cd or config_dir()
     manifest = cd / _BACKUP_DIR / "manifest.txt"
     if manifest.exists():
         rels = [r.strip() for r in manifest.read_text("utf-8").splitlines() if r.strip()]
+        # pyEfis loads every file in instruments/, so a description the failed
+        # install added goes too, not only the ones it changed.
+        for rel in _managed_descriptions(cd):
+            if rel not in rels:
+                (cd / rel).unlink(missing_ok=True)
         restored_any = False
         for rel in rels:
             src = cd / _BACKUP_DIR / rel
@@ -986,20 +1749,31 @@ def rollback(cd: Path | None = None) -> str:
 
 
 def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
-    """Put fix-gateway's preferences.yaml.custom back as the pre-install
-    snapshot holds it (removing one the failed install created). Returns True
-    if the file changed, so the caller knows to restart fix-gateway."""
+    """Put the fix-gateway files config-pull writes back as the pre-install
+    snapshot holds them (removing one the failed install created):
+    default.yaml first, so it never lists an aircraft.ini that is then
+    removed, then aircraft.ini, then variables.yaml, so the tank and
+    cylinder counts only drop once no file names the higher slots, then
+    preferences.yaml.custom.
+    Returns True if any file changed, so the caller knows to restart
+    fix-gateway."""
     cd = cd or config_dir()
     fcd = fcd or fixgw_config_dir()
     bk = cd / _BACKUP_DIR
-    path = fcd / _FIXGW_CUSTOM
-    saved = bk / _FIXGW_BACKUP
-    if saved.exists():
-        text = saved.read_text("utf-8")
-        if not path.exists() or path.read_text("utf-8") != text:
-            _atomic_write(path, text)
-            return True
-    elif (bk / (_FIXGW_BACKUP + ".absent")).exists() and path.exists():
-        path.unlink()
-        return True
-    return False
+    changed = False
+    for rel, saved_rel, write in ((_FIXGW_MAIN, _MAIN_BACKUP, _durable_write),
+                                  (_INI_REL, _INI_BACKUP, _durable_write),
+                                  (_VARS_REL, _VARS_BACKUP, _durable_write),
+                                  (_FIXGW_CUSTOM, _FIXGW_BACKUP, _atomic_write)):
+        path = fcd / rel
+        saved = bk / saved_rel
+        if saved.exists():
+            text = saved.read_text("utf-8")
+            if not path.exists() or path.read_text("utf-8") != text:
+                write(path, text)
+                changed = True
+        elif (bk / (saved_rel + ".absent")).exists() and path.exists() \
+                and rel not in (_FIXGW_MAIN, _VARS_REL):   # config-pull never creates these
+            path.unlink()
+            changed = True
+    return changed

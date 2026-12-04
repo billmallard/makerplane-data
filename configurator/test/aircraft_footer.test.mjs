@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
-import { AIRCRAFT_REFS } from "../public/aircraft_refs.js";
+import { FALLBACK_REFS } from "../public/aircraft_refs.js";
 import { serveDeviceConfig } from "../src/device_prefs.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -32,7 +32,7 @@ const PROFILE = JSON.stringify({
       { id: "tk_l", label: "L MAIN", role: "main", slot: 1, feeds: [], capacity: 20, unusable: 0 },
     ] },
   },
-  values: {},
+  values: { "IAS.Vne": 160 },
 });
 const gauge = (options) => ({ type: "vertical_bar_gauge", row: 0, column: 0,
   span: { rows: 20, columns: 10 }, options });
@@ -40,7 +40,7 @@ const PANEL = yaml.dump({
   main: { screenWidth: 1280, screenHeight: 800, defaultScreen: "EMS" },
   screens: { EMS: { module: "pyefis.screens.screenbuilder", title: "EMS",
     layout: { rows: 110, columns: 200 },
-    instruments: Object.keys(AIRCRAFT_REFS).map((opt) => gauge({ [opt]: "tk_l" })) } },
+    instruments: Object.keys(FALLBACK_REFS).map((opt) => gauge({ [opt]: "tk_l" })) } },
 }, { lineWidth: 100, noRefs: true });
 
 test("the footer names exactly the settings config-pull receives", async () => {
@@ -49,11 +49,12 @@ test("the footer names exactly the settings config-pull receives", async () => {
   const panelKeys = Object.keys(yaml.load(PANEL));
   const served = [
     // Every top-level block the profile added (preferences:, fixgw:, and
-    // any block added later), by its keys.
+    // any block added later), by its keys. A `<key>_sha256` is the
+    // integrity hash of a delivered setting, not a setting of its own.
     ...Object.keys(doc).filter((k) => !panelKeys.includes(k))
-      .flatMap((k) => Object.keys(doc[k])),
+      .flatMap((k) => Object.keys(doc[k])).filter((k) => !k.endsWith("_sha256")),
     // A resolved reference shows as its resolved options on the instrument.
-    ...Object.entries(AIRCRAFT_REFS)
+    ...Object.entries(FALLBACK_REFS)
       .filter(([, r]) => doc.screens.EMS.instruments.some((i) =>
         Object.keys(r.resolves).every((k) => i.options[k] !== undefined)))
       .map(([opt]) => opt),
