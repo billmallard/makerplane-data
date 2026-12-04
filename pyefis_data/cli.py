@@ -34,20 +34,11 @@ from .config import Config
 from .core import (Updater, detect_sources, disk_info, list_drives,
                    EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK)
 
-# makerplane-data production signing key (key id 178caefeabc5afb1).
-# Mirrors keys/minisign.pub in the repo; embedded for runtime independence.
-PUBLIC_KEY = (
-    "untrusted comment: makerplane-data production signing key "
-    "(custody: Bill Mallard; rotatable)\n"
-    "RWQXjK7+q8WvsWtCd+QPQNxO7OcI5XuF1uxY7MGp+R2JidxFSO/20AR4\n"
-)
-
-# The keys this device trusts (CERT16): the current key, then the next one
-# once it exists. A manifest is accepted if a key in this set signed it, so a
-# device that carries the next key survives the rotation to it with no
-# update. Adding or removing a key here is the rotation and revocation
-# procedure in docs/signing_key.md; no next key has been generated yet.
-PUBLIC_KEYS = (PUBLIC_KEY,)
+# The keys this device trusts (CERT16). Defined in packtools.signing so the
+# build side checks the live catalog against the same set (PACKSIG1); the
+# rotation and revocation procedure is docs/signing_key.md.
+PUBLIC_KEY = signing.PUBLIC_KEY
+PUBLIC_KEYS = signing.PUBLIC_KEYS
 
 # statuses that mean "the EFIS should annunciate" — also used for exit codes.
 _ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK}

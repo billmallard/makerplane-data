@@ -104,8 +104,8 @@ def _pack_key(entry: PackEntry) -> str:
 # --- the signed live manifest -----------------------------------------------
 
 def load_signed(store, secret: signing.SecretKey) -> tuple[Manifest | None, dict]:
-    """The live manifest, verified against the signing key's own public key
-    before anything is decided from it. Returns ``(manifest, raw object)``,
+    """The live manifest, verified against the trusted key set
+    (:func:`signing.build_trusted_keys`) before anything is decided from it. Returns ``(manifest, raw object)``,
     or ``(None, {"packs": []})`` when nothing has been published yet. A
     manifest with a missing or bad signature raises :class:`GateError`."""
     live, obj, _etag = load_signed_etag(store, secret)
@@ -126,9 +126,11 @@ def load_signed_etag(store, secret: signing.SecretKey) -> tuple[Manifest | None,
     if sig is None:
         raise GateError(f"{MANIFEST_KEY} has no {SIG_KEY}: refusing to decide anything from it")
     try:
-        signing.verify(raw, sig.decode("ascii"), secret.public_key_text())
+        # The trusted set, not the secret's own key: after a cutover to the
+        # next key the live catalog is still signed by current (PACKSIG1).
+        signing.verify(raw, sig.decode("ascii"), signing.build_trusted_keys(secret))
     except Exception as e:
-        raise GateError(f"{MANIFEST_KEY} does not verify against the signing key: {e}") from None
+        raise GateError(f"{MANIFEST_KEY} does not verify against the trusted keys: {e}") from None
     return Manifest.from_bytes(raw), json.loads(raw), etag
 
 
