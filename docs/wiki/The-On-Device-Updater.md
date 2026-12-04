@@ -139,6 +139,7 @@ checked in this order:
 | `EXPIRES` | white | The installed cycle expires within 7 days |
 | `current` | none | Otherwise |
 | `CATALOG REFUSED` | white | A row of its own: an older signed catalog was offered and refused |
+| `CATALOG UNVERIFIED` | white | A row of its own: the offered catalog failed its signature; the verified cache was kept |
 
 ## `status.json`
 
@@ -156,6 +157,7 @@ with values shortened:
   "worst": "none",
   "any_attention": false,
   "rollback_refused": null,
+  "unverified": null,
   "packs": [
     {"id": "navaids-conus", "name": "...", "kind": "navaids",
      "status": "current", "severity": "none", "cycle": "2612",
