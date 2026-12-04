@@ -6,7 +6,31 @@ and the `configurator`. Semver on the Python package; process in
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-04
+
+Promotes the `dev` work since 0.7.0 (43 PRs). It exists to put two pack
+builder changes on `main`, where the nightly runs: the NASR holding-pattern
+fetch and guard (HOLDFIX3, #241), which pyEfis#548's `holds` builder needs,
+and the `WEAKS/K7/EA` source gap (AER-7311, #296), without which
+`procedures-conus` 2613 does not build. It also registers the `gnss` pack
+kind, so a gnss pack can be published once this is on `main`; nothing
+publishes one yet. The configurator changes below reach production with the
+`main` push.
+
 ### Device updater (pyefis_data)
+- **The device installs a `gnss` pack (RAIM1, AER-6755).** One verified JSON
+  file at `<root>/gnss/current/gnss.json`, through the same verify-then-swap
+  path as the sqlite kinds; fix-gateway reads it there. See
+  [docs/gnss.md](docs/gnss.md).
+- **`config-pull --maintenance` sets fix-gateway's cylinder count from the
+  profile (CYL3, AER-7230).** It writes `variables: c` from the aircraft
+  profile, lowering it only where the device's fix-gateway drops writes past
+  `c`. The `aircraft.ini` dry run now expands a templated key such as `CHTec`
+  the way fix-gateway's own loader does, instead of writing the raw key.
+- **A described instrument reaches the device with its design (INS11,
+  AER-7019).** A design that uses a `user.*` instrument saves its description
+  with it, the Worker re-validates and serves it, and `config-pull` installs it
+  as `instruments/managed_<type>.yaml`.
 - **`config-pull` sets the display roles the configurator serves in `main:`
   (DSP1, AER-6686).** `nodeID` and `AuralEnabled` are written to
   `main/managed.yaml`, which includes the device's own main config and then
@@ -32,6 +56,39 @@ and the `configurator`. Semver on the Python package; process in
   back on rollback.
 
 ### Configurator and device config
+- **The HSI is heading-up only (HSIO1b, AER-7250).** The preview drops its
+  arc view (including the ATT1b turn-trend arc view below) and always draws
+  the heading-up rose; saving an HSI no longer writes `orientation`.
+- **The HSI twin draws an ADF bearing pointer (AER-7024)** with its label,
+  ident and states, as pyEfis #675 and #689 do, and a not-saved preview
+  control for it.
+- **The moving map's range: `range_key: MAPRANGE` on every saved map, and the
+  per-layer range options under their switches (MAPNM1b, AER-6964; DCLTR6,
+  AER-7158).** Bind a control writes the schema's `bindable.step` action
+  (`step value: MAPRANGE, 1`). The dev schema fixture now comes from
+  pyEfis#697.
+- **Instrument descriptions are validated, evaluated and previewed (INS10,
+  AER-6959),** and CI holds the configurator to pyEfis's conformance corpus.
+  The tank-reference table is read from `schema.json`, and
+  `tools/schema_twin_check.mjs` compares the twin constants and coverage with
+  any schema.json (INS4, AER-6587).
+- **A per-layout crew-alert advisory (LAYADV1, AER-6539).** A rule list runs
+  over each layout; the result shows in the editor and as a comment header in
+  the saved YAML. A disabled CAS window or marker does not count as shown, the
+  amber per-screen CAS banner shows only when CAS is in use (AER-6547,
+  AER-6553), and the last line states the shipped alert tones and the
+  one-aural-host rule (AER-6910). After a Code-pane apply, the status line
+  names each annunciator tile the device will draw at the fallback level
+  (AER-6540).
+- **A knob editor (G96).** Bind the knob to a screen, choose which
+  instruments it reaches and in what order, and see the order on the canvas.
+- **The button allocator skips every TSBTN key pyEfis binds (AER-6676):**
+  the panel-command keys, and `TSBTN{id}36`..`39` (baro focus and map range,
+  pyEfis #602). A design's first button now gets `TSBTN{id}12`.
+- **Editor fixes.** `change value wrap` keeps its period field through an edit
+  and gains an optional Period input (AER-6708). A checkbox or select toggled
+  away and back restores the option as it was, so unset stays unset (G100,
+  AER-6681).
 - **One aural host per aircraft (DSP1, AER-6686).** In a project with two or
   more devices, the served `main:` block carries a unique `nodeID` and
   `AuralEnabled: true` on one device only (the first created, by default), so
@@ -124,6 +181,19 @@ and the `configurator`. Semver on the Python package; process in
   current one.
 
 ### Packs (packtools)
+- **`WEAKS/K7/EA` is a known source gap, so `procedures-conus` 2613 builds
+  (AER-7311).** CIFP 2613 drops the enroute waypoint but keeps the KAVL
+  I17/L17 transitions that start from it. The two legs ship with NULL
+  coordinates and pyEfis refuses a procedure that has one; nothing is placed
+  at the 2612 position.
+- **A `gnss` pack kind (RAIM1, AER-6755).** The builder turns NAVCEN's YUMA
+  almanac and active NANUs into one JSON pack carrying `pack_meta` as a
+  top-level key. Registered in `packmeta.KINDS`; the publish gate has no gnss
+  checks yet, so `build-pack --upload` refuses it.
+- **The airports schema guard requires `APT_BASE` `ICAO_ID` (AER-6548),**
+  which pyEfis#583 reads into `airports.icao_id`.
+- **`LocalStore` puts are atomic and `read_live` waits out writers mid-put
+  (MANIFEST1, AER-6977).** The thread race test no longer flakes.
 - **Procedure and airway legs keep their fix's ICAO region (FPA5, AER-6550).**
   `airway_legs.fix_region` and `legs.fix_region` hold the leg record's fix
   ICAO code (`K`, `MY`), so same-ident fixes in different regions stay apart.
