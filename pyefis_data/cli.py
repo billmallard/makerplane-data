@@ -32,25 +32,17 @@ from packtools import signing
 
 from .config import Config
 from .core import (Updater, detect_sources, disk_info, list_drives,
-                   EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK)
+                   EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK,
+                   UNVERIFIED)
 
-# makerplane-data production signing key (key id 178caefeabc5afb1).
-# Mirrors keys/minisign.pub in the repo; embedded for runtime independence.
-PUBLIC_KEY = (
-    "untrusted comment: makerplane-data production signing key "
-    "(custody: Bill Mallard; rotatable)\n"
-    "RWQXjK7+q8WvsWtCd+QPQNxO7OcI5XuF1uxY7MGp+R2JidxFSO/20AR4\n"
-)
-
-# The keys this device trusts (CERT16): the current key, then the next one
-# once it exists. A manifest is accepted if a key in this set signed it, so a
-# device that carries the next key survives the rotation to it with no
-# update. Adding or removing a key here is the rotation and revocation
-# procedure in docs/signing_key.md; no next key has been generated yet.
-PUBLIC_KEYS = (PUBLIC_KEY,)
+# The keys this device trusts (CERT16). Defined in packtools.signing so the
+# build side checks the live catalog against the same set (PACKSIG1); the
+# rotation and revocation procedure is docs/signing_key.md.
+PUBLIC_KEY = signing.PUBLIC_KEY
+PUBLIC_KEYS = signing.PUBLIC_KEYS
 
 # statuses that mean "the EFIS should annunciate" — also used for exit codes.
-_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK}
+_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED}
 
 # Exit code for a user-cancelled update (the on-device picker sends SIGTERM
 # when the user taps Cancel on the progress screen). Distinct from the
@@ -166,7 +158,11 @@ def _updater(args, *, override: dict | None = None) -> Updater:
     if src:
         from .core import LocalDirRemote
         remote = LocalDirRemote(Path(src))
-    return Updater(cfg, PUBLIC_KEYS, remote=remote,
+    # --json: stdout carries one JSON document the picker parses, so the
+    # updater's log lines (the offline fallback, a refused catalog) go to
+    # stderr instead of in front of it.
+    log = (lambda m: print(m, file=sys.stderr)) if getattr(args, "json", False) else print
+    return Updater(cfg, PUBLIC_KEYS, remote=remote, log=log,
                    allow_rollback=getattr(args, "allow_rollback", False))
 
 
@@ -181,8 +177,15 @@ def _rollback_dry_run(args) -> bool:
 
 
 def _report_refusal(up) -> bool:
-    """Print why an older manifest was refused (nothing was installed from
-    it) and how to roll back on purpose. True when there was a refusal."""
+    """Print why an older or unverifiable manifest was refused (nothing was
+    installed from it) and, for an older one, how to roll back on purpose.
+    True when there was a refusal."""
+    u = up.unverified
+    if u:
+        print(f"REFUSED: the offered catalog failed its signature check ({u['error']}); "
+              f"nothing installed, current data left untouched, kept the verified "
+              f"catalog generated {u['cached']}.", file=sys.stderr)
+        return True
     r = up.rollback_refused
     if not r:
         return False
@@ -225,6 +228,7 @@ def _status_doc(up, software: dict | None = None) -> dict:
         "worst": worst,
         "any_attention": any(r.status in _ATTENTION for r in rows),
         "rollback_refused": up.rollback_refused,
+        "unverified": up.unverified,
         "packs": [r.as_dict() for r in rows],
         "advisories": adv.report(up.config, up.public_key, up.inventory, software),
         "panel_change": panel_change.report(),
@@ -472,6 +476,11 @@ def cmd_verify(args) -> int:
         m = up.fetch_manifest()
     except Exception as e:
         print(f"INVALID or unreachable: {e}", file=sys.stderr)
+        return 2
+    if up.unverified:
+        # fetch_manifest kept the verified cache; the offered one is bad.
+        print(f"INVALID: {up.unverified['error']} (the cached catalog "
+              f"{up.unverified['cached']} still verifies)", file=sys.stderr)
         return 2
     print(f"OK  signature valid; {len(m.packs)} pack(s); generated {m.generated}")
     return 0
