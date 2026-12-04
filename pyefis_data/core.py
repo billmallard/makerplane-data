@@ -46,6 +46,7 @@ EXPIRED = "EXPIRED"
 MISSING = "MISSING"
 UNKNOWN = "unknown"
 ROLLBACK = "CATALOG REFUSED"     # an older signed manifest was offered and refused
+UNVERIFIED = "CATALOG UNVERIFIED"  # the offered manifest failed its signature check
 
 # kind -> (subdirectory under root, canonical filename pyEfis opens)
 SQLITE_KINDS: dict[str, tuple[str, str]] = {
@@ -121,12 +122,15 @@ KIND_LABELS = {
 SEVERITY = {
     CURRENT: "none", STAGED: "none",
     EXPIRES: "white", MISSING: "white", UNKNOWN: "white", ROLLBACK: "white",
+    UNVERIFIED: "white",
     UPDATE: "amber", EXPIRED: "amber",
 }
 
 
-class VerificationError(Exception):
-    """Signature or sha256 mismatch — caller must not install."""
+class VerificationError(ValueError):
+    """Signature or sha256 mismatch — caller must not install. A ValueError
+    because that is what ``signing.verify`` raised before ``_verify`` mapped
+    every failure to this (PACKSIG1)."""
 
 
 # --------------------------------------------------------------------------
@@ -419,6 +423,9 @@ class Updater:
         # {"offered", "cached"} generated stamps when the last fetch refused
         # an older manifest; None otherwise.
         self.rollback_refused: dict | None = None
+        # {"error", "cached"} when the last fetch got a manifest that failed
+        # its signature and fell back to the verified cache; None otherwise.
+        self.unverified: dict | None = None
 
     def _emit(self, ev: dict) -> None:
         if self.progress:
@@ -450,7 +457,14 @@ class Updater:
 
     # --- manifest fetch + verify ---
     def _verify(self, raw: bytes, sig: str) -> str:
-        return signing.verify(raw, sig, self.public_key)  # raises on any problem
+        """``signing.verify`` with every failure as ``VerificationError``: it
+        raises ``ValueError`` (malformed, untrusted key) or PyNaCl's
+        ``BadSignatureError``, and a caller that catches only one of them
+        must never read the other as "offline" (PACKSIG1)."""
+        try:
+            return signing.verify(raw, sig, self.public_key)
+        except Exception as e:
+            raise VerificationError(f"manifest signature: {str(e) or type(e).__name__}") from e
 
     def fetch_manifest(self, remote=None) -> Manifest:
         """Fetch + verify the manifest. Falls back to the last good cache when
@@ -469,15 +483,25 @@ class Updater:
         is refused (CERT3): the cached manifest is returned instead and
         ``rollback_refused`` records both stamps, so ``update`` installs
         nothing and ``status`` reports it. ``allow_rollback`` accepts it.
+
+        A fetched manifest that fails its signature (tampered, or signed by a
+        key outside the trusted set) is not offline either (PACKSIG1). With
+        a verified cache the cache is returned and ``unverified`` records
+        why, so ``update`` installs nothing, ``status`` shows a CATALOG
+        UNVERIFIED row and ``verify`` fails; with none it raises.
         """
         remote = remote or self.remote
         cache = self.config.root / "manifest.json"
         cache_sig = self.config.root / "manifest.json.minisig"
         self.rollback_refused = None
+        self.unverified = None
         try:
             raw = remote.get_bytes(self.config.manifest_url)
             sig = remote.get_bytes(self.config.sig_url).decode("ascii")
-            self._verify(raw, sig)                       # before trust/cache
+            try:
+                self._verify(raw, sig)                   # before trust/cache
+            except VerificationError as e:
+                return self._unverified_fallback(e, cache, cache_sig)
             m = self._loaded(raw)                         # before caching
             newer = self._newer_cache(m, cache, cache_sig)
             if newer is not None:
@@ -504,6 +528,24 @@ class Updater:
                 self.log(f"offline: using cached manifest ({type(e).__name__})")
                 return self._loaded(raw)
             raise
+
+    def _unverified_fallback(self, err: VerificationError, cache: Path,
+                             cache_sig: Path) -> Manifest:
+        """The offered manifest failed its signature: keep the verified
+        cache, say so, and record it; with no usable cache, raise ``err``."""
+        if not (cache.exists() and cache_sig.exists()):
+            raise err
+        raw = cache.read_bytes()
+        try:
+            self._verify(raw, cache_sig.read_text("ascii"))
+        except VerificationError:
+            raise err from None
+        m = self._loaded(raw)
+        self.unverified = {"error": str(err), "cached": m.generated}
+        self.log(f"catalog: REFUSED the offered manifest ({err}); nothing "
+                 f"installed from it, kept the verified cached catalog "
+                 f"{m.generated}")
+        return m
 
     def _newer_cache(self, m: Manifest, cache: Path, cache_sig: Path):
         """(raw, generated) of the cached manifest when it verifies and is
@@ -547,6 +589,21 @@ class Updater:
                           f"older catalog {r['offered']} refused; kept {r['cached']}",
                           name="Catalog")
 
+    def _unverified_row(self) -> PackStatus:
+        u = self.unverified
+        return PackStatus("catalog", UNVERIFIED,
+                          f"offered catalog failed its signature ({u['error']}); "
+                          f"kept {u['cached']}", name="Catalog")
+
+    def _catalog_rows(self) -> list[PackStatus]:
+        """The catalog's own attention rows, ahead of the pack rows."""
+        rows = []
+        if self.unverified:
+            rows.append(self._unverified_row())
+        if self.rollback_refused:
+            rows.append(self._rollback_row())
+        return rows
+
     def _loaded(self, raw: bytes) -> Manifest:
         m = Manifest.from_bytes(raw, lenient=True)
         if m.dropped_kinds:
@@ -583,9 +640,7 @@ class Updater:
     def status(self) -> list[PackStatus]:
         m = self.fetch_manifest()
         rows = [self._status_for(m, pid) for pid in self._tracked_ids(m)]
-        if self.rollback_refused:
-            rows.insert(0, self._rollback_row())
-        return rows
+        return self._catalog_rows() + rows
 
     def _status_for(self, m: Manifest, pid: str) -> PackStatus:
         entries = m.for_id(pid)
@@ -895,8 +950,8 @@ class Updater:
         remote = remote or self.remote
         m = self.fetch_manifest(remote)
         self.errors = []
-        if self.rollback_refused:
-            return [self._rollback_row()]     # install nothing from a replay
+        if self.rollback_refused or self.unverified:
+            return self._catalog_rows()       # install nothing: a replay, or unverified
         results: list[PackStatus] = []
         tracked = self._tracked_ids(m)
         # Reconcile: drop installed packs no longer selected, so the drive

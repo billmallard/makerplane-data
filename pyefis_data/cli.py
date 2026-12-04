@@ -32,7 +32,8 @@ from packtools import signing
 
 from .config import Config
 from .core import (Updater, detect_sources, disk_info, list_drives,
-                   EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK)
+                   EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK,
+                   UNVERIFIED)
 
 # The keys this device trusts (CERT16). Defined in packtools.signing so the
 # build side checks the live catalog against the same set (PACKSIG1); the
@@ -41,7 +42,7 @@ PUBLIC_KEY = signing.PUBLIC_KEY
 PUBLIC_KEYS = signing.PUBLIC_KEYS
 
 # statuses that mean "the EFIS should annunciate" — also used for exit codes.
-_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK}
+_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED}
 
 # Exit code for a user-cancelled update (the on-device picker sends SIGTERM
 # when the user taps Cancel on the progress screen). Distinct from the
@@ -176,8 +177,15 @@ def _rollback_dry_run(args) -> bool:
 
 
 def _report_refusal(up) -> bool:
-    """Print why an older manifest was refused (nothing was installed from
-    it) and how to roll back on purpose. True when there was a refusal."""
+    """Print why an older or unverifiable manifest was refused (nothing was
+    installed from it) and, for an older one, how to roll back on purpose.
+    True when there was a refusal."""
+    u = up.unverified
+    if u:
+        print(f"REFUSED: the offered catalog failed its signature check ({u['error']}); "
+              f"nothing installed, current data left untouched, kept the verified "
+              f"catalog generated {u['cached']}.", file=sys.stderr)
+        return True
     r = up.rollback_refused
     if not r:
         return False
@@ -220,6 +228,7 @@ def _status_doc(up, software: dict | None = None) -> dict:
         "worst": worst,
         "any_attention": any(r.status in _ATTENTION for r in rows),
         "rollback_refused": up.rollback_refused,
+        "unverified": up.unverified,
         "packs": [r.as_dict() for r in rows],
         "advisories": adv.report(up.config, up.public_key, up.inventory, software),
         "panel_change": panel_change.report(),
@@ -467,6 +476,11 @@ def cmd_verify(args) -> int:
         m = up.fetch_manifest()
     except Exception as e:
         print(f"INVALID or unreachable: {e}", file=sys.stderr)
+        return 2
+    if up.unverified:
+        # fetch_manifest kept the verified cache; the offered one is bad.
+        print(f"INVALID: {up.unverified['error']} (the cached catalog "
+              f"{up.unverified['cached']} still verifies)", file=sys.stderr)
         return 2
     print(f"OK  signature valid; {len(m.packs)} pack(s); generated {m.generated}")
     return 0

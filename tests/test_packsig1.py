@@ -41,6 +41,93 @@ def keys():
     return tuple(signing.generate_keypair() for _ in range(3))
 
 
+# --- device: an unverifiable catalog is its own status, not "offline" -------
+
+def _tampered(remote_dir, sk, _out_sk):
+    """LATER, signed by a trusted key, then edited after signing."""
+    _sign_manifest_dir(remote_dir.parent, LATER, sk)
+    m = remote_dir / "manifest.json"
+    m.write_bytes(m.read_bytes().replace(b"2026-06-20", b"2026-06-21"))
+
+
+def _untrusted(remote_dir, _sk, out_sk):
+    """LATER, validly signed by a key the device does not trust."""
+    _sign_manifest_dir(remote_dir.parent, LATER, out_sk)
+
+
+BAD = [pytest.param(_tampered, id="tampered"), pytest.param(_untrusted, id="untrusted-key")]
+
+
+def _device(tmp_path, keys, make_bad):
+    """A device that cached a verified NEWER, now served a LATER catalog
+    that does not verify."""
+    (sk, pub), _nxt, (out_sk, _) = keys
+    remote_dir = _sign_manifest_dir(tmp_path, NEWER, sk)
+    cfg = Config(base_url=ORIGIN, root=tmp_path / "pi", packs=("navdata-conus",))
+    up = Updater(cfg, pub, remote=LocalDirRemote(remote_dir), today=TODAY,
+                 log=lambda *a: None)
+    up.fetch_manifest()
+    cached = (tmp_path / "pi" / "manifest.json").read_bytes()
+    make_bad(remote_dir, sk, out_sk)
+    return up, pub, remote_dir, cached
+
+
+@pytest.mark.parametrize("make_bad", BAD)
+def test_status_shows_an_unverified_catalog_row(tmp_path, keys, make_bad):
+    up, _pub, _dir, cached = _device(tmp_path, keys, make_bad)
+    rows = up.status()
+    assert rows[0].pack_id == "catalog"
+    assert rows[0].status == "CATALOG UNVERIFIED"
+    assert rows[0].status in cli._ATTENTION
+    assert NEWER["generated"] in rows[0].detail          # names the kept catalog
+    assert (tmp_path / "pi" / "manifest.json").read_bytes() == cached   # never cached
+
+
+@pytest.mark.parametrize("make_bad", BAD)
+def test_update_installs_nothing_from_an_unverified_catalog(tmp_path, keys, make_bad):
+    up, _pub, _dir, cached = _device(tmp_path, keys, make_bad)
+    rows = up.update()
+    assert [(r.pack_id, r.status) for r in rows] == [("catalog", "CATALOG UNVERIFIED")]
+    assert not (tmp_path / "pi" / "navdata").exists()
+    assert (tmp_path / "pi" / "manifest.json").read_bytes() == cached
+
+
+@pytest.mark.parametrize("make_bad", BAD)
+def test_cli_verify_and_status_report_an_unverified_catalog(tmp_path, keys, make_bad,
+                                                           monkeypatch, capsys):
+    _up, pub, remote_dir, _cached = _device(tmp_path, keys, make_bad)
+    monkeypatch.setattr(cli, "PUBLIC_KEYS", (pub,))
+    monkeypatch.setattr(core, "HttpRemote", lambda: LocalDirRemote(remote_dir))
+    monkeypatch.setattr(cli, "Updater", partial(Updater, today=TODAY))
+    base = ["--base-url", ORIGIN, "--root", str(tmp_path / "pi")]
+    assert cli.main(base + ["verify"]) == 2
+    capsys.readouterr()
+    assert cli.main(base + ["status", "--json"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["any_attention"] is True
+    assert doc["packs"][0]["status"] == "CATALOG UNVERIFIED"
+    assert doc["unverified"]["cached"] == NEWER["generated"]
+    assert cli.main(base + ["update"]) == 2
+
+
+def test_offline_is_still_offline(tmp_path, keys):
+    """A transport failure still falls back to the cache with no row."""
+    up, *_ = _device(tmp_path, keys, lambda d, sk, out: (d / "manifest.json").unlink())
+    assert up.fetch_manifest().generated == NEWER["generated"]
+    assert up.unverified is None
+    assert all(r.pack_id != "catalog" for r in up.status())
+
+
+def test_unverified_with_no_cache_still_raises(tmp_path, keys):
+    (_sk, pub), _nxt, (out_sk, _) = keys
+    remote_dir = _sign_manifest_dir(tmp_path, NEWER, out_sk)
+    cfg = Config(base_url=ORIGIN, root=tmp_path / "pi", packs=("navdata-conus",))
+    up = Updater(cfg, pub, remote=LocalDirRemote(remote_dir), today=TODAY)
+    with pytest.raises(core.VerificationError, match="does not match any trusted"):
+        up.fetch_manifest()
+    assert not (tmp_path / "pi" / "manifest.json").exists()
+
+
 # --- build side: writers accept the trusted set across a cutover ------------
 
 @pytest.fixture
