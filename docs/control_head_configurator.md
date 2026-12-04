@@ -2,9 +2,13 @@
 
 # The Tessera control head in the configurator (design brief)
 
-Status: **WAITING ON BILL** (the decisions in section 11). Written 2026-12-03
-as TESS8 (makerplane-data#280, board AER-7224). No code. The code items in
-section 12 are drafts, each still waiting on its own promotion.
+Status: **DECIDED, two sub-choices open** (Bill, 2026-12-04, on AER-7224,
+card f40a2d8d). D2-D7 were accepted as recommended. D1 changed to up to two
+heads per device (section 5), and Bill asked for a new item: the gear toggles
+the menu (section 10). D8 and D9 come from the two-head change and wait on
+him. Written 2026-12-03 as TESS8 (makerplane-data#280, board AER-7224). No
+code. The code items in section 12 are drafts, each still waiting on its own
+promotion.
 
 The backlog row named `makerplane/briefs/control_head_configurator.md` as the
 home. That directory is in maos-workspace, outside this repo's write
@@ -18,7 +22,8 @@ comes with the buttons we specify.
 
 Ground truth was read on these heads, 2026-12-03:
 fix-gateway `dev` `71a2153`, pyEfis `dev` `69ffd95`, makerplane-data `dev`
-`301da7f`.
+`301da7f`. The two-head and gear-toggle sections were read again on
+2026-12-04: fix-gateway `dev` `c0e1970`, pyEfis `dev` `96d2df1`.
 
 ## 1. What exists today
 
@@ -208,38 +213,118 @@ of the display the head drives, which the configurator already assigns per
 device (DSP1). The shipped pages hard-code node 1 (`TSBTN132`), so on a
 two-display project today the head can only drive node 1.
 
-## 5. What the configurator stores
+## 5. What the configurator stores, and two heads on one device
 
-Per device that runs fix-gateway with a head (one head per device; decision D1):
+### 5.1 The stored shape
+
+Per device that runs fix-gateway: a list of **at most two** heads (D1, Bill,
+2026-12-04). One head is the default; a device with no head has an empty
+list. The editor refuses a third, and config-pull's dry run refuses one too,
+so a hand-edited config cannot slip a third past the editor.
 
 ```yaml
-control_head:
-  kind: tessera            # the only kind today
-  drives_node: 1           # the display whose TSBTN keys it pulses
-  rail: [keys, map, autopilot, fpl]   # module ids, first is always keys
-  keys_page:
-    name: KEYS
-    focus: baro-focus      # a catalogue name, resolved to TSBTN<node>36
-    keys:
-      - {id: 1, label: BARO, show: BARO, format: "{:.2f}", press: baro-focus}
-      - {id: 2, label: BARO, text: "-", press: baro-down}
+control_heads:              # 0, 1 or 2 entries
+  - role: pilot             # pilot | copilot; a label, shown in the editor
+    port: /dev/serial/by-id/usb-Espressif_..._A1B2C3-if00   # unique per head
+    mounting: console       # console | panel (section 9)
+    drives_node: 1          # the display whose TSBTN keys it pulses
+    rail_focus: true        # a rail tap moves pyEfis's knob (D9)
+    rail: [keys, map, autopilot, fpl]   # module ids; the first is always keys
+    keys_page:
+      name: KEYS
+      focus: baro-focus     # a catalogue name, resolved to TSBTN<node>36
+      keys:
+        - {id: 1, label: BARO, show: BARO, format: "{:.2f}", press: baro-focus}
+        - {id: 2, label: BARO, text: "-", press: baro-down}
+  - role: copilot
+    port: /dev/serial/by-id/usb-Espressif_..._D4E5F6-if00
+    mounting: console
+    drives_node: 1
+    rail_focus: false
+    rail: [keys, map, fpl]
+    keys_page: {...}        # its own page (D8)
 ```
 
 Catalogue names, not raw `TSBTN` keys: the node is resolved when the config is
 served, so moving a head to another display is one field.
+
+**Ports are by-id paths, and they must differ.** Two identical boards on one
+hub enumerate as `ttyACM0` and `ttyACM1` in whatever order USB finds them, so
+a `ttyACM` path can swap the pilot's and co-pilot's pages after a reboot. The
+`/dev/serial/by-id/` name carries the board's USB serial number and does not
+swap. The editor asks for the by-id path, refuses two heads on one port, and
+warns on a bare `ttyACM` path. Each board is identified on the bench once, by
+unplugging one and watching which by-id name goes. Power: TESS2P measured one
+board within the Pi's USB budget only with the 5 A supply. Two boards on one
+hub need a powered hub, and the editor says so when a second head is added.
+
+### 5.2 One free page or two (D8)
+
+**Recommendation: each head has its own free page**, and the editor offers
+"start from the other head's page" as a one-time copy, not a link. The
+reasons:
+
+- The two seats want different things. On a side-by-side airplane the pilot's
+  head carries what the pilot flies (heading bug, baro, autopilot), and the
+  co-pilot's carries what is shared out (map, flight plan, later the radios).
+  One shared page forces both into one compromise.
+- A link has a quiet failure: editing the pilot's page changes the
+  co-pilot's, and the co-pilot learns it in flight. A copy changes nothing
+  that was not edited.
+- The cost is small. The stored shape above already holds a page per head,
+  and the adjacency guard (section 3.2) runs per head, against that head's
+  own mounting.
+
+The alternative, one page shared by both heads, makes a builder's job one
+page shorter, and suits a builder who wants identical heads. With a copy
+command, that builder copies once and gets the same result.
+
+### 5.3 Two plugin instances: what they share, and the guards
+
+On fix-gateway, a second head is a second connection entry with `module:
+fixgw.plugins.tessera`, its own name (say `tessera2`), its own `load:` flag
+and its own port and pages. fix-gateway already builds one plugin object per
+connection entry (`server.py` `load_plugin`, `plugins[name] = ...Plugin(name,
+...)`), so nothing new is needed to load two. They do share one Python module,
+one FIX database and one pyEfis. Each thing they could fight over:
+
+| Shared thing | What happens with two heads | Guard |
+|---|---|---|
+| Each head's page, rail and link state | Held per instance (`MainThread`: the shown page, the accepted layout, the boot id). Nothing is shared. | none needed |
+| `SYSMENU` (key 18 on every page) | Both heads pulse it. pyEfis acts on the rising edge, so one tap on either head is one edge. With the toggle (section 10), a tap on the second head closes a menu the first head opened, as Bill asked, with no extra code. Two taps whose pulses interleave (A true, B true, A false, B false) make a single edge, so they act as one tap. | **pulse lock** (below), so two taps are two taps |
+| Pulse keys (`TSBTN...`) | The same: interleaved pulses from two heads merge into one edge, and one press is lost. For a step (BARO +) that is a missing step the pilot sees. For a cycle key (CDI SRC, DECLUTTER) the result depends on timing. | **pulse lock** |
+| `APCMD` + `APCMDSEQ` | `autopilot.request_writes` reads the counter and writes counter + 1. Two heads pressing at once can both read N and both write N + 1. The source then sees one request, carrying whichever `APCMD` landed last. That is the gap AER-7036 recorded between the head and pyEfis, now inside one process. | **request lock**: the read and both writes under one module-level lock, shared by every instance. The head-to-glass race (AER-7036) stays as it is |
+| pyEfis's knob focus | A rail tap pulses the page's `focus` key, which moves the one knob pyEfis has. The co-pilot opening their map page would take the knob from the heading bug the pilot is turning. | **`rail_focus` per head** (D9): on for the pilot head, off for the co-pilot head. An explicit key press that focuses (HDG SEL) still focuses on either head |
+| `APMSG` banner, the UTC clock | Each head shows them. Nothing is written. | none needed |
+| The key-writer register | Both instances are the module `tessera`, already listed as a writer of `APCMD` and `APCMDSEQ`. A second instance is not a new writer class. | none needed |
+
+The **pulse lock** is one module-level lock that each instance holds from its
+pulse's true until its false, so the two pulses reach the bus one after the
+other and pyEfis sees two edges. The pulse is two database writes, so the lock
+is held for microseconds and never across the serial link. The **request
+lock** is the same lock or a second one: AVIONICS's call.
+
+Keys that need a per-head guard, then: key 18 and every pulse key (the pulse
+lock), the autopilot mode keys (the request lock), and the rail's focus (the
+`rail_focus` option). The editor's part is the `rail_focus` default and a
+warning when both heads have it on.
 
 ## 6. Delivery: the config pack and config-pull
 
 The path exists; it does not know the head. Proposed, following ACINI1
 exactly:
 
-1. `/device/config` serves the head in the `fixgw:` block: the free page as a
-   YAML file and the rail as a page list, each with a sha256, as `aircraft_ini`
-   is served today.
-2. config-pull checks the hashes and stages the files as `tessera/managed_keys.yaml`
-   and a managed page list, beside the device's own `connections/tessera.yaml`,
-   which it never edits. The locked modules are referenced by their shipped
-   file names; nothing of theirs is written.
+1. `/device/config` serves each head in the `fixgw:` block: its free page as
+   a YAML file and its rail as a page list, each with a sha256, as
+   `aircraft_ini` is served today.
+2. config-pull checks the hashes and stages the files per head, as
+   `tessera/managed_keys_1.yaml` and `tessera/managed_keys_2.yaml` with a
+   managed page list each, beside the device's own `connections/tessera.yaml`,
+   which it never edits. The second head's connection entry (`tessera2`, its
+   port, its `load:` flag and its include in `default.yaml`) is written by
+   config-pull as a managed file, and removed if the served config drops the
+   second head. The locked modules are referenced by their shipped file names;
+   nothing of theirs is written.
 3. **Only in maintenance mode** (a change to what fix-gateway reads, Bill's
    ruling on AER-5973): dry-run the staged pages through the plugin's own
    `Page` loader and the device's database, as the plugin's start check does,
@@ -317,7 +402,7 @@ mechanism (hand and target sharing one support) is the same one. The
 legibility figures in section 3.3 favour the console too: close is the only
 distance at which the values pass 16 arcmin.
 
-The configurator's part: the device's head settings carry a **mounting**
+The configurator's part: each head carries a **mounting**
 field (console or panel), shown in the preview, and the adjacency guard of
 section 3.2 is a refusal for a panel mount and a warning for a console mount
 (decision D4).
@@ -335,13 +420,38 @@ and a button on the same key interact ("a button on a bound key leaves the key
 to its binding", `databindings/default.yaml`) decides whether it misfires.
 Drafted as code item 6.
 
+**The gear toggles the menu** (Bill, 2026-12-04). One tap on key 18 opens the
+system menu; a second tap closes it if it is open. Bill expects the gear to be
+hit by accident a lot, so the undo must be one tap. With two heads, the
+second head's gear closes a menu the first head opened.
+
+Today pyEfis does the opposite on purpose. `system_menu.py` `on_key` opens on
+the rising edge of `SYSMENU` and ignores a rising edge while the menu shows:
+"a press while the menu is open does nothing, so nothing on the bus can keep the
+overlay up" (Safety and Compliance's conditions on hazard row MNU-1). The toggle
+keeps what that condition protects: a close can only shorten the menu, never
+keep it up, and a key held true still makes no new edge. But it changes what a
+bus writer can do (it can now close the menu), so Safety and Compliance should
+see the change against MNU-1 before it merges.
+
+The change is in pyEfis: a rising edge while the menu shows calls
+`close_menu()`. fix-gateway needs nothing for one head, because the plugin
+already pulses `SYSMENU` true then false on every tap. For two heads it needs
+the pulse lock of section 5.3, without which two near-simultaneous taps make
+one edge. A second tap only closes the **menu overlay**. If the pilot has
+already gone from the menu to Data Status or About, the menu is closed, and
+the gear opens it again. Those screens keep their own Back. That reading is
+the recommendation, and it is the one place the behaviour could have gone
+the other way. Drafted as code item 8.
+
 ## 11. Decisions for Bill
 
-Each with a recommendation.
+Bill ruled on D1-D7 on 2026-12-04 (card f40a2d8d on AER-7224): D2-D7 as
+recommended, D1 changed. D8 and D9 are new and still his.
 
-- **D1. One head per device?** Recommend yes. The plugin drives one serial
-  port, and two heads on one fix-gateway would need a second plugin instance
-  with its own pages.
+- **D1. Up to two heads per device** (Bill: changed from one). A pilot head
+  and a co-pilot head on one Pi through a USB hub, most likely on smaller VFR
+  airplanes. One head is the default, and a third is refused (section 5).
 - **D2. The free Keys page is always first** (grid button, swipe right).
   Recommend yes. A builder who wants no free page gets a Keys page holding only
   the gear; the swipe always lands somewhere predictable.
@@ -360,6 +470,13 @@ Each with a recommendation.
 - **D7. Locked modules are locked**: Map, Autopilot, Flight Plan, Radios, and
   the gear on key 18, edited only as rail entries. Recommend yes. The issue
   proposed exactly this split; it is here so the answer is on the record.
+- **D8. Each head has its own free page** (section 5.2), with a one-time
+  copy from the other head. Recommend yes. The alternative is one page shared
+  by both.
+- **D9. Only the pilot head moves pyEfis's knob on a rail tap**
+  (`rail_focus`, section 5.3). Recommend yes. An explicit focus key still
+  works on both heads. The alternative is that both heads move it, and the
+  last tap wins.
 
 ## 12. Code items, drafted
 
@@ -367,16 +484,19 @@ None is promoted by this brief. Sizes are estimates.
 
 | # | Item | Repo / owner | Size | Depends on |
 |---|---|---|---|---|
-| 1 | **Head settings and page model in the editor**: the device's `control_head` (kind, driven node, mounting, rail), the free-page grid editor, the page validator twin with oracle fixtures from `page.py`, the section 3 guards. | makerplane-data / AVIONICS-DATA | M | D1-D4, D7; item 2's catalogue |
+| 1 | **Head settings and page model in the editor**: the device's `control_heads` list (at most two; per head the role, by-id port, mounting, driven node, `rail_focus` and rail), a free-page grid editor per head with the copy command, the page validator twin with oracle fixtures from `page.py`, and the section 3 guards run per head. | makerplane-data / AVIONICS-DATA | M | D1-D4, D7-D9; item 2's catalogue; item 9 for `rail_focus` |
 | 2 | **The plugin takes managed pages and enforces the free-page allowlist**: a managed page list beside the shipped one, user pages limited to the section 4 writes at load, and the module and pulse catalogue published as a data file the configurator reads. | fix-gateway / AVIONICS | S | D3 |
-| 3 | **Delivery**: `/device/config` serves the head's files with hashes; config-pull stages them, dry-runs them through the plugin's own loader in maintenance mode, installs, restarts and rolls back (section 6). | makerplane-data / AVIONICS-DATA | M | items 1, 2 |
+| 3 | **Delivery**: `/device/config` serves each head's files with hashes; config-pull stages them, writes the second head's managed connection entry, dry-runs everything through the plugin's own loader in maintenance mode (refusing a third head), installs, restarts and rolls back (section 6). | makerplane-data / AVIONICS-DATA | M | items 1, 2, 9 |
 | 4 | **Renderer spike**: `render_screens` to WASM; the four shipped pages match the native PNGs. | makerplane-data / AVIONICS-DATA | S | D5 |
 | 5 | **Autopilot modes in the aircraft profile**: the field, `autopilot_panel`'s `buttons` default from it, the head's blank tiles. | makerplane-data, with a small pyEfis/fix-gateway part / AVIONICS-DATA + AVIONICS | S each side | D6 |
 | 6 | **Defect: switch-button slots collide with bound TSBTN slots** (section 10). Reproduce on a two-screen managed panel, then move the switch buttons clear of pyEfis's bound range, with a test that fails first. | makerplane-data / AVIONICS-DATA | S | none |
 | 7 | **The head's brightness follows the panel dimmer** (CAP-1108). The plugin sends brightness; whether the firmware takes it over the protocol decides whether a firmware change is needed. | fix-gateway / AVIONICS (firmware through Bill) | S | none |
+| 8 | **The gear toggles the system menu** (section 10, Bill 2026-12-04): a rising edge of `SYSMENU` while the menu shows closes it. A test drives two pulses and sees open then closed, and one drives a held-true key and sees no second change. The MNU-1 conditions are checked with Safety and Compliance. | pyEfis / AVIONICS | S | none (for two heads, item 9's pulse lock) |
+| 9 | **Two Tessera instances on one fix-gateway** (section 5.3): a module-level lock around each pulse and around the `APCMD`/`APCMDSEQ` read and bump; a `rail_focus` option (default on); a second shipped connection entry, off by default, as the pattern. A test runs two scripted panels on two ptys and presses both at once: two pulses give two edges, and two mode presses give two counter steps. | fix-gateway / AVIONICS | S | D9 |
 
 Item 6 is a defect with a file and line and could take the fast lane once
-reproduced. The others carry decisions that are Bill's.
+reproduced. Item 8 is Bill's own request, so it needs no further decision. It
+does need the MNU-1 check. Items 1, 3 and 9 wait on D8 and D9.
 
 ## 13. What this brief did not verify
 
@@ -387,7 +507,10 @@ reproduced. The others carry decisions that are Bill's.
   document.
 - **The eye distance** of a console-mounted head is not measured; 500 and
   650 mm bracket it.
-- **Section 10** is read from the code and not reproduced.
+- **Section 10's slot collision** is read from the code and not reproduced.
+- **Two heads** are designed from the code, not run. Nobody has put two boards
+  on one hub, so the by-id names, the hub's power, and two instances' link
+  timing are all unmeasured.
 - **The WASM renderer** is a plan; nobody has built it.
 - **Glove touch, sunlight, and press-to-glass latency** on the real panel are
   still open from TESS2 and are not this brief's to close.
