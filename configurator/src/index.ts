@@ -3,6 +3,7 @@
 // configuration manager. See ../../docs/system_designer.md.
 
 import { Hono, type Context } from "hono";
+import yaml from "js-yaml";
 
 import {
   activateAircraftProfileVersion,
@@ -24,17 +25,22 @@ import {
   listDevices,
   listProjects,
   nextConfigVersion,
+  projectDeviceRoles,
   saveAircraftProfile,
   setClaimCode,
+  setDeviceRoles,
   touchLastPull,
 } from "./db";
 import { checkAircraftProfilePut } from "./aircraft_profile";
 import { orphanedBy } from "./aircraft_refs";
-import { AIRCRAFT_REFS, refItems, retiredLabels } from "../public/aircraft_refs.js";
+import { FALLBACK_REFS, refItems, refsFromSchema, retiredLabels, type RefTable } from "../public/aircraft_refs.js";
 import { claimCode, randomToken, sha256B64url } from "./crypto";
 import { deviceFixgw, devicePreferences, serveDeviceConfig } from "./device_prefs";
+import { effectiveRoles, MAX_NODE, servedRoles } from "./device_roles";
 import { emailRequest, emailVerify } from "./email";
 import { googleCallback, googleStart } from "./google";
+import { checkDescriptions, describedTypesIn, descriptionsKey, parseStoredDescriptions } from "./instrument_descriptions";
+import DESCRIPTION_SCHEMA from "../public/instrument_description.schema.json";
 import { endSession, requireUser } from "./session";
 import type { Env } from "./types";
 
@@ -93,8 +99,11 @@ app.get("/api/projects/:id", async (c) => {
   const projectId = Number(c.req.param("id"));
   const project = await getProject(c.env.DB, userId, projectId);
   if (!project) return c.json({ error: "not found" }, 404);
-  const devices = await listDevices(c.env.DB, userId, projectId);
-  return c.json({ project, devices });
+  const devices = (await listDevices(c.env.DB, userId, projectId)) as Record<string, unknown>[];
+  // Each device's effective display roles (DSP1), so the dashboard shows the
+  // node and the tone switch the device is served.
+  const roles = effectiveRoles(await projectDeviceRoles(c.env.DB, projectId));
+  return c.json({ project, devices: devices.map((d) => ({ ...d, roles: roles.get(Number(d["id"])) })) });
 });
 
 // --- aircraft parameter profile (docs/canfix_configurator.md Phase A) ------
@@ -154,12 +163,13 @@ app.post("/api/projects/:id/aircraft/orphans", async (c) => {
   const active = await getAircraftProfile(c.env.DB, userId, projectId);
   const before = active ? active["json"] : null;
   const panels = [];
+  const refs = await schemaRefs(c.env);
   for (const d of (await listDevices(c.env.DB, userId, projectId)) as Record<string, unknown>[]) {
     const latest = await latestConfig(c.env.DB, userId, Number(d["id"]));
     if (!latest) continue;
     const obj = await c.env.CONFIGS.get(String(latest["yaml_r2_key"]));
     if (!obj) continue;
-    const gauges = orphanedBy(await obj.text(), before, candidate);
+    const gauges = orphanedBy(await obj.text(), before, candidate, refs);
     if (gauges.length)
       panels.push({ device_id: d["id"], device: d["name"], version: latest["version"], gauges });
   }
@@ -168,16 +178,65 @@ app.post("/api/projects/:id/aircraft/orphans", async (c) => {
 
 // --- aircraft references (docs/fuel_provider_model.md section 5, F3) -------
 
-const REF_SOURCES = new Set(Object.values(AIRCRAFT_REFS).map((r) => r.source));
+// The reference table is read off the schema.json this environment serves
+// the editor (refsFromSchema), so the served config, the download and the
+// preview agree and a new pyEfis type with a tank option needs no edit here.
+// Cached per isolate for SCHEMA_REFS_TTL_MS; a schema that is missing or does
+// not parse serves FALLBACK_REFS, which is what was served before (INS4).
+const SCHEMA_REFS_TTL_MS = 60_000;
+let schemaRefsCache: { env: string; at: number; refs: RefTable } | null = null;
+
+async function schemaRefs(env: Env["Bindings"]): Promise<RefTable> {
+  const now = Date.now();
+  const which = env.ENV || "prod";
+  if (schemaRefsCache && schemaRefsCache.env === which && now - schemaRefsCache.at < SCHEMA_REFS_TTL_MS)
+    return schemaRefsCache.refs;
+  let refs: RefTable | null = null;
+  try {
+    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
+    if (obj) refs = refsFromSchema(JSON.parse(await obj.text()));
+  } catch { refs = null; }
+  schemaRefsCache = { env: which, at: now, refs: refs || FALLBACK_REFS };
+  return schemaRefsCache.refs;
+}
+
+// The shipped instrument type names (the served schema's `instruments`), which
+// a description's type may not shadow (rule B9). Cached like the references;
+// null when the schema cannot be read, and then a description is not accepted.
+let shippedTypesCache: { env: string; at: number; types: string[] | null } | null = null;
+
+async function shippedTypes(env: Env["Bindings"]): Promise<string[] | null> {
+  const now = Date.now();
+  const which = env.ENV || "prod";
+  if (shippedTypesCache && shippedTypesCache.env === which && now - shippedTypesCache.at < SCHEMA_REFS_TTL_MS)
+    return shippedTypesCache.types;
+  let types: string[] | null = null;
+  try {
+    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
+    const inst = obj ? (JSON.parse(await obj.text()) as { instruments?: unknown }).instruments : null;
+    if (inst && typeof inst === "object") types = Object.keys(inst);
+  } catch { types = null; }
+  shippedTypesCache = { env: which, at: now, types };
+  return types;
+}
+
+// The instrument descriptions stored with a saved panel version (INS11), {}
+// for a version saved without any.
+async function storedDescriptions(env: Env["Bindings"], yamlKey: string): Promise<Record<string, string>> {
+  const obj = await env.CONFIGS.get(descriptionsKey(yamlKey));
+  return parseStoredDescriptions(obj ? await obj.text() : null);
+}
+
+const refSources = (refs: RefTable) => new Set(Object.values(refs).map((r) => r.source));
 
 // The last label of every id the active profile no longer has, across every
 // reference source: what an orphaned gauge keeps as its name.
 async function retiredForProject(
-  db: D1Database, projectId: number, profile: unknown,
+  db: D1Database, projectId: number, profile: unknown, refs: RefTable,
 ): Promise<Record<string, string>> {
   const history = await aircraftProfileHistory(db, projectId);
   const out: Record<string, string> = {};
-  for (const source of REF_SOURCES) Object.assign(out, retiredLabels(history, source, profile));
+  for (const source of refSources(refs)) Object.assign(out, retiredLabels(history, source, profile));
   return out;
 }
 
@@ -186,8 +245,9 @@ async function retiredForProject(
 // of each id it no longer offers. Same functions the served config uses.
 async function refsResponse(c: Context<Env>, projectId: number, profile: unknown) {
   const source = c.req.query("source") || "";
-  if (!REF_SOURCES.has(source))
-    return c.json({ error: "unknown source", sources: [...REF_SOURCES] }, 400);
+  const sources = refSources(await schemaRefs(c.env));
+  if (!sources.has(source))
+    return c.json({ error: "unknown source", sources: [...sources] }, 400);
   const history = await aircraftProfileHistory(c.env.DB, projectId);
   return c.json({
     source,
@@ -233,26 +293,88 @@ app.post("/api/projects/:id/devices", async (c) => {
   return c.json({ device }, 201);
 });
 
+// Display-role overrides (DSP1): { aural: true|false|null, node_id: 1..MAX_NODE|null },
+// null = automatic; an omitted field is left as it is. A node number another
+// device in the project has set is refused (409); automatic ones move aside.
+app.patch("/api/devices/:id", async (c) => {
+  const userId = c.get("userId");
+  const device = await getDevice(c.env.DB, userId, Number(c.req.param("id")));
+  if (!device) return c.json({ error: "device not found" }, 404);
+  const body = await c.req.json<{ aural?: unknown; node_id?: unknown }>()
+    .catch(() => ({}) as { aural?: unknown; node_id?: unknown });
+  const rows = await projectDeviceRoles(c.env.DB, Number(device["project_id"]));
+  const me = rows.find((r) => r.id === Number(device["id"]))!;
+  let aural = me.aural;
+  let nodeId = me.node_id;
+  if ("aural" in body) {
+    if (body.aural !== null && typeof body.aural !== "boolean")
+      return c.json({ error: "aural must be true, false or null" }, 400);
+    aural = body.aural === null ? null : body.aural ? 1 : 0;
+  }
+  if ("node_id" in body) {
+    const n = body.node_id;
+    if (n !== null && !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_NODE))
+      return c.json({ error: `node_id must be 1-${MAX_NODE} or null` }, 400);
+    if (n !== null && rows.some((r) => r.id !== me.id && r.node_id === n))
+      return c.json({ error: `node ${n} is already set on another device in this project` }, 409);
+    nodeId = n as number | null;
+  }
+  await setDeviceRoles(c.env.DB, userId, me.id, aural, nodeId);
+  const after = rows.map((r) => (r.id === me.id ? { ...r, aural, node_id: nodeId } : r));
+  return c.json({ ok: true, roles: effectiveRoles(after).get(me.id) });
+});
+
 app.delete("/api/devices/:id", async (c) => {
   await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")));
   return c.json({ ok: true });
 });
 
 // Save a new version of a device's screen config: YAML blob -> R2, row -> D1.
+// `instruments` ({type: description file}) carries the file of every user.*
+// type the design uses (INS11). Each is validated again here with the
+// editor's own validator and refused with its rule id; the ones the design
+// uses are stored beside the YAML, before the row that makes the version
+// pullable.
 app.put("/api/devices/:id/config", async (c) => {
   const userId = c.get("userId");
   const deviceId = Number(c.req.param("id"));
   const device = await getDevice(c.env.DB, userId, deviceId);
   if (!device) return c.json({ error: "device not found" }, 404);
-  const body = await c.req.json<{ yaml?: string }>().catch(() => ({ yaml: undefined }));
+  const body = await c.req.json<{ yaml?: string; instruments?: unknown }>()
+    .catch(() => ({ yaml: undefined }) as { yaml?: string; instruments?: unknown });
   if (typeof body.yaml !== "string" || body.yaml.length === 0) {
     return c.json({ error: "yaml required" }, 400);
   }
+  let doc: unknown = null;
+  try { doc = yaml.load(body.yaml); } catch { doc = null; }
+  let descriptions: Record<string, string> = {};
+  if (describedTypesIn(doc).length || body.instruments !== undefined) {
+    const shipped = await shippedTypes(c.env);
+    if (!shipped && describedTypesIn(doc).length)
+      return c.json({ error: "cannot check instrument descriptions now (no editor schema); try again" }, 503);
+    const checked = checkDescriptions(doc, body.instruments, {
+      jsyaml: yaml, schema: DESCRIPTION_SCHEMA, shippedTypes: shipped || [] });
+    if (!checked.ok) {
+      const { ok: _ok, status, ...err } = checked;
+      return c.json(err, status);
+    }
+    descriptions = checked.stored;
+  }
   const version = await nextConfigVersion(c.env.DB, deviceId);
   const key = `${configPrefix(c.env.ENV)}/${userId}/${deviceId}/v${version}.yaml`;
+  if (Object.keys(descriptions).length)
+    await c.env.CONFIGS.put(descriptionsKey(key), JSON.stringify(descriptions));
   await c.env.CONFIGS.put(key, body.yaml);
   await insertConfig(c.env.DB, deviceId, version, key);
   return c.json({ ok: true, version });
+});
+
+// The instrument description files stored with the latest saved version
+// (INS11), so the editor draws the design's described instruments again.
+app.get("/api/devices/:id/instruments", async (c) => {
+  const latest = await latestConfig(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!latest) return c.json({ instruments: {} });
+  return c.json({ instruments: await storedDescriptions(c.env, String(latest["yaml_r2_key"])) });
 });
 
 app.get("/api/devices/:id/config", async (c) => {
@@ -278,8 +400,11 @@ app.get("/api/devices/:id/config/served", async (c) => {
   const projectId = Number(device["project_id"]);
   const row = await getAircraftProfile(c.env.DB, userId, projectId);
   const profile = row ? row["json"] : null;
+  const refs = await schemaRefs(c.env);
+  const roles = servedRoles(await projectDeviceRoles(c.env.DB, projectId), Number(device["id"]));
   const served = await serveDeviceConfig(await obj.text(), String(latest["version"]), profile,
-    () => retiredForProject(c.env.DB, projectId, profile));
+    () => retiredForProject(c.env.DB, projectId, profile, refs), refs, roles,
+    await storedDescriptions(c.env, String(latest["yaml_r2_key"])));
   const file = `${String(device["name"]).replace(/[^A-Za-z0-9_.-]+/g, "_")}-v${latest["version"]}.yaml`;
   return c.body(served.body, 200, {
     "content-type": "application/x-yaml",
@@ -338,7 +463,8 @@ app.post("/device/pair", async (c) => {
 // The device pulls its latest panel config (native pyEfis YAML), plus the
 // `preferences:` (#108) and `fixgw:` (P3f) blocks from the project's aircraft
 // profile, with its aircraft references resolved against that profile
-// (aircraft_refs.ts). Authed by the device token (Bearer). ETag = config
+// (aircraft_refs.ts), and the display roles in `main:` (DSP1, device_roles.ts)
+// when the project has more than one device. Authed by the device token (Bearer). ETag = config
 // version (+ a hash of the blocks and the resolved references when there are
 // any -- see device_prefs.ts), so the on-Pi updater can
 // send If-None-Match and get a cheap 304 when nothing changed. #65 P2.
@@ -360,8 +486,11 @@ app.get("/device/config", async (c) => {
   const obj = await c.env.CONFIGS.get(String(row["yaml_r2_key"]));
   if (!obj) return c.json({ error: "config blob missing" }, 404);
   const projectId = Number(row["project_id"]);
+  const refs = await schemaRefs(c.env);
+  const roles = servedRoles(await projectDeviceRoles(c.env.DB, projectId), deviceId);
   const served = await serveDeviceConfig(await obj.text(), String(row["version"]), row["profile_json"],
-    () => retiredForProject(c.env.DB, projectId, row["profile_json"]));
+    () => retiredForProject(c.env.DB, projectId, row["profile_json"], refs), refs, roles,
+    await storedDescriptions(c.env, String(row["yaml_r2_key"])));
   if (c.req.header("if-none-match") === served.etag) {
     return c.body(null, 304, { etag: served.etag });
   }

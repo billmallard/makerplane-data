@@ -116,13 +116,15 @@
   </div>
   <div id="groups"></div>
   <p class="footer-note">Aircraft Parameter Profile — schema from fix-gateway
-    (<span id="schema-ver"></span>). Delivered today by downloading
-    <code>aircraft.ini</code> into the aircraft's
-    <code>~/makerplane/fixgw/config/init_data/</code> and listing it last under
-    <code>initialization files</code>; device push arrives with config
-    delivery (Phase C). These settings are the exception: they reach every
-    paired display of this aircraft with its next
-    <code>pyefis-data config-pull</code>.
+    (<span id="schema-ver"></span>). These settings reach every paired
+    display of this aircraft with its next <code>pyefis-data config-pull</code>.
+    <span data-device-pull="aircraft_ini">The parameter values, as
+    <code>aircraft.ini</code> (the same file Download writes): config-pull
+    checks it against fix-gateway's database, installs it in
+    <code>~/makerplane/fixgw/config/init_data/</code> listed last under
+    <code>initialization files</code>, and restarts fix-gateway to apply it
+    only in maintenance mode (<code>pyefis-data config-pull
+    --maintenance</code>, on the ground). Until then it waits, staged.</span>
     <span data-device-pull="units">The altimeter setting units, which every
     screen starts in.</span>
     <span data-device-pull="ownship_address">The ownship identity: the
@@ -513,7 +515,10 @@ function unitLabel(gid, units) { return isSpeed(gid) ? SPEED_UNIT_LABEL[profile.
 
 // Aux slots that are settings rather than published limits (fix-gateway
 // aux_meta, e.g. IAS.Vgnd, AER-4619): label, help, and min/max/default in
-// the key's native units. Only slots the key actually lists are returned.
+// the key's native units, or in m.units where given (TACHe.warmup is seconds,
+// not RPM, AER-6145). Only slots the key actually lists are returned. An aux
+// takes its key's type: fix-gateway refuses 12.5 for an int key's aux, and a
+// refused line stops it at startup, so those settings take whole numbers.
 function auxSettings(k) {
   const m = (k && k.aux_meta) || {};
   return Object.keys(m).filter(a => (k.aux || []).includes(a)).map(a => [a, m[a]]);
@@ -530,13 +535,13 @@ function setEntry(fk, raw, gid) {
   validate(); if (gid === "speeds") drawArc();
 }
 
-function settingField(fk, m, gid, units) {
+function settingField(fk, m, gid, units, whole) {
   const u = unitLabel(gid, units), d = x => fmt(toDisplay(x, gid));
   const f = document.createElement("div"); f.className = "field setting";
   const lab = document.createElement("label");
   lab.textContent = (m.label || fk.split(".")[1]) + (u ? ` (${u})` : "");
   const inp = document.createElement("input");
-  inp.type = "number"; inp.step = "any"; inp.dataset.fk = fk; inp.dataset.gid = gid;
+  inp.type = "number"; inp.step = whole ? "1" : "any"; inp.dataset.fk = fk; inp.dataset.gid = gid;
   if (m.min != null) inp.min = d(m.min);
   if (m.max != null) inp.max = d(m.max);
   if (m.default != null) inp.placeholder = d(m.default) + " (default)";
@@ -604,7 +609,8 @@ function render() {
         }
         card.appendChild(grid);
         for (const [aux, m] of auxSettings(k))
-          card.appendChild(settingField(inst + "." + aux, m, g.id, k.units));
+          card.appendChild(settingField(inst + "." + aux, m, g.id, m.units ?? k.units,
+                                        k.type === "int"));
       }
     }
     if (g.id === "speeds") {
@@ -744,9 +750,11 @@ function validate() {
       const fk = inst + "." + aux, v = V[fk];
       if (fk === "IAS.Vgnd") vgnd = { v: v ?? m.default, set: v != null, m, gid: g.id };
       if (v == null) continue;
-      const d = x => Number(fmt(toDisplay(x, g.id))), u = unitLabel(g.id, k.units);
+      const d = x => Number(fmt(toDisplay(x, g.id))), u = unitLabel(g.id, m.units ?? k.units);
       if ((m.min != null && d(v) < d(m.min)) || (m.max != null && d(v) > d(m.max))) {
         hard.push(`${m.label || fk}: must be ${d(m.min)}-${d(m.max)} ${u}`); mark(fk); }
+      else if (k.type === "int" && !Number.isInteger(v)) {
+        hard.push(`${m.label || fk}: must be a whole number of ${u}`); mark(fk); }
     }
   // Vgnd at or above Vs0 can silence the engine alarms in flight (AER-4619);
   // a blank Vgnd means the shipped default, so that is checked too.
@@ -802,38 +810,20 @@ function drawArc() {
 }
 
 // ---- ini compile / import ------------------------------------------------------
-function cylinderExpand(values) {
-  // "CHT1.x"/"EGT1.x" pseudo-instances -> CHT11..CHT1c per profile counts.
-  const out = {};
-  for (const [fk, v] of Object.entries(values)) {
-    const m = /^(CHT|EGT)(\d+)\.(.+)$/.exec(fk);
-    if (m) {
-      for (let c = 1; c <= profile.meta.cylinders; c++)
-        out[`${m[1]}${m[2]}${c}.${m[3]}`] = v;
-    } else out[fk] = v;
-  }
-  return out;
-}
+// The compiler is /aircraft_ini.js, the one GET /device/config runs (ACINI1),
+// loaded at boot. Its comments are '#': fix-gateway reads any other line
+// holding an '=' as a key.
+let buildAircraftIni = null;
 
 function buildIni() {
-  const lines = [
-    "; aircraft.ini -- generated by the pyEfis configurator (Aircraft parameters)",
-    "; project: " + ($("proj-label").textContent || PROJECT || "unknown")
+  return buildAircraftIni(profile, [
+    "aircraft.ini -- generated by the pyEfis configurator (Aircraft parameters)",
+    "project: " + ($("proj-label").textContent || PROJECT || "unknown")
       + "  profile v" + (savedVersion ?? "unsaved") + "  " + new Date().toISOString().slice(0,10),
-    "; Values are FIX-database native units. VERIFY AGAINST YOUR POH.",
-    "; Install: ~/makerplane/fixgw/config/init_data/aircraft.ini, listed LAST",
-    ";          under 'initialization files' in default.yaml.",
-    "",
-  ];
-  const vals = cylinderExpand(profile.values);
-  const keys = Object.keys(vals).sort();
-  let prev = "";
-  for (const fk of keys) {
-    const inst = fk.split(".")[0];
-    if (inst !== prev) { lines.push(""); prev = inst; }
-    lines.push(`${fk} = ${vals[fk]}`);
-  }
-  return lines.join("\n") + "\n";
+    "Values are FIX-database native units. VERIFY AGAINST YOUR POH.",
+    "Install: ~/makerplane/fixgw/config/init_data/aircraft.ini, listed LAST",
+    "         under 'initialization files' in default.yaml.",
+  ]);
 }
 
 function importIni(text) {
@@ -850,6 +840,7 @@ function importIni(text) {
 // ---- boot / io ------------------------------------------------------------------
 async function boot() {
   try { ({ labelFitError } = await import("/fuel_label.js")); } catch (_) { /* server still checks */ }
+  try { ({ buildAircraftIni } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
   $("schema-ver").textContent = "v" + s.schema_version + ", " + s.generated;
@@ -926,6 +917,7 @@ $("save").addEventListener("click", async () => {
 
 $("download").addEventListener("click", () => {
   if (validate().hard.length) { $("msg").textContent = "fix the errors first"; return; }
+  if (!buildAircraftIni) { $("msg").textContent = "the ini compiler did not load; reload the page"; return; }
   const blob = new Blob([buildIni()], { type: "text/plain" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "aircraft.ini";

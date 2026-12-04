@@ -39,25 +39,37 @@ Holding the key and causing a signature are different sets. The second is the
 one that matters, and it is much larger than one person:
 
 - **makerplane-data `main`.** The rulesets on `main` block deletion and
-  force-push and require CI to pass. None requires a pull-request review. A
-  commit with green CI that edits a signing workflow reaches the key with no
+  force-push and require CI to pass. Since 2026-11-19 a third ruleset,
+  `signing-code-owner-review`, requires a code-owner review: a pull request
+  into `main` that touches `.github/workflows/`, `packtools/signing.py`,
+  `pyefis_data/cli.py` (`PUBLIC_KEYS`), `keys/` or `.github/CODEOWNERS` cannot
+  merge until `billmallard` approves it. It requires no other approval, so a
+  pull request that touches none of those paths still merges on green CI. The
+  one bypass is a repository admin merging through a pull request. A green
+  commit that edits a signing workflow no longer reaches the key without a
   human review.
 - **pyEfis `dev`.** The signing jobs check out pyEfis at `PYEFIS_REF` (`dev`)
-  and run its builders in the same job that holds the key. pyEfis `dev` has the
-  same rulesets: CI only, no review. A green commit there reaches the key too.
+  and run its builders in the same job that holds the key. pyEfis `dev` has
+  rulesets for CI only, with no review. A green commit there still reaches the
+  key.
 - **Repository variables.** `PYEFIS_REPO` and `PYEFIS_REF` come from
   repository variables. Whoever can set them can point the signing job at
   another repository's builders.
-- **Who that is.** The only collaborator on either repository is
-  `billmallard`. The agents push with tokens on that account, with write access
-  to both. So the set that can cause a signature is everyone holding a write
-  token for either repository, which today includes every agent.
+- **Who that is.** The only human collaborator on either repository is
+  `billmallard`. Since 2026-11-19 the agents push and open pull requests as a
+  GitHub App, `aerocommons-agents`. It can write code and pull requests on
+  both repositories, but it has no Administration, Environments, Secrets or
+  Variables permission, so it cannot change a ruleset, the `signing`
+  environment or a repository variable, and it is not a bypass actor. Before
+  that, the agents pushed with an admin token on Bill's account, which could
+  do all three. That token still exists on the agents' host, hidden from their
+  runs but not yet removed or narrowed.
 
-Two changes would close most of this, and both are Bill's call: a
-pull-request rule with one required approval on makerplane-data `main`, and
-pinning the signing job's pyEfis checkout to a reviewed commit, not `dev`.
-Moving signing into its own job, apart from the builders, closes the pyEfis
-path properly. None of the three is in place.
+Of the three changes that would close most of this, one is in place: the
+code-owner review on makerplane-data `main`. Two remain, and both are Bill's
+call: pinning the signing job's pyEfis checkout to a reviewed commit, not
+`dev`, and moving signing into its own job, apart from the builders, which
+closes the pyEfis path properly.
 
 The jobs that read the CI copy are `cyclical.yml` build, `roads.yml` build,
 `water.yml` build, `manifest-admin.yml` admin, and `advisories.yml` publish.

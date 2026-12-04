@@ -15,6 +15,9 @@ A pack is one of two containers:
 - **Zip** for `terrain`: `<N|S>NN/<name>.hgt` elevation tiles, with reduced
   `.mip/` levels and a `.wmask` water mask beside each tile
   ([`packtools/make_terrain.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_terrain.py)).
+- **JSON** for `gnss`: one UTF-8 JSON object, the GPS almanac and the active
+  NANUs (schema `mp-gnss/1`), written with sorted keys
+  ([`packtools/gnss.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/gnss.py)).
 
 Packs are served as `packs/<id>-<cycle>.pack`, whatever the container.
 
@@ -27,12 +30,13 @@ catalog
 - In a SQLite pack it is a table, `pack_meta(key TEXT PRIMARY KEY, value
   TEXT)`, with every value stored as text.
 - In a zip pack it is a member, `pack_meta.json`.
+- In a JSON pack it is a top-level key, `pack_meta`.
 
 | Key | Meaning |
 |---|---|
 | `id` | Stable pack id, such as `navaids-conus` |
 | `kind` | One of the pack kinds; anything else is refused |
-| `cycle` | AIRAC id (`2612`), obstacle date (`261001`) or edition tag (`2024edr4`) |
+| `cycle` | AIRAC id (`2612`), obstacle date (`261001`), build date (`261127`, for `gnss`) or edition tag (`2024edr4`) |
 | `effective` | ISO date the data takes effect. Absent for edition packs |
 | `expires` | ISO date it stops being current, exclusive. Absent means it does not expire |
 | `attribution` | The text to show the pilot, such as `FAA NASR (public domain)` |
@@ -78,6 +82,8 @@ Each entry in `packs`:
 | `notice` | no | The standing notice shown with the data |
 | `report_url`, `report_sha256` | no | The pack's test record and its SHA-256 |
 | `build_commit` | no | The makerplane-data commit that built the pack |
+| `build_run_url` | no | The workflow run that built and signed the pack |
+| `pyefis_commit` | no | The pyEfis commit whose tools built the pack |
 | `min_pyefis` | no | Oldest pyEfis that can read it |
 | `tiles_bbox` | no | For terrain, the box the tiles cover |
 

@@ -124,7 +124,9 @@ class Contract:
 # required_columns: every column the pyEfis builder actually reads (verified
 #   against tools/build_airport_db.py / build_navaid_db.py, 2026-07-05; VGSI_CODE
 #   + VISUAL_GLIDE_PATH_ANGLE added 2026-08-01 when build_airport_db began
-#   ingesting them, VG1/CAP-123).
+#   ingesting them, VG1/CAP-123; APT_BASE ICAO_ID added 2026-11-25 when it began
+#   feeding airports.icao_id, the name the readers show -- PANC, not KANC --
+#   FPA4/AER-6548, pyEfis#583).
 # floors: 50% of the 2607 build, derived 2026-07-05 from the inputs under
 #   work/localwork/. Airports: 19436 / 23208 / 23731. Navaids: 1629 / 70031 /
 #   17307. Do NOT invent or tighten these without re-deriving from a real build.
@@ -135,7 +137,7 @@ CONTRACTS: dict[str, Contract] = {
         required_columns={
             "APT_BASE.csv": frozenset({
                 "SITE_NO", "ARPT_ID", "ARPT_NAME", "LAT_DECIMAL", "LONG_DECIMAL",
-                "ELEV", "MAG_VARN", "MAG_HEMIS", "STATE_CODE", "CITY"}),
+                "ELEV", "MAG_VARN", "MAG_HEMIS", "STATE_CODE", "CITY", "ICAO_ID"}),
             "APT_RWY.csv": frozenset({
                 "SITE_NO", "RWY_ID", "RWY_LEN", "RWY_WIDTH",
                 "SURFACE_TYPE_CODE", "RWY_LGT_CODE"}),
@@ -154,18 +156,34 @@ CONTRACTS: dict[str, Contract] = {
     "navaids": Contract(
         builder="navaids",
         required_columns={
+            # STATE_CODE / COUNTRY_CODE (NAV) and ICAO_REGION_CODE (FIX) are
+            # the holds join keys: (NAV_ID, NAV_TYPE) alone repeats across
+            # states for 33 NDBs in 2611 (docs/hpf_holds.md, Joins). FIX_BASE's
+            # STATE_CODE / COUNTRY_CODE become fixes.state / country (AER-6550).
             "NAV_BASE.csv": frozenset({
                 "NAV_ID", "NAV_TYPE", "NAME", "FREQ", "ELEV",
-                "LAT_DECIMAL", "LONG_DECIMAL"}),
+                "LAT_DECIMAL", "LONG_DECIMAL", "STATE_CODE", "COUNTRY_CODE"}),
             "FIX_BASE.csv": frozenset({
-                "FIX_ID", "FIX_USE_CODE", "LAT_DECIMAL", "LONG_DECIMAL"}),
+                "FIX_ID", "FIX_USE_CODE", "LAT_DECIMAL", "LONG_DECIMAL",
+                "ICAO_REGION_CODE", "STATE_CODE", "COUNTRY_CODE"}),
             # AWY_DESIGNATION is read by the SP filter (docs section 4); it is
             # present today and policed by the enum check below.
             "AWY_BASE.csv": frozenset({
                 "AWY_ID", "AIRWAY_STRING", "AWY_DESIGNATION"}),
+            # Published holds (HOLDFIX3, docs/hpf_holds.md). Declared ahead of
+            # the builder reading them, so the fetch and the guard are on
+            # main before build_navaid_db.py starts to require them.
+            "HPF_BASE.csv": frozenset({
+                "HP_NAME", "HP_NO", "STATE_CODE", "COUNTRY_CODE", "FIX_ID",
+                "ICAO_REGION_CODE", "NAV_ID", "NAV_TYPE", "HOLD_DIRECTION", "HOLD_DEG_OR_CRS", "AZIMUTH",
+                "COURSE_INBOUND_DEG", "TURN_DIRECTION", "LEG_LENGTH_DIST"}),
+            "HPF_SPD_ALT.csv": frozenset({
+                "HP_NAME", "HP_NO", "SPEED_RANGE", "ALTITUDE"}),
+            "HPF_CHRT.csv": frozenset({
+                "HP_NAME", "HP_NO", "CHARTING_TYPE_DESC"}),
         },
         structure_snapshots=("NAV_structure.csv", "FIX_structure.csv",
-                             "AWY_structure.csv"),
+                             "AWY_structure.csv", "HPF_structure.csv"),
         enum_columns={
             # The nine designations observed in 2606 and 2607 plus SP, which is
             # pre-added ON PURPOSE: it is known and handled by the pyEfis SP
@@ -173,6 +191,14 @@ CONTRACTS: dict[str, Contract] = {
             # No Y/N here -- those are REGULATORY values, not designations.
             "AWY_BASE.csv": {"AWY_DESIGNATION": frozenset({
                 "AT", "BF", "G", "J", "PA", "PR", "R", "RN", "V", "SP"})},
+            # The values seen in 2611 and 2612. A new value changes what the
+            # inbound course or the turn means, so it stops the build.
+            "HPF_BASE.csv": {
+                "TURN_DIRECTION": frozenset({"L", "R"}),
+                "AZIMUTH": frozenset({"RAD", "CRS", "BRG", "RNAV"}),
+                "HOLD_DIRECTION": frozenset({
+                    "N", "NE", "E", "SE", "S", "SW", "W", "NW"}),
+            },
         },
         floors={"navaids": 800, "fixes": 35000, "awy_segments": 8600},
     ),

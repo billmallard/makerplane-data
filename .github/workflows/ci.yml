@@ -52,9 +52,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # INS10: the instrument-description interpreter (public/instrument_draw.js)
+      # is held to pyEfis's conformance corpus. dev, the branch the corpus lands
+      # on first, so the side that lags goes red. PYEFIS_DIR set makes a missing
+      # corpus a failure, not a skip (test/instrument_draw.test.mjs).
+      - name: Check out pyEfis's instrument-description contract
+        uses: actions/checkout@v4
+        with:
+          repository: billmallard/pyEfis
+          ref: dev
+          path: _pyefis
+          sparse-checkout: |
+            conformance/instrument_description
+            src/pyefis/editor/instrument_description.schema.json
+            src/pyefis/editor/instrument_display_list.schema.json
+            src/pyefis/screens/color_tokens.py
+          sparse-checkout-cone-mode: false
       - run: npm ci
         working-directory: configurator
       - run: npm test
+        working-directory: configurator
+        env:
+          PYEFIS_DIR: ${{ github.workspace }}/_pyefis
+      - name: Instrument descriptions against pyEfis dev's corpus
+        run: node tools/instrument_conformance.mjs "$GITHUB_WORKSPACE/_pyefis"
         working-directory: configurator
 
   dco:
@@ -78,4 +99,43 @@ jobs:
             fi
           done
           [ "$bad" = 0 ] && echo "DCO sign-off present on all commits"
+          exit $bad
+
+  trailers:
+    # FLOW9 (Bill, 2026-11-21, AER-6206): every agent commit in a PR carries
+    # `Agent:`, `Board: AER-NNNN` and `Backlog: <row id>|none` trailers, so
+    # "everything that changed for a row" is one query across the repos. The
+    # Paperclip commit hook adds them (maos-workspace
+    # makerplane/processes/paperclip/git-hooks/). An agent commit is one under an
+    # @aerocommons.org author or one carrying `Agent:`. Human commits are exempt,
+    # and so are commits authored before the hook went live (CUTOVER).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Agent, Board and Backlog trailers on agent commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          CUTOVER: "2026-11-30T14:00:00Z"
+        run: |
+          cut=$(date -d "$CUTOVER" +%s); bad=0; n=0
+          for c in $(git rev-list "$BASE..$HEAD" --no-merges); do
+            msg=$(git log -1 --format=%B "$c" | tr -d '\r')
+            case "$(git log -1 --format=%ae "$c")" in
+              *@aerocommons.org) ;;
+              *) printf '%s\n' "$msg" | grep -q '^Agent: ' || continue ;;
+            esac
+            [ "$(git log -1 --format=%at "$c")" -ge "$cut" ] || continue
+            n=$((n+1)); miss=""
+            printf '%s\n' "$msg" | grep -qE '^Agent: .+' || miss="$miss Agent:"
+            printf '%s\n' "$msg" | grep -qE '^Board: AER-[0-9]+[[:space:]]*$' || miss="$miss Board:"
+            printf '%s\n' "$msg" | grep -qE '^Backlog: ([A-Z][A-Z0-9]*[0-9]+[a-z]?|none)[[:space:]]*$' || miss="$miss Backlog:"
+            if [ -n "$miss" ]; then
+              echo "::error::$(git log -1 --format='%h %s' "$c") is missing$miss"; bad=1
+            fi
+          done
+          [ "$bad" = 0 ] && echo "Agent, Board and Backlog trailers present on $n agent commit(s)"
           exit $bad

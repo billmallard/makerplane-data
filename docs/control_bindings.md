@@ -59,7 +59,7 @@ binding is that rule applied to **UI intent**:
    (writer)                (the state)                (reader/deriver)
   ┌────────┐   writes    ┌───────────┐   valueChanged  ┌──────────────┐
   │ button │────────────▶│  MAPRANGE │────────────────▶│ Map: range_nm│
-  │  knob  │             │  (index)  │                 │  = ladder[i] │
+  │  knob  │             │   (NM)    │                 │ nearest rung │
   └────────┘             └───────────┘                 └──────────────┘
        ▲                       │
        │      reads (condition)│
@@ -141,19 +141,27 @@ binding descriptor:
 ```python
 Prop(name="range_nm", kind="number", default=10.0,
      bindable=Binding(
-        semantics="index_ladder",   # bool | index_ladder | enum | scalar
+        semantics="scalar",         # bool | index_ladder | enum | scalar
         key_option="range_key",     # the option naming the FIX key (default "<name>_key")
-        ladder_option="range_ladder"))  # where the steps come from, for index_ladder
+        step="step value"))         # the action a control steps it with (optional)
 ```
+
+`ladder_option` names the comma-list option an `index_ladder` steps through.
+`step` names the HMI action a control steps the setting with when a fixed delta
+on the key cannot. The map's range is NM on the key (MAPNM1, fix-gateway#293)
+and one rung of the map's own ladder a step, so 10 -> 20 -> 40 is not a fixed
+delta; `step value: "MAPRANGE, 1"` asks the showing map to take the step. The
+configurator writes `{<step>: "KEY, 1"}` when `step` is set, and the verb from
+the table below otherwise.
 
 Semantics tell the configurator how to write the key and which verb to offer:
 
 | semantics | key shape | control verb | example |
 |---|---|---|---|
 | `bool` | 0/1 | `toggle bit` | a map layer |
-| `index_ladder` | int, min 0 / max N (step count) | `change value wrap` | map range (2,5,10,…) |
+| `index_ladder` | int, min 0 / max N (step count) | `change value wrap` | a rung index (the map's range was one until MAPNM1) |
 | `enum` | int index into an enum | `change value wrap` | orientation track/north |
-| `scalar` | float, min/max/step | `change value` | a continuously-tuned setting |
+| `scalar` | float, min/max/step | `change value`, or the `step` action | the map's range in NM (`step value`) |
 
 ### 5b. Widget behaviour (a `LiveProperty` mixin)
 
@@ -183,12 +191,17 @@ existing `TSBTN` namespace for buttons:
   **max N** (the *step count*, not N-1) so `change value wrap` cycles cleanly — its
   span is `max - min`, so max must equal the number of steps for the wrap to reach
   every index and roll over (the ladder is non-uniform, an index is not; the widget
-  clamps a received value into `[0, N-1]`). `scalar` → min/max/step from the `Prop`.
+  clamps a received value into `[0, N-1]`). The map's range no longer sizes this
+  way: since MAPNM1, MAPRANGE is a `scalar` in NM, and a write lands on the map's
+  nearest rung. `scalar` → min/max/step from the `Prop`.
   The wrap/clamp maths already live in `changeValueWrap`/`changeValue`.
 - **Per-instance.** Where two of the same instrument can coexist (two maps, two
   screens), the key is templated per instance (`MAPRANGE{id}` or a
   configurator-assigned suffix) so they do not gang — same reason buttons use
-  `{id}`.
+  `{id}`. The exception today is the map's range: the configurator writes
+  `range_key: MAPRANGE` on every moving map it saves, so the panel's RANGE keys
+  and an external knob (Tessera, Knobster) reach it with no binding on the
+  screen. Two maps on one screen therefore zoom together; accepted (AER-6705).
 - **Persistence (opt-in).** A setting that should survive a restart rides the
   fix-gateway **persister** plugin. Off by default; a per-binding choice in the
   editor.
@@ -203,10 +216,11 @@ editor is the place you wire controls to settings.
 
 - **Authoring model.** Select a control (a placed button, or the screen's
   encoder). Pick a **Target**: `(instrument, bindable property, operation)` — e.g.
-  *Map → Range → cycle*, *Map → Terrain → toggle*. The editor then, in one action:
+  *Map → Range → step*, *Map → Terrain → toggle*. The editor then, in one action:
   1. auto-allocates the FIX key (you never type a key name);
   2. sets the target instrument's `<prop>_key` option;
-  3. writes the control's action (`change value wrap` / `toggle bit` / …) — the
+  3. writes the control's action (`change value wrap` / `toggle bit` /
+     `step value` / …) — the
      same actions the button editor already produces;
   4. optionally generates the annunciation condition ("green when active").
 - **A Bindings view.** Per screen, a list of `(control → target)` mappings with
@@ -226,7 +240,7 @@ Declare the map's settings bindable (in its `InstrumentSpec`):
 
 | Setting | semantics | key | control action |
 |---|---|---|---|
-| range | index_ladder (over `range_ladder`) | `MAPRANGE{id}` | `change value wrap: "MAPRANGE,1"` |
+| range | scalar, NM (stepped over `range_ladder`) | `MAPRANGE` | `step value: "MAPRANGE, 1"` |
 | orientation | enum (track_up/north_up) | `MAPORIENT{id}` | `change value wrap: "MAPORIENT,1"` |
 | terrain layer | bool | `MAPTERRAIN{id}` | `toggle bit: "MAPTERRAIN"` |
 | roads / airports / navaids / … | bool each | `MAP<LAYER>{id}` | `toggle bit` |
@@ -235,8 +249,8 @@ The map already has the *doer* side of every one (`range_up/down`,
 `set_layer`); the only widget change is to derive these from the keys via the
 `LiveProperty` mixin instead of only from direct calls. Then:
 
-- A button *"Range"* with `change value wrap: "MAPRANGE,1"` cycles the range and
-  wraps at the ends.
+- A button *"Range +"* with `step value: "MAPRANGE, 1"` steps the range one rung
+  of the showing map's ladder and stops at the end (`-1` steps down).
 - A button *"Terrain"* with `toggle bit: "MAPTERRAIN"` toggles the layer and turns
   green while on (annunciation condition).
 - The encoder, assigned the same keys, does the same thing — no extra wiring.

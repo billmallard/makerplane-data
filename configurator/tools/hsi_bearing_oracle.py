@@ -45,10 +45,6 @@ CONFIGS = (
                            bearing2_enabled=True)),
     ("split_brg1", dict(readout_layout="split", bearing1_enabled=True)),
     ("none_brg2", dict(readout_layout="none", bearing2_enabled=True)),
-    ("arc_top_panel_brg12", dict(readout_layout="top_panel", orientation="arc",
-                                 bearing1_enabled=True, bearing2_enabled=True)),
-    ("arc_corners_brg12", dict(readout_layout="corners", orientation="arc",
-                               bearing1_enabled=True, bearing2_enabled=True)),
 )
 
 
@@ -93,8 +89,6 @@ def render(app, size, opts):
     for k, v in dict(heading_bug_enabled=True, track_indicator_enabled=True,
                      source_auto_color=True, **opts).items():
         setattr(h, k, v)
-    if opts.get("orientation") == "arc":
-        h.orientation = "arc"
     h.setGeometry(0, 0, size, size)
     host.show()
     _settle(app, 50)

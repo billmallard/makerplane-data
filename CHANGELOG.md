@@ -6,17 +6,212 @@ and the `configurator`. Semver on the Python package; process in
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-04
+
+Promotes the `dev` work since 0.7.0 (43 PRs). It exists to put two pack
+builder changes on `main`, where the nightly runs: the NASR holding-pattern
+fetch and guard (HOLDFIX3, #241), which pyEfis#548's `holds` builder needs,
+and the `WEAKS/K7/EA` source gap (AER-7311, #296), without which
+`procedures-conus` 2613 does not build. It also registers the `gnss` pack
+kind, so a gnss pack can be published once this is on `main`; nothing
+publishes one yet. The configurator changes below reach production with the
+`main` push.
+
+### Device updater (pyefis_data)
+- **The device installs a `gnss` pack (RAIM1, AER-6755).** One verified JSON
+  file at `<root>/gnss/current/gnss.json`, through the same verify-then-swap
+  path as the sqlite kinds; fix-gateway reads it there. See
+  [docs/gnss.md](docs/gnss.md).
+- **`config-pull --maintenance` sets fix-gateway's cylinder count from the
+  profile (CYL3, AER-7230).** It writes `variables: c` from the aircraft
+  profile, lowering it only where the device's fix-gateway drops writes past
+  `c`. The `aircraft.ini` dry run now expands a templated key such as `CHTec`
+  the way fix-gateway's own loader does, instead of writing the raw key.
+- **A described instrument reaches the device with its design (INS11,
+  AER-7019).** A design that uses a `user.*` instrument saves its description
+  with it, the Worker re-validates and serves it, and `config-pull` installs it
+  as `instruments/managed_<type>.yaml`.
+- **`config-pull` sets the display roles the configurator serves in `main:`
+  (DSP1, AER-6686).** `nodeID` and `AuralEnabled` are written to
+  `main/managed.yaml`, which includes the device's own main config and then
+  sets just those two keys; `MAIN_CONFIG` points at it. A pull without them
+  removes only an override `config-pull` wrote. Snapshotted and rolled back
+  with the panel.
+- **`config-pull` delivers `aircraft.ini` to fix-gateway, in maintenance mode
+  only (ACINI1, AER-5993).** The served `fixgw:` block now carries the
+  aircraft profile's values as `aircraft_ini` with its sha256. The boot pull
+  checks and stages it. `config-pull --maintenance`, run on the ground, dry-runs
+  it through fix-gateway's own loader (a key the database lacks would stop
+  fix-gateway), installs it at `init_data/aircraft.ini`, lists it last in
+  `default.yaml`, restarts fix-gateway and puts both files back if it does not
+  stay up. Every fix-gateway restart `config-pull` makes now needs
+  `--maintenance`, the ownship address's included: the boot pull writes the
+  address and fix-gateway reads it when it next starts.
+  See [docs/canfix_configurator.md](docs/canfix_configurator.md) section 7.
+- **`config-pull --maintenance` keeps fix-gateway's tank count at or above
+  the highest fuel slot `aircraft.ini` names (FUEL1h, AER-6135).** fix-gateway
+  has keys only for `FUELQ1..FUELQ<t>`, so a `FUELQ5` line with the stock
+  `t: 3` stopped it at startup. The install now raises `t` in
+  `database/variables.yaml` before the dry run, never lowers it, and puts it
+  back on rollback.
+
+### Configurator and device config
+- **The HSI is heading-up only (HSIO1b, AER-7250).** The preview drops its
+  arc view (including the ATT1b turn-trend arc view below) and always draws
+  the heading-up rose; saving an HSI no longer writes `orientation`.
+- **The HSI twin draws an ADF bearing pointer (AER-7024)** with its label,
+  ident and states, as pyEfis #675 and #689 do, and a not-saved preview
+  control for it.
+- **The moving map's range: `range_key: MAPRANGE` on every saved map, and the
+  per-layer range options under their switches (MAPNM1b, AER-6964; DCLTR6,
+  AER-7158).** Bind a control writes the schema's `bindable.step` action
+  (`step value: MAPRANGE, 1`). The dev schema fixture now comes from
+  pyEfis#697.
+- **Instrument descriptions are validated, evaluated and previewed (INS10,
+  AER-6959),** and CI holds the configurator to pyEfis's conformance corpus.
+  The tank-reference table is read from `schema.json`, and
+  `tools/schema_twin_check.mjs` compares the twin constants and coverage with
+  any schema.json (INS4, AER-6587).
+- **A per-layout crew-alert advisory (LAYADV1, AER-6539).** A rule list runs
+  over each layout; the result shows in the editor and as a comment header in
+  the saved YAML. A disabled CAS window or marker does not count as shown, the
+  amber per-screen CAS banner shows only when CAS is in use (AER-6547,
+  AER-6553), and the last line states the shipped alert tones and the
+  one-aural-host rule (AER-6910). After a Code-pane apply, the status line
+  names each annunciator tile the device will draw at the fallback level
+  (AER-6540).
+- **A knob editor (G96).** Bind the knob to a screen, choose which
+  instruments it reaches and in what order, and see the order on the canvas.
+- **The button allocator skips every TSBTN key pyEfis binds (AER-6676):**
+  the panel-command keys, and `TSBTN{id}36`..`39` (baro focus and map range,
+  pyEfis #602). A design's first button now gets `TSBTN{id}12`.
+- **Editor fixes.** `change value wrap` keeps its period field through an edit
+  and gains an optional Period input (AER-6708). A checkbox or select toggled
+  away and back restores the option as it was, so unset stays unset (G100,
+  AER-6681).
+- **One aural host per aircraft (DSP1, AER-6686).** In a project with two or
+  more devices, the served `main:` block carries a unique `nodeID` and
+  `AuralEnabled: true` on one device only (the first created, by default), so
+  two displays into one intercom no longer both play every alert tone. The
+  dashboard shows each device's tone switch and node and can override them
+  (`PATCH /api/devices/:id`; migration `0003_device_roles.sql`). A one-device
+  project is served exactly what it was before. See
+  [docs/panel_config_format.md](docs/panel_config_format.md).
+- **The SVS preview follows the shared terrain shading (SVSSHADE3, AER-6498).**
+  `renderSVS()` ports pyEfis SVSSHADE2 (#563): with `svs_terrain_shading:
+  relief`, the new default, terrain with no hazard band takes the moving
+  map's elevation colours, lit as the GL vertex shader lights it, and a hazard
+  band is never lit below 0.7. `clearance` previews exactly as before. The
+  band rule, gate, relief stops and floor are tested against a fixture dumped
+  from `terrain_shading.py`.
+- **The `annunciator` instrument: tile and binding editor, and its twin
+  (ANN2 of pyEfis#551, AER-6348).** A placed block of lamps is edited tile by
+  tile: a label, a FIX key from the type-ahead picker, and what lights it (the
+  value, a condition in the Button's clause editor, one of the key's own
+  flags, or a value-to-text map). Every field, flag, level and the level rule
+  come from the schema's `annunciator` block. Red and amber are offered only
+  on the key's own `annunciate` flag, never on a local condition; a tile
+  asking for them otherwise is marked "drawn advisory", as the device draws
+  it. The canvas twin follows the real widget (oracle-pinned over 132 cases),
+  with a canvas-only preview of every tile lit, off or stale.
+- **A screen with no `cas_window` or `cas_marker` gets a warning (CAS3
+  amendment, AER-6348).** A mark on its tab and a note under the screens bar;
+  it never blocks a save, and stays off until the schema carries the CAS types.
+- **The editor previews the crew alerting window and marker, `cas_window`
+  and `cas_marker` (CAS3 twins of pyEfis#552, AER-6356).** The window draws
+  the schema's sample slots (`LEVEL|ACK|ID|TEXT|DETAIL`), sorted and
+  left-aligned as on the device: warnings red, cautions amber, advisories
+  white. The marker draws one tile naming its preview level. `lines` (with
+  the `+k` overflow row), the three level colours, `background_color`,
+  `background_opacity` and the Font options apply as on the device.
+  `background_opacity` replaces any alpha in `background_color`, as on the
+  device. The geometry, the font fit, both flash phases and the quiet window
+  are pinned to the widgets' own paint by `test/cas_twin.test.mjs`. The
+  palette entries come from pyEfis's schema and palette assets. Neither type
+  uses a colour token; the token table pins their empty colour props.
+- **The attitude previews draw the flight director (AFC5 twin of
+  pyEfis#519, AER-6304).** `atitude_indicator` and `virtual_vfr` take the
+  new `fd_style` option from the pyEfis schema (`single_cue`, the default,
+  `cross_pointer` or `off`). The preview draws the chosen style in magenta
+  for a sample command 4 deg above and 25 deg of bank left of the preview
+  attitude, and nothing for `off`. It is a port of the widget's
+  `_draw_flight_director`, held to the widget's own paint output by a test.
+- **The editor previews the autopilot mode strip, `ap_annunciator` (AFC4
+  twin of pyEfis#499, AER-6286).** The preview draws the schema's sample
+  state (AP YD, HDG with GPS armed, VS +500 with ALT armed) in device
+  pixels. `ap_position: center` moves AP YD between the lateral and vertical
+  groups, and the colour, background and Font options apply as on the
+  device. The geometry, the font fit and the boxed, flashing, disconnect and
+  NO AP DATA looks are pinned to the widget's own paint by
+  `test/ap_annunciator_twin.test.mjs`. The fit is exact for DejaVu Sans
+  Condensed, DejaVu Sans and B612; other fonts use DejaVu Sans Condensed's
+  metrics.
+- **The tape previews draw the AFC4 autopilot cues (AER-6286).** The airspeed
+  tape shows the IASSEL box and bug, the ALT tape the ALTSEL box in its
+  capture look, and a VS tape and `vsi_pfd` the VSSEL bug. Each follows its
+  option (`ias_bug`, `ias_bug_color`, `touch_edit`, `altsel_box`,
+  `altsel_capture_color`, `vs_bug`, `vs_bug_color`). Their shapes are pinned
+  to the widgets by `test/ap_tape_cues_twin.test.mjs`. A VS tape now
+  previews a climb rate instead of an altitude.
+- **The HSI preview draws the turn-rate trend (ATT1b twin of pyEfis#520,
+  AER-6089).** The preview shows white half-rate and standard-rate marks beside
+  the lubber, and a standard-rate right-turn arc in `turn_rate_color`. It draws
+  them on the rose and in the arc view. `turn_rate_enabled: false` hides them.
+  `turn_rate_color` reads the `nav.course` token, as the widget does. The
+  geometry is pinned to the widget's own drawing by
+  `test/hsi_turn_trend_twin.test.mjs`.
+- **`GET /device/config` serves the compiled `aircraft.ini` (ACINI1,
+  AER-5993).** When the profile holds a value, the `fixgw:` block carries it
+  as `aircraft_ini` with `aircraft_ini_sha256`, and the ETag covers it, so a
+  value change is a new config; each device whose profile holds values
+  re-pulls once when this deploys. One compiler (`public/aircraft_ini.js`)
+  serves the pull and the Aircraft page's Download, and its comments are now
+  `#`: fix-gateway read a `;` header line holding an `=` (a project named
+  `A=B`) as a key and stopped at startup. Values that are not finite numbers,
+  and keys that are not plain FIX keys, are left out.
+- **Aircraft page: the low CHT/EGT alarm warm-up (G92, AER-6145).** With a
+  fix-gateway schema that carries `TACHe.warmup`, the Engine card shows one
+  field per engine, in seconds, from 0 to 600. The placeholder reads
+  `30 (default)`. A set value compiles to `TACH<e>.warmup = <n>`. A blank one
+  compiles nothing, so fix-gateway's own 30 s applies. An `aux_meta` setting
+  is now labelled in its own `units` when it gives them; without that the
+  field read "RPM". On an int key it takes whole numbers only, because
+  fix-gateway refuses `12.5` there. A device whose fix-gateway predates the
+  slot refuses the whole file at the maintenance-mode dry run and keeps its
+  current one.
+
 ### Packs (packtools)
-- **A fourth origin label, `agency`, and terrain uses it (CERT10c,
-  AER-6078).** `manifest.ORIGINS` and `PACK-003` accept `agency`: non-FAA
-  government data with a stated accuracy (do200b_applicability.md section 5).
-  `make_terrain.TERRAIN_ORIGIN` and the cloud stage preview now write it in
-  place of `federal`. Published terrain packs are not republished; the label
-  changes with the next edition. The device does not read `origin`.
+- **`WEAKS/K7/EA` is a known source gap, so `procedures-conus` 2613 builds
+  (AER-7311).** CIFP 2613 drops the enroute waypoint but keeps the KAVL
+  I17/L17 transitions that start from it. The two legs ship with NULL
+  coordinates and pyEfis refuses a procedure that has one; nothing is placed
+  at the 2612 position.
+- **A `gnss` pack kind (RAIM1, AER-6755).** The builder turns NAVCEN's YUMA
+  almanac and active NANUs into one JSON pack carrying `pack_meta` as a
+  top-level key. Registered in `packmeta.KINDS`; the publish gate has no gnss
+  checks yet, so `build-pack --upload` refuses it.
+- **The airports schema guard requires `APT_BASE` `ICAO_ID` (AER-6548),**
+  which pyEfis#583 reads into `airports.icao_id`.
+- **`LocalStore` puts are atomic and `read_live` waits out writers mid-put
+  (MANIFEST1, AER-6977).** The thread race test no longer flakes.
+- **Procedure and airway legs keep their fix's ICAO region (FPA5, AER-6550).**
+  `airway_legs.fix_region` and `legs.fix_region` hold the leg record's fix
+  ICAO code (`K`, `MY`), so same-ident fixes in different regions stay apart.
+  Additive; `schema_version` does not move. The schema guard now requires
+  FIX_BASE `STATE_CODE` and `COUNTRY_CODE`, which pyEfis
+  `tools/build_navaid_db.py` reads into `fixes.state` and `fixes.country`.
+- **The navaids pack fetches the NASR holding-pattern file, and the schema
+  guard polices it (HOLDFIX3, AER-6323).** `nasr_navaid_csv_urls` adds
+  `<date>_HPF_CSV.zip`. The navaids contract now requires the HPF_BASE,
+  HPF_SPD_ALT and HPF_CHRT columns the holds tables will be built from, checks
+  their structure against `schemas/HPF_structure.csv`, and stops on an unknown
+  turn, azimuth or hold direction. The pyEfis builder does not read HPF yet,
+  so packs are unchanged. HPF carries no leg time. See
+  [docs/hpf_holds.md](docs/hpf_holds.md).
 
 ## 0.7.0 — 2026-11-20
 
-Promotes the `dev` work since 0.6.0 (14 PRs). It exists to put CERT16's
+Promotes the `dev` work since 0.6.0 (15 PRs). It exists to put CERT16's
 signing workflows on `main`: until every signing job there names the
 `signing` Environment, the nightly run on `main` reads the repository-level
 signing secret and that secret cannot be deleted. It also registers the
@@ -25,6 +220,13 @@ The two CERT16 Packs entries below were filed under 0.6.0 by mistake; they
 were never on `main` before this release.
 
 ### Packs (packtools)
+- **A fourth origin label, `agency`, and terrain uses it (CERT10c,
+  AER-6078).** `manifest.ORIGINS` and `PACK-003` accept `agency`: non-FAA
+  government data with a stated accuracy (do200b_applicability.md section 5).
+  `make_terrain.TERRAIN_ORIGIN` and the cloud stage preview now write it in
+  place of `federal`. Published terrain packs are not republished; the label
+  changes with the next edition. The device does not read `origin`.
+  Merged to `dev` after the 0.7.0 cut and shipped in it (#230).
 - **Each catalog entry names the run and the pyEfis commit that built it
   (AER-5994, CERT16).** `build_run_url` and `pyefis_commit` join
   `build_commit`, read from the pack's test record. Additive, empty for

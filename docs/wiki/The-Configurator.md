@@ -27,7 +27,7 @@ your own projects and devices.
 
 ## Projects and devices
 
-![The dashboard: one project, its two devices, one paired and pulled 3 hours ago, with a pairing code shown](images/configurator/dashboard.png)
+![The dashboard: one project and its two devices. The PFD is paired, pulled 3 hours ago and shows a pairing code; each device has its Alert tones and Node row, both on auto: the PFD plays the tones as node 1, the MFD is silent as node 2](images/configurator/dashboard.png)
 
 A **project** is one aircraft, or one panel design. It holds the aircraft's
 parameters and its **devices**. A device is one display, such as a PFD or an
@@ -42,12 +42,21 @@ MFD, and has its own panel.
 - **Pair** (or **Re-pair**) shows a one-time code and the command to run on the
   device. See [[Pairing and Config Delivery]].
 - **Edit panel** opens the Panel Editor for that device.
+- **Alert tones** and **Node** set the device's display roles. Alert tones
+  play from one display per aircraft, the aural host, so two displays into
+  one intercom do not both sound every tone; each display also needs its own
+  node number. `auto` shows the value the device is served: the first device
+  created plays the tones and the others are silent, and nodes follow
+  creation order. Setting one device to `plays them` makes every `auto`
+  device silent. Node is 1 to 5, and a number another device has set is
+  refused. A project with one device is served only what you set here. See
+  [[Pairing and Config Delivery]].
 
 The dashboard has no delete buttons.
 
 ## The Panel Editor
 
-![The Panel Editor: the instrument palette on the left, a 1280x800 PFD on the canvas with a tab section on the right, the layer list, and the YAML pane below](images/configurator/editor.png)
+![The Panel Editor: the instrument palette on the left; the screens bar with PFD and ENGINE, marked with an amber ! because it has no CAS window or marker; the layout advisory bar with one warning; a 1280x800 PFD on the canvas with a CAS marker at the top and a tab section on the right; the layer list; and the YAML pane below, opening with the advisory comments](images/configurator/editor.png)
 
 The editor lays out one device's screens on pyEfis's own grid and saves them as
 pyEfis screen YAML. What you place is what the device loads.
@@ -60,6 +69,7 @@ pyEfis screen YAML. What you place is what the device loads.
 | **Size** | The diagonal: 5, 7, 8, 10.1, 11.6, 15.6, 21.5, 23.8 or 27 inches, or Custom (1 to 120). Default 10.1. The readout beside it shows the aspect ratio and DPI |
 | **Grid** | Shows the grid |
 | **Snap** | Snaps placement to 10 grid cells |
+| **Knob order** | Numbers each instrument the knob can reach, in the order a turn visits it (below) |
 | **Guides** | Overlays: `center`, `thirds`, `golden φ`, `basic-T` (attitude, airspeed, altimeter, HSI and heading boxes) or `PFD + EMS (⅔)` |
 | **Theme** | What colour tokens preview as (below). One theme today: `pyEfis built-in` |
 | **Code** | Shows the YAML pane |
@@ -97,7 +107,10 @@ Select an instrument to edit it in the inspector on the right:
   also shows its size in millimetres on the chosen screen.
 - **Options** lists every option the instrument has, with the help text from
   pyEfis behind each ⓘ icon. Option names, types and defaults come from pyEfis
-  itself (see [[Configurator Internals]]).
+  itself (see [[Configurator Internals]]). A checkbox or list put back to what
+  it showed when the panel opened restores the option as it was, so an option
+  that was unset stays unset rather than becoming an explicit copy of the
+  default.
 
 ### Fuel gauges bound to a tank
 
@@ -158,15 +171,66 @@ to bottom; when one matches, its actions run and checking stops, unless
   screen and one of its bindable settings, such as a moving map's range. The
   button then toggles it, cycles it or steps it. The editor suggests a FIX key
   for it (such as `MAPRANGE`), and an on/off setting can colour the button
-  green when on.
+  green when on. A range button steps the map one rung of its own range
+  ladder (`step value: MAPRANGE, 1`).
+- **Every moving map follows `MAPRANGE`**, its range in nautical miles, so
+  the panel's RANGE keys and an external knob reach it without a binding. Two
+  maps on one screen zoom together.
 - **Conditions (advanced)** gives the full form: each **When** card compares
   FIX values (is true, is false, =, ≠, <, ≤, >, ≥, contains), joined with AND
   or OR, and runs actions: set a FIX value, change screen, change appearance,
-  change an instrument mode, open a menu.
+  change an instrument mode, open a menu. `change value wrap` has a third,
+  optional field, the period: `HEADBUG, -1, 360` steps 000 to 359.
 
-A new button gets an unused `TSBTN` key automatically. Rotary encoder (knob)
-bindings are not edited in the configurator; they are written by hand in the
-YAML underneath. See
+A new button gets an unused `TSBTN` key automatically. It skips the keys pyEfis
+binds to panel commands on every screen (`TSBTN` 1 to 11, 27 to 33 and 36 to
+39), because a button on one of them switches that panel command off. A loaded
+panel keeps the keys it has.
+
+### Annunciator lamps
+
+An **annunciator** is a block of lamps. Select it and its **Tiles** section
+edits it tile by tile: ↑ ↓ reorder (tiles fill the grid row by row), ✕
+deletes, and **+ Add tile** adds one. Each tile has a label, a FIX key from the
+type-ahead list, and **Lit when**: the value is true, a condition (the
+Button's When editor, or raw text), one of the key's own flags, or a
+value-to-text map. Then its level, its on and off text, and **Flash on change
+(s)**. The fields, flags and levels come from pyEfis's schema.
+
+Red and amber (warning and caution) are offered only when the tile follows the
+key's own annunciate flag, so the limit is set once, in fix-gateway. A tile
+asking for them on any other binding is drawn at the fallback level on the
+device, and the editor says so on the tile (`Drawn at advisory on the device,
+not caution.`). YAML typed into the Code pane is kept as written, and the pane
+names each such tile instead. **Preview tiles as** shows every tile lit, off
+or stale on the canvas only; it is not saved.
+
+### The knob (rotary encoder)
+
+The knob is a physical rotary encoder with a push: turn it to step through
+the instruments on a screen, push to take control of one. It has no picture
+on the glass, so the editor shows its **ring** instead: a numbered badge on
+each instrument it can reach, in the order a turn visits them.
+
+- **Knob / encoder** in the inspector, under the layers, belongs to the screen.
+  **The knob drives this screen** writes the screen's `encoder` (rotation) and
+  `encoder_button` (push) keys, chosen from the encoder and button keys in the
+  FIX catalogue (default `ENC3` and `BTN3`), and `encoder_timeout`, the
+  milliseconds before the highlight clears (default 10000). Unticked, the
+  knob does nothing on the device on this screen, and the badges are drawn
+  hollow. A screen that gets its keys from the device's `HMI_ENCODER_BUTTONS`
+  include says so.
+- The **ring** list below it shows the reachable instruments in order. Drag an
+  entry, or use ↑ ↓, to reorder it; click one to select it.
+- A selected instrument the knob can reach has a **Knob** section with
+  **Reachable by knob**. Ticking it adds the instrument at the end of the ring.
+
+The editor writes the order as `encoder_order` integers (10, 20, 30 ...), so
+you never type them. Adding an instrument keeps the numbers already there, as
+in a panel written by hand; reordering renumbers the ring. The raw number is
+under **Advanced** for matching an existing panel. Instruments inside a tab
+section, and how the knob edits a value (step, real-time, confirm), are still
+set in the YAML; see
 [Customizing Beyond the Configurator](https://github.com/billmallard/pyEfis/wiki/Customizing-Beyond-the-Configurator)
 in the pyEfis manual.
 
@@ -181,6 +245,30 @@ A screen-level key the editor has no control for, such as `include:` or the
 knob's `encoder:` settings, is kept as loaded and written back on every save,
 so it can be added here and survives later edits. `module` and `title` are
 always regenerated.
+
+### Crew alerts and the layout advisory
+
+Once pyEfis's schema has the crew alerting window and marker (`cas_window`,
+`cas_marker`), the editor checks where crew alerts can show:
+
+- **A screen with no window or marker**, in a panel that has one somewhere,
+  gets `!` on its tab and a note under the screens bar. pyEfis raises
+  `CAS NOT SHOWN` on such a screen. Only an instrument always on the screen
+  counts, not one on a tab page.
+- **Layout advisory**, above the canvas, lists warnings and notes from a short
+  rule list
+  ([`configurator/public/layout_advisory.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/layout_advisory.js)):
+  in a panel that has a window or marker, a screen with none always showing,
+  naming the alerts that have no other cue there; a window or marker that runs past its screen's grid,
+  has no size, or is disabled; and a panel with none at all. It also states
+  the installation requirement (a window or marker, and any annunciator lamp
+  that can show a warning or caution, in the primary field of view of every
+  screen you fly from) and that alert tones play only from the aural host
+  (see the device's **Alert tones** above).
+
+The advisory never blocks a save. It is saved as YAML comments at the head of
+the file, so the Code pane, **Download YAML** and the device's pull carry the
+text as it was when that version was saved. pyEfis ignores comments.
 
 ### Saving
 
@@ -203,11 +291,24 @@ instrument looks, its preview is changed to match.
 These have live previews: the attitude indicator, moving map, synthetic
 vision, airspeed, altimeter and heading tapes, the trend tapes, the HSI, the
 airspeed, altimeter and VSI dials, the turn coordinator, the PFD VSI, the wind
-display, the airspeed box, the button, the arc and bar gauges, the DATA flag,
-and the text instruments. A tab section draws its active tab. Anything else shows its
+display, the airspeed box, the autopilot panel (`autopilot_panel`),
+the autopilot mode annunciator (`ap_annunciator`), the annunciator lamps
+(`annunciator`), the crew alerting window and marker (`cas_window`,
+`cas_marker`, with sample alerts), the button, the arc and bar
+gauges, the DATA flag, and the text instruments. A tab section draws its active tab. Anything else shows its
 palette picture. An instrument outlined in amber is one pyEfis cannot draw
 off-screen when it generates the editor's pictures, for example synthetic
 vision, which renders with the GPU; treat its preview as an approximation.
+
+**Add instrument file...** in the palette loads a described instrument, a
+`makerplane.instrument/1` file. It is checked against pyEfis's rules and
+refused with the rule it breaks; a valid one becomes a palette entry whose
+options are the file's own, previewed live, bad, old or failed against a
+sample key (**Preview as**). **Save** sends the file with the design: the
+server checks it again and refuses the save with the rule it breaks, and
+stores it beside the panel, so it comes back when the editor opens the
+design and reaches the device with its next pull. A design whose described
+instrument has no file on the page is not saved.
 
 The instrument list, options and pictures come from pyEfis, not from this
 repository. To add or change an instrument, change pyEfis and regenerate its

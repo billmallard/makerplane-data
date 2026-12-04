@@ -1,23 +1,27 @@
 # Images: the configurator
 
-Captured 2026-11-12. Headless Chromium (Playwright 1.62.1,
+Captured 2026-11-12; `dashboard.png` and `editor.png` recaptured 2026-11-30
+from `dev` 24609ec. Headless Chromium (Playwright 1.62.1,
 chrome-headless-shell), viewport 1440x900.
 
 The pages are the real, unmodified `configurator/public/` pages from
 makerplane-data `dev` (d1a4ea5). The account API is answered locally with an
 example user ("Example builder"), an example project ("Example RV-7"), two
-example devices and an example pairing code (`ABCD2345`), so no real account,
+example devices (each with the display roles the API serves, both left on
+`auto`) and an example pairing code (`ABCD2345`), so no real account,
 email address, token or pairing code appears. The editor's instrument catalog,
 pictures and the aircraft parameter schema are fetched from the dev
 configurator's `/assets/editor/`. The panel on the canvas is
-`example_panel.yaml` in this folder. The Aircraft page runs in its own demo
+`example_panel.yaml` in this folder: a PFD carrying a CAS marker and an ENGINE
+screen with none, so the editor marks the ENGINE tab and the layout advisory
+has one warning. The Aircraft page runs in its own demo
 mode (`/aircraft?demo=1`), with the Cessna 170B template loaded.
 
 | File | What it shows | Source capture and crop box (x0, y0, x1, y1) |
 |---|---|---|
 | `signin.png` | The sign-in card | `signin.png`, 340, 60, 1100, 395 |
-| `dashboard.png` | A project, its devices, and a pairing code | `dashboard_pair.png`, 340, 80, 1100, 725 |
-| `editor.png` | The Panel Editor with the example panel and the YAML pane | `editor.png`, uncropped |
+| `dashboard.png` | A project, its devices with their Alert tones and Node row, and a pairing code | `dashboard_pair.png`, 340, 80, 1100, 790 |
+| `editor.png` | The Panel Editor with the example panel, the ENGINE tab's `!`, the layout advisory bar, and the YAML pane opening with the advisory comments | `editor.png`, uncropped |
 | `editor_properties.png` | Left: the HSI's colour options (Default, a token, Custom). Right: a tab section's options and tabs | `props_hsi_colors.png` and `props_tabs.png` side by side, each the inspector column (1160, 94, 1440, 900) |
 | `aircraft_top.png` | The header, Configuration and Ownship identity cards, before a template | `aircraft.png`, 0, 0, 1440, 485 |
 | `aircraft_speeds.png` | The Airspeeds group from the C170B template, with the arc preview | `aircraft_speeds.png`, 248, 60, 1192, 462 |
@@ -55,8 +59,8 @@ const DESIGN = readFileSync("design.yaml", "utf8");
 const USER = { id: 1, name: "Example builder" };
 const PROJECTS = [{ id: 1, name: "Example RV-7", updated_at: "2026-11-12 14:00" }];
 const DEVICES = [
-  { id: 1, name: "PFD", kind: "pyefis", claimed_at: "2026-11-01 10:00", last_pull_at: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 19).replace("T", " "), latest_version: 4, latest_config_at: "2026-11-10 09:00" },
-  { id: 2, name: "MFD", kind: "pyefis", claimed_at: null, latest_version: null },
+  { id: 1, name: "PFD", kind: "pyefis", claimed_at: "2026-11-01 10:00", last_pull_at: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 19).replace("T", " "), latest_version: 4, latest_config_at: "2026-11-10 09:00", aural: null, node_id: null, roles: { nodeID: 1, AuralEnabled: true } },
+  { id: 2, name: "MFD", kind: "pyefis", claimed_at: null, latest_version: null, aural: null, node_id: null, roles: { nodeID: 2, AuralEnabled: false } },
 ];
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
 let signedIn = true;

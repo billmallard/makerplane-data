@@ -71,20 +71,33 @@ ATTEMPTS = 6
 BACKOFF_S = 2.0
 
 
+#: Reads :func:`read_live` makes in all, however busy the manifest is.
+READ_CAP = 30
+
+
 def read_live(store, secret, *, attempts: int = 3, sleep=time.sleep):
     """``(manifest | None, raw object, etag)`` of the signed live manifest.
 
     A read that lands between another writer's manifest put and its
-    signature put does not verify; that is transient, so it is re-read
-    (``attempts`` times) before the :class:`packtools.gate.GateError`
-    stands."""
-    for i in range(attempts):
+    signature put does not verify; that is transient, so it is re-read.
+    The :class:`packtools.gate.GateError` stands after ``attempts``
+    failures in a row at one manifest version: a signature that stays bad
+    is not transient. A failure at a version the last failure did not see
+    is another writer mid-put, which is progress, and starts the count
+    again (capped at :data:`READ_CAP` reads); counting it let a reader
+    racing a run of writers give up while every one of them succeeded."""
+    tries, seen = 0, None
+    for _ in range(READ_CAP):
         try:
             return _gate.load_signed_etag(store, secret)
         except _gate.GateError:
-            if i == attempts - 1:
+            etag = store.get_bytes_etag(MANIFEST_KEY)[1] if hasattr(store, "get_bytes_etag") else None
+            tries = tries + 1 if etag == seen else 1
+            seen = etag
+            if tries == attempts:
                 raise
-            sleep(BACKOFF_S * (i + 1))
+            sleep(BACKOFF_S * tries)
+    raise _gate.GateError(f"{MANIFEST_KEY} did not verify in {READ_CAP} reads")
 
 
 def commit(store, secret, edit, *, sign, comment, retro: dict | None = None,
