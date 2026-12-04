@@ -166,7 +166,11 @@ def _updater(args, *, override: dict | None = None) -> Updater:
     if src:
         from .core import LocalDirRemote
         remote = LocalDirRemote(Path(src))
-    return Updater(cfg, PUBLIC_KEYS, remote=remote,
+    # --json: stdout carries one JSON document the picker parses, so the
+    # updater's log lines (the offline fallback, a refused catalog) go to
+    # stderr instead of in front of it.
+    log = (lambda m: print(m, file=sys.stderr)) if getattr(args, "json", False) else print
+    return Updater(cfg, PUBLIC_KEYS, remote=remote, log=log,
                    allow_rollback=getattr(args, "allow_rollback", False))
 
 
