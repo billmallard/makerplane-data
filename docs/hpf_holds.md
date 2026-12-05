@@ -170,8 +170,13 @@ before anything is built:
   `HOLD_DIRECTION` one of the eight directions. A new value changes what the
   course or turn means, so it stops the build.
 
-There is no output floor for `holds` yet: a floor only makes sense once the
-builder produces the table.
+After the build, `holds` must have at least 7,600 rows and `hold_limits` at
+least 8,700 (schema_guard layer 4). That is half of the 2613 build on pyEfis
+`dev` `fc9e16d`, which produced 15,301 and 17,597. The 2611 build gave 15,329
+and 17,626. In the build report, a hold's position is checked like the other
+navaids points (GEO-001/GEO-002), and `(hp_name, hp_no)` must be unique
+(UNQ-001). The 2613 build has no NULL positions, no duplicate keys and no
+limit rows without a hold.
 
 ## Rollout order
 
@@ -183,8 +188,8 @@ builder produces the table.
 2. **pyEfis `tools/build_navaid_db.py`** (AVIONICS). Build `holds` and
    `hold_limits` as above. Tests: a two-hold fixture, a hold at a navaid, a
    timed hold (`leg_nm` NULL), each odd altitude shape, an unresolved point.
-3. **makerplane-data follow-up.** Add an output floor for `holds` (50% of the
-   first real build, about 7,600), and the table to `packtools/report.py`.
+3. **makerplane-data follow-up, done.** Output floors for `holds` and
+   `hold_limits`, and `holds` in the report's position and uniqueness checks.
 4. **pyEfis editor** (AVIONICS, HOLDFIX1's editor). Offer "As published" when
    the fix has a row in `holds`, with a choice when it has several. How a
    timed hold's leg is shown (the time is not published) and what the item
