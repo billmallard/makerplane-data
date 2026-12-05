@@ -2,11 +2,11 @@
 
 # The Tessera control head in the configurator (design brief)
 
-Status: **DECIDED, two sub-choices open** (Bill, 2026-12-04, on AER-7224,
-card f40a2d8d). D2-D7 were accepted as recommended. D1 changed to up to two
-heads per device (section 5), and Bill asked for a new item: the gear toggles
-the menu (section 10). D8 and D9 come from the two-head change and wait on
-him. Written 2026-12-03 as TESS8 (makerplane-data#280, board AER-7224). No
+Status: **DECIDED** (Bill, 2026-12-04, on AER-7224, cards f40a2d8d and
+36941338). D2-D8 were accepted as recommended. D1 changed to up to two heads
+per device (section 5). D9 changed: no rail tap moves pyEfis's knob, on
+either head, and focus changes only on an explicit focus key (section 5.3).
+Bill also asked for a new item: the gear toggles the menu (section 10). Written 2026-12-03 as TESS8 (makerplane-data#280, board AER-7224). No
 code. The code items in section 12 are drafts, each still waiting on its own
 promotion.
 
@@ -33,7 +33,7 @@ The head works. Nothing about it is configurable from the configurator.
 |---|---|---|
 | The plugin | fix-gateway `src/fixgw/plugins/tessera/` | Drives a GUITION JC1060P470C (7 in, 1024x600, ESP32-P4) on the open Tessera firmware over USB serial. Pages of keys show FIX values; a press writes FIX keys (TESS1-TESS7). |
 | The page list | fix-gateway `config/connections/tessera.yaml` `pages:` | Up to 7 pages in rail order, each `{file, icon}`. The first page is the rail's grid button and the swipe-right target, and takes no icon (TESS3). |
-| A page | fix-gateway `config/tessera/*.yaml`, loaded by `page.py` `Page` | `name`, optional `focus` (a bool key pulsed when the rail opens the page), and up to 18 `keys`, each `id` 1-18 (6 across, 3 down), `label`, `show`/`text`/`icon`, `format`, `enum`, `press`, `color`, `confirm`, or `mode`. |
+| A page | fix-gateway `config/tessera/*.yaml`, loaded by `page.py` `Page` | `name`, optional `focus` (a bool key pulsed when the rail opens the page; D9 removes it, section 5.3), and up to 18 `keys`, each `id` 1-18 (6 across, 3 down), `label`, `show`/`text`/`icon`, `format`, `enum`, `press`, `color`, `confirm`, or `mode`. |
 | Shipped pages | `page.yaml` (SPIKE), `map.yaml` (MAP), `autopilot.yaml` (AUTOPILOT), `flightplan.yaml` (FPL) | Every page puts the system-menu gear on key 18 (MENU1b; Bill kept it there, card c8079936). |
 | Delivery | makerplane-data `src/device_prefs.ts`, `pyefis_data/config_pull.py` | The served config already carries a `fixgw:` block (ownship address, `aircraft_ini`). Anything fix-gateway reads is installed only in maintenance mode (`config-pull --maintenance`), dry-run through fix-gateway's own loader first, and rolled back if fix-gateway does not stay up (ACINI1). |
 | The glass twin | pyEfis `instruments/autopilot/__init__.py`, `autopilot_panel` | The same AFC requests (`APCMD`, `APCMDSEQ`) and the same lamp table as the head's autopilot page. Its `buttons` option lists the keys shown; YD is dropped for an airplane with no yaw damper. |
@@ -224,15 +224,13 @@ so a hand-edited config cannot slip a third past the editor.
 
 ```yaml
 control_heads:              # 0, 1 or 2 entries
-  - role: pilot             # pilot | copilot; a label, shown in the editor
+  - role: pilot             # pilot | copilot; a label. The first entry is head 1
     port: /dev/serial/by-id/usb-Espressif_..._A1B2C3-if00   # unique per head
     mounting: console       # console | panel (section 9)
     drives_node: 1          # the display whose TSBTN keys it pulses
-    rail_focus: true        # a rail tap moves pyEfis's knob (D9)
     rail: [keys, map, autopilot, fpl]   # module ids; the first is always keys
     keys_page:
       name: KEYS
-      focus: baro-focus     # a catalogue name, resolved to TSBTN<node>36
       keys:
         - {id: 1, label: BARO, show: BARO, format: "{:.2f}", press: baro-focus}
         - {id: 2, label: BARO, text: "-", press: baro-down}
@@ -240,7 +238,6 @@ control_heads:              # 0, 1 or 2 entries
     port: /dev/serial/by-id/usb-Espressif_..._D4E5F6-if00
     mounting: console
     drives_node: 1
-    rail_focus: false
     rail: [keys, map, fpl]
     keys_page: {...}        # its own page (D8)
 ```
@@ -294,7 +291,7 @@ one FIX database and one pyEfis. Each thing they could fight over:
 | `SYSMENU` (key 18 on every page) | Both heads pulse it. pyEfis acts on the rising edge, so one tap on either head is one edge. With the toggle (section 10), a tap on the second head closes a menu the first head opened, as Bill asked, with no extra code. Two taps whose pulses interleave (A true, B true, A false, B false) make a single edge, so they act as one tap. | **pulse lock** (below), so two taps are two taps |
 | Pulse keys (`TSBTN...`) | The same: interleaved pulses from two heads merge into one edge, and one press is lost. For a step (BARO +) that is a missing step the pilot sees. For a cycle key (CDI SRC, DECLUTTER) the result depends on timing. | **pulse lock** |
 | `APCMD` + `APCMDSEQ` | `autopilot.request_writes` reads the counter and writes counter + 1. Two heads pressing at once can both read N and both write N + 1. The source then sees one request, carrying whichever `APCMD` landed last. That is the gap AER-7036 recorded between the head and pyEfis, now inside one process. | **request lock**: the read and both writes under one module-level lock, shared by every instance. The head-to-glass race (AER-7036) stays as it is |
-| pyEfis's knob focus | A rail tap pulses the page's `focus` key, which moves the one knob pyEfis has. The co-pilot opening their map page would take the knob from the heading bug the pilot is turning. | **`rail_focus` per head** (D9): on for the pilot head, off for the co-pilot head. An explicit key press that focuses (HDG SEL) still focuses on either head |
+| pyEfis's knob focus | One knob per compute device, so one focus. Today a rail tap pulses the page's `focus` key, so the co-pilot opening their map page would take the knob from the heading bug the pilot is turning. | **No rail tap moves focus** (D9, Bill 2026-12-04), and the **focus tie-break** below |
 | `APMSG` banner, the UTC clock | Each head shows them. Nothing is written. | none needed |
 | The key-writer register | Both instances are the module `tessera`, already listed as a writer of `APCMD` and `APCMDSEQ`. A second instance is not a new writer class. | none needed |
 
@@ -304,10 +301,30 @@ other and pyEfis sees two edges. The pulse is two database writes, so the lock
 is held for microseconds and never across the serial link. The **request
 lock** is the same lock or a second one: AVIONICS's call.
 
+**Focus (D9, Bill 2026-12-04).** No rail tap moves pyEfis's knob focus, on
+either head. The page `focus` field goes, from the plugin and from the
+shipped pages (`page.yaml`, `map.yaml`, `autopilot.yaml`), and this reverses
+TESS3's "the knob follows the page" even on a one-head device. Focus changes
+only when a pilot presses an explicit focus key: HDG SEL, ALT SEL, VS SEL,
+IAS SEL, MAP RANGE, BARO, or anything in the catalogue marked as a focus
+button (`*-focus` and `release-focus`). Either head may press one.
+
+**The focus tie-break.** pyEfis cannot tell which head pulsed a key, so the
+tie-break lives in the plugin, in module state shared by the two instances.
+The plugin records the time and head of the last focus pulse. If head 2's
+focus press comes within about 250 ms of head 1's, it is dropped, and head 2
+gets the red flash a press that wrote nothing gets today. Outside that
+window the latest press wins, which also means a head-1 press just after
+head 2's wins. Head 1 is the first entry in `control_heads`. AVIONICS tunes
+the window on the bench. A touch on the glass is outside this tie-break,
+because it never passes through the plugin. Two compute devices each keep
+their own knob and focus. How they collide on the bus is AFC9's concern, not
+this brief's.
+
 Keys that need a per-head guard, then: key 18 and every pulse key (the pulse
-lock), the autopilot mode keys (the request lock), and the rail's focus (the
-`rail_focus` option). The editor's part is the `rail_focus` default and a
-warning when both heads have it on.
+lock), the autopilot mode keys (the request lock), and the focus keys (the
+tie-break). The editor has no focus setting to offer and no focus warning to
+give.
 
 ## 6. Delivery: the config pack and config-pull
 
@@ -444,10 +461,11 @@ the gear opens it again. Those screens keep their own Back. That reading is
 the recommendation, and it is the one place the behaviour could have gone
 the other way. Drafted as code item 8.
 
-## 11. Decisions for Bill
+## 11. Decisions (Bill, 2026-12-04)
 
-Bill ruled on D1-D7 on 2026-12-04 (card f40a2d8d on AER-7224): D2-D7 as
-recommended, D1 changed. D8 and D9 are new and still his.
+Bill ruled on all nine on 2026-12-04, on AER-7224: D1-D7 on card f40a2d8d
+(D2-D7 as recommended, D1 changed), D8 and D9 on card 36941338 (D8 as
+recommended, D9 changed).
 
 - **D1. Up to two heads per device** (Bill: changed from one). A pilot head
   and a co-pilot head on one Pi through a USB hub, most likely on smaller VFR
@@ -471,12 +489,12 @@ recommended, D1 changed. D8 and D9 are new and still his.
   the gear on key 18, edited only as rail entries. Recommend yes. The issue
   proposed exactly this split; it is here so the answer is on the record.
 - **D8. Each head has its own free page** (section 5.2), with a one-time
-  copy from the other head. Recommend yes. The alternative is one page shared
-  by both.
-- **D9. Only the pilot head moves pyEfis's knob on a rail tap**
-  (`rail_focus`, section 5.3). Recommend yes. An explicit focus key still
-  works on both heads. The alternative is that both heads move it, and the
-  last tap wins.
+  copy from the other head. Accepted as recommended (Bill, 2026-12-04).
+- **D9. No rail tap moves pyEfis's knob focus, on either head** (Bill,
+  2026-12-04, changed from "only the pilot head's rail taps"). Focus changes
+  only on an explicit focus key, from either head. One focus per compute
+  device; if both heads press a focus key within about 250 ms, head 1 wins,
+  and otherwise the latest press wins (section 5.3).
 
 ## 12. Code items, drafted
 
@@ -484,7 +502,7 @@ None is promoted by this brief. Sizes are estimates.
 
 | # | Item | Repo / owner | Size | Depends on |
 |---|---|---|---|---|
-| 1 | **Head settings and page model in the editor**: the device's `control_heads` list (at most two; per head the role, by-id port, mounting, driven node, `rail_focus` and rail), a free-page grid editor per head with the copy command, the page validator twin with oracle fixtures from `page.py`, and the section 3 guards run per head. | makerplane-data / AVIONICS-DATA | M | D1-D4, D7-D9; item 2's catalogue; item 9 for `rail_focus` |
+| 1 | **Head settings and page model in the editor**: the device's `control_heads` list (at most two; per head the role, by-id port, mounting, driven node and rail; no focus setting), a free-page grid editor per head with the copy command, the page validator twin with oracle fixtures from `page.py`, and the section 3 guards run per head. | makerplane-data / AVIONICS-DATA | M | D1-D4, D7, D8; item 2's catalogue; item 10 (the page loses `focus`) |
 | 2 | **The plugin takes managed pages and enforces the free-page allowlist**: a managed page list beside the shipped one, user pages limited to the section 4 writes at load, and the module and pulse catalogue published as a data file the configurator reads. | fix-gateway / AVIONICS | S | D3 |
 | 3 | **Delivery**: `/device/config` serves each head's files with hashes; config-pull stages them, writes the second head's managed connection entry, dry-runs everything through the plugin's own loader in maintenance mode (refusing a third head), installs, restarts and rolls back (section 6). | makerplane-data / AVIONICS-DATA | M | items 1, 2, 9 |
 | 4 | **Renderer spike**: `render_screens` to WASM; the four shipped pages match the native PNGs. | makerplane-data / AVIONICS-DATA | S | D5 |
@@ -492,11 +510,13 @@ None is promoted by this brief. Sizes are estimates.
 | 6 | **Defect: switch-button slots collide with bound TSBTN slots** (section 10). Reproduce on a two-screen managed panel, then move the switch buttons clear of pyEfis's bound range, with a test that fails first. | makerplane-data / AVIONICS-DATA | S | none |
 | 7 | **The head's brightness follows the panel dimmer** (CAP-1108). The plugin sends brightness; whether the firmware takes it over the protocol decides whether a firmware change is needed. | fix-gateway / AVIONICS (firmware through Bill) | S | none |
 | 8 | **The gear toggles the system menu** (section 10, Bill 2026-12-04): a rising edge of `SYSMENU` while the menu shows closes it. A test drives two pulses and sees open then closed, and one drives a held-true key and sees no second change. The MNU-1 conditions are checked with Safety and Compliance. | pyEfis / AVIONICS | S | none (for two heads, item 9's pulse lock) |
-| 9 | **Two Tessera instances on one fix-gateway** (section 5.3): a module-level lock around each pulse and around the `APCMD`/`APCMDSEQ` read and bump; a `rail_focus` option (default on); a second shipped connection entry, off by default, as the pattern. A test runs two scripted panels on two ptys and presses both at once: two pulses give two edges, and two mode presses give two counter steps. | fix-gateway / AVIONICS | S | D9 |
+| 9 | **Two Tessera instances on one fix-gateway** (section 5.3): a module-level lock around each pulse and around the `APCMD`/`APCMDSEQ` read and bump; the focus tie-break (head 2's focus press within about 250 ms of head 1's is dropped with the red flash, otherwise the latest wins, the window a setting tuned on the bench); a second shipped connection entry, off by default, as the pattern. A test runs two scripted panels on two ptys: two simultaneous pulses give two edges, two mode presses give two counter steps, and focus presses 100 ms apart keep head 1's while 400 ms apart keep the later one. | fix-gateway / AVIONICS | S | item 2's catalogue (which keys are focus keys) |
+| 10 | **Rail taps stop moving focus** (D9): remove the page `focus` field from `page.py` and the shipped pages, and update the plugin doc's "the knob follows the page". A page file that still names `focus` loads with a warning in the log that the field is ignored and why. Refusing the page instead would take a working head off the panel because of one stale line, and the warning is enough to find it; AVIONICS may choose otherwise. A test shows a rail tap writes nothing. Applies to one-head devices too. | fix-gateway / AVIONICS | S | none |
 
 Item 6 is a defect with a file and line and could take the fast lane once
-reproduced. Item 8 is Bill's own request, so it needs no further decision. It
-does need the MNU-1 check. Items 1, 3 and 9 wait on D8 and D9.
+reproduced. Items 8 and 10 are Bill's own rulings, so they need no further
+decision; item 8 still needs the MNU-1 check. No decision in this brief is
+open.
 
 ## 13. What this brief did not verify
 
