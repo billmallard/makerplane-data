@@ -697,6 +697,21 @@ def _report_aircraft_ini(ini: dict) -> None:
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
 
 
+def _report_intercom(ic: dict) -> None:
+    n = ic.get("stations")
+    if ic.get("skipped"):
+        print(f"headset station count not set: {ic['skipped']}", file=sys.stderr)
+    elif ic.get("state") == "installed" and ic.get("changed"):
+        print(f"set fix-gateway's headset station count to {n} "
+              f"(database/variables.yaml h)")
+    if ic.get("state") == "pending":
+        print(f"headset station count {n} is staged; fix-gateway restarts only in "
+              f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
+    if ic.get("mixer") and ic.get("state") in ("installed", "pending"):
+        print(f"audio mixer '{ic['mixer']}' not applied: config-pull does not load "
+              f"fix-gateway's audio plugin yet", file=sys.stderr)
+
+
 def _restart_fixgw_checked(config_pull) -> bool:
     """Maintenance mode: restart fix-gateway and check it stays up. If it does
     not, put its previous files back and restart it on those. False when
@@ -724,20 +739,28 @@ def _restart_fixgw_checked(config_pull) -> bool:
 
 
 def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
-    """On a pull that changed nothing: install an aircraft.ini an earlier
-    pull staged, if this is maintenance mode. 0 unless fix-gateway refused it."""
-    if config_pull.pending_ini() is None:
+    """On a pull that changed nothing: install a headset station count and an
+    aircraft.ini an earlier pull staged, if this is maintenance mode. 0
+    unless fix-gateway refused one."""
+    stations = config_pull.pending_intercom()
+    if config_pull.pending_ini() is None and stations is None:
         return 0
     if not maintenance:
-        _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
+        if stations is not None:
+            _report_intercom({"state": "pending", "stations": stations})
+        if config_pull.pending_ini() is not None:
+            _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
         return 0
     config_pull.snapshot()
+    # The count first: the aircraft.ini dry run builds the database on it.
+    ic = config_pull.install_pending_intercom()
+    _report_intercom(ic)
     ini = config_pull.install_pending_ini()
     _report_aircraft_ini(ini)
-    if not ini.get("changed"):
-        return 1 if ini.get("skipped") else 0
+    if not (ini.get("changed") or ic.get("changed")):
+        return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
     if no_restart:
-        print("(skipped fix-gateway restart; --no-restart) restart it to apply aircraft.ini")
+        print("(skipped fix-gateway restart; --no-restart) restart it to apply its new config")
         return 0
     return 0 if _restart_fixgw_checked(config_pull) else 1
 
@@ -748,7 +771,8 @@ def cmd_config_pull(args) -> int:
 
     fix-gateway is restarted only with --maintenance: the aircraft is on the
     ground and a person said so (AVI-CON-4; Bill's ruling, AER-5973). Without
-    it a served aircraft.ini is staged, not installed (ACINI1)."""
+    it a served aircraft.ini (ACINI1) and headset station count (AUD3) are
+    staged, not installed."""
     import time
     from . import config_pull
     maintenance = bool(getattr(args, "maintenance", False))
@@ -842,13 +866,16 @@ def cmd_config_pull(args) -> int:
         addr = fixgw.get("ownship_address")
         print(f"fix-gateway ownship address: {addr}" if addr
               else "fix-gateway ownship address: removed")
+    ic = summary.get("intercom") or {}
+    _report_intercom(ic)
     ini = summary.get("aircraft_ini") or {}
     _report_aircraft_ini(ini)
     if fixgw.get("changed") and not maintenance:
         print("fix-gateway not restarted (not in maintenance mode); the ownship "
               "address applies when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
-    fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed"))
+    fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
+                                 or ic.get("changed"))
     n = summary.get("screens", 1)
     if n > 1:
         print(f"installed panel config v{version} -- {n} screens "

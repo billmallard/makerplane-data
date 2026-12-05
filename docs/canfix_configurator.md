@@ -278,6 +278,16 @@ above:
   write to a cylinder slot its database lacks (AER-7232). An ini naming no
   cylinder slot leaves `c` alone. Same order, dry run, put-back and rollback
   as `t`.
+- The headset station count (AUD3, makerplane-data#294). Not from the ini:
+  the profile's `meta.intercom` (`stations` 1 to 8, `mixer` `none`, `icom1` or
+  `xplane`; fix-gateway `doc/audio_panel_keys.md`) rides in the `fixgw:`
+  block as `intercom:`, and the install sets `h` to `stations` exactly.
+  fixgw skips every key templated on a variable it lacks, so a
+  `variables.yaml` with no `h` line gets one. Written before the ini's dry
+  run; staged, put back and rolled back as `c`. Lowering is safe: only the
+  `audio` plugin writes the per-station keys, and it drops a saved station
+  above `h`. `mixer` is the `audio` plugin's config; config-pull does not load
+  that plugin yet (it waits on fix-gateway AUD1).
 
 This makes the last un-versioned deployed state (fixgw config's
 aircraft numbers) versioned, signed and reproducible.
