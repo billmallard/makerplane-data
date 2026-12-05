@@ -146,8 +146,10 @@ UNGATED = {
               "probe before it can gate",
     "cifp": "no content check beyond the common and SQLite ones, and no device probe "
             "(the CIFP build itself is deferred)",
-    "airspace": "ASP-001..003 are new (AER-4445) and QA has not accepted them as a gate; "
-                "no device probe (pyEfis has no airspace reader yet)",
+    "airspace": "QA reviewed ASP-001..003 (AER-7394): they hold as far as they go, but no "
+                "check ties a sector to where it is, so a longitude sign flip or a 6 NM shift "
+                "of every sector passes; it needs a position check before it can gate. "
+                "ACC-001 is exempt while pyEfis has no airspace reader",
     "plates": "a zip pack: only PACK-001..004 and a not-run ACC-001; no content check and "
               "no device probe",
     "gnss": "a json pack (RAIM1): only the common checks; no content check and no device "
@@ -419,9 +421,30 @@ def _c_sources(ctx):
     return ("pass", f"{n} source(s), each with edition and sha256", "")
 
 
+#: ACC-001's declared exemption for a kind no pyEfis reader consumes yet
+#: (AER-7394). A deferral, never evidence: it says there is no device
+#: reader to accept the bytes, not that the data is right. Two limits, both
+#: enforced in the gate as well as here: it holds only for the kinds in
+#: NO_READER_KINDS, and it lapses on its own once a probe for the kind is
+#: registered in _PROBE_KINDS (airspace: AIRSP4b), after which a missing
+#: reader blocks again.
+NO_READER = ("no-reader", "pyEfis has no reader for this kind yet, so there is no device to "
+             "accept the pack; a deferral, not evidence the data is right")
+NO_READER_KINDS = ("airspace",)
+
+
+def no_reader_exempt(kind: str) -> bool:
+    """Whether ACC-001 may be exempt for ``kind``: declared, and no probe yet."""
+    return kind in NO_READER_KINDS and kind not in _PROBE_KINDS
+
+
 def _c_device(ctx):
     if not ctx.probe:
         return _not_run("Device acceptance was switched off for this run (--no-device).")
+    if no_reader_exempt(ctx.kind):
+        return _not_run(f"Exempt: pyEfis has no {ctx.kind} reader yet, so there is no device "
+                        "acceptance to run. This is a deferral, not a pass; it ends when a "
+                        f"probe for {ctx.kind} is registered.", NO_READER[0])
     if ctx.kind not in _PROBE_KINDS:
         return _not_run(f"No pyEfis reader probe is defined for kind {ctx.kind!r} in catalogue v1.")
     if ctx.pyefis_src is None:
@@ -1669,7 +1692,8 @@ _COMMON = [
           "these bytes, not that what it returns is right. The queries cover fixed "
           "points only: " + _probe_coverage() + ". So it cannot catch a missing Alaska, "
           "Hawaii or Puerto Rico, or any state or province that holds none of those "
-          "points.", _c_device),
+          "points. Exempt (not-run, never pass) for a kind no reader consumes yet, until "
+          "a probe for it is registered: airspace.", _c_device, exempt=(NO_READER,)),
 ]
 
 _SQLITE = [
@@ -2261,6 +2285,8 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
                 entry["raised"] = True
             if status == "not-run" and reason:
                 entry["not_run_reason"] = reason
+                if reason in dict(c.exempt):
+                    entry["exempt"] = dict(c.exempt)[reason]
             if c.since:
                 entry["since"] = c.since
             if c.provisional:
@@ -2510,7 +2536,11 @@ def publish_blockers(report: dict) -> list[str]:
         elif c.get("raised"):
             out.append(f"{c['id']} raised, so it measured nothing: {c['measured']}")
         elif c["status"] == "not-run" and spec.blocking:
-            if c.get("not_run_reason") not in dict(spec.exempt):
+            reason = c.get("not_run_reason")
+            # no-reader follows the record's kind and the probe registry,
+            # never the record's word for it (AER-7394).
+            if reason not in dict(spec.exempt) or (reason == NO_READER[0]
+                                                   and not no_reader_exempt(kind)):
                 out.append(f"{c['id']} is blocking and did not run: {c.get('note', '')}")
         elif c["status"] == "fail" and spec.blocking:
             out.append(f"{c['id']} failed: {c['measured']}")
