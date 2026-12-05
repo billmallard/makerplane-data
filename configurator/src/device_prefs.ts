@@ -20,12 +20,17 @@
 // loader, and installs it as init_data/aircraft.ini, listed last in
 // fix-gateway's default.yaml (docs/canfix_configurator.md section 7).
 //
+// The intercom section (AUD3, public/intercom.js) rides there too, as
+// `intercom: {stations, mixer}`. config-pull sets fix-gateway's headset
+// station count `h` from `stations`, as CYL3 sets the cylinder count `c`.
+//
 // Pure functions, so node:test can load this file directly.
 
 import { ownshipAddress } from "./ownship.ts";
 import { resolveAircraftRefs } from "./aircraft_refs.ts";
 import { FALLBACK_REFS, type RefTable } from "../public/aircraft_refs.js";
 import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
+import { deviceIntercom, type Intercom } from "../public/intercom.js";
 import { injectMainRoles, type MainRoles } from "./device_roles.ts";
 import { DESCRIPTIONS_BLOCK, descriptionsBlock } from "./instrument_descriptions.ts";
 
@@ -58,10 +63,12 @@ export function devicePreferences(profile: unknown): DevicePreferences {
 // registration or address, and the compiled aircraft.ini when the profile
 // holds at least one value. A profile with no values sends no file, and the
 // device keeps whatever it has (an absent key means "not managed", the way
-// an absent block always has). {} when neither applies -- never throws.
+// an absent block always has). The intercom section when the profile has
+// one. {} when none applies -- never throws.
 export interface DeviceFixgw {
   ownship_address?: string;
   aircraft_ini?: string;
+  intercom?: Intercom;
 }
 
 // The delivered file's header. No date or profile version: either would make
@@ -83,6 +90,8 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   const addr = ownshipAddress((doc as { meta?: unknown }).meta);
   if (addr !== null) out.ownship_address = addr;
   if (aircraftIniLines(doc).length) out.aircraft_ini = buildAircraftIni(doc, AIRCRAFT_INI_HEADER);
+  const intercom = deviceIntercom((doc as { meta?: unknown }).meta);
+  if (intercom !== null) out.intercom = intercom;
   return out;
 }
 
@@ -151,7 +160,8 @@ export async function serveDeviceConfig(
   if (new RegExp(`^${DESCRIPTIONS_BLOCK}\\s*:`, "m").test(panel)) descriptions = {};
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
-  const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined;
+  const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
+    || fixgw.intercom !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described) {
     return { body: panel, etag: `"v${version}"` };
@@ -171,6 +181,9 @@ export async function serveDeviceConfig(
     // Quoted: fix-gateway refuses an unquoted address (123456 loads as an int).
     if (fixgw.ownship_address !== undefined)
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
+    if (fixgw.intercom !== undefined)
+      body += `  intercom:\n    stations: ${fixgw.intercom.stations}\n`
+        + `    mixer: ${fixgw.intercom.mixer}\n`;
     if (fixgw.aircraft_ini !== undefined) {
       // A literal block: the compiler ends the file in one newline and never a
       // blank line, which is exactly what `|` (clip) reads back.
