@@ -161,8 +161,8 @@ SOURCES: dict[str, Source] = {
     #
     # implemented=False until two things are true, on purpose: the airspace
     # kind is on main (the new-kind rule -- it has never been published),
-    # and QA has accepted the ASP-001..003 catalogue so airspace leaves
-    # report.UNGATED. Until then every build would be refused at the gate,
+    # and airspace has left report.UNGATED. QA reviewed ASP-001..003
+    # (AER-7394) and needs a position check first (docs/pack_report.md). Until then every build would be refused at the gate,
     # turning each nightly run red and uploading a rejected record. Flipping
     # this is the approval step for the first publish, not a cleanup.
     "airspace-conus": Source(
