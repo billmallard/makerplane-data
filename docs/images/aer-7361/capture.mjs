@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 // Captures the aircraft page's Intercom card (AUD3). See README.md.
 import { chromium } from "/app/node_modules/.pnpm/playwright@1.62.1/node_modules/playwright/index.mjs";
 import { readFileSync, existsSync } from "node:fs";
