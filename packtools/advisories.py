@@ -247,7 +247,7 @@ def publish(store, secret, obj: dict, *, sign, dry_run: bool = False,
     """Sign and upload a validated feed beside the manifest. Returns
     "published", "unchanged" or "dry-run".
 
-    The live feed, if any, must verify against the signing key before its
+    The live feed, if any, must verify against the trusted key set before its
     sequence is trusted, and the new feed's sequence must be higher: a
     device refuses a lower one, so publishing it would only strand every
     device on the old feed. Re-publishing identical bytes is a no-op."""
@@ -262,9 +262,9 @@ def publish(store, secret, obj: dict, *, sign, dry_run: bool = False,
         if live_sig is None:
             raise FeedError(f"live {FEED_KEY} has no {FEED_SIG_KEY}; refusing to publish over it")
         try:
-            signing.verify(live, live_sig.decode("ascii"), secret.public_key_text())
+            signing.verify(live, live_sig.decode("ascii"), signing.build_trusted_keys(secret))
         except Exception as e:
-            raise FeedError(f"live {FEED_KEY} does not verify against the signing key: {e}") from None
+            raise FeedError(f"live {FEED_KEY} does not verify against the trusted keys: {e}") from None
         if live == raw:
             log(f"advisories: live feed is already sequence {obj['sequence']}; nothing to do")
             return "unchanged"

@@ -78,6 +78,18 @@ highest slot the file names. It never lowers ``t``, so a slot a served
 config uses always exists. The file is edited as text (one number) and
 re-parsed, snapshotted with the others, and put back on rollback.
 
+**Cylinder count** (CYL3, AER-7230): the same for ``c``, the cylinder count.
+fix-gateway has CHT1<n>/EGT1<n> only for n up to ``c``, and pyEfis's stock
+EMS screens draw one bar per cylinder it defines (CYL2, pyEfis #635). So the
+install sets ``c`` to the highest cylinder slot the file names, raising or
+lowering it (Bill's ruling on AER-7212): a 4-cylinder profile on a stock
+``c: 6`` shows four bars, and a 9-cylinder one loads at all. Lowering it is
+safe only on a fix-gateway that drops a plugin write to a slot its database
+lacks rather than raising (``database.plugin_write``, fix-gateway #382), so
+the device's own fix-gateway is asked first; on an older one ``c`` is only
+raised, and the pull says so. A file naming no cylinder slot leaves ``c``
+alone.
+
 Every fix-gateway restart, including the one the ownship address asks for,
 happens only in maintenance mode.
 
@@ -167,8 +179,14 @@ _INI_LINE = re.compile(
 # aircraft.ini naming a higher slot is a KeyError that stops fix-gateway.
 _VARS_REL = "database/variables.yaml"
 _VARS_BACKUP = "fixgw/variables.yaml"
+# ``c`` is the cylinder count the same way (CYL3): CHT<e><n>/EGT<e><n> exist
+# for n in 1..c, and config-pull sets it to exactly the highest n named.
 _INI_TANK = re.compile(r"FUELQ(\d+)(\.[A-Za-z0-9]+)? =")
-_VARS_TANK = re.compile(r"([ \t]+t[ \t]*:[ \t]*)(\d+)([ \t]*(#.*)?)$")
+_INI_CYL = re.compile(r"(?:CHT|EGT)[1-9](\d+)(\.[A-Za-z0-9]+)? =")
+
+
+def _vars_line(key: str) -> re.Pattern:
+    return re.compile(r"([ \t]+" + key + r"[ \t]*:[ \t]*)(\d+)([ \t]*(#.*)?)$")
 
 # Instrument descriptions (INS11): the folder pyEfis loads ``user.*`` types
 # from (pyefis.screens.instrument_table.DESCRIPTIONS_DIR), the prefix of the
@@ -872,47 +890,74 @@ def _ini_sha(text: str) -> str:
 def _ini_tanks(text: str) -> int:
     """The highest fuel tank slot ``text`` names (``FUELQ5.Max = ...`` -> 5);
     0 when it names none. FUELQT, the total, is not a slot."""
+    return _ini_highest(text, _INI_TANK)
+
+
+def _ini_cylinders(text: str) -> int:
+    """The highest cylinder slot ``text`` names (``CHT19.Max = ...`` -> 9,
+    ``EGT14 = ...`` -> 4); 0 when it names none."""
+    return _ini_highest(text, _INI_CYL)
+
+
+def _ini_highest(text: str, pat: re.Pattern) -> int:
     slots = [int(m.group(1)) for line in text.splitlines()
-             for m in [_INI_TANK.match(line.strip())] if m]
+             for m in [pat.match(line.strip())] if m]
     return max(slots, default=0)
 
 
 def _vars_tanks(text: str | None) -> int | None:
     """``variables: t`` of a fix-gateway variables.yaml, or None when there
     is no file, it does not parse, or ``t`` is not a whole number."""
+    return _vars_int(text, "t")
+
+
+def _vars_int(text: str | None, key: str) -> int | None:
+    """``variables: <key>`` of a fix-gateway variables.yaml, or None when
+    there is no file, it does not parse, or the value is not a whole number."""
     import yaml
     try:
         doc = yaml.safe_load(text) if text is not None else None
     except Exception:
         return None
     var = doc.get("variables") if isinstance(doc, dict) else None
-    t = var.get("t") if isinstance(var, dict) else None
-    return t if isinstance(t, int) and not isinstance(t, bool) else None
+    v = var.get(key) if isinstance(var, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def _raise_tanks(text: str, need: int) -> str | None:
     """variables.yaml ``text`` with ``t`` at least ``need``: ``text`` itself
     when it already is (``t`` is never lowered), the edited text otherwise,
-    or None when it cannot be edited safely. Only the number on the one
-    ``t:`` line changes; the result must re-parse to the same mapping with
-    only ``variables: t`` different."""
-    import yaml
-    have = _vars_tanks(text)
+    or None when it cannot be edited safely."""
+    have = _vars_int(text, "t")
     if have is None:
         return None
-    if have >= need:
+    return _set_var(text, "t", max(have, need))
+
+
+def _set_var(text: str, key: str, n: int) -> str | None:
+    """variables.yaml ``text`` with ``variables: <key>`` set to ``n``:
+    ``text`` itself when it already is, the edited text otherwise, or None
+    when it cannot be edited safely. Only the number on the one ``<key>:``
+    line changes; the result must re-parse to the same mapping with only
+    ``variables: <key>`` different."""
+    import yaml
+    have = _vars_int(text, key)
+    if have is None:
+        return None
+    if have == n:
         return text
+    pat = _vars_line(key)
     lines = text.splitlines(keepends=True)
-    hits = [i for i, l in enumerate(lines) if _VARS_TANK.match(l.rstrip("\r\n"))]
+    hits = [i for i, l in enumerate(lines) if pat.match(l.rstrip("\r\n"))]
     if len(hits) != 1:
         return None
     i = hits[0]
     body = lines[i].rstrip("\r\n")
-    m = _VARS_TANK.match(body)
-    lines[i] = m.group(1) + str(need) + m.group(3) + lines[i][len(body):]
+    m = pat.match(body)
+    lines[i] = m.group(1) + str(n) + m.group(3) + lines[i][len(body):]
     new = "".join(lines)
     want = yaml.safe_load(text)
-    want["variables"] = dict(want["variables"], t=need)
+    want["variables"] = dict(want["variables"], **{key: n})
     try:
         ok = yaml.safe_load(new) == want
     except Exception:
@@ -1029,6 +1074,9 @@ try:
     database.init(config["database file"].format(CONFIG=path))
     files = [f.format(CONFIG=path) for f in (config.get("initialization files") or [])]
     files = [f for f in files if os.path.realpath(f) != os.path.realpath(live)] + [staged]
+    # load_init_file expands a templated key (CHTec -> CHT11..CHT1c) first,
+    # since fix-gateway#199; an older fix-gateway has no expand_key.
+    expand = getattr(database, "expand_key", lambda k: [k])
     for fn in files:
         with open(fn) as f:
             for n, line in enumerate(f, 1):
@@ -1037,7 +1085,8 @@ try:
                     x = l.split("=")
                     if len(x) >= 2:
                         try:
-                            database.write(x[0].strip(), x[1].strip())
+                            for key in expand(x[0].strip()):
+                                database.write(key, x[1].strip())
                         except Exception as e:
                             bad += 1
                             print("%s:%d: %s (%s: %s)" % (os.path.basename(fn), n, l,
@@ -1103,6 +1152,36 @@ def validate_ini(fcd: Path, staged: Path) -> tuple[bool | None, str]:
     return (None, msg or f"fix-gateway dry run exited {out.returncode}")
 
 
+_DROPS_PROBE = ("import sys\nfrom fixgw import database\n"
+                "sys.exit(0 if callable(getattr(database, 'plugin_write', None)) else 1)\n")
+
+
+def fixgw_drops_cylinder_writes() -> bool:
+    """True when this device's fix-gateway drops a plugin write to a cylinder
+    slot past ``c`` instead of raising (fix-gateway #382), so ``c`` may be
+    lowered. False when it does not, or when that cannot be found out here.
+    Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return False
+    try:
+        out = subprocess.run([py[0], "-c", _DROPS_PROBE], cwd=py[1],
+                             capture_output=True, text=True, timeout=60)
+    except Exception:
+        return False
+    return out.returncode == 0
+
+
+def _cylinders_to_set(have: int | None, cyls: int) -> int:
+    """The ``c`` to write for a file naming ``cyls`` cylinders over a current
+    ``have``: ``cyls``, unless that lowers ``c`` on a fix-gateway that would
+    raise on a plugin write past it, when ``have`` stays."""
+    if have is not None and cyls < have and not fixgw_drops_cylinder_writes():
+        return have
+    return cyls
+
+
 def _stage_ini(cd: Path, fcd: Path, text: str) -> None:
     _durable_write(fcd / _INI_PENDING_REL, text)
     _update_record(cd, "fixgw_aircraft_ini_pending", _ini_sha(text))
@@ -1143,9 +1222,14 @@ def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) ->
     sha = _ini_sha(served)
     main = _read_text(fcd / _FIXGW_MAIN)
     need = _ini_tanks(served)
-    tanks_ok = not need or (_vars_tanks(_read_text(fcd / _VARS_REL)) or 0) >= need
+    cyls = _ini_cylinders(served)
+    vars_text = _read_text(fcd / _VARS_REL)
+    tanks_ok = not need or (_vars_tanks(vars_text) or 0) >= need
+    have_c = _vars_int(vars_text, "c")
     if (_read_text(fcd / _INI_REL) == served and main is not None
-            and _enrol_ini(main) == main and tanks_ok):
+            and _enrol_ini(main) == main and tanks_ok
+            and (not cyls or have_c == cyls or (
+                have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))):
         _drop_pending(cd, fcd)
         return {"state": "unchanged", "changed": False, "sha256": sha}
     _stage_ini(cd, fcd, served)
@@ -1157,14 +1241,16 @@ def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) ->
 def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict:
     """Install the staged aircraft.ini (maintenance mode only -- the caller
     decides that). Same result shape as _apply_aircraft_ini, plus ``tanks``
-    when fix-gateway's tank count was raised. The staged file is checked
-    against its recorded hash; fix-gateway's ``t`` is raised to the highest
-    FUELQ slot it names (never lowered); it is dry-run through fix-gateway's
-    loader, which so sees the raised count; then written in place and listed
-    in default.yaml, in that order (a default.yaml naming a missing file
-    stops fix-gateway). A raised ``t`` alone loads with the old files, and is
-    put back when the install goes no further. A file fix-gateway would
-    refuse is dropped; one that could not be checked stays staged."""
+    when fix-gateway's tank count was raised and ``cylinders`` when its
+    cylinder count was set. The staged file is checked against its recorded
+    hash; fix-gateway's ``t`` is raised to the highest FUELQ slot it names
+    (never lowered) and its ``c`` set to the highest CHT/EGT cylinder slot
+    (raised, or lowered when fix-gateway can take it); it is dry-run through fix-gateway's loader, which so
+    sees the edited counts; then written in place and listed in default.yaml,
+    in that order (a default.yaml naming a missing file stops fix-gateway).
+    The edited counts alone load with the old files, and are put back when
+    the install goes no further. A file fix-gateway would refuse is dropped;
+    one that could not be checked stays staged."""
     cd = cd or config_dir()
     fcd = fcd or fixgw_config_dir()
     sha = pending_ini(cd, fcd)
@@ -1173,7 +1259,9 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     staged = fcd / _INI_PENDING_REL
     vars_path = fcd / _VARS_REL
     old_vars = _read_text(vars_path)
-    need = _ini_tanks(staged.read_text("utf-8"))
+    text = staged.read_text("utf-8")
+    need = _ini_tanks(text)
+    cyls = _ini_cylinders(text)
     new_vars = old_vars
     if need:
         new_vars = _raise_tanks(old_vars, need) if old_vars is not None else None
@@ -1181,8 +1269,17 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
             return {"state": "pending", "changed": False, "sha256": sha,
                     "skipped": f"aircraft.ini names fuel tank {need}; could not set "
                                f"t: {need} in {vars_path} safely"}
-        if new_vars != old_vars:
-            _durable_write(vars_path, new_vars)
+    tanks_vars = new_vars
+    want_c = cyls
+    if cyls:
+        want_c = _cylinders_to_set(_vars_int(new_vars, "c"), cyls)
+        new_vars = _set_var(new_vars, "c", want_c) if new_vars is not None else None
+        if new_vars is None:
+            return {"state": "pending", "changed": False, "sha256": sha,
+                    "skipped": f"aircraft.ini names cylinder {cyls}; could not set "
+                               f"c: {cyls} in {vars_path} safely"}
+    if new_vars != old_vars:
+        _durable_write(vars_path, new_vars)
 
     def stopped(res: dict) -> dict:
         if new_vars != old_vars:
@@ -1205,8 +1302,12 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
         _durable_write(fcd / _FIXGW_MAIN, new_main)
     _drop_pending(cd, fcd)
     res = {"state": "installed", "changed": True, "sha256": sha}
-    if new_vars != old_vars:
+    if tanks_vars != old_vars:
         res["tanks"] = need
+    if new_vars != tanks_vars:
+        res["cylinders"] = want_c
+    if want_c != cyls:
+        res["cylinders_kept"] = {"c": want_c, "profile": cyls}
     return res
 
 
@@ -1651,8 +1752,9 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
     """Put the fix-gateway files config-pull writes back as the pre-install
     snapshot holds them (removing one the failed install created):
     default.yaml first, so it never lists an aircraft.ini that is then
-    removed, then aircraft.ini, then variables.yaml, so the tank count only
-    drops once no file names the higher slots, then preferences.yaml.custom.
+    removed, then aircraft.ini, then variables.yaml, so the tank and
+    cylinder counts only drop once no file names the higher slots, then
+    preferences.yaml.custom.
     Returns True if any file changed, so the caller knows to restart
     fix-gateway."""
     cd = cd or config_dir()

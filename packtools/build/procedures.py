@@ -209,6 +209,9 @@ class ProceduresBuildError(BuildError):
 KNOWN_SOURCE_GAPS: dict[tuple[str, str, str], str] = {
     ("CMY", "K5", "DB"): "NDB named by the KDAF R36 IF leg; CIFP 2611 and 2612 "
                          "carry no D-section record for it",
+    ("WEAKS", "K7", "EA"): "waypoint the KAVL I17 and L17 WEAKS transitions "
+                           "start from (IF); CIFP 2613 dropped it from the EA "
+                           "section along with its V364 segment",
 }
 
 #: How many unresolved references a refusal names before summarising.

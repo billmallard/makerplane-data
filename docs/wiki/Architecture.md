@@ -63,13 +63,15 @@ What follows from that:
   device refuses the catalog and keeps the data it has.
 - **The device trusts a small, fixed set of keys.** The set is a constant,
   `PUBLIC_KEYS`, in
-  [`pyefis_data/cli.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/cli.py),
+  [`packtools/signing.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/signing.py),
   so verifying needs no key file and no network. Today it holds one key,
   copied from
   [`keys/minisign.pub`](https://github.com/billmallard/makerplane-data/blob/dev/keys/minisign.pub).
   A key added to the set ahead of a rotation lets a device accept catalogs
   signed by the new key with no update. The signature names its key, and a catalog signed
-  by any key outside the set is refused. How keys are rotated or revoked:
+  by any key outside the set is refused. The catalog writers read the live
+  catalog against the same set, so a rotation does not lock them out. How keys
+  are rotated or revoked:
   [`docs/signing_key.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/signing_key.md).
 - **The device checks the bytes it downloaded.** It never re-serializes the
   manifest before checking, so signing and verifying cannot drift apart. Both
@@ -92,6 +94,15 @@ override is `pyefis-data update --allow-rollback` (or `import DIR
 --allow-rollback`), and every use is appended to `rollback.log` in the data
 root
 ([`pyefis_data/core.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/core.py)).
+
+### A catalog that fails its signature is not "offline"
+
+A catalog that downloads but fails its signature (tampered, or signed by a key
+the device does not trust) is refused the same way: it is not cached and
+nothing is installed from it. The device keeps its last verified catalog,
+`pyefis-data status` reports a `CATALOG UNVERIFIED` row, and `pyefis-data
+verify` exits non-zero. Only a failed download falls back to the cache
+silently. With no verified cache, the update fails outright.
 
 ### Offline, and when the catalog is unreadable
 

@@ -62,8 +62,7 @@ def main(oracle_dir, outdir, guide=None, zoom=3):
     def caption(name):
         c = oracle["configs"][name]
         o = c["options"]
-        view = "arc view" if o.get("orientation") == "arc" else "rose"
-        return "%s, %s, ROT %+g deg/s" % (view, o.get("readout_layout"), c["rot"])
+        return "rose, %s, ROT %+g deg/s" % (o.get("readout_layout"), c["rot"])
 
     top = 0
     g = Image.open(guide).convert("RGB") if guide else None

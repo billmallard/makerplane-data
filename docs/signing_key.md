@@ -42,7 +42,7 @@ one that matters, and it is much larger than one person:
   force-push and require CI to pass. Since 2026-11-19 a third ruleset,
   `signing-code-owner-review`, requires a code-owner review: a pull request
   into `main` that touches `.github/workflows/`, `packtools/signing.py`,
-  `pyefis_data/cli.py` (`PUBLIC_KEYS`), `keys/` or `.github/CODEOWNERS` cannot
+  `pyefis_data/cli.py`, `keys/` or `.github/CODEOWNERS` cannot
   merge until `billmallard` approves it. It requires no other approval, so a
   pull request that touches none of those paths still merges on green CI. The
   one bypass is a repository admin merging through a pull request. A green
@@ -79,10 +79,19 @@ workflow appears.
 
 ## The keys a device trusts
 
-The device trusts a small set, `PUBLIC_KEYS` in `pyefis_data/cli.py`, and
-accepts a catalog signed by any key in it. The signature names its key id, so
-the device picks the key by id. A signature by a key outside the set is
-refused, and nothing installs (`tests/test_key_set.py`).
+The device trusts a small set, `PUBLIC_KEYS` in `packtools/signing.py`
+(re-exported by `pyefis_data/cli.py`), and accepts a catalog signed by any key
+in it. The signature names its key id, so the device picks the key by id. A
+signature by a key outside the set is refused, and nothing installs
+(`tests/test_key_set.py`). A device that already holds a verified catalog keeps
+it, and `pyefis-data status` shows a `CATALOG UNVERIFIED` row; `verify` exits
+non-zero (`tests/test_packsig1.py`).
+
+The catalog writers (publish, retract, backfill, the cyclical run, the
+advisories feed) read the live catalog against the same set, plus the signing
+secret's own key, before they edit it. So the first write signed with next
+accepts the catalog current signed, and a catalog signed by any other key is
+still refused.
 
 | Slot | Key id | Public key file | State |
 |---|---|---|---|
@@ -153,8 +162,8 @@ signing workflow locally with `packtool`, or on `main` with publishing off.
 4. Cut over: `gh secret set MINISIGN_SECRET_KEY --repo $R --env signing < keys-next/minisign.sec`,
    then re-sign (the next cyclical run, or `manifest-admin.yml`). A device
    that has the new release accepts it. One that does not refuses it, keeps
-   its last verified catalog, and its data goes stale. It never installs
-   something it cannot verify.
+   its last verified catalog, shows `CATALOG UNVERIFIED` on its status screen,
+   and its data goes stale. It never installs something it cannot verify.
 5. In a later release, next becomes current (`keys/minisign.pub`), the old key
    leaves `PUBLIC_KEYS`, and a new next is generated. Destroy the old `.sec`
    once no device needs the old key.
