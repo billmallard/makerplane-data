@@ -22,6 +22,10 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const RAW = readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8");
 const fresh = () => JSON.parse(RAW);
+// com_radio is on PLACEHOLDER_ONLY ahead of this fixture (pyEfis #752 adds
+// the type), so it notes as undeclared. Drop this once the fixture declares it.
+const AHEAD = ["com_radio"];
+const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
 const SRC = editorSource();
 const TOOL = fileURLToPath(new URL("../tools/schema_twin_check.mjs", import.meta.url));
 
@@ -36,7 +40,8 @@ const only = (r, re) => {
 };
 
 test("the dev schema: nothing to report", () => {
-  assert.deepEqual(checkSchemaTwins(fresh(), SRC), { errors: [], warnings: [], notes: [] });
+  const r = checkSchemaTwins(fresh(), SRC);
+  assert.deepEqual({ ...r, notes: unlisted(r.notes) }, { errors: [], warnings: [], notes: [] });
 });
 
 test("a schema with no stamp: no errors, and the one warning is the missing stamp", () => {
@@ -77,6 +82,12 @@ test("a colour default: autopilot panel, AP strip, value_text", () => {
   }
   // Case is not a colour change.
   const s = fresh(); s.instruments.autopilot_panel.options.active_color.default = "#00FF00";
+  assert.deepEqual(checkSchemaTwins(s, SRC).errors, []);
+});
+
+test("com_radio is placeholder-only: a schema declaring it with no twin passes", () => {
+  const s = fresh();
+  s.instruments.com_radio = { label: "COM Radio", options: {} };
   assert.deepEqual(checkSchemaTwins(s, SRC).errors, []);
 });
 
@@ -126,7 +137,7 @@ test("a new type with no twin, not on the list, is an error; a dropped one is on
   s = fresh(); delete s.instruments.weston; delete s.instruments.moving_map;
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(r.notes, ["weston: on PLACEHOLDER_ONLY, but the schema no longer declares it",
+  assert.deepEqual(unlisted(r.notes), ["weston: on PLACEHOLDER_ONLY, but the schema no longer declares it",
     "moving_map: the editor has a twin for it, but the schema no longer declares it"]);
 });
 
