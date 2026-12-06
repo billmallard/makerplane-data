@@ -194,16 +194,20 @@ shipped files are never modified, and every write is atomic.
   under `initialization files` in `default.yaml`, once, keeping every other
   line. fix-gateway is restarted and checked; if it does not stay up,
   `default.yaml`, `aircraft.ini` and `variables.yaml` are put back.
-- **Headset stations:** the `fixgw:` block's `intercom:` section (the
-  aircraft profile's Intercom card) sets fix-gateway's headset station count,
-  `h` in `database/variables.yaml`, to its `stations` (1 to 8), up or down.
-  fix-gateway has the per-station audio keys (`AUD1RX` and the rest) only up
-  to `h`, and none at all when `h` is missing, so a copy of the config made
-  before `h` shipped gets the line added. Like `c`, it is staged outside
-  maintenance mode, written before the aircraft.ini dry run in it, and put
-  back with `variables.yaml`. The section's `mixer` is reported but not
-  applied yet: config-pull does not load fix-gateway's `audio` plugin. A
-  profile with no Intercom section leaves `h` alone.
+- **Intercom:** the `fixgw:` block's `intercom:` section (the aircraft
+  profile's Intercom card) turns on fix-gateway's audio panel. config-pull
+  writes three marked lines into fix-gateway's `preferences.yaml.custom`:
+  `variables: h` (the headset stations, 1 to 8; fix-gateway applies it over
+  `database/variables.yaml`), `enabled: AUDIO: true` (load the `audio`
+  plugin) and `audio_mixer` (`none`, `icom1` or `xplane`). fix-gateway has
+  the per-station audio keys (`AUD1RX` and the rest) only up to `h`.
+  `variables.yaml` itself is never edited, because fix-gateway stops
+  updating a shipped file once it has been edited. The lines need a
+  fix-gateway with the `audio` plugin, which config-pull asks for first.
+  They are staged outside maintenance mode, written before the aircraft.ini
+  dry run in it, and put back with the file. A profile with no Intercom
+  section removes the lines config-pull wrote, unless they were changed by
+  hand.
 - **Display roles:** a served `nodeID` or `AuralEnabled` is written to
   `main/managed.yaml`, which includes the device's own main config (the base
   `preferences.yaml` `MAIN_CONFIG`, else `main/default.yaml`) and then sets

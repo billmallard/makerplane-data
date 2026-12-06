@@ -1,0 +1,37 @@
+=== 2 stations
+config_pull from: /tmp/aer7361/pyefis_data/config_pull.py
+install: {"state": "installed", "changed": true, "stations": 2, "mixer": "none", "warning": "/home/wpballard/makerplane/fixgw/config/default.yaml does not list AUDIO_CONFIG under connections, so fix-gateway will not load the audio plugin; that copy was edited, and fix-gateway no longer updates it. The station count still applies"}
+restart fixgw: ok
+AUD keys per station: AUD1RX AUD2RX
+aircraft AUD keys: AUDACK AUDCMD AUDMIXER AUDMODE AUDPATH AUDSEQ AUDSQL
+
+--- preferences.yaml.custom diff
+25a26
+>   AUDIO: true  # AUD3: set by pyefis-data config-pull from the aircraft profile
+27a29,31
+> variables:
+>   h: 2  # AUD3: set by pyefis-data config-pull from the aircraft profile
+> audio_mixer: "none"  # AUD3: set by pyefis-data config-pull from the aircraft profile
+
+=== 6 stations
+config_pull from: /tmp/aer7361/pyefis_data/config_pull.py
+install: {"state": "installed", "changed": true, "stations": 6, "mixer": "none", "warning": "/home/wpballard/makerplane/fixgw/config/default.yaml does not list AUDIO_CONFIG under connections, so fix-gateway will not load the audio plugin; that copy was edited, and fix-gateway no longer updates it. The station count still applies"}
+restart fixgw: ok
+AUD keys per station: AUD1RX AUD2RX AUD3RX AUD4RX AUD5RX AUD6RX
+aircraft AUD keys: AUDACK AUDCMD AUDMIXER AUDMODE AUDPATH AUDSEQ AUDSQL
+
+=== 6 again
+config_pull from: /tmp/aer7361/pyefis_data/config_pull.py
+install: {"state": "unchanged", "changed": false, "stations": 6, "mixer": "none"}
+
+=== section removed
+config_pull from: /tmp/aer7361/pyefis_data/config_pull.py
+install: {"state": "removed", "changed": true}
+restart fixgw: ok
+AUD keys per station: (none)
+aircraft AUD keys: AUDACK AUDCMD AUDMIXER AUDMODE AUDPATH AUDSEQ AUDSQL
+
+preferences.yaml.custom: byte-identical to before
+44f6891480dfdaef19564b4c210427552ce3c5409757496d1034041765991368  /home/wpballard/makerplane/fixgw/config/database/variables.yaml
+active
+active
