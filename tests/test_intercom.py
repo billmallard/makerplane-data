@@ -185,6 +185,25 @@ def test_a_form_it_cannot_edit_safely_keeps_the_change_staged(dirs, extra):
     assert config_pull.pending_intercom(cd) == {"stations": 4, "mixer": "none"}
 
 
+@pytest.mark.parametrize("maintenance", [False, True])
+def test_a_malformed_section_changes_nothing_and_keeps_earlier_lines(dirs, maintenance):
+    # A bad served section is not "no section": read that way, it would
+    # remove config-pull's lines and turn the audio plugin off.
+    cd, fcd = dirs
+    config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd, maintenance=True)
+    custom_before = _custom_text(fcd)
+    vars_before = (fcd / "database" / "variables.yaml").read_text()
+    assert _custom(fcd)["enabled"]["AUDIO"] is True
+    s = config_pull.install_config(_served(9, "icom1"), cd=cd, fcd=fcd, maintenance=maintenance)
+    assert s["intercom"]["state"] is None and s["intercom"]["changed"] is False
+    assert "1 to 8" in s["intercom"]["skipped"]
+    assert _custom_text(fcd) == custom_before
+    assert (fcd / "database" / "variables.yaml").read_text() == vars_before
+    assert config_pull.pending_intercom(cd) is None              # nothing staged to remove them
+    again = config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd, maintenance=True)
+    assert again["intercom"]["state"] == "unchanged"
+
+
 # ---- maintenance mode, and the device's fix-gateway -------------------------
 
 def test_outside_maintenance_it_is_only_staged(dirs):
