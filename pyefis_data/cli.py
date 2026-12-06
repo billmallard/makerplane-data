@@ -698,18 +698,21 @@ def _report_aircraft_ini(ini: dict) -> None:
 
 
 def _report_intercom(ic: dict) -> None:
-    n = ic.get("stations")
+    n, mixer = ic.get("stations"), ic.get("mixer")
     if ic.get("skipped"):
-        print(f"headset station count not set: {ic['skipped']}", file=sys.stderr)
+        print(f"intercom not applied: {ic['skipped']}", file=sys.stderr)
     elif ic.get("state") == "installed" and ic.get("changed"):
-        print(f"set fix-gateway's headset station count to {n} "
-              f"(database/variables.yaml h)")
+        print(f"intercom: fix-gateway's audio plugin on, {n} headset stations "
+              f"(variables: h), mixer {mixer}")
+    elif ic.get("state") == "removed" and ic.get("changed"):
+        print("intercom: removed from the profile; fix-gateway's audio plugin off")
+    if ic.get("warning"):
+        print(f"intercom: {ic['warning']}", file=sys.stderr)
     if ic.get("state") == "pending":
-        print(f"headset station count {n} is staged; fix-gateway restarts only in "
+        what = (f"{n} headset stations, mixer {mixer}" if n is not None
+                else "turning the audio plugin off")
+        print(f"intercom ({what}) is staged; fix-gateway restarts only in "
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
-    if ic.get("mixer") and ic.get("state") in ("installed", "pending"):
-        print(f"audio mixer '{ic['mixer']}' not applied: config-pull does not load "
-              f"fix-gateway's audio plugin yet", file=sys.stderr)
 
 
 def _restart_fixgw_checked(config_pull) -> bool:
@@ -739,20 +742,20 @@ def _restart_fixgw_checked(config_pull) -> bool:
 
 
 def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
-    """On a pull that changed nothing: install a headset station count and an
+    """On a pull that changed nothing: install an intercom change and an
     aircraft.ini an earlier pull staged, if this is maintenance mode. 0
     unless fix-gateway refused one."""
-    stations = config_pull.pending_intercom()
-    if config_pull.pending_ini() is None and stations is None:
+    staged = config_pull.pending_intercom()
+    if config_pull.pending_ini() is None and staged is None:
         return 0
     if not maintenance:
-        if stations is not None:
-            _report_intercom({"state": "pending", "stations": stations})
+        if staged is not None:
+            _report_intercom({"state": "pending", **{k: v for k, v in staged.items() if k != "off"}})
         if config_pull.pending_ini() is not None:
             _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
         return 0
     config_pull.snapshot()
-    # The count first: the aircraft.ini dry run builds the database on it.
+    # The intercom first: the aircraft.ini dry run builds the database on h.
     ic = config_pull.install_pending_intercom()
     _report_intercom(ic)
     ini = config_pull.install_pending_ini()
@@ -771,7 +774,7 @@ def cmd_config_pull(args) -> int:
 
     fix-gateway is restarted only with --maintenance: the aircraft is on the
     ground and a person said so (AVI-CON-4; Bill's ruling, AER-5973). Without
-    it a served aircraft.ini (ACINI1) and headset station count (AUD3) are
+    it a served aircraft.ini (ACINI1) and intercom section (AUD3) are
     staged, not installed."""
     import time
     from . import config_pull

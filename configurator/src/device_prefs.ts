@@ -21,8 +21,9 @@
 // fix-gateway's default.yaml (docs/canfix_configurator.md section 7).
 //
 // The intercom section (AUD3, public/intercom.js) rides there too, as
-// `intercom: {stations, mixer}`. config-pull sets fix-gateway's headset
-// station count `h` from `stations`, as CYL3 sets the cylinder count `c`.
+// `intercom: {stations, mixer}`. config-pull turns on fix-gateway's audio
+// plugin with that mixer and sets its headset station count `h`, in
+// fix-gateway's preferences.yaml.custom.
 //
 // Pure functions, so node:test can load this file directly.
 
