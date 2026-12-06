@@ -21,7 +21,9 @@ Evidence for the `ASP-004` section of `docs/pack_report.md`.
 - The built pack: 2,867 rows, sha256
   `0889df1917643e6570e173220a9665614a3cc9deaad89832c32ec0fe95bd3d61`.
   Device acceptance was off (`probe=False`), so `ACC-001` is not-run in the
-  record. The record is not a gate decision.
+  record. The record is not a gate decision. It was written at `fbbffb8`,
+  the commit QA accepted, while `airspace` was still in `UNGATED`, so it
+  says `"gated": false`; rerun on a later commit, it says `true`.
 
 ## Commands
 

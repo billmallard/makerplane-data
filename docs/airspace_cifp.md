@@ -128,7 +128,9 @@ every sector passes all three. `ASP-004` (AER-7408) is that position check:
 it tests every sector against the source vertices, every Class B/C/D vertex
 against the US envelope, and each Class B/C/D airspace against its NASR
 airport. It passes on 2612 with 9 declared exceptions (`docs/pack_report.md`).
-The airspace kind stays in `report.UNGATED` until QA accepts it.
+QA accepted `ASP-001`..`004` (AER-7408), and the airspace kind has left
+`report.UNGATED`. A clean build now clears the gate; `airspace-conus` stays
+`implemented=False` until its first publish is approved.
 
 `ACC-001` has no airspace probe, because pyEfis has no airspace reader yet
 (CAP-204). It now has a declared exemption, `no-reader`. A build record shows
@@ -158,7 +160,6 @@ the source. What it does mean:
 
 - Rendering (CAP-204, pyEfis), and NOTAM / TFR airspace.
 - Any correction of source data (KBGR A above).
-- The first publish. That needs the kind on `dev` (the new-kind rule in
-  CLAUDE.md), a position check that QA accepts so `airspace` leaves
-  `UNGATED`, and an approved flip of `implemented`. The ACC-001 exemption
-  is now settled (above).
+- The first publish. The kind is on `dev` and gated (`ASP-004` accepted,
+  `airspace` out of `UNGATED`); what remains is an approved flip of
+  `implemented` in `sources.py`. The ACC-001 exemption is settled (above).

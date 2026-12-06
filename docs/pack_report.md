@@ -363,7 +363,7 @@ Which checks apply:
 | FAA kinds | `GEO-002` points outside the US coverage envelope against the previous edition |
 | navaids | `UNQ-002` identifiers the FAA reuses, against the previous edition |
 | procedures | `PROC-TBL-001` every table the builder's schema creates is present, blocking, so a first edition with no `ROW-003` baseline still refuses a dropped table (AER-4598); `PROC-FIX-001` unresolved-fix legs, a warn on any leg outside the builder's `KNOWN_SOURCE_GAPS` (AER-5612; the builder itself refuses such a leg, so this catches a pack built without that gate); `PROC-AWY-001`, `PROC-AWY-002` airway idents and the AER-1979 area merge; `PROC-MSA-001` every source PS record stored (needs `--inputs`), `PROC-MSA-002` sectors tile 360 degrees, `PROC-MSA-003` altitude and radius bounds, `PROC-MSA-004` unresolved MSA centres (AER-4446); `PROC-MORA-001`..`003` Grid MORA cell count (30 per band, band floor), duplicate cells and value range, all blocking, and `PROC-MORA-004` the `UNK` cell count (AER-4447); `PROC-FAS-001` source `PP` records = stored FAS blocks + CRC drops, each drop named (needs `--inputs`), `PROC-FAS-002` every stored block's CRC re-computes from its record, `PROC-FAS-003` blocks with no approach, all three pending QA review (AER-5623, docs/fas_blocks.md); `PROC-GLD-001` and `PROC-DIFF-001` (`not-run`) |
-| airspace | `ASP-001` every geometry a closed, simple polygon; `ASP-002` no sector floor above its ceiling; `ASP-003` CIFP sectors reconcile with the source `FAACIFP18` (exempt for an openAIP pack, which has no CIFP rows). AER-4445. `ASP-004` sectors sit where the source `FAACIFP18` and the NASR airports pack put them (needs `--inputs` and `--airports`; AER-7408, below). Reviewed by QA (AER-7394, below): airspace stays ungated until QA accepts `ASP-004` |
+| airspace | `ASP-001` every geometry a closed, simple polygon; `ASP-002` no sector floor above its ceiling; `ASP-003` CIFP sectors reconcile with the source `FAACIFP18` (exempt for an openAIP pack, which has no CIFP rows). AER-4445. `ASP-004` sectors sit where the source `FAACIFP18` and the NASR airports pack put them (needs `--inputs` and `--airports`; AER-7408, below). Reviewed by QA (AER-7394, AER-7408, below): accepted, and airspace is gated |
 | navdata, airports | `XS-001` field elevation against Copernicus terrain (v2) |
 | obstacles | `XS-002` obstacle base against Copernicus terrain (v2) |
 | navdata, navaids, obstacles | `GLD-001` golden facts (v2) |
@@ -431,8 +431,16 @@ Two smaller findings, for the same follow-on:
   reason, and it ends when a pyEfis airspace probe is registered.
 
 When `ASP-004` lands and QA accepts it, `airspace` leaves `UNGATED`.
+(It has: QA accepted `ASP-004` on AER-7408, below.)
 
 ### `ASP-004`: sector position (AER-7408)
+
+**QA's verdict (AER-7408, 2026-12-06): accepted at `fbbffb8`**, after one
+change (rows the check could not match to a source sector, below). QA
+rebuilt 2612 from its own inputs (byte-identical pack) and ran 15 cases
+with its own harness; the clean build passes and all 14 mutations fail.
+`airspace` has left `UNGATED`. Whether `airspace-conus` publishes is still
+`implemented=False` in `sources.py`, the first-publish approval.
 
 `ASP-004` is the position check QA asked for. It is blocking, and it has
 three parts. Each one uses a reference that is not the pack:
