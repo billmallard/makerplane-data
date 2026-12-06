@@ -57,6 +57,7 @@ and orders it.
 | **Autopilot** | any later slot | HDG/ALT/VS/IAS SEL, AP, FD, HDG, ALT, VS, IAS, YD, LVL, NAV, APR | TESS5 | **Locked layout; the key set follows the aircraft** (section 8). |
 | **Flight Plan** | any later slot | six launchers (FPL, D->, PROC, CATALOG, ADD WPT, MENU) | TESS7 | **Locked.** |
 | **Radios** | any later slot | COM active/standby, flip-flop | not yet (TESS6 needs a standby-set key) | **Locked when it exists.** Greyed in the palette until then. |
+| **Audio** | any later slot | mode ISO / CREW / ALL, SEAT (station 1 to `h`), AUDIO PATH, and two views: LISTEN (MIC 1, MIC 2, COM 1, COM 2, RADIOS, ICS, NAV 1, NAV 2, ADF, MKR, ALERTS) and LEVELS (volume, alert level and squelch with - and +) | AUD2 (fix-gateway#393, AER-7458) | **Locked.** Shown only when the profile's intercom section loads the audio plugin (AUD3; AUD0 brief 6.2). Writes only `AUDCMD`. |
 | **Settings** | not a rail slot | the gear on key 18 of every page | MENU1b | **Locked on every page, the free one included.** |
 
 "Locked" means the module's page file is ours, shipped with fix-gateway, and the
@@ -69,6 +70,19 @@ one press with no hold and no focus, a key lights only from reported state, and
 stale data greys every key. The plugin already refuses `mode: DISC`. Letting a
 builder rearrange mode keys would also break the one-to-one placement with the
 glass panel that makes the head readable without looking twice.
+
+The Audio module (added 2026-12-06, AER-7468) is locked because its page,
+`tessera/audio.yaml` (rail icon `lc:e0f1`, Lucide headphones), writes a command
+channel, `AUDCMD`, which D3 keeps off the free page, as Autopilot's `APCMD` is.
+On two heads, both control the whole aircraft (Bill's ruling 4 on AUD2); the
+seat and the view are each head's own choice and are never written, so the
+module needs no per-head setting. Its page brings fields the validator twin
+(code item 1) will meet: `views`, `stations`, `health`, the key fields `view`,
+`station`, `only`, `fixed` and `caution`, and the press forms `{command, verb,
+from[, value]}`, `{command, turn_on, turn_off, from[, value]}` and `{view}`
+(fix-gateway `doc/plugins/tessera.md` on the AER-7458 branch). The free page
+still may not use them (D3). The shipped page list, with the audio page, is
+seven pages and fills the rail exactly; the rule below is unchanged.
 
 Rail rules the editor enforces: at most 7 slots (firmware `DECK_RAIL_MAX`), each
 module at most once, the free page always first (decision D2), page names unique
@@ -203,7 +217,7 @@ Recommendation (decision D3):
 | A free-page key may not | Why |
 |---|---|
 | `press: {set: ...}` on anything | A `set` makes the head a direct writer. On a setting key (class b) the head would be an external writer with no echo rule, which ARCHG3b's check fails; on a sensed key (class a) it is wrong outright. |
-| write `APCMD`/`APCMDSEQ`, `FPLCMD` or any command key | Command keys belong to the locked modules, whose sequencing is reviewed. |
+| write `APCMD`/`APCMDSEQ`, `FPLCMD`, `AUDCMD` or any command key | Command keys belong to the locked modules, whose sequencing is reviewed. |
 | `mode:` keys | They belong to the locked Autopilot module. |
 
 The catalogue of pulse targets is data, not a list typed into the editor: each
@@ -488,6 +502,8 @@ recommended, D9 changed).
 - **D7. Locked modules are locked**: Map, Autopilot, Flight Plan, Radios, and
   the gear on key 18, edited only as rail entries. Recommend yes. The issue
   proposed exactly this split; it is here so the answer is on the record.
+  Audio (AUD2, added 2026-12-06 after this ruling, AER-7468) is locked on the
+  same terms, since its page writes the `AUDCMD` command channel (D3).
 - **D8. Each head has its own free page** (section 5.2), with a one-time
   copy from the other head. Accepted as recommended (Bill, 2026-12-04).
 - **D9. No rail tap moves pyEfis's knob focus, on either head** (Bill,
