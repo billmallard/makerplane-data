@@ -168,11 +168,13 @@ python /path/to/pyEfis/tools/build_terrain_mips.py /path/to/glo30hgt   # -j N to
 python /path/to/pyEfis/tools/build_terrain_mosaic.py /path/to/glo30hgt --levels 4 5 6
 
 # 3. Build + upload region packs (native + pyramid), then the national mosaic
-#    pack. One region shown; repeat per region, or loop:
+#    pack. The regions build -j at a time (default: one per core, bounded by
+#    scratch space); each pack is gated and uploaded on its own, one manifest
+#    write per pack, as it finishes:
 R2_ENDPOINT=https://<acct>.r2.cloudflarestorage.com \
 R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
 packtool make-terrain /path/to/glo30hgt \
-    --edition 2024ed --only us-west \
+    --edition 2024ed --only us-west us-central us-east \
     --url-base https://navdata.aerocommons.org/packs \
     --upload --bucket makerplane-data --sec keys/minisign.sec
 # ... then once, the whole-extent mosaic pack (all regions share it):
@@ -196,9 +198,13 @@ hosts at a time, because the cloud lock does not cross hosts. The mount, the
 image sync, `.env` and the cross-host check are in `packtools/cloud/README.md`,
 § Build hosts.
 
-Each run builds the region pack, uploads it to R2, and **upserts** the
-terrain entry into the existing manifest (preserving navdata), re-signing.
-Run region-by-region for resilience (each commits independently).
+Each region pack is built, then gated, uploaded to R2 and **upserted**
+into the existing manifest (preserving navdata), re-signing: one manifest
+write per pack, so each region commits independently. The builds run in
+parallel (`-j`, TERRPAR1); the gate and the writes take one pack at a time,
+because each manifest write is a read-modify-write (MANIFEST1). A region that
+fails to build or is refused does not stop the others, and a re-run skips the
+regions already published at that edition.
 
 Notes:
 - Packs now ship **DEFLATE-compressed** by default (~50 % smaller on R2 and the

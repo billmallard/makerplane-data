@@ -55,6 +55,7 @@ TILE_ROOT="${TILE_ROOT:-/data/glo30hgt}"
 PACK_OUT="${PACK_OUT:-/data/pack-scratch}"
 REGIONS="${REGIONS:-us-west us-central us-east us-south alaska canada-west canada-east mexico-central-america}"
 JOBS="${JOBS:-0}"                                   # 0 = all cores
+PACK_JOBS="${PACK_JOBS:-0}"     # region packs built at once; 0 = cores, bounded by scratch
 CODE_REF="${CODE_REF:-dev}"
 URL_BASE="${URL_BASE:-https://navdata.aerocommons.org/packs}"
 MANIFEST_URL="${MANIFEST_URL:-https://navdata.aerocommons.org/manifest.json}"
@@ -74,7 +75,7 @@ else
 fi
 export R2_BUCKET
 
-echo ">> terrain build: tile_root=$TILE_ROOT edition=$EDITION jobs=${JOBS} ref=$CODE_REF"
+echo ">> terrain build: tile_root=$TILE_ROOT edition=$EDITION jobs=${JOBS} pack_jobs=${PACK_JOBS} ref=$CODE_REF"
 echo "   mode: $MODE"
 if [ ! -d "$TILE_ROOT" ] || [ -z "$(ls -A "$TILE_ROOT" 2>/dev/null)" ]; then
   echo "ERROR: $TILE_ROOT missing/empty. On QNAP this almost always means the"
@@ -208,7 +209,13 @@ stage_check() {   # stage_check <pack id> <region key or "mosaic">
   [ "$ok" = PASS ] || fail=1
 }
 
-# ---- 3. build + upload each region pack (re-signs the manifest per region) --
+# ---- 3. region packs: built PACK_JOBS at a time, each gated + uploaded on its
+#         own as it finishes (TERRPAR1). Each pack is one single-core DEFLATE
+#         loop and the regions are independent, so only the build fans out.
+#         The gate and manifest write stay serial: make-terrain publishes one
+#         pack per manifest write, in this process, as before -- and a region
+#         that fails to build or is refused does not stop the others. A region
+#         already published at $EDITION is skipped, as before.
 # Packs ship COMPRESSED (DEFLATE): ~50% smaller on R2 and on the wire, at the
 # cost of build CPU + a one-time Pi decompress on pull. (Flipped from
 # --no-compress per docs/terrain.md's pre-release footprint decision.)
@@ -216,21 +223,30 @@ cd "$DATA_DIR"
 mkdir -p "$PACK_OUT"
 fail=0
 [ "$STAGE_ONLY" = 1 ] && : > "$STAGE_SUMMARY"
-for r in $REGIONS; do
-  echo ">> [3/5] region $r  $(date -u +%H:%M:%S)"
-  if PYTHONPATH=. python -m packtools.cli make-terrain "$TILE_ROOT" \
-        --edition "$EDITION" --only "$r" --out "$PACK_OUT" \
-        --url-base "$URL_BASE" --require-wmask ${UPLOAD_ARGS[@]+"${UPLOAD_ARGS[@]}"} \
-        ${GATE_ARGS[@]+"${GATE_ARGS[@]}"}; then
-    if [ "$STAGE_ONLY" = 1 ]; then
-      stage_check "terrain-$r" "$r"                             # staged packs are kept
+# A .pack in $PACK_OUT/packs is always a finished build (make-terrain writes a
+# .part and renames it), but one left by an earlier run must not pass for this
+# run's: clear them first.
+for r in $REGIONS; do rm -f "$PACK_OUT/packs/terrain-$r-$EDITION.pack"; done
+RM_ARGS=()
+[ "$STAGE_ONLY" != 1 ] && RM_ARGS=(--rm-uploaded)       # free scratch as we go
+echo ">> [3/5] region packs ($REGIONS), pack jobs=$PACK_JOBS  $(date -u +%H:%M:%S)"
+# shellcheck disable=SC2086  # $REGIONS is a word list
+if ! PYTHONPATH=. python -m packtools.cli make-terrain "$TILE_ROOT" \
+      --edition "$EDITION" --only $REGIONS -j "$PACK_JOBS" --out "$PACK_OUT" \
+      --url-base "$URL_BASE" --require-wmask ${UPLOAD_ARGS[@]+"${UPLOAD_ARGS[@]}"} \
+      ${RM_ARGS[@]+"${RM_ARGS[@]}"} ${GATE_ARGS[@]+"${GATE_ARGS[@]}"}; then
+  echo "!! FAILED: one or more region packs (make-terrain names them above)"; fail=1
+fi
+echo ">> [3/5] region packs done  $(date -u +%H:%M:%S)"
+if [ "$STAGE_ONLY" = 1 ]; then
+  for r in $REGIONS; do                                       # staged packs are kept
+    if [ -f "$PACK_OUT/packs/terrain-$r-$EDITION.pack" ]; then
+      stage_check "terrain-$r" "$r"
     else
-      rm -f "$PACK_OUT/packs/terrain-$r-$EDITION.pack"        # free scratch as we go
+      echo "FAIL  terrain-$r  (no staged pack: its build failed)" >> "$STAGE_SUMMARY"; fail=1
     fi
-  else
-    echo "!! FAILED: $r"; fail=1
-  fi
-done
+  done
+fi
 
 # ---- 4. build + upload the single national mosaic pack (compressed). Works for
 #         any region combination, so it is one pack (region tag 'mosaic'); a

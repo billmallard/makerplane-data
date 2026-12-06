@@ -600,6 +600,46 @@ def cmd_make_terrain(args) -> int:
                 print(f"skip terrain-{k} {args.edition}: already published")
             if not only:
                 return 0
+    gate_opts = (_gate_options(args, Path(args.out) / "reports") if args.upload else None)
+
+    def wmask_ok(tp) -> bool:
+        # Gate BEFORE upload/sign: an edition meant to carry water masks must
+        # not publish maskless because the mask build quietly wrote nothing.
+        missing = make_terrain.missing_wmask_members(tp.path)
+        if missing:
+            print(f"!! {tp.path.name}: {len(missing)} masked-level .hgt "
+                  f"member(s) without a .wmask sibling, e.g. {missing[:3]}",
+                  file=sys.stderr)
+        return not missing
+
+    def publish_one(tp) -> bool:
+        # One gate and one manifest write per pack (MANIFEST1: each publish is
+        # a read-modify-write), so a refused pack does not hold back the rest.
+        from .gate import GateError, GateRefused
+        try:
+            make_terrain.update_manifest(store, secret, [tp],
+                                         generated=make_terrain._now_stamp(), sign=signing.sign,
+                                         gate=gate_opts)
+        except (GateError, GateRefused) as e:
+            _publish_refused(e)
+            return False
+        except Exception as e:  # noqa: BLE001 -- this pack fails, the next one is tried
+            print(f"!! {tp.path.name}: publish failed: {type(e).__name__}: {e}",
+                  file=sys.stderr)
+            return False
+        if args.rm_uploaded:
+            tp.path.unlink(missing_ok=True)       # free scratch as we go
+        return True
+
+    failed: list[str] = []
+
+    def on_pack(tp) -> None:
+        if args.require_wmask and not wmask_ok(tp):
+            failed.append(f"{tp.entry.id} (missing water masks"
+                          + (", not uploaded)" if args.upload else ")"))
+        elif args.upload and not publish_one(tp):
+            failed.append(f"{tp.entry.id} (not published)")
+
     if args.mosaic:
         # Package the pre-built coarse mosaic (one whole-extent pack, shared by
         # all region combinations) instead of the per-region native packs.
@@ -613,39 +653,29 @@ def cmd_make_terrain(args) -> int:
         packs = [tp]
         print(f"  mosaic: {tp.tile_count} level file(s) -> {tp.path.name} "
               f"({tp.entry.bytes:,} B, sha {tp.entry.sha256[:12]}...)")
+        on_pack(tp)
     else:
-        packs = make_terrain.make_terrain_packs(
-            src_root=args.source, out_dir=args.out, edition=args.edition,
-            url_base=args.url_base, regions_path=args.regions,
-            only_regions=only, compress=compress)
-        if not packs:
+        # Region packs build -j at a time; each one is gated and uploaded
+        # here, one at a time, as it finishes (TERRPAR1).
+        try:
+            packs = make_terrain.make_terrain_packs(
+                src_root=args.source, out_dir=args.out, edition=args.edition,
+                url_base=args.url_base, regions_path=args.regions,
+                only_regions=only, compress=compress, jobs=args.jobs,
+                on_pack=on_pack)
+        except make_terrain.TerrainBuildError as e:
+            packs = None
+            failed += [f"terrain-{r} (build failed)" for r in sorted(e.failed)]
+        if packs == []:
             return 1
+    if failed:
+        print(f"make-terrain: {len(failed)} pack(s) failed: {', '.join(failed)}",
+              file=sys.stderr)
+        return 1
     if args.require_wmask:
-        # Gate BEFORE upload/sign: an edition meant to carry water masks must
-        # not publish maskless because the mask build quietly wrote nothing.
-        bad = 0
-        for tp in packs:
-            missing = make_terrain.missing_wmask_members(tp.path)
-            if missing:
-                bad += 1
-                print(f"!! {tp.path.name}: {len(missing)} masked-level .hgt "
-                      f"member(s) without a .wmask sibling, e.g. {missing[:3]}",
-                      file=sys.stderr)
-        if bad:
-            print(f"--require-wmask: {bad} pack(s) missing water masks; "
-                  "not uploading", file=sys.stderr)
-            return 1
         print(f"--require-wmask: .wmask present beside every masked-level "
               f".hgt in {len(packs)} pack(s)")
-    if args.upload:
-        from .gate import GateError, GateRefused
-        try:
-            make_terrain.update_manifest(store, secret, packs,
-                                         generated=make_terrain._now_stamp(), sign=signing.sign,
-                                         gate=_gate_options(args, Path(args.out) / "reports"))
-        except (GateError, GateRefused) as e:
-            return _publish_refused(e)
-    else:
+    if not args.upload:
         print(f"built {len(packs)} pack(s) under {args.out}/packs "
               f"(not uploaded; pass --upload with R2_* env + a key)")
     return 0
@@ -1126,9 +1156,17 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--out", default="work")
     t.add_argument("--url-base", default=_DEFAULT_URL_BASE)
     t.add_argument("--no-compress", action="store_true", help="store uncompressed (faster)")
-    t.add_argument("--upload", action="store_true", help="upload to R2 + update the manifest")
+    t.add_argument("-j", "--jobs", type=int, default=0,
+                   help="region packs to build at once (default 0: one per core, "
+                        "bounded by the scratch space under --out); the gate and "
+                        "upload still take one pack at a time")
+    t.add_argument("--upload", action="store_true",
+                   help="upload to R2 + update the manifest, one pack at a time as "
+                        "each finishes building")
+    t.add_argument("--rm-uploaded", action="store_true",
+                   help="delete each pack from --out once it is published")
     t.add_argument("--require-wmask", action="store_true",
-                   help="refuse to upload unless every mip/mosaic .hgt member "
+                   help="refuse to upload a pack unless every mip/mosaic .hgt member "
                         "carries a .wmask sibling (pyEfis build_water_masks.py)")
     t.add_argument("--bucket", default="makerplane-data")
     t.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
