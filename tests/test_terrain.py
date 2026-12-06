@@ -594,3 +594,54 @@ def test_default_jobs_is_cores_bounded_by_scratch(tmp_path, monkeypatch):
     # Not even one fits: still one (a full disk fails the build, as before).
     monkeypatch.setattr(make_terrain.shutil, "disk_usage", lambda p: usage(0, 0, 10))
     assert make_terrain.default_jobs(sizes, tmp_path, cpus=6) == 1
+
+
+def _cli_upload_fakes(tmp_path, monkeypatch):
+    from packtools import cli, upload
+    monkeypatch.setattr(upload.R2Store, "from_env", classmethod(lambda cls, b=None: object()))
+    monkeypatch.setattr(cli, "_published_at", lambda *a: set())
+    monkeypatch.setattr(cli, "_load_secret", lambda args: None)
+    (tmp_path / "pyefis-src" / "pyefis").mkdir(parents=True)
+    monkeypatch.setenv("PYEFIS_SRC_DIR", str(tmp_path / "pyefis-src"))
+    return cli
+
+
+def test_cli_publishes_each_region_pack_on_its_own(tmp_path, monkeypatch):
+    from packtools.gate import GateError
+    cli = _cli_upload_fakes(tmp_path, monkeypatch)
+    src = _three_region_tree(tmp_path / "hgt")
+    # us-central's mip tiles lose their masks: --require-wmask holds that pack
+    # back, and the gate refuses us-east; us-west still publishes.
+    for lv in (1, 2):
+        (src / ".mip" / str(lv) / "N40" / "N40W095.wmask").unlink()
+    writes = []
+
+    def update_manifest(store, secret, packs, **k):
+        assert len(packs) == 1, "one manifest write per pack"
+        writes.append(packs[0].region)
+        if packs[0].region == "us-east":
+            raise GateError("refused by the fake gate")
+
+    monkeypatch.setattr(make_terrain, "update_manifest", update_manifest)
+    out = tmp_path / "b"
+    rc = cli.main(["make-terrain", str(src), "--edition", "2024ed", "--out", str(out),
+                   "--only", "us-west", "us-central", "us-east", "-j", "3",
+                   "--require-wmask", "--upload", "--rm-uploaded"])
+    assert rc == 1
+    assert sorted(writes) == ["us-east", "us-west"]
+    # Only the published pack is removed from scratch.
+    assert sorted(p.name for p in (out / "packs").iterdir()) == [
+        "terrain-us-central-2024ed.pack", "terrain-us-east-2024ed.pack"]
+
+
+def test_cli_all_published_exits_zero(tmp_path, monkeypatch):
+    cli = _cli_upload_fakes(tmp_path, monkeypatch)
+    src = _three_region_tree(tmp_path / "hgt")
+    writes = []
+    monkeypatch.setattr(make_terrain, "update_manifest",
+                        lambda store, secret, packs, **k: writes.append(packs[0].region))
+    rc = cli.main(["make-terrain", str(src), "--edition", "2024ed",
+                   "--out", str(tmp_path / "b"), "--only", "us-west", "us-central",
+                   "us-east", "--require-wmask", "--upload"])
+    assert rc == 0
+    assert sorted(writes) == ["us-central", "us-east", "us-west"]
