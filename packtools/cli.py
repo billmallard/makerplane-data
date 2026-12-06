@@ -1206,7 +1206,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="Copernicus terrain for XS-001/XS-002: a terrain pack, a directory "
                           "of <N44>/<N44W122>.hgt tiles, or a published pack's https URL "
                           "(read by range request). Repeatable")
-    rep.add_argument("--airports", help="an airports/navdata pack, for TER-005 on a terrain pack")
+    rep.add_argument("--airports", help="an airports/navdata pack: for TER-005 on a terrain "
+                     "pack, and ASP-004 on an airspace pack")
     rep.add_argument("--golden-facts", dest="golden_facts",
                      help="golden facts file for GLD-001 (default: the packaged one)")
     rep.add_argument("--record", choices=("build", "retro", "rejected"), default="build")

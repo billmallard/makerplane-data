@@ -59,6 +59,11 @@ class PipelineFailure(RuntimeError):
     not-yet-published next cycle is NOT this: that is a benign fetch WARN."""
 
 
+#: The NASR airports pack the airspace gate places Class B/C/D airspace
+#: against (ASP-004, AER-7408).
+AIRSPACE_REFERENCE = "airports-conus"
+
+
 class CyclicalRunner:
     def __init__(self, *, store: ObjectStore, secret: signing.SecretKey | None,
                  url_base: str = _DEFAULT_URL_BASE,
@@ -160,7 +165,27 @@ class CyclicalRunner:
                         "sha256": signing.sha256_file(archive)})
         return out
 
-    def _build_one(self, source: Source, c: cycles.Cycle) -> tuple[PackEntry, Path]:
+    def _reference_airports(self, m: Manifest, c: cycles.Cycle, cycle_work: Path) -> Path | None:
+        """ASP-004's NASR reference for an airspace pack: the
+        :data:`AIRSPACE_REFERENCE` pack of the same cycle, as this run's
+        working manifest lists it (verified live, or built and uploaded
+        earlier in this run: it precedes airspace in SOURCES), downloaded and
+        checked against that entry's sha256. None if there is none, so the
+        check does not run and the gate refuses the airspace pack."""
+        entry = next((p for p in m.packs
+                      if p.id == AIRSPACE_REFERENCE and p.cycle == c.cycle), None)
+        if entry is None:
+            self.log(f"  no {AIRSPACE_REFERENCE} {c.cycle} for ASP-004")
+            return None
+        dest = cycle_work / f"{AIRSPACE_REFERENCE}-{c.cycle}.reference.pack"
+        key = f"packs/{AIRSPACE_REFERENCE}-{c.cycle}.pack"
+        if not self.store.get_file(key, dest) or signing.sha256_file(dest) != entry.sha256:
+            self.log(f"  {key} is missing or does not match its manifest sha256")
+            return None
+        return dest
+
+    def _build_one(self, source: Source, c: cycles.Cycle,
+                   m: Manifest | None = None) -> tuple[PackEntry, Path]:
         builder = self.builders[source.builder]
         cycle_work = self.work_dir / source.pack_id / c.cycle
         cycle_work.mkdir(parents=True, exist_ok=True)
@@ -193,6 +218,8 @@ class CyclicalRunner:
         embed_sqlite(pack_path, meta)
         url = f"{self.url_base}/{pack_path.name}"
         entry = PackEntry.from_pack(pack_path, meta, url=url, regions=list(source.regions))
+        airports = (self._reference_airports(m, c, cycle_work)
+                    if source.kind == "airspace" and m is not None else None)
         # The publish gate, on the exact bytes about to be uploaded, with only
         # the notes a person wrote for this edition (C8).
         mine = {k: v for (pid, cyc, k), v in self.notes.items()
@@ -200,6 +227,7 @@ class CyclicalRunner:
         g = gate.gate_one(self.store, self.live, entry, pack_path, local=self.accepted,
                           opts=gate.Options(notes=mine, origin=source.origin or None,
                                             inputs=Path(extracted),
+                                            airports=airports,
                                             sources=self._sources(urls, cycle_work, c),
                                             record_dir=self.work_dir / "reports",
                                             reporter=self.reporter),
@@ -252,7 +280,7 @@ class CyclicalRunner:
                     continue
                 self._cur = {}
                 try:
-                    entry, pack_path = self._build_one(source, c)
+                    entry, pack_path = self._build_one(source, c, m)
                 except (SchemaGuardError, _build.BuildError) as e:
                     # A HARD failure: an upstream contract break, a build
                     # error, or the publish gate refusing the pack (GateRefused

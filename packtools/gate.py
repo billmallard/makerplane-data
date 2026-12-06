@@ -283,6 +283,8 @@ class Options:
     sources: list = field(default_factory=list)
     inputs: Path | None = None
     pyefis_src: Path | None = None
+    #: A NASR airports pack, for the reference checks that need one (ASP-004).
+    airports: Path | None = None
     #: Where local copies of the records go, for the job summary.
     record_dir: Path | None = None
     #: A staged publish's build provenance (AER-4676): ``at``, ``runner`` and
@@ -339,7 +341,8 @@ def gate_one(store, live: Manifest | None, entry: PackEntry, path: str | Path, *
                  "builder_refs": dict(opts.built.get("builder_refs") or {})}
     rec = opts.reporter(path, record="build", previous=previous, first_edition=first,
                         origin=opts.origin, sources=list(opts.sources), notes=notes,
-                        inputs=opts.inputs, pyefis_src=opts.pyefis_src, probe=True, **built)
+                        inputs=opts.inputs, pyefis_src=opts.pyefis_src, probe=True,
+                        airports=opts.airports, **built)
     # The file being signed, hashed again after the checks ran on it.
     blockers = _binding_problems(rec, entry, signing.sha256_file(path), path.stat().st_size)
     blockers += [f"malformed record: {e}" for e in _report.validate_report(rec)]

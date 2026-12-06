@@ -363,7 +363,7 @@ Which checks apply:
 | FAA kinds | `GEO-002` points outside the US coverage envelope against the previous edition |
 | navaids | `UNQ-002` identifiers the FAA reuses, against the previous edition |
 | procedures | `PROC-TBL-001` every table the builder's schema creates is present, blocking, so a first edition with no `ROW-003` baseline still refuses a dropped table (AER-4598); `PROC-FIX-001` unresolved-fix legs, a warn on any leg outside the builder's `KNOWN_SOURCE_GAPS` (AER-5612; the builder itself refuses such a leg, so this catches a pack built without that gate); `PROC-AWY-001`, `PROC-AWY-002` airway idents and the AER-1979 area merge; `PROC-MSA-001` every source PS record stored (needs `--inputs`), `PROC-MSA-002` sectors tile 360 degrees, `PROC-MSA-003` altitude and radius bounds, `PROC-MSA-004` unresolved MSA centres (AER-4446); `PROC-MORA-001`..`003` Grid MORA cell count (30 per band, band floor), duplicate cells and value range, all blocking, and `PROC-MORA-004` the `UNK` cell count (AER-4447); `PROC-FAS-001` source `PP` records = stored FAS blocks + CRC drops, each drop named (needs `--inputs`), `PROC-FAS-002` every stored block's CRC re-computes from its record, `PROC-FAS-003` blocks with no approach, all three pending QA review (AER-5623, docs/fas_blocks.md); `PROC-GLD-001` and `PROC-DIFF-001` (`not-run`) |
-| airspace | `ASP-001` every geometry a closed, simple polygon; `ASP-002` no sector floor above its ceiling; `ASP-003` CIFP sectors reconcile with the source `FAACIFP18` (exempt for an openAIP pack, which has no CIFP rows). AER-4445. Reviewed by QA (AER-7394, below): airspace stays ungated until a position check is added |
+| airspace | `ASP-001` every geometry a closed, simple polygon; `ASP-002` no sector floor above its ceiling; `ASP-003` CIFP sectors reconcile with the source `FAACIFP18` (exempt for an openAIP pack, which has no CIFP rows). AER-4445. `ASP-004` sectors sit where the source `FAACIFP18` and the NASR airports pack put them (needs `--inputs` and `--airports`; AER-7408, below). Reviewed by QA (AER-7394, AER-7408, below): accepted, and airspace is gated |
 | navdata, airports | `XS-001` field elevation against Copernicus terrain (v2) |
 | obstacles | `XS-002` obstacle base against Copernicus terrain (v2) |
 | navdata, navaids, obstacles | `GLD-001` golden facts (v2) |
@@ -431,6 +431,136 @@ Two smaller findings, for the same follow-on:
   reason, and it ends when a pyEfis airspace probe is registered.
 
 When `ASP-004` lands and QA accepts it, `airspace` leaves `UNGATED`.
+(It has: QA accepted `ASP-004` on AER-7408, below.)
+
+### `ASP-004`: sector position (AER-7408)
+
+**QA's verdict (AER-7408, 2026-12-06): accepted at `fbbffb8`**, after one
+change (rows the check could not match to a source sector, below). QA
+rebuilt 2612 from its own inputs (byte-identical pack) and ran 15 cases
+with its own harness; the clean build passes and all 14 mutations fail.
+`airspace` has left `UNGATED`. Whether `airspace-conus` publishes is still
+`implemented=False` in `sources.py`, the first-publish approval.
+
+`ASP-004` is the position check QA asked for. It is blocking, and it has
+three parts. Each one uses a reference that is not the pack:
+
+1. **Source vertices.** Every boundary vertex `FAACIFP18` publishes (read
+   from `--inputs`, as `ASP-003` reads it) must lie within 0.01 NM of the
+   stored ring. 0.01 NM is the builder's arc densify tolerance. For a
+   circle sector, every ring point must lie within 0.01 NM of the published
+   radius about the published origin. The builder puts each vertex on the
+   ring, so on 2612 the worst offset is 0.0022 NM, from an out-and-back
+   spike the builder removes (KOKC). This part catches a mirrored or
+   shifted ring, and it is the only part that covers special-use (`UR`)
+   sectors. Every CIFP row must match a source sector by id, and every
+   source sector must have a row; either kind of mismatch fails the check.
+   Without that, a row whose id drifted from the format the check rebuilds
+   would never be looked at. QA showed this on #310: with a space added to
+   every `UR` id and those sectors moved 30 NM north, `ASP-001` to `ASP-004`
+   all passed. The check now fails that case, reporting 1,281 of 2,867
+   rows checked. The measured line opens with how many rows were checked.
+2. **US envelope.** Every Class B/C/D vertex must lie inside
+   `report.US_ENVELOPE`. Part 1 shares the ARINC coordinate decoder with
+   the builder, so a decoder sign error moves the source and the ring
+   together and part 1 passes. This part catches that case. `UR` sectors
+   are counted, not judged: 36 real warning areas on 2612 lie offshore,
+   beyond the envelope.
+3. **NASR airports.** Each Class B/C/D airspace (one ARINC airspace:
+   section, region, type and centre) must contain its airport's reference
+   point. The point comes from the NASR airports pack (`--airports`,
+   `airports-conus`), not from CIFP. The two products use different ids.
+   In K1-K7 the ICAO id is "K" plus the FAA location id. Outside CONUS the
+   first letter is dropped only when the airport is in the state the
+   region names: PABE is Bethel AK, and must not match ABE (Allentown PA).
+   At least 90% of CONUS airspaces must find their airport, or the check
+   fails, so a reference that stops matching cannot pass on no airports.
+
+**On 2612** (local build, 2,867 rows, against `airports-conus` 2612, the
+live published pack, sha256 `4d92db79...`), `ASP-004` passes:
+
+- 2,867 of 2,867 rows were checked against their source sector, and 0 of
+  them are off their source vertices.
+- 0 Class B/C/D sectors are outside the envelope.
+- 666 of 675 matched airports are inside their airspace, and 668 of 668
+  CONUS airspaces matched. 0 airports are outside apart from the 9 declared
+  exceptions below.
+
+The record is
+[images/aer-7408/airspace-conus-2612.report.json](images/aer-7408/airspace-conus-2612.report.json).
+
+**QA's mutations, on that build** (`python -m tests.asp_mutations`, table in
+[images/aer-7408/asp004_mutations_2612.md](images/aer-7408/asp004_mutations_2612.md)):
+
+| Defect injected into the 2612 pack | `ASP-004` | What caught it |
+|---|---|---|
+| none | pass | |
+| every longitude's sign flipped | fail | 2,867 sectors off source; 1,281 Class B/C/D sectors outside the envelope; 666 airports outside |
+| every sector moved 0.5 degrees north | fail | 2,867 sectors off source (30 NM); 660 airports outside |
+| every ring mirrored east-west about its own centre | fail | 2,301 sectors off source; 2 airports outside. Of the other 566, 511 are circles, which a mirror leaves unchanged; the published vertices of the rest still land on the mirrored ring within 0.01 NM |
+| KSBA Class C alone moved 6 NM north | fail | both KSBA sectors off source (6.00 and at least 1.68 NM). The airport is still inside the moved outer shelf, so part 3 alone would have missed this |
+
+The unit tests run the same mutations on the committed fixture
+(`tests/test_build_airspace_cifp.py`). They also cover a 6 NM shift of R-2508,
+which has no airport, and a decoder that flips longitude in the source too:
+part 1 passes there, and parts 2 and 3 fail it.
+
+**Declared exceptions** (`report.ASP_ARP_EXCEPTIONS`). These are declared by
+identity, the way `TER-002` declares the mosaic pack. Each one gives its
+reason and says when to remove it. They excuse only part 3: the vertices of
+each one are still tested.
+
+| Airspace | Why the airport is outside | ADDS |
+|---|---|---|
+| KBGR Class C | CIFP codes sector A's arc counter-clockwise, so the surface area is a small notch ([airspace_cifp.md](airspace_cifp.md)). A source error | airport **inside** (ADDS draws the 5 NM surface area) |
+| CYVR Class C | Vancouver: the record is only the part inside the US, south of 49 N | outside |
+| CYXX Class D | Abbotsford (Lynden - Abbotsford): only the part inside the US, south of 49 N | no Class D under that id |
+| CYAM Class D | Sault Ste Marie, Ontario: only the part of its 5 NM circle south of the St Marys River, the border | no Class D under that id |
+| KINS Class D | Creech AFB lies inside R-4806W (surface to unlimited); the Class D is the part of its 5 NM circle south of 36 35 N | outside |
+| KBIF Class D | Biggs AAF lies inside the El Paso Class C surface area (KELP A); the Class D is the part beyond El Paso's 5 NM circle | outside ("EL PASO CLASS D2") |
+| KNWL Class D | Waldron NOLF lies inside the Corpus Christi NAS Class D (KNGP A); the Class D is the part beyond KNGP's 4.3 NM circle | outside |
+| KSEA Class D | two Class D areas filed under Sea-Tac beside the Seattle Class B surface area, which holds the airport | outside ("CLASS D1") |
+| KLAX Class D | two Class D areas filed under LAX, north and south of the Los Angeles Class B surface area, which holds the airport | outside |
+
+QA's feasibility run found 7 outside. This run finds 9 because it judges
+each ARINC airspace on its own: the KSEA and KLAX Class D areas are separate
+airspaces from their Class B, which does contain the airport. KINS, KBIF and
+KNWL were unexplained before. Each one is a Class D drawn around another
+airspace that holds the airport. In the FAA's ADDS data, which is built from
+NASR rather than CIFP, the airport is outside the same airspace for all
+seven airspaces ADDS carries under that id and class.
+`scripts/asp004_adds_check.py` makes that comparison; its output is in
+[images/aer-7408/asp004_adds_exceptions.md](images/aer-7408/asp004_adds_exceptions.md).
+
+An exception that stops applying makes `ASP-004` **warn**. That happens if
+the airport is found inside again (the FAA corrects KBGR), or if the
+airspace or the airport is gone. A warn stops a publish until a person
+writes a build note, so a stale exception cannot go on excusing an airspace
+unnoticed.
+
+**What it cannot catch** (its `cannot_catch` line, in short):
+
+- A boundary drawn wrong between correct vertices, such as an arc swept the
+  wrong way round (KBGR). Part 1 passes it; part 3 catches it only when the
+  airport ends up outside.
+- An error the CIFP itself carries, since the CIFP is the reference for part 1.
+- A decoder error that stays inside the envelope, on `UR` sectors, which
+  have no airport to check against. The same goes for the 27 of 702 Class
+  B/C/D airspaces whose airport no id rule matches (Alaska, Hawaii, Puerto
+  Rico, USVI, Guam).
+- A shift smaller than 0.01 NM.
+- An openAIP pack: `ASP-004` is `not-run` there, a declared exemption.
+
+**The new gate input.** `ASP-004` needs `--airports`, and without it the
+check does not run, which blocks. `run_cyclical` therefore gives the
+airspace gate the `airports-conus` pack of the same cycle
+(`run_cyclical.AIRSPACE_REFERENCE`). It takes the pack from this run's
+working manifest: either the verified live manifest, or a pack built and
+uploaded earlier in the same run (`airports-conus` comes before
+`airspace-conus` in `SOURCES`). It downloads the pack from the store and
+checks it against that entry's sha256. If no such pack exists, the
+airspace pack is refused. `airspace-conus` is still `implemented=False`, so
+none of this runs nightly yet.
 
 ### Catalogue v2 (TV7)
 

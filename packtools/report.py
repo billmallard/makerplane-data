@@ -140,16 +140,14 @@ ORIGIN_BY_KIND = {
 
 #: Kinds whose catalogue QA has not accepted as a gate (AER-4102). A record
 #: is still written for them, but it says it is ungated and a build record
-#: never clears the publish gate on its own.
+#: never clears the publish gate on its own. airspace left on QA's acceptance
+#: of ASP-001..004 (AER-7394, AER-7408); whether airspace-conus publishes is
+#: still sources.py implemented=False, Bill's first-publish step.
 UNGATED = {
     "rivers": "OSM checks only and no device probe; it needs IDX-001 and an ACC-001 "
               "probe before it can gate",
     "cifp": "no content check beyond the common and SQLite ones, and no device probe "
             "(the CIFP build itself is deferred)",
-    "airspace": "QA reviewed ASP-001..003 (AER-7394): they hold as far as they go, but no "
-                "check ties a sector to where it is, so a longitude sign flip or a 6 NM shift "
-                "of every sector passes; it needs a position check before it can gate. "
-                "ACC-001 is exempt while pyEfis has no airspace reader",
     "plates": "a zip pack: only PACK-001..004 and a not-run ACC-001; no content check and "
               "no device probe",
     "gnss": "a json pack (RAIM1): only the common checks; no content check and no device "
@@ -886,6 +884,274 @@ def _c_asp_limits(ctx):
 #: ASP-003's declared exemption: an openAIP pack has no CIFP rows to reconcile.
 ASP_NOT_CIFP = ("not-cifp", "the pack holds no CIFP-built rows (an openAIP pack)")
 
+#: ASP-004: how far a stored ring may pass from a vertex the source file
+#: publishes, or a circle's points from the published radius: the builder's
+#: arc densify tolerance (airspace_cifp.ARC_TOLERANCE_NM). The builder puts
+#: every published vertex on the ring, so on 2612 the worst is 0.0022 NM
+#: (an out-and-back spike it removes, KOKC). A 6 NM shift is 600 times this.
+ASP_VERTEX_TOL_NM = 0.01
+#: ASP-004: at least this share of the CONUS (K1-K7) Class B/C/D airspaces
+#: must find their airport in the --airports pack. 2612: 662 of 662. Below
+#: it the reference has stopped matching (an ident column that changed
+#: form), and "inside" would be measured on too few airports to mean much.
+ASP_ARP_MATCH_MIN = 0.9
+#: ASP-004: NASR airports (the airports-conus pack) are keyed by FAA
+#: location id, CIFP airspace by ICAO id. In K1-K7 the ICAO id is "K" plus
+#: the location id; outside CONUS the first letter is dropped only when the
+#: airport is in the state the ICAO region names (PABE is Bethel AK, not ABE
+#: Allentown PA). Ids no rule maps (TJSJ is SJU) count as unmatched.
+_ASP_REGION_STATES = {"PA": {"AK"}, "PH": {"HI"}, "TJ": {"PR"}, "TI": {"VI"},
+                      "PG": {"GU", "MP"}}
+_ASP_OFFSHORE_STATES = frozenset().union(*_ASP_REGION_STATES.values())
+#: ASP-004's declared exceptions to "the airport is inside its own airspace",
+#: by airspace identity (the row id up to the sector letter), each with why
+#: it is right as published (or, for KBGR, a known source error) and when to
+#: remove it. Measured on 2612 against airports-conus 2612. In the FAA's ADDS
+#: data, built from NASR rather than CIFP, the airport is outside the same
+#: airspace for all seven ADDS carries under that ident and class; ADDS has
+#: KBGR's inside (the CIFP error) and no Class D under CYXX or CYAM
+#: (scripts/asp004_adds_check.py, docs/pack_report.md). An exception whose
+#: airport is found inside again, or whose airspace or airport is gone,
+#: makes ASP-004 warn: it has to be taken out, not carried.
+ASP_ARP_EXCEPTIONS = {
+    "cifp-UC-K6-A-KBGR": (
+        "Bangor Class C: CIFP codes sector A's arc L (counter-clockwise), so the surface "
+        "area is a small notch and the ARP is in no sector. ADDS draws the 5 NM surface "
+        "area. A source error, carried as published (docs/airspace_cifp.md)",
+        "when the FAA corrects the KBGR sector A record"),
+    "cifp-UC-K1-A-CYVR": (
+        "Vancouver (Canada) Class C: the record is only the part inside the US, south of "
+        "49 N; the airport is in Canada",
+        "if the FAA stops filing the US part under CYVR"),
+    "cifp-UC-K1-Z-CYXX": (
+        "Abbotsford (Canada) Class D (Lynden - Abbotsford): the record is only the part "
+        "inside the US, south of 49 N; the airport is in Canada",
+        "if the FAA stops filing the US part under CYXX"),
+    "cifp-UC-K5-Z-CYAM": (
+        "Sault Ste Marie (Canada) Class D: the record is only the part of its 5 NM circle "
+        "south of the St Marys River, the border; the airport is on the Canadian side",
+        "if the FAA stops filing the US part under CYAM"),
+    "cifp-UC-K2-Z-KINS": (
+        "Creech AFB Class D: the airport lies inside R-4806W (surface to unlimited), and "
+        "the Class D is only the part of its 5 NM circle south of 36 35 N",
+        "when the FAA redraws the Creech Class D around the airport"),
+    "cifp-UC-K4-Z-KBIF": (
+        "Biggs AAF Class D: the airport lies inside the El Paso Class C surface area "
+        "(KELP A), and the Class D is only the part beyond El Paso's 5 NM circle",
+        "when the FAA redraws the Biggs Class D around the airport"),
+    "cifp-UC-K4-Z-KNWL": (
+        "Waldron NOLF Class D: the airport lies inside the Corpus Christi NAS Class D "
+        "(KNGP A), and the Class D is only the part beyond KNGP's 4.3 NM circle",
+        "when the FAA redraws the Waldron Class D around the airport"),
+    "cifp-UC-K1-Z-KSEA": (
+        "two Class D areas filed under Sea-Tac beside the Seattle Class B surface area, "
+        "which holds the airport (KSEA Class B A)",
+        "if the FAA files these areas under another airport or folds them into the Class B"),
+    "cifp-UC-K2-Z-KLAX": (
+        "two Class D areas filed under LAX north and south of the Los Angeles Class B "
+        "surface area, which holds the airport (KLAX Class B A)",
+        "if the FAA files these areas under another airport or folds them into the Class B"),
+}
+
+
+def _asp_source(ctx) -> Path | None:
+    """The FAACIFP18 under --inputs, or None."""
+    if ctx.inputs is None:
+        return None
+    src = ctx.inputs / "FAACIFP18"
+    if not src.is_file():
+        src = next(iter(sorted(ctx.inputs.rglob("FAACIFP18"))), None)
+    return src
+
+
+def _asp_vertex_offset(recs, ring) -> float:
+    """How far a sector's published boundary lies from its stored ring, in
+    NM: for a circle, a ring point's distance from the published radius
+    about the published origin; otherwise a published vertex's distance to
+    the nearest ring position. The worst one, unless one is beyond
+    ASP_VERTEX_TOL_NM: then the first such (the sector is off either way,
+    and a shifted pack would otherwise cost every vertex a whole-ring scan)."""
+    from .geo import great_circle_nm
+    pts = [(p[1], p[0]) for p in ring]
+    r0 = recs[0]
+    worst = 0.0
+    if r0.boundary_via[:1] == "C":
+        o = (r0.arc_origin_lat, r0.arc_origin_lon)
+        for p in pts:
+            worst = max(worst, abs(great_circle_nm(o, p) - r0.arc_distance_nm))
+            if worst > ASP_VERTEX_TOL_NM:
+                break
+        return worst
+    exact = {(round(lat, 7), round(lon, 7)) for lat, lon in pts}
+    for r in recs:
+        v = (r.lat, r.lon)
+        if (round(v[0], 7), round(v[1], 7)) in exact:
+            continue
+        worst = max(worst, min(great_circle_nm(v, p) for p in pts))
+        if worst > ASP_VERTEX_TOL_NM:
+            break
+    return worst
+
+
+def _point_in_ring(lat: float, lon: float, ring) -> bool:
+    """Even-odd test on a [lon, lat] ring, as straight lines in lon/lat (the
+    way ASP-001 judges the ring)."""
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _asp_airport(designation: str, region: str, airports: dict):
+    """The NASR (lat, lon) of the airport a Class B/C/D airspace is named
+    for, or None (see _ASP_REGION_STATES)."""
+    if region.startswith("K"):
+        key = designation[1:] if len(designation) == 4 and designation[0] == "K" else designation
+        hit = airports.get(key)
+        return hit[:2] if hit and hit[2] not in _ASP_OFFSHORE_STATES else None
+    hit = airports.get(designation[1:])
+    return hit[:2] if hit and hit[2] in _ASP_REGION_STATES.get(region, ()) else None
+
+
+def _c_asp_position(ctx):
+    if "airspaces" not in ctx.tables:
+        return ("fail", "no airspaces table", "")
+    rows = {rid: (json.loads(g), json.loads(p)) for rid, g, p in ctx.con.execute(
+        "SELECT id, geometry, properties_json FROM airspaces WHERE id LIKE 'cifp-U%' "
+        "ORDER BY id")}
+    if not rows:
+        return _not_run("No CIFP-built rows in this pack.", ASP_NOT_CIFP[0])
+    src = _asp_source(ctx)
+    if src is None:
+        return _not_run("Needs the extracted CIFP (--inputs) to place each sector against "
+                        "the vertices the source file publishes.", "no-inputs")
+    if ctx.airports is None:
+        return _not_run("Needs a NASR airports pack (--airports; the run_cyclical gate "
+                        "passes airports-conus of the same cycle) to place Class B/C/D "
+                        "airspace against its airport.", "no-airports")
+    from .build.airspace_cifp import iter_sectors
+
+    # 1. Every published vertex is on the stored ring (mirror, shift, sign).
+    # Every row has to be matched to a source sector, and every sector to a
+    # row: a row whose id drifts from the builder's format would otherwise
+    # never be looked at, and ASP-003 compares counts only (QA, AER-7408).
+    off: list[tuple[float, str]] = []
+    worst = 0.0
+    checked: set[str] = set()
+    unbuilt: list[str] = []
+    for recs in iter_sectors(src):
+        rid = "cifp-{}-{}-{}-{}-{}".format(*recs[0].sector_key)
+        row = rows.get(rid)
+        if row is None:
+            unbuilt.append(rid)
+            continue
+        checked.add(rid)
+        d = _asp_vertex_offset(recs, row[0]["coordinates"][0])
+        if d > ASP_VERTEX_TOL_NM:
+            off.append((d, rid))
+        else:
+            worst = max(worst, d)
+    off.sort(reverse=True)
+    unchecked = sorted(set(rows) - checked)
+
+    # 2. Class B/C/D vertices inside the US envelope (a decoder sign error
+    # moves the source and the ring together, so 1 cannot see it). UR is
+    # counted only: real warning areas lie offshore, beyond the envelope.
+    def outside(ring):
+        return any(not any(a <= lat <= c and b <= lon <= d for a, b, c, d in US_ENVELOPE)
+                   for lon, lat in ring)
+    env_uc = sorted(rid for rid, (g, _p) in rows.items()
+                    if rid.startswith("cifp-UC-") and outside(g["coordinates"][0]))
+    env_ur = sum(1 for rid, (g, _p) in rows.items()
+                 if rid.startswith("cifp-UR-") and outside(g["coordinates"][0]))
+
+    # 3. Each Class B/C/D airspace holds its airport, from NASR, not CIFP.
+    con = sqlite3.connect(f"file:{ctx.airports}?mode=ro", uri=True)
+    try:
+        apts = packmeta.read(ctx.airports)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(airports)")}
+        state = "state" if "state" in cols else "''"
+        airports = {r[0]: (r[1], r[2], r[3] or "") for r in con.execute(
+            f"SELECT icao, lat, lon, {state} FROM airports WHERE lat IS NOT NULL")}
+    finally:
+        con.close()
+    spaces: dict[str, list] = {}
+    for rid, (g, p) in rows.items():
+        if rid.startswith("cifp-UC-") and not p.get("zero_height"):
+            spaces.setdefault(rid.rsplit("-", 1)[0], []).append(g["coordinates"][0])
+    matched = inside = conus = conus_matched = 0
+    unmatched, outside_arp, excused, stale = [], [], [], []
+    for ident, rings in sorted(spaces.items()):
+        _c, _s, region, _t, desig = ident.split("-", 4)
+        pos = _asp_airport(desig, region, airports)
+        conus += region.startswith("K")
+        if pos is None:
+            unmatched.append(ident)
+            if ident in ASP_ARP_EXCEPTIONS:
+                stale.append(f"{ident} (no airport in {apts.id})")
+            continue
+        matched += 1
+        conus_matched += region.startswith("K")
+        held = any(_point_in_ring(pos[0], pos[1], r) for r in rings)
+        inside += held
+        if ident in ASP_ARP_EXCEPTIONS:
+            (stale.append(f"{ident} (airport now inside)") if held else excused.append(ident))
+        elif not held:
+            outside_arp.append(ident)
+    stale += [f"{i} (no such airspace)" for i in sorted(set(ASP_ARP_EXCEPTIONS) - set(spaces))]
+    share = conus_matched / conus if conus else 0.0
+
+    ctx.metrics["ASP-004"] = {
+        "airports": f"{apts.id} {apts.cycle}",
+        "vertex_tolerance_nm": ASP_VERTEX_TOL_NM, "worst_within_tolerance_nm": round(worst, 4),
+        "off_source": [[rid, round(d, 3)] for d, rid in off[:XS_LIST_MAX]],
+        "off_source_count": len(off),
+        "checked_rows": len(checked), "unchecked_rows": unchecked[:XS_LIST_MAX],
+        "unchecked_count": len(unchecked), "unbuilt_sectors": unbuilt[:XS_LIST_MAX],
+        "unbuilt_count": len(unbuilt),
+        "uc_outside_envelope": env_uc[:XS_LIST_MAX], "ur_outside_envelope": env_ur,
+        "class_bcd_airspaces": len(spaces), "airport_matched": matched,
+        "airport_inside": inside, "airport_outside": outside_arp,
+        "unmatched": unmatched,
+        "declared_exceptions": {i: {"reason": r, "remove": w}
+                                for i, (r, w) in sorted(ASP_ARP_EXCEPTIONS.items())},
+        "excused": excused, "stale_exceptions": stale,
+    }
+    measured = (f"checked {len(checked):,} of {len(rows):,} rows against their source sector "
+                f"({len(unchecked)} rows match no source sector, {len(unbuilt)} source sectors "
+                f"have no row); {len(off)} off their source vertices by more than "
+                f"{ASP_VERTEX_TOL_NM} NM (worst of the rest {worst:.4f} NM); {len(env_uc)} Class B/C/D "
+                f"sectors outside the US envelope; airport inside its airspace for {inside} "
+                f"of {matched} matched ({conus_matched} of {conus} CONUS airspaces matched), "
+                f"{len(outside_arp)} "
+                f"outside, {len(excused)} declared exceptions "
+                f"({', '.join(i.rsplit('-', 1)[1] for i in excused) or 'none'}); "
+                f"airports from {apts.id} {apts.cycle}")
+    bad = []
+    if unchecked:
+        bad.append("rows matching no source sector (not checked): " + ", ".join(
+            repr(r) for r in unchecked[:5]))
+    if unbuilt:
+        bad.append("source sectors with no row: " + ", ".join(unbuilt[:5]))
+    if off:
+        bad.append("off source (at least): " + ", ".join(f"{rid} {d:.2f} NM"
+                                                         for d, rid in off[:5]))
+    if env_uc:
+        bad.append("outside the envelope: " + ", ".join(env_uc[:5]))
+    if outside_arp:
+        bad.append("airport outside: " + ", ".join(outside_arp[:5]))
+    if share < ASP_ARP_MATCH_MIN:
+        bad.append(f"only {share:.0%} of CONUS Class B/C/D airspaces matched an airport "
+                   f"(at least {ASP_ARP_MATCH_MIN:.0%})")
+    if bad:
+        return ("fail", measured + " -- " + "; ".join(bad), "")
+    if stale:
+        # No note of its own: a warn is cleared only by a person's build note.
+        return ("warn", measured + " -- stale exceptions, remove them from "
+                "report.ASP_ARP_EXCEPTIONS: " + ", ".join(stale), "")
+    return ("pass", measured, "")
+
 
 def _c_asp_reconcile(ctx):
     if "airspaces" not in ctx.tables:
@@ -895,11 +1161,7 @@ def _c_asp_reconcile(ctx):
         "GROUP BY 1").fetchall())
     if not built:
         return _not_run("No CIFP-built rows in this pack.", ASP_NOT_CIFP[0])
-    src = None
-    if ctx.inputs is not None:
-        src = ctx.inputs / "FAACIFP18"
-        if not src.is_file():
-            src = next(iter(sorted(ctx.inputs.rglob("FAACIFP18"))), None)
+    src = _asp_source(ctx)
     if src is None:
         return _not_run("Needs the extracted CIFP (--inputs) to count the source file's "
                         "sectors.", "no-inputs")
@@ -1886,6 +2148,26 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "A sector that is present but wrong, and a record the parser never "
               "recognised as section U at all (the count and the rows come from the same "
               "reader).", _c_asp_reconcile, "AER-4445", exempt=(ASP_NOT_CIFP,)),
+        Check("ASP-004", "Sectors sit where the source and NASR put them", True,
+              "every CIFP row matches a FAACIFP18 sector by id and every sector has a row; "
+              f"every vertex FAACIFP18 publishes lies within {ASP_VERTEX_TOL_NM} NM of its "
+              "stored ring (a circle: every ring point within that of the published radius); "
+              "every Class B/C/D vertex inside the US envelope; every Class B/C/D airspace "
+              "holds its airport's reference point from the NASR airports pack (--airports), "
+              "except the airspaces report.ASP_ARP_EXCEPTIONS declares by identity, and at "
+              f"least {ASP_ARP_MATCH_MIN:.0%} of the CONUS ones find their airport. A declared "
+              "exception that no longer applies warns",
+              "A boundary drawn wrong between correct vertices: an arc swept the wrong way "
+              "round (KBGR, a source error) passes the vertex test, and is caught only when "
+              "it leaves a Class B/C/D airport outside. An error the CIFP itself carries, "
+              "since it is the reference for the vertex test. A decoder error shared by the "
+              "source and the ring that stays inside the envelope, on special-use (UR) "
+              "sectors, which have no airport to check against; and on Class B/C/D airspace "
+              "whose airport the NASR pack does not match (27 of 702 on 2612: Alaska, Hawaii, "
+              "Puerto Rico, USVI and Guam ids no rule maps). The airport test for the declared "
+              "exceptions (their vertices are still tested). A shift under the tolerance. "
+              "An openAIP pack (declared not-run).",
+              _c_asp_position, "AER-7408", exempt=(ASP_NOT_CIFP,)),
     ],
     "terrain": [
         Check("TER-001", "Every member is a known terrain file of a valid size", True,
@@ -2075,6 +2357,7 @@ PROTECTS = {
     "ASP-001": ("format",),
     "ASP-002": ("accuracy",),
     "ASP-003": ("completeness",),
+    "ASP-004": ("accuracy",),
     "TER-001": ("format",),
     "TER-002": ("accuracy",),
     "TER-006": ("completeness",),
