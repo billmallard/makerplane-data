@@ -495,3 +495,102 @@ def test_cli_upload_labels_terrain_records_agency_by_default(tmp_path, monkeypat
             "--out", str(tmp_path / "b"), "--require-wmask", "--upload"]
     assert cli.main(argv) == 0
     assert [g.origin for g in seen] == ["agency"] == [make_terrain.TERRAIN_ORIGIN]
+
+
+# ---- TERRPAR1: region packs build in parallel, publish one at a time ----
+
+# us-west, us-central and us-east, one each (regions.yaml bboxes); all
+# three also fall in conus.
+THREE_REGION_TILES = ["N32W120", "N33W121", "N40W095", "N40W080", "N41W075"]
+
+
+def _three_region_tree(root):
+    src = make_hgt_tree(root, THREE_REGION_TILES)
+    _add_mip_pyramid(src, THREE_REGION_TILES, levels=2)
+    for n in THREE_REGION_TILES:
+        _write_wmask(src / ".mip" / "1" / _ns(n) / f"{n}.hgt", side=17)
+        _write_wmask(src / ".mip" / "2" / _ns(n) / f"{n}.hgt", side=9)
+    return src
+
+
+def _members(path):
+    with zipfile.ZipFile(path) as z:
+        return [(i.filename, i.compress_type, z.read(i.filename)) for i in z.infolist()]
+
+
+def test_parallel_build_matches_serial_member_for_member(tmp_path):
+    src = _three_region_tree(tmp_path / "hgt")
+    logs = {1: [], 3: []}
+    built = {}
+    for jobs in (1, 3):
+        built[jobs] = make_terrain.make_terrain_packs(
+            src_root=src, out_dir=tmp_path / f"j{jobs}", edition="2024ed",
+            url_base=f"{ORIGIN}/packs", jobs=jobs, log=logs[jobs].append)
+    # The -j 3 run really went through the pool; -j 1 did not.
+    assert any("3 at a time" in m for m in logs[3])
+    assert not any("at a time" in m for m in logs[1])
+    regions = [tp.region for tp in built[1]]
+    assert regions == [tp.region for tp in built[3]]
+    assert {"us-central", "us-east", "us-west"} <= set(regions)   # + conus
+    for a, b in zip(built[1], built[3]):
+        # Same members, same order, same compression, same bytes (pack_meta
+        # included); only the zip's own timestamps may differ.
+        assert _members(a.path) == _members(b.path)
+        assert a.entry.tiles_bbox == b.entry.tiles_bbox
+        assert a.tile_count == b.tile_count
+    # No build leftovers next to the packs.
+    assert sorted(p.name for p in (tmp_path / "j3" / "packs").iterdir()) == sorted(
+        tp.path.name for tp in built[3])
+
+
+def test_on_pack_runs_in_this_process_one_pack_at_a_time(tmp_path):
+    import os
+    src = _three_region_tree(tmp_path / "hgt")
+    seen = []
+    busy = []
+
+    def on_pack(tp):
+        assert not busy, "on_pack re-entered"
+        busy.append(1)
+        seen.append((tp.region, os.getpid(), tp.path.is_file()))
+        busy.pop()
+
+    packs = make_terrain.make_terrain_packs(
+        src_root=src, out_dir=tmp_path / "b", edition="2024ed",
+        url_base=f"{ORIGIN}/packs", jobs=3, on_pack=on_pack, log=lambda *a: None)
+    assert sorted(r for r, _, _ in seen) == [tp.region for tp in packs]
+    assert {pid for _, pid, _ in seen} == {os.getpid()}
+    assert all(ok for _, _, ok in seen)
+
+
+def test_failed_region_leaves_no_pack_and_others_still_build(tmp_path):
+    src = _three_region_tree(tmp_path / "hgt")
+    # A tile that cannot be read fails only its own region (us-east).
+    (src / "N39").mkdir()
+    (src / "N39" / "N39W081.hgt").symlink_to(tmp_path / "nowhere.hgt")
+    seen = []
+    with pytest.raises(make_terrain.TerrainBuildError) as ei:
+        make_terrain.make_terrain_packs(
+            src_root=src, out_dir=tmp_path / "b", edition="2024ed",
+            url_base=f"{ORIGIN}/packs", jobs=3, on_pack=lambda tp: seen.append(tp.region),
+            log=lambda *a: None)
+    # conus holds the bad tile too.
+    assert sorted(ei.value.failed) == ["conus", "us-east"]
+    assert sorted(seen) == ["us-central", "us-west"]
+    left = sorted(p.name for p in (tmp_path / "b" / "packs").iterdir())
+    assert left == ["terrain-us-central-2024ed.pack", "terrain-us-west-2024ed.pack"]
+
+
+def test_default_jobs_is_cores_bounded_by_scratch(tmp_path, monkeypatch):
+    from collections import namedtuple
+    usage = namedtuple("usage", "total used free")
+    sizes = {"a": 7_700, "b": 3_000, "c": 2_900}
+    monkeypatch.setattr(make_terrain.shutil, "disk_usage", lambda p: usage(0, 0, 10**9))
+    assert make_terrain.default_jobs(sizes, tmp_path, cpus=6) == 3     # one per region
+    assert make_terrain.default_jobs(sizes, tmp_path, cpus=2) == 2     # one per core
+    # Room for two of the largest region at once, not three.
+    monkeypatch.setattr(make_terrain.shutil, "disk_usage", lambda p: usage(0, 0, 2 * 7_700 + 1))
+    assert make_terrain.default_jobs(sizes, tmp_path, cpus=6) == 2
+    # Not even one fits: still one (a full disk fails the build, as before).
+    monkeypatch.setattr(make_terrain.shutil, "disk_usage", lambda p: usage(0, 0, 10))
+    assert make_terrain.default_jobs(sizes, tmp_path, cpus=6) == 1

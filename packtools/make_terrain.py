@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import os
+import shutil
 import zipfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,9 +73,17 @@ def _write_wmask_sibling(z: zipfile.ZipFile, hgt_path: Path, hgt_arcname: str) -
     Absent is a permanently supported state: an edition built before the mask
     channel existed, or a level the builder didn't cover, just has no file and
     the reader falls back to the polygon path (docs/terrain.md § Water mask)."""
+    sib = _wmask_sibling(hgt_path, hgt_arcname)
+    if sib:
+        z.write(*sib)
+
+
+def _wmask_sibling(hgt_path: Path, hgt_arcname: str) -> tuple[Path, str] | None:
+    """``(path, arcname)`` of the ``.wmask`` beside ``hgt_path``, if one exists."""
     wmask = hgt_path.with_suffix(".wmask")
     if wmask.is_file():
-        z.write(wmask, hgt_arcname[: -len(".hgt")] + ".wmask")
+        return wmask, hgt_arcname[: -len(".hgt")] + ".wmask"
+    return None
 
 
 def missing_wmask_members(pack_path: str | Path) -> list[str]:
@@ -110,38 +121,73 @@ class TerrainPack:
     tile_count: int
 
 
+def _region_members(tiles: list[tuple[str, Path]]):
+    """Yield ``(source path, arcname)`` for every file a region pack carries,
+    in the order the pack writes them: each native tile, its ``.wmask``, then
+    its mip pyramid tiles and their masks.
+
+    Ride the pre-built mip pyramid if present (pure path convention -- no
+    manifest/pack_meta change): coarse .mip/<L>/<NSdir>/<name>.hgt tiles unzip
+    into the tile tree and the renderer's get_mip() reads them. Absent (no
+    pyramid built) -> a native-only pack, unchanged. Build the pyramid first
+    with pyEfis tools/build_terrain_mips.py."""
+    def with_mask(src: Path, arcname: str):
+        yield src, arcname
+        sib = _wmask_sibling(src, arcname)     # see _write_wmask_sibling
+        if sib:
+            yield sib
+
+    for name, src in sorted(tiles):
+        ns = _ns_dir(name)
+        yield from with_mask(src, f"{ns}/{name}.hgt")
+        mip_root = src.parent.parent / ".mip"
+        for level in range(1, MIP_LEVELS + 1):
+            mp = mip_root / str(level) / ns / f"{name}.hgt"
+            if mp.is_file():
+                yield from with_mask(mp, f".mip/{level}/{ns}/{name}.hgt")
+
+
+def region_source_bytes(tiles: list[tuple[str, Path]]) -> int:
+    """Bytes of every file a region pack carries: the stored (uncompressed)
+    size of the pack, so an upper bound on the DEFLATE pack it builds. Only
+    an estimate: a file it cannot stat counts 0 and fails that region's
+    build, where it is reported, instead of the whole run here."""
+    total = 0
+    for src, _ in _region_members(tiles):
+        try:
+            total += src.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
 def build_region_pack(region: str, tiles: list[tuple[str, Path]], *,
                       out_dir: Path, edition: str, url_base: str,
                       attribution: str = DEFAULT_ATTRIBUTION,
                       compress: bool = True) -> TerrainPack:
-    """Zip one region's HGT tiles into a signed-able pack with pack_meta."""
+    """Zip one region's HGT tiles into a signed-able pack with pack_meta.
+
+    The pack is written under a ``.part`` name and renamed into place only
+    once it is complete, so a ``.pack`` file in ``out_dir/packs`` is always a
+    finished build: a failed or killed build leaves no pack to upload."""
     out_dir = Path(out_dir)
     (out_dir / "packs").mkdir(parents=True, exist_ok=True)
     pack_id = f"terrain-{region}"
     pack_path = out_dir / "packs" / f"{pack_id}-{edition}.pack"
+    part = pack_path.with_name(pack_path.name + ".part")
     mode = zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED
 
-    with zipfile.ZipFile(pack_path, "w", mode) as z:
-        for name, src in sorted(tiles):
-            ns = _ns_dir(name)
-            z.write(src, f"{ns}/{name}.hgt")
-            _write_wmask_sibling(z, src, f"{ns}/{name}.hgt")
-            # Ride the pre-built mip pyramid if present (pure path convention --
-            # no manifest/pack_meta change): coarse .mip/<L>/<NSdir>/<name>.hgt
-            # tiles unzip into the tile tree and the renderer's get_mip() reads
-            # them. Absent (no pyramid built) -> a native-only pack, unchanged.
-            # Build the pyramid first with pyEfis tools/build_terrain_mips.py.
-            mip_root = src.parent.parent / ".mip"
-            for level in range(1, MIP_LEVELS + 1):
-                mp = mip_root / str(level) / ns / f"{name}.hgt"
-                if mp.is_file():
-                    mp_arcname = f".mip/{level}/{ns}/{name}.hgt"
-                    z.write(mp, mp_arcname)
-                    _write_wmask_sibling(z, mp, mp_arcname)
+    try:
+        with zipfile.ZipFile(part, "w", mode) as z:
+            for src, arcname in _region_members(tiles):
+                z.write(src, arcname)
 
-    meta = PackMeta(id=pack_id, kind="terrain", cycle=edition, attribution=attribution,
-                    license=COPERNICUS_DEM_LICENSE, license_url=COPERNICUS_DEM_LICENSE_URL)
-    packmeta.embed_zip(pack_path, meta)   # adds pack_meta.json into the zip
+        meta = PackMeta(id=pack_id, kind="terrain", cycle=edition, attribution=attribution,
+                        license=COPERNICUS_DEM_LICENSE, license_url=COPERNICUS_DEM_LICENSE_URL)
+        packmeta.embed_zip(part, meta)   # adds pack_meta.json into the zip
+        part.replace(pack_path)
+    finally:
+        part.unlink(missing_ok=True)
 
     entry = PackEntry.from_pack(
         pack_path, meta, url=f"{url_base.rstrip('/')}/{pack_path.name}",
@@ -220,13 +266,52 @@ def build_mosaic_pack(src_root: str | Path, *, out_dir: str | Path,
     return TerrainPack(MOSAIC_REGION, pack_path, entry, len(hgts))
 
 
+class TerrainBuildError(RuntimeError):
+    """One or more region packs failed to build. The others were built (and
+    handed to ``on_pack``); ``failed`` maps region key -> the exception."""
+
+    def __init__(self, failed: dict[str, BaseException]):
+        self.failed = failed
+        super().__init__("region pack build failed: " + ", ".join(
+            f"{r} ({type(e).__name__}: {e})" for r, e in sorted(failed.items())))
+
+
+def default_jobs(region_bytes: dict[str, int], out_dir: str | Path,
+                 cpus: int | None = None) -> int:
+    """``-j 0``: one build per core, at most one per region, and no more than
+    the scratch space under ``out_dir`` holds at once, counting each build as
+    the stored size of the largest region (an upper bound on its pack). Never
+    below 1: a full disk fails the build as it always did."""
+    if cpus is None:
+        cpus = (len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity")
+                else os.cpu_count() or 1)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(out).free
+    largest = max(region_bytes.values(), default=0)
+    fit = free // largest if largest else cpus
+    return max(1, min(cpus, len(region_bytes), fit))
+
+
 def make_terrain_packs(*, src_root: str | Path, out_dir: str | Path,
                        edition: str, url_base: str,
                        regions_path: str | Path | None = None,
                        only_regions: list[str] | None = None,
                        attribution: str = DEFAULT_ATTRIBUTION,
-                       compress: bool = True, log=print) -> list[TerrainPack]:
-    """Build a terrain pack per region from the HGT tree under ``src_root``."""
+                       compress: bool = True, jobs: int = 1,
+                       on_pack=None, log=print) -> list[TerrainPack]:
+    """Build a terrain pack per region from the HGT tree under ``src_root``.
+
+    Regions are independent, so with ``jobs`` > 1 they build in that many
+    worker processes at once, largest region first (each pack is one
+    single-core DEFLATE loop; TERRPAR1). ``jobs`` 0 picks
+    :func:`default_jobs`. A pack's content does not depend on ``jobs``.
+
+    ``on_pack(tp)`` runs in this process as each pack finishes, one call at a
+    time, while the other builds carry on: the hook for a serial gate and
+    upload. A region that fails to build does not stop the others; once all
+    have run, :class:`TerrainBuildError` names the failures. Returns the
+    packs in region order."""
     regions = load_regions(regions_path)
     tiles = find_tiles(src_root)
     log(f"found {len(tiles)} HGT tiles under {src_root}")
@@ -237,18 +322,55 @@ def make_terrain_packs(*, src_root: str | Path, out_dir: str | Path,
             if only_regions and rkey not in only_regions:
                 continue
             by_region.setdefault(rkey, []).append((name, path))
+    if not by_region:
+        log("no tiles matched any region (check regions.yaml / --only)")
+        return []
 
-    packs: list[TerrainPack] = []
-    for region, tile_list in sorted(by_region.items()):
-        tp = build_region_pack(region, tile_list, out_dir=out_dir,
-                               edition=edition, url_base=url_base,
-                               attribution=attribution, compress=compress)
+    kwargs = dict(out_dir=out_dir, edition=edition, url_base=url_base,
+                  attribution=attribution, compress=compress)
+    packs: dict[str, TerrainPack] = {}
+    failed: dict[str, BaseException] = {}
+
+    def done(region: str, tp: TerrainPack) -> None:
         log(f"  {region}: {tp.tile_count} tiles -> {tp.path.name} "
             f"({tp.entry.bytes:,} B, sha {tp.entry.sha256[:12]}…)")
-        packs.append(tp)
-    if not packs:
-        log("no tiles matched any region (check regions.yaml / --only)")
-    return packs
+        packs[region] = tp
+        if on_pack is not None:
+            on_pack(tp)
+
+    if jobs != 1 and len(by_region) > 1:
+        sizes = {r: region_source_bytes(t) for r, t in by_region.items()}
+        if jobs <= 0:
+            jobs = default_jobs(sizes, out_dir)
+    if jobs == 1 or len(by_region) == 1:
+        for region, tile_list in sorted(by_region.items()):
+            try:
+                tp = build_region_pack(region, tile_list, **kwargs)
+            except Exception as e:  # noqa: BLE001 -- reported below, others go on
+                log(f"!! {region}: build failed: {type(e).__name__}: {e}")
+                failed[region] = e
+                continue
+            done(region, tp)
+    else:
+        jobs = min(jobs, len(by_region))
+        order = sorted(by_region, key=lambda r: (-sizes[r], r))
+        log(f"building {len(order)} region packs, {jobs} at a time: "
+            + ", ".join(f"{r} ({sizes[r] / 1e9:.2f} GB stored)" for r in order))
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            futures = {pool.submit(build_region_pack, r, by_region[r], **kwargs): r
+                       for r in order}
+            for fut in as_completed(futures):
+                region = futures[fut]
+                try:
+                    tp = fut.result()
+                except Exception as e:  # noqa: BLE001 -- reported below, others go on
+                    log(f"!! {region}: build failed: {type(e).__name__}: {e}")
+                    failed[region] = e
+                    continue
+                done(region, tp)
+    if failed:
+        raise TerrainBuildError(failed)
+    return [packs[r] for r in sorted(packs)]
 
 
 def update_manifest(store, secret, packs: list[TerrainPack], *,
