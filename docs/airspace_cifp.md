@@ -129,14 +129,15 @@ it tests every sector against the source vertices, every Class B/C/D vertex
 against the US envelope, and each Class B/C/D airspace against its NASR
 airport. It passes on 2612 with 9 declared exceptions (`docs/pack_report.md`).
 QA accepted `ASP-001`..`004` (AER-7408), and the airspace kind has left
-`report.UNGATED`. A clean build now clears the gate; `airspace-conus` stays
-`implemented=False` until its first publish is approved.
+`report.UNGATED`. A clean build now clears the gate, and `airspace-conus` is
+implemented on the first-publish approval (AER-4495/AIRSP2): the nightly run
+builds it once the change reaches `main`.
 
 `ACC-001` has no airspace probe, because pyEfis has no airspace reader yet
 (CAP-204). It now has a declared exemption, `no-reader`. A build record shows
 `ACC-001` as `not-run` with that reason, never as `pass`, and the exemption
-ends when an airspace probe is registered (AIRSP4b). `airspace-conus` stays
-registered with `implemented=False`. See the comment in `packtools/sources.py`.
+ends when an airspace probe is registered (AIRSP4b). See the comment in
+`packtools/sources.py`.
 
 ### What the KBGR Class C discrepancy means for acceptance
 
@@ -160,6 +161,6 @@ the source. What it does mean:
 
 - Rendering (CAP-204, pyEfis), and NOTAM / TFR airspace.
 - Any correction of source data (KBGR A above).
-- The first publish. The kind is on `dev` and gated (`ASP-004` accepted,
-  `airspace` out of `UNGATED`); what remains is an approved flip of
-  `implemented` in `sources.py`. The ACC-001 exemption is settled (above).
+- Proof that the data is right beyond the gate. A pack the gate accepts
+  is structurally sound and in position; it is not differenced against an
+  independent source, and no device reads it yet (ACC-001 above).
