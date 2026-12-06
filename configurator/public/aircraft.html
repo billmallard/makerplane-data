@@ -114,6 +114,23 @@
     </div>
     <p class="help" id="ownship-out"></p>
   </div>
+  <div class="card">
+    <h2>Intercom</h2>
+    <p class="sub">The audio panel's headset stations. Station 1 is the pilot
+      and station 2 the copilot; the rest are passengers. Volumes, alert
+      levels and squelch are set from the audio panel in flight, not here.</p>
+    <div class="counts">
+      <div class="field"><label>Headset stations</label>
+        <select id="icstations"></select></div>
+      <div class="field"><label>Audio mixer</label>
+        <select id="icmixer">
+          <option value="none">None yet (no audio hardware)</option>
+          <option value="icom1">ICOM1 audio panel</option>
+          <option value="xplane">X-Plane (sim bench)</option>
+        </select></div>
+    </div>
+    <p class="help" id="intercom-out"></p>
+  </div>
   <div id="groups"></div>
   <p class="footer-note">Aircraft Parameter Profile — schema from fix-gateway
     (<span id="schema-ver"></span>). These settings reach every paired
@@ -131,6 +148,11 @@
     address shown above is written as <code>ownship_address</code> in
     fix-gateway's preferences, where the stratux traffic plugin uses it
     when its own connection does not set one.</span>
+    <span data-device-pull="intercom">The intercom: config-pull turns on
+    fix-gateway's <code>audio</code> plugin with the mixer above and sets its
+    headset station count (<code>h</code>), in fix-gateway's
+    <code>preferences.yaml.custom</code>, in maintenance mode only. With no
+    intercom section it turns the plugin off again.</span>
     <span data-device-pull="tank">The fuel tanks' labels and slots, for
     every gauge the panel binds to a tank.</span></p>
 </main>
@@ -386,6 +408,33 @@ function fuelCheck(meta, values) {
   return { errors, warnings };
 }
 
+// ---- intercom (AUD3) -------------------------------------------------------------
+// The rules are /intercom.js, the module the Worker's save check and served
+// fixgw block run, loaded at boot. Until it loads the card shows no section
+// and the server still checks.
+let IC = { INTERCOM_MAX_STATIONS: 8, INTERCOM_DEFAULT: { stations: 4, mixer: "none" },
+           intercomErrors: () => [] };
+
+function fillIntercom() {
+  const sel = $("icstations"); sel.innerHTML = "";
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); };
+  add("", "No intercom section");
+  for (let i = 1; i <= IC.INTERCOM_MAX_STATIONS; i++)
+    add(String(i), i === 1 ? "1 (pilot only)" : i === 2 ? "2 (pilot, copilot)" : `${i} (pilot, copilot, ${i - 2} passenger${i > 3 ? "s" : ""})`);
+  const ic = profile.meta.intercom;
+  sel.value = ic && Number.isInteger(ic.stations) ? String(ic.stations) : "";
+  $("icmixer").value = ic && typeof ic.mixer === "string" ? ic.mixer : IC.INTERCOM_DEFAULT.mixer;
+  $("icmixer").disabled = !ic;
+}
+
+function intercomStatus(meta) {
+  const ic = meta.intercom;
+  if (!ic) return "No intercom section: fix-gateway's audio state is not managed from here.";
+  return `${ic.stations} headset station${ic.stations === 1 ? "" : "s"}: station 1 pilot`
+    + (ic.stations >= 2 ? ", station 2 copilot" : ", no copilot")
+    + (ic.stations > 2 ? `, stations 3-${ic.stations} passengers.` : ".");
+}
+
 // ---- ownship identity (P3e) ----------------------------------------------------
 // Copy of src/ownship.ts (this page cannot load .ts); test/ownship.test.mjs
 // holds the two equal over every N-number. A US N-number derives its 24-bit
@@ -568,6 +617,7 @@ function fillCounts() {
   $("twinspeeds").value = profile.meta.twin_speeds ? "1" : "0";
   $("registration").value = profile.meta.registration || "";
   $("icaoaddr").value = profile.meta.icao_address || "";
+  fillIntercom();
 }
 
 function render() {
@@ -771,6 +821,11 @@ function validate() {
   $("registration").classList.toggle("err", own.hard.some(e => e.startsWith("Registration")));
   $("icaoaddr").classList.toggle("err", own.hard.some(e => e.startsWith("ICAO")));
   hard.push(...own.hard); errs.push(...own.warn);
+  // Intercom: the same rules the save checks.
+  const ic = IC.intercomErrors(profile.meta);
+  $("intercom-out").textContent = intercomStatus(profile.meta);
+  $("icstations").classList.toggle("err", ic.length > 0);
+  hard.push(...ic);
   // Fuel system: the same errors the server refuses, and its warnings.
   const fuel = fuelCheck(profile.meta, V);
   hard.push(...fuel.errors); errs.push(...fuel.warnings);
@@ -841,6 +896,7 @@ function importIni(text) {
 async function boot() {
   try { ({ labelFitError } = await import("/fuel_label.js")); } catch (_) { /* server still checks */ }
   try { ({ buildAircraftIni } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
+  try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
   $("schema-ver").textContent = "v" + s.schema_version + ", " + s.generated;
@@ -951,6 +1007,18 @@ $("engines").addEventListener("change", () => {
   for (const t of profile.meta.fuel.tanks)
     t.feeds = t.feeds.filter(e => e.to !== "engine" || e.n <= profile.meta.engines);
   render();
+});
+// Intercom: blank stations removes the section (the audio plugin is not
+// loaded); a new section starts on fix-gateway's shipped defaults.
+$("icstations").addEventListener("change", e => {
+  if (!e.target.value) delete profile.meta.intercom;
+  else profile.meta.intercom = { ...IC.INTERCOM_DEFAULT, ...(profile.meta.intercom || {}),
+                                 stations: Number(e.target.value) };
+  fillIntercom(); validate();
+});
+$("icmixer").addEventListener("change", e => {
+  if (profile.meta.intercom) profile.meta.intercom.mixer = e.target.value;
+  validate();
 });
 $("speedunit").addEventListener("change", e => { profile.meta.speed_unit = e.target.value; render(); });
 $("barounit").addEventListener("change", e => { profile.meta.baro_unit = e.target.value; });

@@ -32,25 +32,17 @@ from packtools import signing
 
 from .config import Config
 from .core import (Updater, detect_sources, disk_info, list_drives,
-                   EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK)
+                   EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK,
+                   UNVERIFIED)
 
-# makerplane-data production signing key (key id 178caefeabc5afb1).
-# Mirrors keys/minisign.pub in the repo; embedded for runtime independence.
-PUBLIC_KEY = (
-    "untrusted comment: makerplane-data production signing key "
-    "(custody: Bill Mallard; rotatable)\n"
-    "RWQXjK7+q8WvsWtCd+QPQNxO7OcI5XuF1uxY7MGp+R2JidxFSO/20AR4\n"
-)
-
-# The keys this device trusts (CERT16): the current key, then the next one
-# once it exists. A manifest is accepted if a key in this set signed it, so a
-# device that carries the next key survives the rotation to it with no
-# update. Adding or removing a key here is the rotation and revocation
-# procedure in docs/signing_key.md; no next key has been generated yet.
-PUBLIC_KEYS = (PUBLIC_KEY,)
+# The keys this device trusts (CERT16). Defined in packtools.signing so the
+# build side checks the live catalog against the same set (PACKSIG1); the
+# rotation and revocation procedure is docs/signing_key.md.
+PUBLIC_KEY = signing.PUBLIC_KEY
+PUBLIC_KEYS = signing.PUBLIC_KEYS
 
 # statuses that mean "the EFIS should annunciate" — also used for exit codes.
-_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK}
+_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED}
 
 # Exit code for a user-cancelled update (the on-device picker sends SIGTERM
 # when the user taps Cancel on the progress screen). Distinct from the
@@ -166,7 +158,11 @@ def _updater(args, *, override: dict | None = None) -> Updater:
     if src:
         from .core import LocalDirRemote
         remote = LocalDirRemote(Path(src))
-    return Updater(cfg, PUBLIC_KEYS, remote=remote,
+    # --json: stdout carries one JSON document the picker parses, so the
+    # updater's log lines (the offline fallback, a refused catalog) go to
+    # stderr instead of in front of it.
+    log = (lambda m: print(m, file=sys.stderr)) if getattr(args, "json", False) else print
+    return Updater(cfg, PUBLIC_KEYS, remote=remote, log=log,
                    allow_rollback=getattr(args, "allow_rollback", False))
 
 
@@ -181,8 +177,15 @@ def _rollback_dry_run(args) -> bool:
 
 
 def _report_refusal(up) -> bool:
-    """Print why an older manifest was refused (nothing was installed from
-    it) and how to roll back on purpose. True when there was a refusal."""
+    """Print why an older or unverifiable manifest was refused (nothing was
+    installed from it) and, for an older one, how to roll back on purpose.
+    True when there was a refusal."""
+    u = up.unverified
+    if u:
+        print(f"REFUSED: the offered catalog failed its signature check ({u['error']}); "
+              f"nothing installed, current data left untouched, kept the verified "
+              f"catalog generated {u['cached']}.", file=sys.stderr)
+        return True
     r = up.rollback_refused
     if not r:
         return False
@@ -225,6 +228,7 @@ def _status_doc(up, software: dict | None = None) -> dict:
         "worst": worst,
         "any_attention": any(r.status in _ATTENTION for r in rows),
         "rollback_refused": up.rollback_refused,
+        "unverified": up.unverified,
         "packs": [r.as_dict() for r in rows],
         "advisories": adv.report(up.config, up.public_key, up.inventory, software),
         "panel_change": panel_change.report(),
@@ -473,6 +477,11 @@ def cmd_verify(args) -> int:
     except Exception as e:
         print(f"INVALID or unreachable: {e}", file=sys.stderr)
         return 2
+    if up.unverified:
+        # fetch_manifest kept the verified cache; the offered one is bad.
+        print(f"INVALID: {up.unverified['error']} (the cached catalog "
+              f"{up.unverified['cached']} still verifies)", file=sys.stderr)
+        return 2
     print(f"OK  signature valid; {len(m.packs)} pack(s); generated {m.generated}")
     return 0
 
@@ -688,6 +697,24 @@ def _report_aircraft_ini(ini: dict) -> None:
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
 
 
+def _report_intercom(ic: dict) -> None:
+    n, mixer = ic.get("stations"), ic.get("mixer")
+    if ic.get("skipped"):
+        print(f"intercom not applied: {ic['skipped']}", file=sys.stderr)
+    elif ic.get("state") == "installed" and ic.get("changed"):
+        print(f"intercom: fix-gateway's audio plugin on, {n} headset stations "
+              f"(variables: h), mixer {mixer}")
+    elif ic.get("state") == "removed" and ic.get("changed"):
+        print("intercom: removed from the profile; fix-gateway's audio plugin off")
+    if ic.get("warning"):
+        print(f"intercom: {ic['warning']}", file=sys.stderr)
+    if ic.get("state") == "pending":
+        what = (f"{n} headset stations, mixer {mixer}" if n is not None
+                else "turning the audio plugin off")
+        print(f"intercom ({what}) is staged; fix-gateway restarts only in "
+              f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
+
+
 def _restart_fixgw_checked(config_pull) -> bool:
     """Maintenance mode: restart fix-gateway and check it stays up. If it does
     not, put its previous files back and restart it on those. False when
@@ -715,20 +742,28 @@ def _restart_fixgw_checked(config_pull) -> bool:
 
 
 def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
-    """On a pull that changed nothing: install an aircraft.ini an earlier
-    pull staged, if this is maintenance mode. 0 unless fix-gateway refused it."""
-    if config_pull.pending_ini() is None:
+    """On a pull that changed nothing: install an intercom change and an
+    aircraft.ini an earlier pull staged, if this is maintenance mode. 0
+    unless fix-gateway refused one."""
+    staged = config_pull.pending_intercom()
+    if config_pull.pending_ini() is None and staged is None:
         return 0
     if not maintenance:
-        _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
+        if staged is not None:
+            _report_intercom({"state": "pending", **{k: v for k, v in staged.items() if k != "off"}})
+        if config_pull.pending_ini() is not None:
+            _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
         return 0
     config_pull.snapshot()
+    # The intercom first: the aircraft.ini dry run builds the database on h.
+    ic = config_pull.install_pending_intercom()
+    _report_intercom(ic)
     ini = config_pull.install_pending_ini()
     _report_aircraft_ini(ini)
-    if not ini.get("changed"):
-        return 1 if ini.get("skipped") else 0
+    if not (ini.get("changed") or ic.get("changed")):
+        return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
     if no_restart:
-        print("(skipped fix-gateway restart; --no-restart) restart it to apply aircraft.ini")
+        print("(skipped fix-gateway restart; --no-restart) restart it to apply its new config")
         return 0
     return 0 if _restart_fixgw_checked(config_pull) else 1
 
@@ -739,7 +774,8 @@ def cmd_config_pull(args) -> int:
 
     fix-gateway is restarted only with --maintenance: the aircraft is on the
     ground and a person said so (AVI-CON-4; Bill's ruling, AER-5973). Without
-    it a served aircraft.ini is staged, not installed (ACINI1)."""
+    it a served aircraft.ini (ACINI1) and intercom section (AUD3) are
+    staged, not installed."""
     import time
     from . import config_pull
     maintenance = bool(getattr(args, "maintenance", False))
@@ -833,13 +869,16 @@ def cmd_config_pull(args) -> int:
         addr = fixgw.get("ownship_address")
         print(f"fix-gateway ownship address: {addr}" if addr
               else "fix-gateway ownship address: removed")
+    ic = summary.get("intercom") or {}
+    _report_intercom(ic)
     ini = summary.get("aircraft_ini") or {}
     _report_aircraft_ini(ini)
     if fixgw.get("changed") and not maintenance:
         print("fix-gateway not restarted (not in maintenance mode); the ownship "
               "address applies when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
-    fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed"))
+    fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
+                                 or ic.get("changed"))
     n = summary.get("screens", 1)
     if n > 1:
         print(f"installed panel config v{version} -- {n} screens "

@@ -1,0 +1,295 @@
+{
+ "built": {
+  "at": "2026-12-06T04:08:04Z",
+  "builder_refs": {},
+  "commit": "87f094ffa317fd4841fdfae73bba57ae335443df",
+  "repo": "billmallard/makerplane-data",
+  "run_url": null,
+  "runner": "local"
+ },
+ "checks": [
+  {
+   "blocking": true,
+   "cannot_catch": "A pack_meta that is well formed but names the wrong id or cycle for the bytes inside.",
+   "expected": "pack_meta present; kind is one the device knows",
+   "id": "PACK-001",
+   "measured": "id=airspace-conus kind=airspace cycle=2612 schema_version=1",
+   "status": "pass",
+   "title": "pack_meta is readable and names a known kind"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A license tag or attribution that is present but wrong for the data.",
+   "expected": "both non-empty",
+   "id": "PACK-002",
+   "measured": "attribution and license present",
+   "status": "pass",
+   "title": "Attribution and license are recorded in pack_meta"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "Whether the label matches where the data really came from. For a kind with a default label (ORIGIN_BY_KIND in packtools/report.py) the label comes from that table, not from the builder or the pack, so the check is tautological and always passes; measured says which. With --origin it shows only that the label given is one of the four.",
+   "expected": "one of federal / agency / community / user-supplied",
+   "id": "PACK-003",
+   "measured": "federal (passed with --origin)",
+   "since": "AER-699",
+   "status": "pass",
+   "title": "Origin label is federal, agency, community or user-supplied"
+  },
+  {
+   "blocking": false,
+   "cannot_catch": "A recorded source that is not the one the build actually used, and an edition or sha256 that is well formed but wrong.",
+   "expected": "at least one source, each with a non-empty edition and a 64-hex sha256",
+   "id": "PACK-004",
+   "measured": null,
+   "note": "No upstream sources were supplied to the report (--sources).",
+   "status": "not-run",
+   "title": "Upstream sources are recorded"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "Wrong values the reader accepts. It shows the device can open and query these bytes, not that what it returns is right. The queries cover fixed points only: US kinds, 5 CONUS metros (Denver, Seattle, Atlanta, Los Angeles and Chicago); airports (Canada), Toronto and Vancouver; water, Puget Sound, Lake Michigan and Lake Ontario; navaids, idents DEN, SEA, LAX; procedures, airways V23, J80, V1; terrain, one native tile or the coarsest mosaic level. So it cannot catch a missing Alaska, Hawaii or Puerto Rico, or any state or province that holds none of those points. Exempt (not-run, never pass) for a kind no reader consumes yet, until a probe for it is registered: airspace.",
+   "expected": "the reader opens the pack and every query returns data",
+   "id": "ACC-001",
+   "measured": null,
+   "note": "Device acceptance was switched off for this run (--no-device).",
+   "status": "not-run",
+   "title": "Device acceptance: pyEfis's own reader opens the pack and answers a fixed query set"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "Wrong data in a structurally sound file, and an index whose contents do not match its table: quick_check does not verify index contents, which is SQLite's documented difference from integrity_check. IDX-001 covers the R-trees.",
+   "expected": "ok",
+   "id": "SQL-001",
+   "measured": "ok",
+   "status": "pass",
+   "title": "SQLite structure is sound (PRAGMA quick_check)"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A table that has rows but is missing most of them.",
+   "expected": "0 empty tables, apart from those declared empty by design for the kind (water: waterway_lines)",
+   "id": "ROW-001",
+   "measured": 0,
+   "status": "pass",
+   "title": "No data table is empty"
+  },
+  {
+   "blocking": false,
+   "cannot_catch": "A change that keeps counts steady (rows replaced by wrong rows), any defect already present in the previous edition, and a loss under the threshold (for obstacles at 10%, about 65,000 rows).",
+   "expected": "Provisional threshold: no table moves more than 10%; a larger move needs a build note",
+   "id": "ROW-002",
+   "measured": null,
+   "not_run_reason": "first-edition",
+   "note": "First edition (--first-edition): there is no previous record to compare against.",
+   "provisional": "no edition-to-edition baseline yet (one published pair per kind when set); a warn level for a person to look at, to be re-set once enough records exist (AER-4102)",
+   "status": "not-run",
+   "title": "Row counts against the previous edition"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A table dropped together with a schema_version bump that should not have been; the bump is taken as the declaration that the drop is intended.",
+   "exempt": "first edition, no previous record",
+   "expected": "every table in the previous edition is still present, unless schema_version changed",
+   "id": "ROW-003",
+   "measured": null,
+   "not_run_reason": "first-edition",
+   "note": "First edition (--first-edition): there is no previous record to compare against.",
+   "since": "AER-4102",
+   "status": "not-run",
+   "title": "No table of the previous edition has disappeared"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A valid polygon in the wrong place or of the wrong shape (an arc drawn the wrong way round still closes). Edges are tested as straight lines in longitude/latitude, the way the ring is stored.",
+   "expected": "0 bad polygons: GeoJSON Polygon, every ring at least 4 positions, first equal to last, positions in range, no edge crossing another",
+   "id": "ASP-001",
+   "measured": "0 of 2,867 polygons",
+   "since": "AER-4445",
+   "status": "pass",
+   "title": "Every airspace geometry is a closed, simple polygon"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A floor below its ceiling that is still wrong, and any sector with an AGL limit against an MSL one (counted, not compared: which is higher depends on the terrain beneath).",
+   "expected": "0 inverted sectors, and every limit readable. Feet MSL and flight levels are compared as feet; a surface floor or an unlimited ceiling compares with anything",
+   "id": "ASP-002",
+   "measured": "0 floor above ceiling of 2,426 compared; 16 floor equal to ceiling; 441 not comparable (AGL against MSL); 0 with a limit the check cannot read",
+   "since": "AER-4445",
+   "status": "pass",
+   "title": "No sector's floor is above its ceiling"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A sector that is present but wrong, and a record the parser never recognised as section U at all (the count and the rows come from the same reader).",
+   "expected": "one row per UC and per UR sector in the FAACIFP18 the pack was built from",
+   "id": "ASP-003",
+   "measured": "UC 1,281 rows / 1,281 source sectors; UR 1,586 rows / 1,586 source sectors",
+   "since": "AER-4445",
+   "status": "pass",
+   "title": "CIFP sectors reconcile with the source file"
+  },
+  {
+   "blocking": true,
+   "cannot_catch": "A boundary drawn wrong between correct vertices: an arc swept the wrong way round (KBGR, a source error) passes the vertex test, and is caught only when it leaves a Class B/C/D airport outside. An error the CIFP itself carries, since it is the reference for the vertex test. A decoder error shared by the source and the ring that stays inside the envelope, on special-use (UR) sectors, which have no airport to check against; and on Class B/C/D airspace whose airport the NASR pack does not match (27 of 702 on 2612: Alaska, Hawaii, Puerto Rico, USVI and Guam ids no rule maps). The airport test for the declared exceptions (their vertices are still tested). A shift under the tolerance. An openAIP pack (declared not-run).",
+   "expected": "every CIFP row matches a FAACIFP18 sector by id and every sector has a row; every vertex FAACIFP18 publishes lies within 0.01 NM of its stored ring (a circle: every ring point within that of the published radius); every Class B/C/D vertex inside the US envelope; every Class B/C/D airspace holds its airport's reference point from the NASR airports pack (--airports), except the airspaces report.ASP_ARP_EXCEPTIONS declares by identity, and at least 90% of the CONUS ones find their airport. A declared exception that no longer applies warns",
+   "id": "ASP-004",
+   "measured": "checked 2,867 of 2,867 rows against their source sector (0 rows match no source sector, 0 source sectors have no row); 0 off their source vertices by more than 0.01 NM (worst of the rest 0.0022 NM); 0 Class B/C/D sectors outside the US envelope; airport inside its airspace for 666 of 675 matched (668 of 668 CONUS airspaces matched), 0 outside, 9 declared exceptions (CYVR, CYXX, KSEA, KINS, KLAX, KBIF, KNWL, CYAM, KBGR); airports from airports-conus 2612",
+   "since": "AER-7408",
+   "status": "pass",
+   "title": "Sectors sit where the source and NASR put them"
+  }
+ ],
+ "gated": false,
+ "metrics": {
+  "ASP-003": {
+   "by_type": {
+    "UC-A": 340,
+    "UC-T": 367,
+    "UC-Z": 574,
+    "UR-A": 39,
+    "UR-M": 710,
+    "UR-P": 13,
+    "UR-R": 556,
+    "UR-U": 56,
+    "UR-W": 212
+   },
+   "rows": {
+    "C": 1281,
+    "R": 1586
+   },
+   "source_primary_records": {
+    "UC": 13135,
+    "UR": 29360
+   },
+   "source_sectors": {
+    "C": 1281,
+    "R": 1586
+   }
+  },
+  "ASP-004": {
+   "airport_inside": 666,
+   "airport_matched": 675,
+   "airport_outside": [],
+   "airports": "airports-conus 2612",
+   "checked_rows": 2867,
+   "class_bcd_airspaces": 702,
+   "declared_exceptions": {
+    "cifp-UC-K1-A-CYVR": {
+     "reason": "Vancouver (Canada) Class C: the record is only the part inside the US, south of 49 N; the airport is in Canada",
+     "remove": "if the FAA stops filing the US part under CYVR"
+    },
+    "cifp-UC-K1-Z-CYXX": {
+     "reason": "Abbotsford (Canada) Class D (Lynden - Abbotsford): the record is only the part inside the US, south of 49 N; the airport is in Canada",
+     "remove": "if the FAA stops filing the US part under CYXX"
+    },
+    "cifp-UC-K1-Z-KSEA": {
+     "reason": "two Class D areas filed under Sea-Tac beside the Seattle Class B surface area, which holds the airport (KSEA Class B A)",
+     "remove": "if the FAA files these areas under another airport or folds them into the Class B"
+    },
+    "cifp-UC-K2-Z-KINS": {
+     "reason": "Creech AFB Class D: the airport lies inside R-4806W (surface to unlimited), and the Class D is only the part of its 5 NM circle south of 36 35 N",
+     "remove": "when the FAA redraws the Creech Class D around the airport"
+    },
+    "cifp-UC-K2-Z-KLAX": {
+     "reason": "two Class D areas filed under LAX north and south of the Los Angeles Class B surface area, which holds the airport (KLAX Class B A)",
+     "remove": "if the FAA files these areas under another airport or folds them into the Class B"
+    },
+    "cifp-UC-K4-Z-KBIF": {
+     "reason": "Biggs AAF Class D: the airport lies inside the El Paso Class C surface area (KELP A), and the Class D is only the part beyond El Paso's 5 NM circle",
+     "remove": "when the FAA redraws the Biggs Class D around the airport"
+    },
+    "cifp-UC-K4-Z-KNWL": {
+     "reason": "Waldron NOLF Class D: the airport lies inside the Corpus Christi NAS Class D (KNGP A), and the Class D is only the part beyond KNGP's 4.3 NM circle",
+     "remove": "when the FAA redraws the Waldron Class D around the airport"
+    },
+    "cifp-UC-K5-Z-CYAM": {
+     "reason": "Sault Ste Marie (Canada) Class D: the record is only the part of its 5 NM circle south of the St Marys River, the border; the airport is on the Canadian side",
+     "remove": "if the FAA stops filing the US part under CYAM"
+    },
+    "cifp-UC-K6-A-KBGR": {
+     "reason": "Bangor Class C: CIFP codes sector A's arc L (counter-clockwise), so the surface area is a small notch and the ARP is in no sector. ADDS draws the 5 NM surface area. A source error, carried as published (docs/airspace_cifp.md)",
+     "remove": "when the FAA corrects the KBGR sector A record"
+    }
+   },
+   "excused": [
+    "cifp-UC-K1-A-CYVR",
+    "cifp-UC-K1-Z-CYXX",
+    "cifp-UC-K1-Z-KSEA",
+    "cifp-UC-K2-Z-KINS",
+    "cifp-UC-K2-Z-KLAX",
+    "cifp-UC-K4-Z-KBIF",
+    "cifp-UC-K4-Z-KNWL",
+    "cifp-UC-K5-Z-CYAM",
+    "cifp-UC-K6-A-KBGR"
+   ],
+   "off_source": [],
+   "off_source_count": 0,
+   "stale_exceptions": [],
+   "uc_outside_envelope": [],
+   "unbuilt_count": 0,
+   "unbuilt_sectors": [],
+   "unchecked_count": 0,
+   "unchecked_rows": [],
+   "unmatched": [
+    "cifp-UC-PA-Z-PABE",
+    "cifp-UC-PA-Z-PABI",
+    "cifp-UC-PA-Z-PAED",
+    "cifp-UC-PA-Z-PAEI",
+    "cifp-UC-PA-Z-PAEN",
+    "cifp-UC-PA-Z-PAFA",
+    "cifp-UC-PA-Z-PAFB",
+    "cifp-UC-PA-Z-PAFR",
+    "cifp-UC-PA-Z-PAJN",
+    "cifp-UC-PA-Z-PALH",
+    "cifp-UC-PA-Z-PAMR",
+    "cifp-UC-PG-Z-PGUA",
+    "cifp-UC-PH-A-PHOG",
+    "cifp-UC-PH-Z-PHBK",
+    "cifp-UC-PH-Z-PHJR",
+    "cifp-UC-PH-Z-PHKO",
+    "cifp-UC-PH-Z-PHLI",
+    "cifp-UC-PH-Z-PHMK",
+    "cifp-UC-PH-Z-PHNG",
+    "cifp-UC-PH-Z-PHSF",
+    "cifp-UC-PH-Z-PHTO",
+    "cifp-UC-TI-A-TIST",
+    "cifp-UC-TI-Z-TISX",
+    "cifp-UC-TJ-A-TJSJ",
+    "cifp-UC-TJ-Z-TJBQ",
+    "cifp-UC-TJ-Z-TJIG",
+    "cifp-UC-TJ-Z-TJRV"
+   ],
+   "ur_outside_envelope": 36,
+   "vertex_tolerance_nm": 0.01,
+   "worst_within_tolerance_nm": 0.0022
+  }
+ },
+ "notice": "Experimental / Amateur-Built use only. Not certified. This data is provided as-is with no warranty and any use of the data is at your own risk.",
+ "origin": "federal",
+ "pack": {
+  "bytes": 17100800,
+  "cycle": "2612",
+  "id": "airspace-conus",
+  "kind": "airspace",
+  "schema_version": "1",
+  "sha256": "0889df1917643e6570e173220a9665614a3cc9deaad89832c32ec0fe95bd3d61"
+ },
+ "previous": null,
+ "record": "build",
+ "schema": "pack-report/1",
+ "sources": [],
+ "summary": {
+  "fail": 0,
+  "not_run": 4,
+  "pass": 9,
+  "warn": 0
+ },
+ "tables": {
+  "airspaces": {
+   "prev": null,
+   "rows": 2867
+  }
+ },
+ "ungated": "QA reviewed ASP-001..003 (AER-7394): they hold as far as they go, but none ties a sector to where it is. ASP-004, the position check, is added (AER-7408) and waits for QA's acceptance before the kind can gate. ACC-001 is exempt while pyEfis has no airspace reader"
+}

@@ -38,7 +38,7 @@ that kind's catalogue covers.
 | Kind | Accuracy | Resolution | Assurance | Traceability | Timeliness | Completeness | Format |
 |---|---|---|---|---|---|---|---|
 | airports | `GEO-001`, `XS-001` | none | `SQL-001`, `UNQ-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
-| airspace | `ASP-002` | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `ASP-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `ASP-001` |
+| airspace | `ASP-002`, `ASP-004` | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `ASP-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `ASP-001` |
 | cifp | none | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
 | gnss | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | none | `PACK-001`, `ACC-001` |
 | highways | none | none | `SQL-001`, `IDX-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `OSM-001`, `OSM-002`, `OSM-006`, `OSM-005` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `OSM-004`, `OSM-003` |

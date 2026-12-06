@@ -118,17 +118,49 @@ The issue's spot checks:
 
 `ASP-001` (every geometry a closed, simple polygon), `ASP-002` (no floor above
 its ceiling) and `ASP-003` (one row per source sector) are in
-`packtools/report.py`; see `docs/pack_report.md`. All three pass on 2611. The
-airspace kind stays in `report.UNGATED` until QA accepts these as a gate.
-Separately, `ACC-001` has no airspace probe, because pyEfis has no airspace
-reader yet (CAP-204). So a build record of this kind cannot clear the gate
-yet, and `airspace-conus` is registered with `implemented=False`. See the
-comment in `packtools/sources.py`.
+`packtools/report.py`; see `docs/pack_report.md`. All three pass on 2611 and
+on 2612.
+
+QA reviewed them (AER-7394; the full review is in `docs/pack_report.md`,
+"The airspace catalogue: QA review"). The three checks are sound, but none of
+them looks at where a sector is: a longitude sign flip or a 6 NM shift of
+every sector passes all three. `ASP-004` (AER-7408) is that position check:
+it tests every sector against the source vertices, every Class B/C/D vertex
+against the US envelope, and each Class B/C/D airspace against its NASR
+airport. It passes on 2612 with 9 declared exceptions (`docs/pack_report.md`).
+QA accepted `ASP-001`..`004` (AER-7408), and the airspace kind has left
+`report.UNGATED`. A clean build now clears the gate, and `airspace-conus` is
+implemented on the first-publish approval (AER-4495/AIRSP2): the nightly run
+builds it once the change reaches `main`.
+
+`ACC-001` has no airspace probe, because pyEfis has no airspace reader yet
+(CAP-204). It now has a declared exemption, `no-reader`. A build record shows
+`ACC-001` as `not-run` with that reason, never as `pass`, and the exemption
+ends when an airspace probe is registered (AIRSP4b). See the comment in
+`packtools/sources.py`.
+
+### What the KBGR Class C discrepancy means for acceptance
+
+The pack carries the source as published, so KBGR A is in the pack as CIFP
+codes it: a small notch, not the 5 NM surface area ADDS shows. That does not
+count against `ASP-001`..`003`. A wrongly coded arc still closes, so no
+structural check can tell it from a real one, and the gate does not correct
+the source. What it does mean:
+
+- A position check has to expect KBGR. `ASP-004`'s airport test (each
+  Class B/C/D airspace contains its airport) finds KBGR A on its own: on
+  2612 the Bangor ARP is in none of the KBGR sectors. So the check declares
+  a by-identity exception for KBGR (`report.ASP_ARP_EXCEPTIONS`). It warns
+  once the ARP is inside again, and the exception has to be
+  removed when the FAA corrects the record.
+- Until a reader exists nothing draws KBGR A, so nothing misleads a pilot
+  yet. Once one does, a correction belongs with the FAA, the originator, not
+  in our pack.
 
 ## Not done here
 
 - Rendering (CAP-204, pyEfis), and NOTAM / TFR airspace.
 - Any correction of source data (KBGR A above).
-- The first publish. That needs the kind on `main`, QA's acceptance of
-  ASP-001..003, a decision on ACC-001 for a kind no reader consumes yet, and
-  an approved flip of `implemented`.
+- Proof that the data is right beyond the gate. A pack the gate accepts
+  is structurally sound and in position; it is not differenced against an
+  independent source, and no device reads it yet (ACC-001 above).

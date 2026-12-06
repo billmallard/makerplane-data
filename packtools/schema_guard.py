@@ -129,7 +129,9 @@ class Contract:
 #   FPA4/AER-6548, pyEfis#583).
 # floors: 50% of the 2607 build, derived 2026-07-05 from the inputs under
 #   work/localwork/. Airports: 19436 / 23208 / 23731. Navaids: 1629 / 70031 /
-#   17307. Do NOT invent or tighten these without re-deriving from a real build.
+#   17307. Navaids holds / hold_limits: 50% of the 2613 build on pyEfis dev
+#   fc9e16d (15301 / 17597; 2611 gave 15329 / 17626), HOLDFIX3/AER-6323.
+#   Do NOT invent or tighten these without re-deriving from a real build.
 
 CONTRACTS: dict[str, Contract] = {
     "airports": Contract(
@@ -200,7 +202,8 @@ CONTRACTS: dict[str, Contract] = {
                     "N", "NE", "E", "SE", "S", "SW", "W", "NW"}),
             },
         },
-        floors={"navaids": 800, "fixes": 35000, "awy_segments": 8600},
+        floors={"navaids": 800, "fixes": 35000, "awy_segments": 8600,
+                "holds": 7600, "hold_limits": 8700},
     ),
 }
 

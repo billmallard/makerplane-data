@@ -7,6 +7,7 @@
 
 import { ownshipErrors } from "./ownship.ts";
 import { fuelCheck } from "./fuel_profile.ts";
+import { intercomErrors } from "../public/intercom.js";
 
 export const MAX_PROFILE_BYTES = 256 * 1024;
 
@@ -74,6 +75,7 @@ export function aircraftProfileErrors(profile: object): string[] {
     // Fuel warnings (an unfed engine, a transfer cycle) are the page's to
     // show; only the errors refuse the save.
     errs.push(...fuelCheck(meta, p.values).errors);
+    errs.push(...intercomErrors(meta));
   }
 
   const values = (p.values ?? {}) as Record<string, unknown>;

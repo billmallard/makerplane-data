@@ -90,6 +90,21 @@ the device's own fix-gateway is asked first; on an older one ``c`` is only
 raised, and the pull says so. A file naming no cylinder slot leaves ``c``
 alone.
 
+**Headset stations** (AUD3, makerplane-data#294): the ``fixgw:`` block may
+carry ``intercom: {stations, mixer}``, the profile's intercom section.
+fix-gateway has the per-station audio keys (AUD1RX..AUD<h>RX and the rest)
+only for stations up to ``h``. The install writes three marked lines into
+fix-gateway's preferences.yaml.custom: ``variables: h`` (fix-gateway #408
+applies it over ``database/variables.yaml``), ``enabled: AUDIO: true`` (load
+the ``audio`` plugin) and ``audio_mixer`` (the plugin's mixer, fix-gateway
+#407). ``variables.yaml`` itself is never edited: fix-gateway stops updating
+a shipped file once it is edited. The ``h:`` line an earlier config-pull
+added there is removed. The file is edited as text and re-parsed, as for the
+ownship line, and the lines need a fix-gateway that has the plugin and the
+override, so the device's own fix-gateway is asked first. Staged outside
+maintenance mode. A profile with no section removes the lines config-pull
+recorded writing, where they still hold that value.
+
 Every fix-gateway restart, including the one the ownship address asks for,
 happens only in maintenance mode.
 
@@ -183,6 +198,15 @@ _VARS_BACKUP = "fixgw/variables.yaml"
 # for n in 1..c, and config-pull sets it to exactly the highest n named.
 _INI_TANK = re.compile(r"FUELQ(\d+)(\.[A-Za-z0-9]+)? =")
 _INI_CYL = re.compile(r"(?:CHT|EGT)[1-9](\d+)(\.[A-Za-z0-9]+)? =")
+# ``h`` is the headset station count (AUD3): AUD1RX..AUD<h>RX and the other
+# per-station audio keys exist for stations 1..h. Set from the profile's
+# intercom section; the range and mixers are fix-gateway's
+# (doc/audio_panel_keys.md sections 2.1 and 5.3).
+_INTERCOM_MAX = 8
+_INTERCOM_MIXERS = ("none", "icom1", "xplane")
+# The comment on the ``h:`` line makerplane-data #302 added to variables.yaml,
+# so the install can recognise that line and remove it.
+_VARS_H_COMMENT = "Headset stations (set by pyefis-data config-pull from the aircraft profile)"
 
 
 def _vars_line(key: str) -> re.Pattern:
@@ -1071,7 +1095,15 @@ try:
         with open(custom) as f:
             merge(prefs, yaml.safe_load(f))
     config = cfg.from_yaml(cfg_file, preferences=prefs)
-    database.init(config["database file"].format(CONFIG=path))
+    # A variables: block in the preferences overrides variables.yaml, as
+    # fixgw/server.py passes it, since fix-gateway #408 (an older one has
+    # no overrides argument and no such block).
+    import inspect
+    dbfile = config["database file"].format(CONFIG=path)
+    if "overrides" in inspect.signature(database.init).parameters:
+        database.init(dbfile, overrides=prefs.get("variables"))
+    else:
+        database.init(dbfile)
     files = [f.format(CONFIG=path) for f in (config.get("initialization files") or [])]
     files = [f for f in files if os.path.realpath(f) != os.path.realpath(live)] + [staged]
     # load_init_file expands a templated key (CHTec -> CHT11..CHT1c) first,
@@ -1311,6 +1343,371 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     return res
 
 
+def _served_intercom(block):
+    """The ``intercom`` section of a served ``fixgw:`` block (AUD3), as
+    ``{"stations": 1..8, "mixer": "none"|"icom1"|"xplane"}``.
+
+    None when the block is absent or carries no section (the profile does
+    not manage the audio panel); ``(_MALFORMED, reason)`` when it is not a
+    mapping of an in-range whole ``stations`` and a known ``mixer``. Never
+    raises."""
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    ic = block.get("intercom")
+    if ic is None:
+        return None
+    if not isinstance(ic, dict):
+        return (_MALFORMED, "intercom is not a mapping")
+    n = ic.get("stations")
+    if not (isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= _INTERCOM_MAX):
+        return (_MALFORMED, f"intercom stations is not a whole number from 1 to {_INTERCOM_MAX}")
+    if ic.get("mixer") not in _INTERCOM_MIXERS:
+        return (_MALFORMED, f"intercom mixer is not one of {', '.join(_INTERCOM_MIXERS)}")
+    return {"stations": n, "mixer": ic["mixer"]}
+
+
+# The lines config-pull owns in fix-gateway's preferences.yaml.custom for the
+# intercom (AUD3; fix-gateway connections/audio.yaml and #408): the station
+# count as a ``variables:`` override, the ``audio`` plugin's enable flag and
+# its mixer. Each carries this mark, so a reader can tell them from the
+# builder's own lines.
+_IC_MARK = "# AUD3: set by pyefis-data config-pull from the aircraft profile"
+
+
+def _top_header(lines: list[str], key: str) -> list[int]:
+    return [i for i, l in enumerate(lines)
+            if re.match(re.escape(key) + r"[ \t]*:([ \t].*)?$", l.rstrip("\r\n"))]
+
+
+def _block_children(lines: list[str], head: int) -> tuple[list[int], int]:
+    """The indented, non-comment lines under the top-level line ``head``,
+    and the index just past the block (comments and blank lines inside it
+    included)."""
+    kids, end = [], head + 1
+    while end < len(lines):
+        body = lines[end].rstrip("\r\n")
+        if body.strip() and not re.match(r"[ \t]", body):
+            break
+        if body.strip() and not body.lstrip().startswith("#"):
+            kids.append(end)
+        end += 1
+    return kids, end
+
+
+def _text_set_top(text: str, key: str, value: str) -> str | None:
+    """``text`` with the top-level ``key:`` holding ``value`` (YAML text),
+    marked. An existing scalar line is replaced in place; a block form is
+    refused (None)."""
+    lines = text.splitlines(keepends=True)
+    hits = _top_header(lines, key)
+    line = f"{key}: {value}  {_IC_MARK}\n"
+    if len(hits) > 1:
+        return None
+    if hits:
+        i = hits[0]
+        if _block_children(lines, i)[0]:
+            return None
+        lines[i] = line
+        return "".join(lines)
+    new = "".join(lines)
+    if new and not new.endswith("\n"):
+        new += "\n"
+    return new + line
+
+
+def _text_drop_top(text: str, key: str) -> str | None:
+    lines = text.splitlines(keepends=True)
+    hits = _top_header(lines, key)
+    if len(hits) != 1 or _block_children(lines, hits[0])[0]:
+        return None
+    del lines[hits[0]]
+    return "".join(lines)
+
+
+def _text_set_child(text: str, section: str, key: str, value: str) -> str | None:
+    """``text`` with ``section: {key: value}`` set (YAML text), marked,
+    keeping every sibling line. The section is added when absent; a flow
+    form is refused (None)."""
+    lines = text.splitlines(keepends=True)
+    hits = _top_header(lines, section)
+    line_for = lambda indent: f"{indent}{key}: {value}  {_IC_MARK}\n"
+    if len(hits) > 1:
+        return None
+    if not hits:
+        new = "".join(lines)
+        if new and not new.endswith("\n"):
+            new += "\n"
+        return new + f"{section}:\n" + line_for("  ")
+    h = hits[0]
+    if not re.match(re.escape(section) + r"[ \t]*:[ \t]*(#.*)?$", lines[h].rstrip("\r\n")):
+        return None                       # a value on the header line: not a block
+    kids, _ = _block_children(lines, h)
+    mine = [i for i in kids if re.match(r"[ \t]+" + re.escape(key) + r"[ \t]*:", lines[i])]
+    if len(mine) > 1:
+        return None
+    indent = re.match(r"([ \t]+)", lines[kids[0]]).group(1) if kids else "  "
+    if mine:
+        lines[mine[0]] = line_for(indent)
+    else:
+        at = (kids[-1] if kids else h)
+        if not lines[at].endswith("\n"):
+            lines[at] += "\n"
+        lines.insert(at + 1, line_for(indent))
+    return "".join(lines)
+
+
+def _text_drop_child(text: str, section: str, key: str) -> str | None:
+    """``text`` without ``section``'s ``key:`` line, and without the
+    section header too when that leaves it empty (an empty ``enabled:``
+    reads as None, which fix-gateway cannot index)."""
+    lines = text.splitlines(keepends=True)
+    hits = _top_header(lines, section)
+    if len(hits) != 1:
+        return None
+    kids, _ = _block_children(lines, hits[0])
+    mine = [i for i in kids if re.match(r"[ \t]+" + re.escape(key) + r"[ \t]*:", lines[i])]
+    if len(mine) != 1:
+        return None
+    del lines[mine[0]]
+    if len(kids) == 1:
+        del lines[hits[0]]
+    return "".join(lines)
+
+
+def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
+    """The preferences mapping ``doc`` with the intercom lines set to
+    ``want`` ({stations, mixer}), or, for None, with the ones config-pull
+    recorded writing (``ours``) removed where they still hold that value."""
+    new = dict(doc)
+    def child(section):
+        v = new.get(section)
+        return dict(v) if isinstance(v, dict) else {}
+    if want is not None:
+        new["variables"] = dict(child("variables"), h=want["stations"])
+        new["enabled"] = dict(child("enabled"), AUDIO=True)
+        new["audio_mixer"] = want["mixer"]
+        return new
+    if not ours:
+        return new
+    for section, key, value in (("variables", "h", ours.get("stations")),
+                                ("enabled", "AUDIO", True)):
+        sec = child(section)
+        if key in sec and sec[key] == value:
+            del sec[key]
+            if sec:
+                new[section] = sec
+            else:
+                new.pop(section, None)
+    if new.get("audio_mixer") == ours.get("mixer"):
+        new.pop("audio_mixer", None)
+    return new
+
+
+def _intercom_text(text: str, doc: dict, want: dict | None, ours: dict | None) -> str | None:
+    """preferences.yaml.custom ``text`` edited to _intercom_doc's mapping,
+    as text, so every other line and comment is kept. None when the result
+    would not re-parse to exactly that mapping."""
+    import yaml
+    target = _intercom_doc(doc, want, ours)
+    new = text
+    if want is not None:
+        for step in (lambda t: _text_set_child(t, "variables", "h", str(want["stations"])),
+                     lambda t: _text_set_child(t, "enabled", "AUDIO", "true"),
+                     lambda t: _text_set_top(t, "audio_mixer", f'"{want["mixer"]}"')):
+            new = step(new) if new is not None else None
+    else:
+        for section, key in (("variables", "h"), ("enabled", "AUDIO")):
+            if key in (doc.get(section) or {}) and key not in (target.get(section) or {}):
+                new = _text_drop_child(new, section, key) if new is not None else None
+        if "audio_mixer" in doc and "audio_mixer" not in target:
+            new = _text_drop_top(new, "audio_mixer") if new is not None else None
+    if new is None:
+        return None
+    try:
+        ok = (yaml.safe_load(new) or {}) == target
+    except Exception:
+        ok = False
+    return new if ok else None
+
+
+def _drop_stale_h(text: str | None) -> str | None:
+    """variables.yaml ``text`` without the ``h:`` line an earlier config-pull
+    (makerplane-data #302) added with its comment, or ``text`` itself when
+    there is none. That copy stays edited, so fix-gateway no longer updates
+    it; the count now lives in preferences.yaml.custom."""
+    if text is None:
+        return None
+    lines = text.splitlines(keepends=True)
+    keep = [l for l in lines
+            if not re.match(r"[ \t]+h[ \t]*:[ \t]*\d+[ \t]*# " + re.escape(_VARS_H_COMMENT) + r"$",
+                            l.rstrip("\r\n"))]
+    return "".join(keep)
+
+
+def _custom_doc(fcd: Path) -> tuple[str, dict] | None:
+    import yaml
+    path = fcd / _FIXGW_CUSTOM
+    try:
+        text = path.read_text("utf-8") if path.exists() else ""
+        doc = yaml.safe_load(text) if text.strip() else {}
+    except Exception:
+        return None
+    return (text, doc) if isinstance(doc, dict) else None
+
+
+def _intercom_now(doc: dict) -> dict | None:
+    """The intercom fix-gateway's preferences.yaml.custom sets now, as
+    {stations, mixer}, or None when it does not set all three lines."""
+    var, en = doc.get("variables"), doc.get("enabled")
+    h = var.get("h") if isinstance(var, dict) else None
+    if not (isinstance(en, dict) and en.get("AUDIO") is True and isinstance(h, int)
+            and doc.get("audio_mixer") in _INTERCOM_MIXERS):
+        return None
+    return {"stations": h, "mixer": doc["audio_mixer"]}
+
+
+_AUDIO_PROBE = ("import sys, inspect\nfrom fixgw import database\n"
+                "import fixgw.plugins.audio\n"
+                "sys.exit(0 if 'overrides' in inspect.signature(database.init).parameters "
+                "else 1)\n")
+
+
+def fixgw_has_audio() -> bool | None:
+    """True when this device's fix-gateway has the ``audio`` plugin and reads
+    a ``variables:`` override from its preferences (fix-gateway #407, #408);
+    False when it lacks either; None when that cannot be found out here.
+    Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return None
+    try:
+        out = subprocess.run([py[0], "-c", _AUDIO_PROBE], cwd=py[1],
+                             capture_output=True, text=True, timeout=60)
+    except Exception:
+        return None
+    return out.returncode == 0
+
+
+def _audio_listed(fcd: Path) -> bool | None:
+    """Whether fix-gateway's default.yaml lists the audio connection
+    (``AUDIO_CONFIG``, or a path to ``audio.yaml``) under ``connections:
+    include:``; None when the file cannot be read. fix-gateway adds it to an
+    unedited copy itself; an edited one (a hand edit, or config-pull's own
+    aircraft.ini entry) is never updated, so the plugin cannot load there."""
+    import yaml
+    try:
+        doc = yaml.safe_load(_read_text(fcd / _FIXGW_MAIN) or "")
+    except Exception:
+        return None
+    inc = ((doc or {}).get("connections") or {}).get("include") if isinstance(doc, dict) else None
+    if not isinstance(inc, list):
+        return None
+    return any(e == "AUDIO_CONFIG" or (isinstance(e, str) and e.endswith("audio.yaml"))
+               for e in inc)
+
+
+def pending_intercom(cd: Path | None = None) -> dict | None:
+    """The intercom change staged for maintenance mode: ``{stations,
+    mixer}`` to set, ``{"off": True}`` to remove config-pull's lines, or
+    None. Never raises."""
+    p = _load_record(cd or config_dir()).get("fixgw_intercom_pending")
+    if isinstance(p, dict) and p.get("off") is True:
+        return {"off": True}
+    if isinstance(p, dict) and not isinstance(_served_intercom({"intercom": p}), tuple):
+        return _served_intercom({"intercom": p})
+    return None
+
+
+def _ours_intercom(cd: Path) -> dict | None:
+    rec = _load_record(cd).get("fixgw_intercom")
+    return rec if isinstance(rec, dict) else None
+
+
+def _apply_intercom(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
+    """Bring fix-gateway's audio panel to the served intercom section (AUD3):
+    in its preferences.yaml.custom, ``variables: h`` (the station count),
+    ``enabled: AUDIO: true`` (load the ``audio`` plugin) and ``audio_mixer``.
+    A profile with no section removes the lines config-pull wrote. Staged
+    outside maintenance mode, written in it. Returns ``{"state": ...,
+    "changed": bool}`` plus ``stations`` and ``mixer`` when the profile has a
+    section, and a ``skipped`` reason when nothing could be done. ``state``
+    is None (not managed), ``unchanged``, ``pending``, ``installed`` or
+    ``removed``."""
+    served = _served_intercom(block)
+    if isinstance(served, tuple):
+        return {"state": None, "changed": False, "skipped": served[1]}
+    ours = _ours_intercom(cd)
+    if served is None and ours is None:
+        if pending_intercom(cd) is not None:
+            _update_record(cd, "fixgw_intercom_pending", None)
+        return {"state": None, "changed": False}
+    res = {"state": None, "changed": False, **(served or {})}
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    cur = _custom_doc(fcd)
+    stale = _drop_stale_h(_read_text(fcd / _VARS_REL)) != _read_text(fcd / _VARS_REL)
+    if cur is not None and not stale and served is not None and _intercom_now(cur[1]) == served:
+        _update_record(cd, "fixgw_intercom_pending", None)
+        if ours != served:
+            _update_record(cd, "fixgw_intercom", served)
+        return dict(res, state="unchanged")
+    _update_record(cd, "fixgw_intercom_pending", served or {"off": True})
+    if not maintenance:
+        return dict(res, state="pending")
+    return dict(res, **install_pending_intercom(cd, fcd))
+
+
+def install_pending_intercom(cd: Path | None = None, fcd: Path | None = None) -> dict:
+    """Write the staged intercom change into fix-gateway's
+    preferences.yaml.custom (maintenance mode only -- the caller decides
+    that). Same result shape as _apply_intercom. Setting it needs a
+    fix-gateway with the ``audio`` plugin and the ``variables:`` override,
+    asked of the device's own fix-gateway first; without one, or a file
+    that cannot be edited safely, the change stays staged. The ``h:`` line
+    an earlier config-pull added to variables.yaml is removed."""
+    cd = cd or config_dir()
+    fcd = fcd or fixgw_config_dir()
+    want = pending_intercom(cd)
+    if want is None:
+        return {"state": None, "changed": False}
+    on = "off" not in want
+    res = {"state": "pending", "changed": False, **(want if on else {})}
+    if on:
+        has = fixgw_has_audio()
+        if not has:
+            return dict(res, skipped="this device's fix-gateway has no audio plugin or "
+                                     "variables: override (fix-gateway AUD1); update it, "
+                                     "then pull again in maintenance mode" if has is False
+                        else "could not ask this device's fix-gateway whether it has the "
+                             "audio plugin")
+    path = fcd / _FIXGW_CUSTOM
+    cur = _custom_doc(fcd)
+    new = _intercom_text(cur[0], cur[1], want if on else None, _ours_intercom(cd)) \
+        if cur is not None else None
+    if new is None:
+        return dict(res, skipped=f"could not edit {path} safely")
+    vars_path = fcd / _VARS_REL
+    old_vars = _read_text(vars_path)
+    new_vars = _drop_stale_h(old_vars)
+    if new != cur[0]:
+        _durable_write(path, new)
+    if new_vars != old_vars:
+        _durable_write(vars_path, new_vars)
+    _update_record(cd, "fixgw_intercom", want if on else None)
+    _update_record(cd, "fixgw_intercom_pending", None)
+    res = dict(res, state="installed" if on else "removed",
+               changed=new != cur[0] or new_vars != old_vars)
+    if on and _audio_listed(fcd) is False:
+        res["warning"] = (f"{fcd / _FIXGW_MAIN} does not list AUDIO_CONFIG under connections, "
+                          "so fix-gateway will not load the audio plugin; that copy was "
+                          "edited, and fix-gateway no longer updates it. The station count "
+                          "still applies")
+    return res
+
+
 def _clear_managed_includes(inc: dict, boot: str) -> None:
     """Drop any include keys a prior install (single OR multi) added, so the two
     shapes can switch cleanly and a shrinking screen set leaves no stale entries.
@@ -1329,9 +1726,10 @@ def install_config(yaml_text: str, cd: Path | None = None,
     """Install a pulled native config ({main, screens}) as the managed panel.
 
     ``maintenance`` (the aircraft is on the ground and a person said so)
-    lets a served aircraft.ini be installed; without it the file is only
-    staged. Returns a summary dict (always with ``boot_screen`` + ``screens``,
-    and ``aircraft_ini`` from _apply_aircraft_ini). Raises
+    lets a served aircraft.ini and headset station count be installed;
+    without it they are only staged. Returns a summary dict (always with
+    ``boot_screen`` + ``screens``, ``intercom`` from _apply_intercom and
+    ``aircraft_ini`` from _apply_aircraft_ini). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
     caller can tell the user to re-save.
     """
@@ -1358,6 +1756,9 @@ def install_config(yaml_text: str, cd: Path | None = None,
         summary = _install_multi(cd, screens, default_name, boot, prefs, legacy, main)
     summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
+    # Before aircraft.ini: its dry run builds fix-gateway's database on the
+    # preferences' ``variables:``, and h decides which station keys exist.
+    summary["intercom"] = _apply_intercom(cd, fcd, doc.get("fixgw"), maintenance)
     summary["aircraft_ini"] = _apply_aircraft_ini(cd, fcd, doc.get("fixgw"), maintenance)
     summary["config_dir"] = str(cd)
     summary["legacy_overlay"] = legacy

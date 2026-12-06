@@ -61,12 +61,14 @@ command line is wrong.
 | warning | a `TEXT_DEFAULTS` font differs from `common_options.font_family`, and the type states no font of its own |
 | note | a type or option a twin restates is absent from this schema. Older branches (qa, main) lag dev, and the editor being ahead of them is not drift |
 
-`PLACEHOLDER_ONLY` is in the tool: `about`, `checklist`, `data_status`,
-`flight_plan`, `listbox`, `nav_status`, `weather_page`, `weston`. These types
-draw their palette picture instead of a twin. A new type has to get a twin or
-be added to this list. A type may be listed before the schema the editor is
-checked against declares it (`weather_page` was added for pyEfis PR #662);
-that is a note, not an error.
+`PLACEHOLDER_ONLY` is in the tool: `about`, `checklist`, `com_radio`,
+`data_status`, `flight_plan`, `listbox`, `nav_status`, `weather_page`,
+`weston`. These types draw their palette picture instead of a twin. A new type
+has to get a twin or be added to this list. A type may be listed before the
+schema the editor is checked against declares it (`weather_page` was added for
+pyEfis PR #662, `com_radio` for pyEfis PR #752); that is a note, not an error.
+`com_radio` is listed only until its live twin lands (makerplane-data #301);
+that change has to take it off the list, or the check fails.
 
 ## What pyEfis needs to do (INS4's pyEfis half, AVIONICS)
 
