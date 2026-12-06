@@ -148,11 +148,11 @@
     address shown above is written as <code>ownship_address</code> in
     fix-gateway's preferences, where the stratux traffic plugin uses it
     when its own connection does not set one.</span>
-    <span data-device-pull="intercom">The intercom: fix-gateway's headset
-    station count (<code>h</code> in <code>database/variables.yaml</code>) is
-    set to the stations above, in maintenance mode only. The audio mixer is
-    carried for fix-gateway's <code>audio</code> plugin; config-pull does not
-    load that plugin yet.</span>
+    <span data-device-pull="intercom">The intercom: config-pull turns on
+    fix-gateway's <code>audio</code> plugin with the mixer above and sets its
+    headset station count (<code>h</code>), in fix-gateway's
+    <code>preferences.yaml.custom</code>, in maintenance mode only. With no
+    intercom section it turns the plugin off again.</span>
     <span data-device-pull="tank">The fuel tanks' labels and slots, for
     every gauge the panel binds to a tank.</span></p>
 </main>
