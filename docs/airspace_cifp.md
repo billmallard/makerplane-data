@@ -124,8 +124,11 @@ on 2612.
 QA reviewed them (AER-7394; the full review is in `docs/pack_report.md`,
 "The airspace catalogue: QA review"). The three checks are sound, but none of
 them looks at where a sector is: a longitude sign flip or a 6 NM shift of
-every sector passes all three. The airspace kind stays in `report.UNGATED`
-until a position check (proposed `ASP-004`) is added and accepted.
+every sector passes all three. `ASP-004` (AER-7408) is that position check:
+it tests every sector against the source vertices, every Class B/C/D vertex
+against the US envelope, and each Class B/C/D airspace against its NASR
+airport. It passes on 2612 with 9 declared exceptions (`docs/pack_report.md`).
+The airspace kind stays in `report.UNGATED` until QA accepts it.
 
 `ACC-001` has no airspace probe, because pyEfis has no airspace reader yet
 (CAP-204). It now has a declared exemption, `no-reader`. A build record shows
@@ -141,10 +144,11 @@ count against `ASP-001`..`003`. A wrongly coded arc still closes, so no
 structural check can tell it from a real one, and the gate does not correct
 the source. What it does mean:
 
-- A position check has to expect KBGR. The check proposed for `ASP-004`
-  (each Class B/C/D airspace contains its airport) finds KBGR A on its own:
-  on 2612 the Bangor ARP is in none of the KBGR sectors. So the check needs a
-  declared, by-identity exception for KBGR, and that exception has to be
+- A position check has to expect KBGR. `ASP-004`'s airport test (each
+  Class B/C/D airspace contains its airport) finds KBGR A on its own: on
+  2612 the Bangor ARP is in none of the KBGR sectors. So the check declares
+  a by-identity exception for KBGR (`report.ASP_ARP_EXCEPTIONS`). It warns
+  once the ARP is inside again, and the exception has to be
   removed when the FAA corrects the record.
 - Until a reader exists nothing draws KBGR A, so nothing misleads a pilot
   yet. Once one does, a correction belongs with the FAA, the originator, not
