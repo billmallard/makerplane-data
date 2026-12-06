@@ -445,7 +445,13 @@ three parts. Each one uses a reference that is not the pack:
    ring, so on 2612 the worst offset is 0.0022 NM, from an out-and-back
    spike the builder removes (KOKC). This part catches a mirrored or
    shifted ring, and it is the only part that covers special-use (`UR`)
-   sectors.
+   sectors. Every CIFP row must match a source sector by id, and every
+   source sector must have a row; either kind of mismatch fails the check.
+   Without that, a row whose id drifted from the format the check rebuilds
+   would never be looked at. QA showed this on #310: with a space added to
+   every `UR` id and those sectors moved 30 NM north, `ASP-001` to `ASP-004`
+   all passed. The check now fails that case, reporting 1,281 of 2,867
+   rows checked. The measured line opens with how many rows were checked.
 2. **US envelope.** Every Class B/C/D vertex must lie inside
    `report.US_ENVELOPE`. Part 1 shares the ARINC coordinate decoder with
    the builder, so a decoder sign error moves the source and the ring
@@ -465,7 +471,8 @@ three parts. Each one uses a reference that is not the pack:
 **On 2612** (local build, 2,867 rows, against `airports-conus` 2612, the
 live published pack, sha256 `4d92db79...`), `ASP-004` passes:
 
-- 0 of 2,867 sectors are off their source vertices.
+- 2,867 of 2,867 rows were checked against their source sector, and 0 of
+  them are off their source vertices.
 - 0 Class B/C/D sectors are outside the envelope.
 - 666 of 675 matched airports are inside their airspace, and 668 of 668
   CONUS airspaces matched. 0 airports are outside apart from the 9 declared
@@ -534,7 +541,6 @@ unnoticed.
   B/C/D airspaces whose airport no id rule matches (Alaska, Hawaii, Puerto
   Rico, USVI, Guam).
 - A shift smaller than 0.01 NM.
-- A missing sector (`ASP-003` covers that).
 - An openAIP pack: `ASP-004` is `not-run` there, a declared exemption.
 
 **The new gate input.** `ASP-004` needs `--airports`, and without it the

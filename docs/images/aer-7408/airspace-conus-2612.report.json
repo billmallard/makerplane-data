@@ -1,8 +1,8 @@
 {
  "built": {
-  "at": "2026-12-06T03:52:41Z",
+  "at": "2026-12-06T04:08:04Z",
   "builder_refs": {},
-  "commit": "3b65f53f0fd093e2d365b76e42416d6cdcc78511",
+  "commit": "87f094ffa317fd4841fdfae73bba57ae335443df",
   "repo": "billmallard/makerplane-data",
   "run_url": null,
   "runner": "local"
@@ -131,10 +131,10 @@
   },
   {
    "blocking": true,
-   "cannot_catch": "A boundary drawn wrong between correct vertices: an arc swept the wrong way round (KBGR, a source error) passes the vertex test, and is caught only when it leaves a Class B/C/D airport outside. An error the CIFP itself carries, since it is the reference for the vertex test. A decoder error shared by the source and the ring that stays inside the envelope, on special-use (UR) sectors, which have no airport to check against; and on Class B/C/D airspace whose airport the NASR pack does not match (27 of 702 on 2612: Alaska, Hawaii, Puerto Rico, USVI and Guam ids no rule maps). The airport test for the declared exceptions (their vertices are still tested). A shift under the tolerance. A missing sector (ASP-003). An openAIP pack (declared not-run).",
-   "expected": "every vertex FAACIFP18 publishes lies within 0.01 NM of its stored ring (a circle: every ring point within that of the published radius); every Class B/C/D vertex inside the US envelope; every Class B/C/D airspace holds its airport's reference point from the NASR airports pack (--airports), except the airspaces report.ASP_ARP_EXCEPTIONS declares by identity, and at least 90% of the CONUS ones find their airport. A declared exception that no longer applies warns",
+   "cannot_catch": "A boundary drawn wrong between correct vertices: an arc swept the wrong way round (KBGR, a source error) passes the vertex test, and is caught only when it leaves a Class B/C/D airport outside. An error the CIFP itself carries, since it is the reference for the vertex test. A decoder error shared by the source and the ring that stays inside the envelope, on special-use (UR) sectors, which have no airport to check against; and on Class B/C/D airspace whose airport the NASR pack does not match (27 of 702 on 2612: Alaska, Hawaii, Puerto Rico, USVI and Guam ids no rule maps). The airport test for the declared exceptions (their vertices are still tested). A shift under the tolerance. An openAIP pack (declared not-run).",
+   "expected": "every CIFP row matches a FAACIFP18 sector by id and every sector has a row; every vertex FAACIFP18 publishes lies within 0.01 NM of its stored ring (a circle: every ring point within that of the published radius); every Class B/C/D vertex inside the US envelope; every Class B/C/D airspace holds its airport's reference point from the NASR airports pack (--airports), except the airspaces report.ASP_ARP_EXCEPTIONS declares by identity, and at least 90% of the CONUS ones find their airport. A declared exception that no longer applies warns",
    "id": "ASP-004",
-   "measured": "0 of 2,867 sectors off their source vertices by more than 0.01 NM (worst of the rest 0.0022 NM); 0 Class B/C/D sectors outside the US envelope; airport inside its airspace for 666 of 675 matched (668 of 668 CONUS airspaces matched), 0 outside, 9 declared exceptions (CYVR, CYXX, KSEA, KINS, KLAX, KBIF, KNWL, CYAM, KBGR); airports from airports-conus 2612",
+   "measured": "checked 2,867 of 2,867 rows against their source sector (0 rows match no source sector, 0 source sectors have no row); 0 off their source vertices by more than 0.01 NM (worst of the rest 0.0022 NM); 0 Class B/C/D sectors outside the US envelope; airport inside its airspace for 666 of 675 matched (668 of 668 CONUS airspaces matched), 0 outside, 9 declared exceptions (CYVR, CYXX, KSEA, KINS, KLAX, KBIF, KNWL, CYAM, KBGR); airports from airports-conus 2612",
    "since": "AER-7408",
    "status": "pass",
    "title": "Sectors sit where the source and NASR put them"
@@ -172,6 +172,7 @@
    "airport_matched": 675,
    "airport_outside": [],
    "airports": "airports-conus 2612",
+   "checked_rows": 2867,
    "class_bcd_airspaces": 702,
    "declared_exceptions": {
     "cifp-UC-K1-A-CYVR": {
@@ -226,6 +227,10 @@
    "off_source_count": 0,
    "stale_exceptions": [],
    "uc_outside_envelope": [],
+   "unbuilt_count": 0,
+   "unbuilt_sectors": [],
+   "unchecked_count": 0,
+   "unchecked_rows": [],
    "unmatched": [
     "cifp-UC-PA-Z-PABE",
     "cifp-UC-PA-Z-PABI",
