@@ -6,6 +6,15 @@ and the `configurator`. Semver on the Python package; process in
 
 ## Unreleased
 
+### Packs (packtools)
+- **Terrain region packs build in parallel (TERRPAR1, AER-7456).**
+  `make-terrain -j N` (default: one per core, bounded by scratch space) builds
+  that many region packs at once, largest first. Each finished pack is gated
+  and published on its own, one manifest write per pack, as the per-region
+  shell loop did. So a multi-region `make-terrain --upload` is no longer all
+  or nothing: a region that fails or is refused does not stop the rest. Pack contents do not depend on `-j`. `entrypoint.sh` runs all regions
+  in one call (`PACK_JOBS`), in publish and stage mode.
+
 ## 0.8.0 — 2026-12-04
 
 Promotes the `dev` work since 0.7.0 (43 PRs). It exists to put two pack

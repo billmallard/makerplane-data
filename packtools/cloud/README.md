@@ -6,8 +6,10 @@ fallback; § Build hosts) or lifts unchanged to AWS ECS/EC2 later — the image 
 portable; only the volume path and secrets change.
 
 Pipeline (`entrypoint.sh`): fresh-clone pyEfis + makerplane-data (so ongoing map
-work is always current) → `build_terrain_mips.py` (parallel) → `make-terrain
---upload` per region → verify the signed manifest. Idempotent: the mip build
+work is always current) → `build_terrain_mips.py` (parallel) → one `make-terrain
+--upload` for all regions, which builds `PACK_JOBS` region packs at once and
+gates + uploads each one on its own as it finishes (TERRPAR1) → the mosaic pack
+→ verify the signed manifest. Idempotent: the mip build
 skips tiles already present, so the pyramid **persists on the NAS** and re-runs
 are fast — ideal while the map rendering is still being iterated.
 
@@ -23,9 +25,12 @@ Two home hosts run this compose file against the same tile tree on the NAS:
 | `/data` source | NFSv4.1 mount of `10.110.10.6:/pyEfisData` | the native pool path, local |
 | Speed | us-central pack 960 s; full 9-pack publish 4 h 32 min (2024edr2) | us-central pack 2,135 s; a full stage about 9 h |
 
-Use **build01 for stage runs and publishes**. Pack building is single-threaded
-zipfile DEFLATE, so per-core speed decides it, and build01 is about 2.2x the
-QNAP per pack. Use the QNAP only when build01 is down. The two produce the
+Use **build01 for stage runs and publishes**. Each pack is one single-threaded
+zipfile DEFLATE loop, so per-core speed decides a pack, and build01 is about
+2.2x the QNAP per pack. The region packs are independent, so step 3 builds
+`PACK_JOBS` of them at once (default: one per core, bounded by the scratch
+space under `PACK_OUT`). The speeds in the table above are from before that
+(serial packs). Use the QNAP only when build01 is down. The two produce the
 same packs: a us-central rebuild on build01 matched the QNAP's staged pack in
 every one of its 4,044 members except `pack_meta.json`'s zip timestamp (the
 build time; its content matched).
@@ -199,9 +204,10 @@ Three things fail on the QNAP that work on an ordinary Docker host:
 |---|---|---|
 | `EDITION` | **required** | terrain edition id; reuse the cycle tag → in-place manifest upsert (see docs/terrain.md). No default: one went stale when `2024ed` was retracted, so an unset `EDITION` fails the run |
 | `TILE_ROOT` | `/data/glo30hgt` | native tiles (container path; `/data` is the NAS mount) |
-| `PACK_OUT` | `/data/pack-scratch` | region packs stage here, deleted after each upload |
+| `PACK_OUT` | `/data/pack-scratch` | region packs stage here, deleted after each upload. Peak use is about `PACK_JOBS` packs (the largest, canada-west, is about 7.7 GB), plus any finished pack still waiting for its upload; a stage run keeps every pack (about 40 GB for the 8 regions) |
 | `REGIONS` | all 8 NA | space-separated subset to (re)publish just some |
 | `JOBS` | `0` (all cores) | mip build workers; `8` set in compose for the V1500B |
+| `PACK_JOBS` | `0` | region packs built at once (`make-terrain -j`). `0` = one per core, at most one per region, and no more than the free space under `PACK_OUT` holds, counting each as the largest region's uncompressed size. The gate and the manifest write still take one pack at a time |
 | `CODE_REF` | `dev` | branch/tag of makerplane-data to clone (and of pyEfis unless `PYEFIS_REF` is set). Ignored for makerplane-data when `entrypoint.sh` runs from inside a checkout -- that checkout is used |
 | `PYEFIS_REF` | `CODE_REF` (`dev` when run from a checkout) | branch/tag of pyEfis to clone |
 | `WATER_PACK_ID` | `water-na` | published water pack whose water.sqlite step 2b rasterizes into `.wmask` masks |
