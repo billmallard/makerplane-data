@@ -559,8 +559,8 @@ working manifest: either the verified live manifest, or a pack built and
 uploaded earlier in the same run (`airports-conus` comes before
 `airspace-conus` in `SOURCES`). It downloads the pack from the store and
 checks it against that entry's sha256. If no such pack exists, the
-airspace pack is refused. `airspace-conus` is still `implemented=False`, so
-none of this runs nightly yet.
+airspace pack is refused. This runs nightly since `airspace-conus` was
+implemented (AER-4495).
 
 ### Catalogue v2 (TV7)
 
