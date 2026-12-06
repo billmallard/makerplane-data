@@ -137,6 +137,7 @@ any delta checks were computed against, or `null`.
 | `since` | string | no | The issue or change that introduced the check, e.g. `AER-1979`. |
 | `note` | string | for `warn` and `not-run` | For `not-run`, why it did not run. For `warn`, the build note explaining it; a `warn` without one blocks the publish (plan 4.3). |
 | `not_run_reason` | string | no | For `not-run`, a short reason key, e.g. `first-edition`, `no-previous`, `mosaic-pack`. Only a key the catalogue entry declares can exempt a blocking check (below). |
+| `exempt` | string | no | For `not-run` with a declared `not_run_reason`: the catalogue's reason for the exemption, copied from `Check.exempt`. An exempt check is `not-run`, never `pass`. |
 | `raised` | boolean | no | `true` when the check crashed. It is recorded as `fail`, and it blocks the publish whatever `blocking` says: it measured nothing. |
 | `provisional` | string | no | The check's threshold has no measured baseline yet; this says so and why. |
 | `pending_review` | string | no | QA has not reviewed the check yet (plan section 4.4). Copied from the catalogue (`Check.review`); while the catalogue entry carries it, the check never stops a publish. |
@@ -163,8 +164,12 @@ record it judges (R1). Editing `blocking`, dropping a check or changing
   `OSM-001`, `ROW-003` and `TER-006`, given only when the caller passes
   `--first-edition`; and `mosaic-pack` on `TER-002`, only for the pack whose
   `pack_meta.id` is `terrain-mosaic` (R2). A regional terrain pack with no
-  native tiles fails `TER-002`. `ACC-001` declares none,
-  so a missing or unloadable pyEfis reader always blocks;
+  native tiles fails `TER-002`. `ACC-001` declares `no-reader`, only for a
+  kind in `report.NO_READER_KINDS` (airspace) while no probe for it is
+  registered in `report._PROBE_KINDS` (AER-7394). The gate checks both
+  against the record's kind, not the record's word. Once a probe is
+  registered the exemption lapses. For every other kind a missing or
+  unloadable pyEfis reader always blocks, and so does `--no-device` for any kind;
 - in a `build` record, a kind that is ungated.
 
 A `retro` or `rejected` record never clears the gate.
@@ -358,7 +363,7 @@ Which checks apply:
 | FAA kinds | `GEO-002` points outside the US coverage envelope against the previous edition |
 | navaids | `UNQ-002` identifiers the FAA reuses, against the previous edition |
 | procedures | `PROC-TBL-001` every table the builder's schema creates is present, blocking, so a first edition with no `ROW-003` baseline still refuses a dropped table (AER-4598); `PROC-FIX-001` unresolved-fix legs, a warn on any leg outside the builder's `KNOWN_SOURCE_GAPS` (AER-5612; the builder itself refuses such a leg, so this catches a pack built without that gate); `PROC-AWY-001`, `PROC-AWY-002` airway idents and the AER-1979 area merge; `PROC-MSA-001` every source PS record stored (needs `--inputs`), `PROC-MSA-002` sectors tile 360 degrees, `PROC-MSA-003` altitude and radius bounds, `PROC-MSA-004` unresolved MSA centres (AER-4446); `PROC-MORA-001`..`003` Grid MORA cell count (30 per band, band floor), duplicate cells and value range, all blocking, and `PROC-MORA-004` the `UNK` cell count (AER-4447); `PROC-FAS-001` source `PP` records = stored FAS blocks + CRC drops, each drop named (needs `--inputs`), `PROC-FAS-002` every stored block's CRC re-computes from its record, `PROC-FAS-003` blocks with no approach, all three pending QA review (AER-5623, docs/fas_blocks.md); `PROC-GLD-001` and `PROC-DIFF-001` (`not-run`) |
-| airspace | `ASP-001` every geometry a closed, simple polygon; `ASP-002` no sector floor above its ceiling; `ASP-003` CIFP sectors reconcile with the source `FAACIFP18` (exempt for an openAIP pack, which has no CIFP rows). AER-4445; airspace stays ungated until QA accepts these |
+| airspace | `ASP-001` every geometry a closed, simple polygon; `ASP-002` no sector floor above its ceiling; `ASP-003` CIFP sectors reconcile with the source `FAACIFP18` (exempt for an openAIP pack, which has no CIFP rows). AER-4445. Reviewed by QA (AER-7394, below): airspace stays ungated until a position check is added |
 | navdata, airports | `XS-001` field elevation against Copernicus terrain (v2) |
 | obstacles | `XS-002` obstacle base against Copernicus terrain (v2) |
 | navdata, navaids, obstacles | `GLD-001` golden facts (v2) |
@@ -366,6 +371,66 @@ Which checks apply:
 | water, highways | `IDX-001` every R-tree indexes every row of its table, plus `rtreecheck` |
 | water, highways, rivers | `OSM-001` counts per region (#17); v2: `OSM-002` counts per state or province, `OSM-006` length or summed polygon area per state or province; `OSM-004` bounding boxes; `OSM-005` coverage map (`not-run`, TV5); highways also `OSM-003` schema version (AER-1715) |
 | rivers, cifp, airspace, plates | **Ungated** (`report.UNGATED`): the record is written with `gated: false`, and a build record of these kinds never clears the gate |
+
+### The airspace catalogue: QA review (AER-7394)
+
+QA reviewed `ASP-001`..`003` against
+[data_quality_requirements.md](data_quality_requirements.md) and a local
+build of cycle 2612 (2,867 rows, the same count as 2611). On 2612,
+`ASP-001`, `ASP-002` and `ASP-003` pass, and each one does what its
+`expected` line says. Mutations of the 2612 pack show what the three do not
+cover:
+
+| Defect injected into the 2612 pack | Caught by |
+|---|---|
+| 40 Class B/C/D rows deleted | `ASP-003` |
+| latitude and longitude swapped in every ring | `ASP-001` (some positions fall out of range) |
+| every longitude's sign flipped (west to east) | nothing |
+| every sector moved 0.5 degrees north | nothing |
+| every ring mirrored east-west about its own centre | nothing |
+| feet MSL ceilings relabelled as flight levels | nothing |
+| floor raised to equal the ceiling on half the Class B/C/D sectors | nothing |
+
+**Verdict: not yet accepted as a gate.** For airspace, position is the
+data: a pilot uses a sector's boundary to know whether they are inside
+it. Every other FAA kind with positions has a check that puts them
+somewhere checkable (`GEO-002`, `GLD-001`, `PROC-GLD-001`). The airspace
+catalogue has none: its only accuracy check is `ASP-002`. The FAA ADDS
+differential in [airspace_cifp.md](airspace_cifp.md) is a one-time
+script, not a gate, so a regression in a later cycle would not be seen.
+
+The missing check is a position check. Proposed as `ASP-004`; it is not
+added here. Its suggested shape: every Class B, C and D airspace contains
+the reference point of the airport it is named for, taken from a source
+other than CIFP (the NASR airport, as the `airports-conus` pack carries
+it), and every vertex falls inside the US coverage envelope. Measured on
+2612 against `airports-conus` 2612, for feasibility only:
+
+- 662 of the 696 Class B/C/D airspaces have an ARP in that pack. The
+  other 34 are Alaskan airports, which the pack does not cover.
+- The ARP falls inside one of its airspace's sectors for 655 of the 662.
+  The 7 outside are KBGR (the source discrepancy, see
+  [airspace_cifp.md](airspace_cifp.md)), three Canadian airports whose
+  airspace reaches into the US (CYVR, CYXX, CYAM), and KINS, KBIF and
+  KNWL, which are not yet explained. The check would need a declared,
+  by-identity list for the cases that are right as published, the same
+  way `TER-002` declares its mosaic pack.
+- Injected defects: the longitude sign flip puts 662 of 662 ARPs outside
+  their airspace, and a 0.1 degree (6 NM) shift puts 508 outside. A ring
+  mirrored about its centre moves only 5 more, because most surface areas
+  are circles around the airport.
+
+Two smaller findings, for the same follow-on:
+
+- `ASP-002` accepts a floor equal to its ceiling at any height. On 2612
+  all 16 such rows are surface-to-surface holes (`zero_height`). A sector
+  with an equal non-zero floor and ceiling has no source convention that
+  explains it, so `ASP-002` could fail it.
+- `ACC-001` has a declared `no-reader` exemption for airspace (above).
+  It is `not-run` on the record, with the `exempt` field giving the
+  reason, and it ends when a pyEfis airspace probe is registered.
+
+When `ASP-004` lands and QA accepts it, `airspace` leaves `UNGATED`.
 
 ### Catalogue v2 (TV7)
 

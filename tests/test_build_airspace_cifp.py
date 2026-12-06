@@ -322,6 +322,61 @@ def test_ring_problem_unclosed_and_touching():
     assert report._ring_problem(pinch) == "self-intersects"
 
 
+# --- ACC-001 while pyEfis has no airspace reader (AER-7394) -------------------
+
+def _acc_blockers(rec):
+    return [b for b in report.publish_blockers(rec) if b.startswith("ACC-001")]
+
+
+def test_acc_001_is_exempt_for_airspace_and_never_a_pass(built, tmp_path):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    rec = report.build_report(pack, origin="federal", first_edition=True,
+                              inputs=FIXTURE_DIR, probe=True, commit="0" * 40)
+    c = _checks(rec)["ACC-001"]
+    assert (c["status"], c["not_run_reason"]) == ("not-run", "no-reader")
+    assert c["exempt"] == report.NO_READER[1]
+    assert c["note"].startswith("Exempt: pyEfis has no airspace reader yet")
+    assert rec["summary"]["pass"] == 8 and rec["summary"]["not_run"] == 4
+    assert _acc_blockers(rec) == []
+    assert report.validate_report(rec) == []
+    # Device acceptance switched off is not the exemption: it still blocks.
+    off = report.build_report(pack, origin="federal", first_edition=True,
+                              inputs=FIXTURE_DIR, probe=False, commit="0" * 40)
+    assert "not_run_reason" not in _checks(off)["ACC-001"]
+    assert len(_acc_blockers(off)) == 1
+
+
+def test_acc_001_exemption_ends_when_an_airspace_probe_is_registered(built, tmp_path,
+                                                                      monkeypatch):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    kw = dict(origin="federal", first_edition=True, inputs=FIXTURE_DIR, probe=True,
+              commit="0" * 40)
+    before = report.build_report(pack, **kw)
+    monkeypatch.setattr(report, "_PROBE_KINDS", report._PROBE_KINDS + ("airspace",))
+    assert not report.no_reader_exempt("airspace")
+    # A new build tries the reader; with no checkout here, that blocks.
+    after = report.build_report(pack, **kw)
+    assert _checks(after)["ACC-001"].get("not_run_reason") != "no-reader"
+    assert len(_acc_blockers(after)) == 1
+    # And a record written under the exemption no longer clears the gate.
+    assert len(_acc_blockers(before)) == 1
+
+
+def test_acc_001_exemption_follows_the_kind_not_the_record(built, tmp_path):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    rec = report.build_report(pack, origin="federal", first_edition=True,
+                              inputs=FIXTURE_DIR, probe=True, commit="0" * 40)
+    rec["pack"]["kind"] = "navdata"
+    assert len(_acc_blockers(rec)) == 1
+
+
+def test_the_gate_and_the_device_probe_register_the_same_kinds():
+    # "A probe is registered" has to mean one thing, or the exemption above
+    # could outlive the reader it is waiting for.
+    from packtools import device_probe
+    assert set(report._PROBE_KINDS) == set(device_probe.PROBES)
+
+
 # --- the source and the pipeline ----------------------------------------------
 
 def test_airspace_conus_is_registered_deferred_and_federal():
