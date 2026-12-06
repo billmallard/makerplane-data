@@ -452,6 +452,20 @@ def test_navaids_contract_guards_hpf_holds():
     assert enums["AZIMUTH"] == {"RAD", "CRS", "BRG", "RNAV"}
 
 
+def test_navaids_holds_floors_refuse_a_truncated_hpf(tmp_path):
+    """HOLDFIX3: a pack whose holds came through a truncated HPF zip must not
+    ship. Floors are half the 2613 build (15301 holds, 17597 limit rows)."""
+    src = SimpleNamespace(builder="navaids")
+    good = {"navaids": 1600, "fixes": 70170, "awy_segments": 17228,
+            "holds": 15301, "hold_limits": 17597}
+    assert ("holds", 15301, 7600) in DEFAULT.check_output(src, _sqlite(tmp_path / "ok.sqlite", good))
+    for table in ("holds", "hold_limits"):
+        with pytest.raises(SchemaGuardError) as e:
+            DEFAULT.check_output(src, _sqlite(tmp_path / f"{table}.sqlite",
+                                              {**good, table: 100}))
+        assert table in str(e.value) and "floor" in str(e.value)
+
+
 @pytest.mark.parametrize("builder,rel", [
     # navaids pins to 2612: the contract now consumes the HPF zip (HOLDFIX3,
     # docs/hpf_holds.md), which a 2607 input directory never fetched, so 2607

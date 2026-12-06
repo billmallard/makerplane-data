@@ -24,7 +24,7 @@ from tests.gatefake import STANDIN, standin_reporter
 
 from pyefis_data import cli, core
 from pyefis_data.config import Config
-from pyefis_data.core import Updater, LocalDirRemote, CURRENT, MISSING, UPDATE
+from pyefis_data.core import Updater, LocalDirRemote, CURRENT, MISSING, UPDATE, VerificationError
 
 TODAY = dt.date(2026, 6, 14)
 ORIGIN = "https://test.local"
@@ -272,8 +272,11 @@ def test_bad_signature_is_refused(tmp_path):
     manifest = root / "manifest.json"
     manifest.write_bytes(manifest.read_bytes().replace(b"airports", b"a1rports"))
     up = make_updater(tmp_path, pub, remote_root=root)
-    with pytest.raises(nacl.exceptions.BadSignatureError):
+    # every signature failure is a VerificationError (PACKSIG1), never a
+    # bare BadSignatureError a caller could read as "offline"
+    with pytest.raises(VerificationError) as ei:
         up.update()
+    assert isinstance(ei.value.__cause__, nacl.exceptions.BadSignatureError)
     assert not (tmp_path / "pi" / "navdata").exists()    # nothing installed
 
 

@@ -27,7 +27,7 @@ const footerKeys = () =>
 const PROFILE = JSON.stringify({
   schema_version: 1,
   meta: {
-    baro_unit: "hPa", registration: "N825V",
+    baro_unit: "hPa", registration: "N825V", intercom: { stations: 4, mixer: "none" },
     fuel: { schema: 2, tanks: [
       { id: "tk_l", label: "L MAIN", role: "main", slot: 1, feeds: [], capacity: 20, unusable: 0 },
     ] },
