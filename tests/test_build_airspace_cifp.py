@@ -383,16 +383,18 @@ def test_the_gate_and_the_device_probe_register_the_same_kinds():
 
 # --- the source and the pipeline ----------------------------------------------
 
-def test_airspace_conus_is_registered_deferred_and_federal():
+def test_airspace_conus_is_registered_cyclical_and_federal():
     from packtools.sources import cyclical_sources
     src = SOURCES["airspace-conus"]
-    # The kind gates now, so implemented=False is what keeps the nightly run
-    # from publishing it: flipping it is Bill's first-publish approval.
-    assert "airspace-conus" not in [s.pack_id for s in cyclical_sources()]
+    # Implemented on the first-publish approval (AER-4495): the nightly run
+    # builds it, after airports-conus, which ASP-004 uses as its reference.
+    ids = [s.pack_id for s in cyclical_sources()]
+    assert "airspace-conus" in ids
+    assert ids.index("airports-conus") < ids.index("airspace-conus")
     assert (src.kind, src.cadence, src.builder, src.origin) == (
         "airspace", "airac", "airspace-cifp", "federal")
     assert src.builder in BUILDERS
-    assert src.implemented is False
+    assert src.implemented is True
     assert src.url_for(cycles.airac_cycle(dt.date(2026, 10, 31))).endswith("CIFP_261029.zip")
 
 
