@@ -252,9 +252,11 @@ def test_asp_checks_pass_on_the_real_fixture(built, tmp_path):
     assert c["ASP-003"]["status"] == "pass"
     assert rec["metrics"]["ASP-003"]["source_sectors"] == {"C": 25, "R": 6}
     assert report.validate_report(rec) == []
-    # Still ungated: no build of this kind clears the gate until QA accepts it.
-    assert rec["gated"] is False
-    assert any(b.startswith("ungated") for b in report.publish_blockers(rec))
+    # Gated since QA accepted ASP-001..004 (AER-7408). What still blocks
+    # here: no --airports for ASP-004, and the device probe switched off.
+    assert rec["gated"] is True
+    assert sorted(b.split(":")[0] for b in report.publish_blockers(rec)) == [
+        "ACC-001 is blocking and did not run", "ASP-004 is blocking and did not run"]
 
 
 def test_asp_003_without_inputs_blocks_and_an_openaip_pack_is_exempt(built, tmp_path):
@@ -382,7 +384,11 @@ def test_the_gate_and_the_device_probe_register_the_same_kinds():
 # --- the source and the pipeline ----------------------------------------------
 
 def test_airspace_conus_is_registered_deferred_and_federal():
+    from packtools.sources import cyclical_sources
     src = SOURCES["airspace-conus"]
+    # The kind gates now, so implemented=False is what keeps the nightly run
+    # from publishing it: flipping it is Bill's first-publish approval.
+    assert "airspace-conus" not in [s.pack_id for s in cyclical_sources()]
     assert (src.kind, src.cadence, src.builder, src.origin) == (
         "airspace", "airac", "airspace-cifp", "federal")
     assert src.builder in BUILDERS
@@ -410,14 +416,13 @@ def test_the_pipeline_passes_the_source_origin_to_the_gate(tmp_path):
         seen.append(kw.get("origin"))
         return standin_reporter(path, **kw)
     runner = _runner(tmp_path, capture)
-    with pytest.raises(PipelineFailure):          # ungated; see the next test
-        runner.run([dataclasses.replace(SOURCES["airspace-conus"], implemented=True)])
+    runner.run([dataclasses.replace(SOURCES["airspace-conus"], implemented=True)])
     assert seen == ["federal", "federal"]       # current and next cycle
 
 
-def test_the_real_gate_refuses_airspace_conus_while_the_kind_is_ungated(tmp_path):
+def test_the_real_gate_refuses_airspace_conus_without_its_airports_reference(tmp_path):
     runner = _runner(tmp_path, report.build_report)
-    with pytest.raises(PipelineFailure, match="ungated: kind airspace"):
+    with pytest.raises(PipelineFailure, match="ASP-004 is blocking and did not run"):
         runner.run([SOURCES["airspace-conus"]])
     rec = json.loads((tmp_path / "work" / "reports" /
                       "airspace-conus-2611.rejected.json").read_text())
@@ -655,20 +660,20 @@ def test_the_pipeline_gives_the_airspace_gate_the_same_cycle_airports_pack(tmp_p
         return report.build_report(path, **kw)
     runner = _runner(tmp_path, reporter)
     runner.builders = {**BUILDERS, "airports": build_airports}
-    with pytest.raises(PipelineFailure, match="ungated: kind airspace"):
-        runner.run([dataclasses.replace(SOURCES["airports-conus"], implemented=True),
+    m = runner.run([dataclasses.replace(SOURCES["airports-conus"], implemented=True),
                     SOURCES["airspace-conus"]])
     assert [p.name for p in seen] == ["airports-conus-2611.reference.pack",
                                       "airports-conus-2612.reference.pack"]
     rec = json.loads((tmp_path / "work" / "reports" /
-                      "airspace-conus-2611.rejected.json").read_text())
+                      "airspace-conus-2611.report.json").read_text())
     c = _checks(rec)["ASP-004"]
     assert c["status"] == "pass", c["measured"]
     assert rec["metrics"]["ASP-004"]["airports"] == "airports-conus 2611"
-    # Refused because the kind is still ungated, not by an ASP check.
-    blockers = report.publish_blockers(rec)
-    assert any(b.startswith("ungated") for b in blockers)
-    assert not any(b.startswith("ASP") for b in blockers)
+    # The kind is gated and the fixture clears it: this is what the nightly
+    # run would do once implemented flips (it is passed in by hand here).
+    assert report.publish_blockers(rec) == []
+    assert {(p.id, p.cycle) for p in m.packs if p.kind == "airspace"} == {
+        ("airspace-conus", "2611"), ("airspace-conus", "2612")}
 
 
 def test_the_pipeline_refuses_a_reference_that_does_not_match_its_manifest_entry(tmp_path):

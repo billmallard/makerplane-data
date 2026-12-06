@@ -140,16 +140,14 @@ ORIGIN_BY_KIND = {
 
 #: Kinds whose catalogue QA has not accepted as a gate (AER-4102). A record
 #: is still written for them, but it says it is ungated and a build record
-#: never clears the publish gate on its own.
+#: never clears the publish gate on its own. airspace left on QA's acceptance
+#: of ASP-001..004 (AER-7394, AER-7408); whether airspace-conus publishes is
+#: still sources.py implemented=False, Bill's first-publish step.
 UNGATED = {
     "rivers": "OSM checks only and no device probe; it needs IDX-001 and an ACC-001 "
               "probe before it can gate",
     "cifp": "no content check beyond the common and SQLite ones, and no device probe "
             "(the CIFP build itself is deferred)",
-    "airspace": "QA reviewed ASP-001..003 (AER-7394): they hold as far as they go, but none "
-                "ties a sector to where it is. ASP-004, the position check, is added "
-                "(AER-7408) and waits for QA's acceptance before the kind can gate. "
-                "ACC-001 is exempt while pyEfis has no airspace reader",
     "plates": "a zip pack: only PACK-001..004 and a not-run ACC-001; no content check and "
               "no device probe",
     "gnss": "a json pack (RAIM1): only the common checks; no content check and no device "

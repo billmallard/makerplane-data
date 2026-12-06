@@ -159,15 +159,13 @@ SOURCES: dict[str, Source] = {
     # (AER-4445/AIRSP1); builder packtools/build/airspace_cifp.py. Same kind
     # as the openAIP packs below, so one pyEfis reader serves both.
     #
-    # implemented=False until two things are true, on purpose: the airspace
-    # kind is on main (the new-kind rule -- it has never been published),
-    # and airspace has left report.UNGATED. QA reviewed ASP-001..003
-    # (AER-7394) and needed a position check first; ASP-004 (AER-7408) waits
-    # for its acceptance (docs/pack_report.md). ASP-004 also needs this run's
-    # airports-conus of the same cycle (run_cyclical.AIRSPACE_REFERENCE).
-    # Until then every build would be refused at the gate,
-    # turning each nightly run red and uploading a rejected record. Flipping
-    # this is the approval step for the first publish, not a cleanup.
+    # implemented=False, on purpose. airspace has left report.UNGATED (QA
+    # accepted ASP-001..004, AER-7394 and AER-7408), so this flag is now the
+    # only thing keeping the nightly run from publishing the kind: the gate
+    # would accept a clean build. Flipping it is the approval step for the
+    # first publish (Bill's), not a cleanup, and the new-kind rule still
+    # applies (the kind on dev first). ASP-004 needs this run's airports-conus
+    # of the same cycle (run_cyclical.AIRSPACE_REFERENCE).
     "airspace-conus": Source(
         pack_id="airspace-conus", kind="airspace", cadence="airac",
         url_for=cifp_url, builder="airspace-cifp",
