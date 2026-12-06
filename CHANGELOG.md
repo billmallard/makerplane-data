@@ -12,8 +12,80 @@ and the `configurator`. Semver on the Python package; process in
   that many region packs at once, largest first. Each finished pack is gated
   and published on its own, one manifest write per pack, as the per-region
   shell loop did. So a multi-region `make-terrain --upload` is no longer all
-  or nothing: a region that fails or is refused does not stop the rest. Pack contents do not depend on `-j`. `entrypoint.sh` runs all regions
-  in one call (`PACK_JOBS`), in publish and stage mode.
+  or nothing: a region that fails or is refused does not stop the rest.
+  Pack contents do not depend on `-j`. `entrypoint.sh` runs all regions in
+  one call (`PACK_JOBS`), in publish and stage mode.
+
+## 0.9.0 — 2026-12-06
+
+Promotes the `dev` work since 0.8.0 (10 PRs). It exists to put the
+`airspace-conus` pack on `main`, where the nightly signs and publishes:
+the `airspace` kind has been registered since 0.4.0, and this release adds
+the position check that let it leave `UNGATED` and the flag flip Bill
+approved for its first publish (AIRSP2, AER-4495). It also carries the
+configurator's Intercom section and the config-pull that applies it on
+fix-gateway (AUD3), and the updater's handling of a catalog that fails its
+signature (PACKSIG1). No D1 migrations; nothing under `site/` changed.
+
+### Packs (packtools)
+- **`airspace-conus` is implemented and publishes from the nightly (AIRSP2,
+  AER-4495, #311).** The FAA CIFP Class B/C/D airspace pack is built after
+  `airports-conus` and, gate permitting, published. There is no pyEfis reader
+  yet, and the data has not been differenced against an independent source.
+  See [docs/airspace_cifp.md](docs/airspace_cifp.md).
+- **ASP-004, a blocking position check for airspace (AER-7408, #310).** Every
+  published CIFP vertex must lie within 0.01 NM of its stored ring, every
+  Class B/C/D vertex inside the US envelope, and every Class B/C/D airspace
+  must hold its airport's reference point from the same cycle's
+  `airports-conus` (nine declared exceptions, each with a removal condition).
+  QA accepted ASP-001..004, so `airspace` leaves `UNGATED`.
+  See [docs/pack_report.md](docs/pack_report.md).
+- **ACC-001 is exempt for airspace until pyEfis has a reader (AER-7394,
+  #309).** The exemption is declared per kind and expires when a device probe
+  for the kind is registered; the report shows the check as exempt, never as
+  pass.
+- **Row floors for the navaids holds tables (HOLDFIX3, AER-6323, #307).** The
+  navaids build refuses fewer than 7,600 `holds` or 8,700 `hold_limits` rows,
+  and the report checks hold positions and keys. No published pack carries
+  `holds` until `navaids-conus` 2614.
+- **Catalog writers accept the trusted key set (PACKSIG1, AER-7295, #295).**
+  Publish, retract, backfill, the nightly run and the advisories feed checked
+  the live catalog against the signing secret's own key only, so signing
+  with the next key failed and rotation step 4 could not complete. The
+  trusted set moves to `packtools/signing.py`; its value is unchanged.
+
+### Device updater (pyefis_data)
+- **A catalog that fails its signature is no longer "offline" (PACKSIG1,
+  AER-7295, #295).** With a verified cache, a tampered catalog or one signed
+  outside the trusted set was served from the cache and logged as offline.
+  Now it is never cached, `status` leads with a CATALOG UNVERIFIED row,
+  `update`/`import` install nothing and exit 2, `verify` exits 2, and
+  `status.json` carries `unverified`. A failed download is still offline.
+- **`--json` keeps the updater's log lines off stdout (AER-7295).** The
+  offline-fallback and refused-catalog lines broke the picker's parse of
+  `status --json` and `catalog --json`.
+- **`config-pull` applies the profile's Intercom section on fix-gateway
+  (AUD3, AER-7361, #302, #312).** It writes three marked lines into
+  fix-gateway's `preferences.yaml.custom`: the headset station count
+  (`variables: h`), `enabled: AUDIO: true` and `audio_mixer`. They need a
+  fix-gateway with the audio plugin and the preferences override, so the
+  device's own fix-gateway is asked first; without them the change stays
+  staged. A profile with no Intercom section removes only lines config-pull
+  wrote. The shipped `variables.yaml` is no longer edited (an edit froze it
+  against fix-gateway's own updates). See
+  [docs/canfix_configurator.md](docs/canfix_configurator.md).
+
+### Configurator and device config
+- **An Intercom section in the aircraft profile (AUD3, AER-7361, #302).**
+  Stations 1-8 and the mixer (`none`, `icom1`, `xplane`), served to the device
+  as `fixgw.intercom`. A profile without one is served byte-for-byte as
+  before, with the same ETag.
+- **`com_radio` is placeholder-only in the twin check (AER-7381, #303),**
+  until its live twin (#301) lands.
+
+### Docs
+- **A design brief for the Tessera control head in the configurator (TESS8,
+  AER-7224, #284).** No code.
 
 ## 0.8.0 — 2026-12-04
 
