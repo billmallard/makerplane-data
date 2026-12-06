@@ -1035,18 +1035,27 @@ def _c_asp_position(ctx):
     from .build.airspace_cifp import iter_sectors
 
     # 1. Every published vertex is on the stored ring (mirror, shift, sign).
+    # Every row has to be matched to a source sector, and every sector to a
+    # row: a row whose id drifts from the builder's format would otherwise
+    # never be looked at, and ASP-003 compares counts only (QA, AER-7408).
     off: list[tuple[float, str]] = []
     worst = 0.0
+    checked: set[str] = set()
+    unbuilt: list[str] = []
     for recs in iter_sectors(src):
-        row = rows.get("cifp-{}-{}-{}-{}-{}".format(*recs[0].sector_key))
+        rid = "cifp-{}-{}-{}-{}-{}".format(*recs[0].sector_key)
+        row = rows.get(rid)
         if row is None:
-            continue                   # a missing row is ASP-003's
+            unbuilt.append(rid)
+            continue
+        checked.add(rid)
         d = _asp_vertex_offset(recs, row[0]["coordinates"][0])
         if d > ASP_VERTEX_TOL_NM:
-            off.append((d, "cifp-{}-{}-{}-{}-{}".format(*recs[0].sector_key)))
+            off.append((d, rid))
         else:
             worst = max(worst, d)
     off.sort(reverse=True)
+    unchecked = sorted(set(rows) - checked)
 
     # 2. Class B/C/D vertices inside the US envelope (a decoder sign error
     # moves the source and the ring together, so 1 cannot see it). UR is
@@ -1100,6 +1109,9 @@ def _c_asp_position(ctx):
         "vertex_tolerance_nm": ASP_VERTEX_TOL_NM, "worst_within_tolerance_nm": round(worst, 4),
         "off_source": [[rid, round(d, 3)] for d, rid in off[:XS_LIST_MAX]],
         "off_source_count": len(off),
+        "checked_rows": len(checked), "unchecked_rows": unchecked[:XS_LIST_MAX],
+        "unchecked_count": len(unchecked), "unbuilt_sectors": unbuilt[:XS_LIST_MAX],
+        "unbuilt_count": len(unbuilt),
         "uc_outside_envelope": env_uc[:XS_LIST_MAX], "ur_outside_envelope": env_ur,
         "class_bcd_airspaces": len(spaces), "airport_matched": matched,
         "airport_inside": inside, "airport_outside": outside_arp,
@@ -1108,7 +1120,9 @@ def _c_asp_position(ctx):
                                 for i, (r, w) in sorted(ASP_ARP_EXCEPTIONS.items())},
         "excused": excused, "stale_exceptions": stale,
     }
-    measured = (f"{len(off)} of {len(rows):,} sectors off their source vertices by more than "
+    measured = (f"checked {len(checked):,} of {len(rows):,} rows against their source sector "
+                f"({len(unchecked)} rows match no source sector, {len(unbuilt)} source sectors "
+                f"have no row); {len(off)} off their source vertices by more than "
                 f"{ASP_VERTEX_TOL_NM} NM (worst of the rest {worst:.4f} NM); {len(env_uc)} Class B/C/D "
                 f"sectors outside the US envelope; airport inside its airspace for {inside} "
                 f"of {matched} matched ({conus_matched} of {conus} CONUS airspaces matched), "
@@ -1117,6 +1131,11 @@ def _c_asp_position(ctx):
                 f"({', '.join(i.rsplit('-', 1)[1] for i in excused) or 'none'}); "
                 f"airports from {apts.id} {apts.cycle}")
     bad = []
+    if unchecked:
+        bad.append("rows matching no source sector (not checked): " + ", ".join(
+            repr(r) for r in unchecked[:5]))
+    if unbuilt:
+        bad.append("source sectors with no row: " + ", ".join(unbuilt[:5]))
     if off:
         bad.append("off source (at least): " + ", ".join(f"{rid} {d:.2f} NM"
                                                          for d, rid in off[:5]))
@@ -2132,6 +2151,7 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "recognised as section U at all (the count and the rows come from the same "
               "reader).", _c_asp_reconcile, "AER-4445", exempt=(ASP_NOT_CIFP,)),
         Check("ASP-004", "Sectors sit where the source and NASR put them", True,
+              "every CIFP row matches a FAACIFP18 sector by id and every sector has a row; "
               f"every vertex FAACIFP18 publishes lies within {ASP_VERTEX_TOL_NM} NM of its "
               "stored ring (a circle: every ring point within that of the published radius); "
               "every Class B/C/D vertex inside the US envelope; every Class B/C/D airspace "
@@ -2148,7 +2168,7 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "whose airport the NASR pack does not match (27 of 702 on 2612: Alaska, Hawaii, "
               "Puerto Rico, USVI and Guam ids no rule maps). The airport test for the declared "
               "exceptions (their vertices are still tested). A shift under the tolerance. "
-              "A missing sector (ASP-003). An openAIP pack (declared not-run).",
+              "An openAIP pack (declared not-run).",
               _c_asp_position, "AER-7408", exempt=(ASP_NOT_CIFP,)),
     ],
     "terrain": [

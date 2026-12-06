@@ -62,6 +62,18 @@ def shift_one_airspace(pack: Path, ident: str, degrees: float = SIX_NM_DEG) -> i
                     where=f"id LIKE '{ident}-%'")
 
 
+def rename_row(pack: Path, row_id: str, suffix: str = " ") -> None:
+    """Append ``suffix`` to one row's id: a builder whose id format drifted
+    from the one ASP-004 rebuilds (QA's review of #310)."""
+    con = sqlite3.connect(str(pack))
+    try:
+        assert con.execute("UPDATE airspaces SET id = id || ? WHERE id = ?",
+                           (suffix, row_id)).rowcount == 1
+        con.commit()
+    finally:
+        con.close()
+
+
 MUTATIONS = {
     "every longitude's sign flipped": flip_longitude_sign,
     "every sector moved 0.5 degrees north": shift_north,

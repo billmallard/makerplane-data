@@ -487,6 +487,7 @@ def test_asp_004_passes_on_the_real_fixture_with_kbgr_declared(built, tmp_path, 
     assert c["blocking"] is True
     m = rec["metrics"]["ASP-004"]
     assert m["off_source_count"] == 0 and m["worst_within_tolerance_nm"] <= ARC_TOLERANCE_NM
+    assert (m["checked_rows"], m["unchecked_count"], m["unbuilt_count"]) == (len(built[1]), 0, 0)
     assert m["uc_outside_envelope"] == [] and m["airport_outside"] == []
     assert m["excused"] == [KBGR] and m["stale_exceptions"] == []
     assert m["declared_exceptions"][KBGR]["remove"]          # each says when it goes
@@ -528,6 +529,43 @@ def test_asp_004_catches_a_6_nm_shift_of_a_sector_with_no_airport(built, tmp_pat
     assert c["status"] == "fail"
     assert {r for r, _d in rec["metrics"]["ASP-004"]["off_source"]} == {
         r for r in built[1] if r.startswith("cifp-UR-K2-R-2508-")}
+
+
+def test_asp_004_fails_a_renamed_and_moved_row_it_cannot_match(built, tmp_path, only_kbgr):
+    """QA's case on #310: a row whose id matches no source sector was never
+    looked at, so it could be moved anywhere and ASP-001..004 all passed."""
+    pack = _pack(built[0], tmp_path / "a.pack")
+    asp_mutations.shift_one_airspace(pack, "cifp-UR-K2-R-2508", degrees=0.5)
+    asp_mutations.rename_row(pack, "cifp-UR-K2-R-2508-A")
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail"
+    m = rec["metrics"]["ASP-004"]
+    assert m["unchecked_rows"] == ["cifp-UR-K2-R-2508-A "]
+    assert m["unbuilt_sectors"] == ["cifp-UR-K2-R-2508-A"]
+    assert c["measured"].startswith(f"checked {len(built[1]) - 1} of {len(built[1])} rows")
+    assert any(b.startswith("ASP-004 failed") for b in report.publish_blockers(rec))
+
+
+def test_asp_004_fails_a_renamed_row_as_unchecked(built, tmp_path, only_kbgr):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    asp_mutations.rename_row(pack, "cifp-UC-K2-T-KLAX-D", "X")
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail"
+    assert rec["metrics"]["ASP-004"]["off_source_count"] == 0
+    assert "rows matching no source sector (not checked): 'cifp-UC-K2-T-KLAX-DX'" in c["measured"]
+    assert "source sectors with no row: cifp-UC-K2-T-KLAX-D" in c["measured"]
+
+
+def test_asp_004_fails_a_source_sector_with_no_row(built, tmp_path, only_kbgr):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    con = sqlite3.connect(str(pack))
+    con.execute("DELETE FROM airspaces WHERE id = 'cifp-UR-PA-M-DELTA2-A'")
+    con.commit()
+    con.close()
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail"
+    m = rec["metrics"]["ASP-004"]
+    assert (m["unbuilt_count"], m["unchecked_count"]) == (1, 0)
 
 
 def test_asp_004_catches_a_decoder_sign_error_the_source_shares(built, tmp_path, only_kbgr,
