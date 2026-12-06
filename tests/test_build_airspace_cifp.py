@@ -277,7 +277,8 @@ def test_asp_003_without_inputs_blocks_and_an_openaip_pack_is_exempt(built, tmp_
     rec = report.build_report(oaip, first_edition=True, probe=False, commit="0" * 40)
     c = _checks(rec)
     assert c["ASP-003"]["not_run_reason"] == "not-cifp"
-    assert not any(b.startswith("ASP-003") for b in report.publish_blockers(rec))
+    assert c["ASP-004"]["not_run_reason"] == "not-cifp"
+    assert not any(b.startswith(("ASP-003", "ASP-004")) for b in report.publish_blockers(rec))
     assert c["ASP-001"]["status"] == "pass" and c["ASP-002"]["status"] == "pass"
 
 
@@ -336,7 +337,8 @@ def test_acc_001_is_exempt_for_airspace_and_never_a_pass(built, tmp_path):
     assert (c["status"], c["not_run_reason"]) == ("not-run", "no-reader")
     assert c["exempt"] == report.NO_READER[1]
     assert c["note"].startswith("Exempt: pyEfis has no airspace reader yet")
-    assert rec["summary"]["pass"] == 8 and rec["summary"]["not_run"] == 4
+    # ASP-004 is the fifth not-run: no --airports here.
+    assert rec["summary"]["pass"] == 8 and rec["summary"]["not_run"] == 5
     assert _acc_blockers(rec) == []
     assert report.validate_report(rec) == []
     # Device acceptance switched off is not the exemption: it still blocks.
@@ -422,4 +424,226 @@ def test_the_real_gate_refuses_airspace_conus_while_the_kind_is_ungated(tmp_path
     assert rec["origin"] == "federal"
     assert {c["id"]: c["status"] for c in rec["checks"]
             if c["id"].startswith("ASP")} == {"ASP-001": "pass", "ASP-002": "pass",
-                                              "ASP-003": "pass"}
+                                              "ASP-003": "pass", "ASP-004": "not-run"}
+    # No airports-conus 2611 in this store, so no NASR reference: blocking.
+    asp4 = _checks(rec)["ASP-004"]
+    assert asp4["not_run_reason"] == "no-airports"
+    assert any(b.startswith("ASP-004 is blocking") for b in report.publish_blockers(rec))
+
+
+# --- ASP-004: position against the source and NASR (AER-7408) ------------------
+
+from packtools import packmeta  # noqa: E402
+from packtools.manifest import Manifest, PackEntry  # noqa: E402
+from tests import asp_mutations  # noqa: E402
+
+#: NASR reference points (airports-conus 2612) for the fixture's Class
+#: B/C/D airspaces. PAEI (Eielson) is EIL in NASR, which no id rule maps.
+FIXTURE_AIRPORTS = [
+    ("02235.", "SBA", 34.42619166, -119.84149277, "CA"),
+    ("01818.", "LAX", 33.94249638, -118.40804861, "CA"),
+    ("19136.", "OKC", 35.39307277, -97.60076555, "OK"),
+    ("07825.", "BGR", 44.80744444, -68.82813888, "ME"),
+    ("50217.", "EIL", 64.66563972, -147.10143027, "AK"),
+    # Allentown, PA: PABI/PABE must never strip to an Allentown-like id.
+    ("1", "AEI", 40.65, -75.44, "PA"),
+]
+KBGR = "cifp-UC-K6-A-KBGR"
+
+
+def _apt_pack(path, rows=FIXTURE_AIRPORTS, cycle="2611"):
+    con = sqlite3.connect(str(path))
+    con.execute("CREATE TABLE airports (site_no TEXT PRIMARY KEY, icao TEXT NOT NULL, "
+                "name TEXT, lat REAL, lon REAL, elev_ft REAL, state TEXT)")
+    con.executemany("INSERT INTO airports VALUES (?, ?, 'x', ?, ?, 0, ?)", rows)
+    con.commit()
+    con.close()
+    embed_sqlite(path, PackMeta(id="airports-conus", kind="navdata", cycle=cycle,
+                                effective="2026-10-29", expires="2026-11-26",
+                                attribution="FAA NASR (public domain)",
+                                license="LicenseRef-us-public-domain"))
+    return Path(path)
+
+
+@pytest.fixture
+def only_kbgr(monkeypatch):
+    """The real KBGR exception alone: the fixture holds none of the other
+    declared airspaces, and an absent one warns (tested below). The full
+    table passes on the 2612 build (docs/pack_report.md)."""
+    monkeypatch.setattr(report, "ASP_ARP_EXCEPTIONS",
+                        {KBGR: report.ASP_ARP_EXCEPTIONS[KBGR]})
+
+
+def _asp4(pack, apts, **kw):
+    rec = report.build_report(pack, origin="federal", first_edition=True,
+                              inputs=kw.pop("inputs", FIXTURE_DIR), airports=apts,
+                              probe=False, commit="0" * 40, **kw)
+    return _checks(rec)["ASP-004"], rec
+
+
+def test_asp_004_passes_on_the_real_fixture_with_kbgr_declared(built, tmp_path, only_kbgr):
+    c, rec = _asp4(_pack(built[0], tmp_path / "a.pack"), _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "pass", c["measured"]
+    assert c["blocking"] is True
+    m = rec["metrics"]["ASP-004"]
+    assert m["off_source_count"] == 0 and m["worst_within_tolerance_nm"] <= ARC_TOLERANCE_NM
+    assert m["uc_outside_envelope"] == [] and m["airport_outside"] == []
+    assert m["excused"] == [KBGR] and m["stale_exceptions"] == []
+    assert m["declared_exceptions"][KBGR]["remove"]          # each says when it goes
+    # PAEI is unmatched, not matched to Allentown's "AEI".
+    assert m["unmatched"] == ["cifp-UC-PA-Z-PAEI"]
+    assert (m["airport_matched"], m["airport_inside"]) == (4, 3)
+    assert "1 declared exceptions (KBGR)" in c["measured"]
+
+
+@pytest.mark.parametrize("name", list(asp_mutations.MUTATIONS))
+def test_asp_004_fails_on_each_whole_pack_mutation(built, tmp_path, only_kbgr, name):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    assert asp_mutations.MUTATIONS[name](pack) == len(built[1])
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail", c["measured"]
+    assert any(b.startswith("ASP-004 failed") for b in report.publish_blockers(rec))
+    m = rec["metrics"]["ASP-004"]
+    assert m["off_source_count"] > 0
+    if name.startswith("every longitude"):
+        assert m["uc_outside_envelope"] and len(m["airport_outside"]) == 3
+
+
+def test_asp_004_fails_when_one_airspace_moves_6_nm(built, tmp_path, only_kbgr):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    assert asp_mutations.shift_one_airspace(pack, "cifp-UC-K2-A-KSBA") == 2
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail"
+    off = dict(rec["metrics"]["ASP-004"]["off_source"])
+    assert set(off) == {"cifp-UC-K2-A-KSBA-A", "cifp-UC-K2-A-KSBA-B"}
+    assert off["cifp-UC-K2-A-KSBA-A"] == pytest.approx(6.0, abs=0.05)
+
+
+def test_asp_004_catches_a_6_nm_shift_of_a_sector_with_no_airport(built, tmp_path, only_kbgr):
+    """Special-use airspace has no airport to check: the source vertices
+    alone have to catch it."""
+    pack = _pack(built[0], tmp_path / "a.pack")
+    assert asp_mutations.shift_one_airspace(pack, "cifp-UR-K2-R-2508") >= 1
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail"
+    assert {r for r, _d in rec["metrics"]["ASP-004"]["off_source"]} == {
+        r for r in built[1] if r.startswith("cifp-UR-K2-R-2508-")}
+
+
+def test_asp_004_catches_a_decoder_sign_error_the_source_shares(built, tmp_path, only_kbgr,
+                                                                monkeypatch):
+    """A coordinate decoder that flips longitude moves the source vertices
+    and the ring together, so the vertex test passes; the envelope and the
+    NASR airports catch it."""
+    import packtools.build.airspace_cifp as asp
+    real = asp.iter_sectors
+
+    def flipped(path):
+        for recs in real(path):
+            yield [dataclasses.replace(
+                r, lon=None if r.lon is None else -r.lon,
+                arc_origin_lon=None if r.arc_origin_lon is None else -r.arc_origin_lon)
+                for r in recs]
+    pack = _pack(built[0], tmp_path / "a.pack")
+    asp_mutations.flip_longitude_sign(pack)
+    monkeypatch.setattr(asp, "iter_sectors", flipped)
+    c, rec = _asp4(pack, _apt_pack(tmp_path / "apt.pack"))
+    m = rec["metrics"]["ASP-004"]
+    assert m["off_source_count"] == 0
+    assert c["status"] == "fail" and m["uc_outside_envelope"] and m["airport_outside"]
+
+
+def test_asp_004_fails_an_undeclared_airport_outside(built, tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "ASP_ARP_EXCEPTIONS", {})
+    c, rec = _asp4(_pack(built[0], tmp_path / "a.pack"), _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "fail"
+    assert rec["metrics"]["ASP-004"]["airport_outside"] == [KBGR]
+    assert "airport outside: cifp-UC-K6-A-KBGR" in c["measured"]
+
+
+def test_asp_004_warns_on_a_stale_exception_until_a_person_notes_it(built, tmp_path,
+                                                                    monkeypatch):
+    # The real table on the fixture: every declared airspace but KBGR is absent.
+    c, rec = _asp4(_pack(built[0], tmp_path / "a.pack"), _apt_pack(tmp_path / "apt.pack"))
+    assert c["status"] == "warn"
+    stale = rec["metrics"]["ASP-004"]["stale_exceptions"]
+    assert "cifp-UC-K2-Z-KINS (no such airspace)" in stale and len(stale) == 8
+    assert "note" not in c
+    assert any(b.startswith("ASP-004 warns with no build note")
+               for b in report.publish_blockers(rec))
+    # An airport found inside its declared airspace again warns too.
+    monkeypatch.setattr(report, "ASP_ARP_EXCEPTIONS", {
+        KBGR: report.ASP_ARP_EXCEPTIONS[KBGR], "cifp-UC-K2-A-KSBA": ("test", "test")})
+    c, rec = _asp4(_pack(built[0], tmp_path / "b.pack"), _apt_pack(tmp_path / "apt2.pack"))
+    assert c["status"] == "warn"
+    assert rec["metrics"]["ASP-004"]["stale_exceptions"] == [
+        "cifp-UC-K2-A-KSBA (airport now inside)"]
+
+
+def test_asp_004_fails_when_the_airports_pack_stops_matching(built, tmp_path, only_kbgr):
+    """An airports pack keyed by ICAO id instead of location id matches
+    nothing; "inside" over no airports must not pass."""
+    rows = [(s, "K" + i, la, lo, st) for s, i, la, lo, st in FIXTURE_AIRPORTS]
+    c, rec = _asp4(_pack(built[0], tmp_path / "a.pack"), _apt_pack(tmp_path / "apt.pack", rows))
+    assert c["status"] == "fail"
+    assert "0% of CONUS Class B/C/D airspaces matched" in c["measured"]
+
+
+def test_asp_004_does_not_run_without_its_references_and_blocks(built, tmp_path):
+    pack = _pack(built[0], tmp_path / "a.pack")
+    c, rec = _asp4(pack, None)
+    assert c["not_run_reason"] == "no-airports" and "exempt" not in c
+    assert any(b.startswith("ASP-004 is blocking") for b in report.publish_blockers(rec))
+    rec = report.build_report(pack, origin="federal", first_edition=True, probe=False,
+                              airports=_apt_pack(tmp_path / "apt.pack"), commit="0" * 40)
+    assert _checks(rec)["ASP-004"]["not_run_reason"] == "no-inputs"
+
+
+def test_the_pipeline_gives_the_airspace_gate_the_same_cycle_airports_pack(tmp_path,
+                                                                          only_kbgr):
+    """airports-conus precedes airspace-conus in SOURCES; the airspace gate
+    gets this run's airports-conus of the same cycle, checked against the
+    manifest entry, and ASP-004 runs on it."""
+    seen = []
+
+    def build_airports(src, out):
+        out.unlink(missing_ok=True)
+        return _apt_pack(out)
+
+    def reporter(path, **kw):
+        if packmeta.read(path).kind == "navdata":
+            return standin_reporter(path, **kw)
+        seen.append(kw.get("airports"))
+        return report.build_report(path, **kw)
+    runner = _runner(tmp_path, reporter)
+    runner.builders = {**BUILDERS, "airports": build_airports}
+    with pytest.raises(PipelineFailure, match="ungated: kind airspace"):
+        runner.run([dataclasses.replace(SOURCES["airports-conus"], implemented=True),
+                    SOURCES["airspace-conus"]])
+    assert [p.name for p in seen] == ["airports-conus-2611.reference.pack",
+                                      "airports-conus-2612.reference.pack"]
+    rec = json.loads((tmp_path / "work" / "reports" /
+                      "airspace-conus-2611.rejected.json").read_text())
+    c = _checks(rec)["ASP-004"]
+    assert c["status"] == "pass", c["measured"]
+    assert rec["metrics"]["ASP-004"]["airports"] == "airports-conus 2611"
+    # Refused because the kind is still ungated, not by an ASP check.
+    blockers = report.publish_blockers(rec)
+    assert any(b.startswith("ungated") for b in blockers)
+    assert not any(b.startswith("ASP") for b in blockers)
+
+
+def test_the_pipeline_refuses_a_reference_that_does_not_match_its_manifest_entry(tmp_path):
+    runner = _runner(tmp_path, report.build_report)
+    apt = _apt_pack(tmp_path / "apt.pack")
+    man = Manifest(generated="2026-10-31T00:00:00Z", packs=[PackEntry.from_pack(
+        apt, packmeta.read(apt), url="https://example.invalid/packs/airports-conus-2611.pack")])
+    work = tmp_path / "w"
+    work.mkdir()
+    c = cycles.airac_cycle(dt.date(2026, 10, 31))
+    assert runner._reference_airports(man, c, work) is None          # not in the store
+    (tmp_path / "other.pack").write_bytes(apt.read_bytes() + b"x")
+    runner.store.put_file("packs/airports-conus-2611.pack", tmp_path / "other.pack")
+    assert runner._reference_airports(man, c, work) is None          # wrong bytes
+    runner.store.put_file("packs/airports-conus-2611.pack", apt)
+    assert runner._reference_airports(man, c, work).name == "airports-conus-2611.reference.pack"
