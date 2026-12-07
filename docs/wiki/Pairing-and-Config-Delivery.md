@@ -189,19 +189,26 @@ shipped files are never modified, and every write is atomic.
 - **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
-  fix-gateway's tank count (`t` in `database/variables.yaml`), the count is
-  raised to that slot first. It is never lowered. The cylinder count (`c`)
+  fix-gateway's tank count (`t`), the count is raised to that slot first. It is never lowered. The cylinder count (`c`)
   is set to the highest cylinder slot the file names (`CHT1<n>`/`EGT1<n>`),
   up or down, so the EMS screens draw one bar per cylinder; a file naming
   no cylinder leaves it alone. It is lowered only on a fix-gateway that
   drops a plugin write to a cylinder slot it lacks; on an older one the count
-  is only raised, and the pull says so. The file is then run
+  is only raised, and the pull says so. Both counts are written as marked
+  `variables:` lines in fix-gateway's `preferences.yaml.custom`, which
+  fix-gateway applies over `database/variables.yaml`, so the shipped
+  `variables.yaml` is not edited and keeps getting fix-gateway's updates. A
+  `variables.yaml` an earlier `config-pull` edited only in those counts is
+  put back to fix-gateway's shipped copy, with the counts it held kept in
+  the preferences. On a fix-gateway too old for that, the counts are edited
+  in `variables.yaml`, which fix-gateway then stops updating. The file is then run
   through fix-gateway's own loader, which refuses a key its database lacks
   or a value of the wrong type: either one would stop fix-gateway at
   startup. Then it is installed as `init_data/aircraft.ini` and listed last
   under `initialization files` in `default.yaml`, once, keeping every other
   line. fix-gateway is restarted and checked; if it does not stay up,
-  `default.yaml`, `aircraft.ini` and `variables.yaml` are put back.
+  `default.yaml`, `aircraft.ini`, `variables.yaml` and
+  `preferences.yaml.custom` are put back.
 - **Intercom:** the `fixgw:` block's `intercom:` section (the aircraft
   profile's Intercom card) turns on fix-gateway's audio panel. config-pull
   writes three marked lines into fix-gateway's `preferences.yaml.custom`:
