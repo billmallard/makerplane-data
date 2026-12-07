@@ -69,6 +69,17 @@ test("save, load, save: the same bytes", () => {
   assert.deepEqual(radios.map((r) => (r.options || {}).radio_id ?? 1), [1, 2]);
 });
 
+test("channel_spacing: each choice is written as the string the device reads (TESS6b)", () => {
+  assert.deepEqual(COM_RADIO.options.channel_spacing.enum, ["auto", "25", "8.33"]);
+  for (const v of ["25", "8.33", "auto"]) {
+    const s = screens();
+    s[0].instruments[2].options = { channel_spacing: v };
+    const yaml = editor(s).api.serializeDesign();
+    assert.equal(jsyaml.load(yaml).screens.PFD.instruments[2].options.channel_spacing, v);
+    if (v !== "auto") assert.match(yaml, new RegExp(`channel_spacing: '${v.replace(".", "\\.")}'`));
+  }
+});
+
 test("the advisory: a COM radio is an ordinary instrument, never an alert cue", () => {
   // fix-gateway (dev 36e0501, config/connections/cas.yaml) ships no COM
   // alert, and com_radio flags its own data (red XXX, a stale lamp), so it
