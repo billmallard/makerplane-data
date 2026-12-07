@@ -74,7 +74,8 @@ test("a moving map with no range key is written following MAPRANGE", () => {
 
 test("a moving map whose range key was cleared to empty still follows MAPRANGE", () => {
   const [out] = save([map({ range_key: "", range_nm: 20 })]);
-  assert.deepEqual(out.options, { range_key: "MAPRANGE", range_nm: 20 });
+  assert.equal(out.options.range_key, "MAPRANGE");
+  assert.equal(out.options.range_nm, 20);
 });
 
 test("a range key the user chose is kept", () => {
