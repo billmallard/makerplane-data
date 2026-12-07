@@ -1,5 +1,5 @@
 {
- "pyefis_commit": "c505464c16d610ca643d5091709454fa15c6ed59",
+ "pyefis_commit": "9e545c76432c74bfc01ba59546faa85cb350ecc7",
  "shipped_theme_colors": {},
  "tokens": [
   {
@@ -169,6 +169,17 @@
    "done_color": "state.valid",
    "current_color": "state.caution",
    "section_color": "ink.muted"
+  },
+  "com_radio": {
+   "active_color": "ink.primary",
+   "standby_color": "nav.reference",
+   "lamp_color": "state.valid",
+   "label_color": "ink.muted",
+   "caution_color": "state.caution",
+   "warning_color": "state.warning",
+   "key_color": "surface.raised",
+   "line_color": "line.border",
+   "bg_color": "surface.base"
   },
   "flight_plan": {
    "active_color": "",
