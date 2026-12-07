@@ -2869,11 +2869,30 @@ function ndPreviewRead(preview) {
 
 // The map widget's size in device pixels: its share of the 110x200 grid on
 // the target screen. The device scales stroke, label and chip sizes off it.
+// On a tab page (AER-7531) the share is of the page instead: the render pass
+// carries the page's device box in renderSpace.dev (tabDeviceBox), as pyEfis
+// lays a page's instruments out against the container's box, never the
+// screen's. Without it every device-px twin on a tab was sized as if it
+// spanned the screen's grid and drew letterboxed.
 function mapDevicePx(inst) {
+  const d = renderSpace && renderSpace.dev;
+  if (d) return {
+    w: Math.max(1, (inst.span?.columns ?? 1) / d.columns * d.w),
+    h: Math.max(1, (inst.span?.rows ?? 1) / d.rows * d.h),
+  };
   return {
     w: Math.max(1, (inst.span?.columns ?? 1) / state.layout.columns * state.screen.width),
     h: Math.max(1, (inst.span?.rows ?? 1) / state.layout.rows * state.screen.height),
   };
+}
+// A tab page's device box: tab_section._layout_pages sizes every page to the
+// container's own box less the tab bar, on the edge tab_position names. The
+// bar is the editor strip's thickness (tabBarThickness), which runs a few px
+// under Qt's sizeHint (26 px in DejaVu, 28 in B612 at 1920 x 1080).
+function tabDeviceBox(inst, tabLayout) {
+  const dev = mapDevicePx(inst);
+  const c = tabContentGeom({ x: 0, y: 0, w: dev.w, h: dev.h }, tabPosition(inst), tabBarThickness(inst));
+  return { w: c.w, h: c.h, columns: tabLayout.columns || 1, rows: tabLayout.rows || 1 };
 }
 
 // map_style picks the palette like pyEfis map_layers.map_style():
@@ -4578,6 +4597,7 @@ function buildContainerTwin(inst, meta, ci) {
   const space = {
     gw: contentGeom.w / (tabLayout.columns || 1),
     gh: contentGeom.h / (tabLayout.rows || 1),
+    dev: tabDeviceBox(inst, tabLayout),
   };
 
   withSpace(space, () => {

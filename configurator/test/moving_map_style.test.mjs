@@ -22,10 +22,12 @@ const body = ["movingMapPalette", "pyFloat", "formatRangeNm", "parseRingFraction
   "zoomRailSvg", "buildMovingMap"]
   .map((f) => extractFunction(src, f)).join("\n\n") + "\n\n" + ndModeSource(src);
 
-// svgFromString and the editor state are the only free dependencies;
-// returning the markup lets the test read exactly what the twin would draw.
+// svgFromString, the editor state and the render pass's space (null: a
+// top-level map) are the only free dependencies; returning the markup lets
+// the test read exactly what the twin would draw.
 const state = { layout: { columns: 110, rows: 200 }, screen: { width: 1280, height: 800 } };
 const { movingMapPalette, buildMovingMap } = new Function("svgFromString", "state", `
+  let renderSpace = null;
   ${body}
   return { movingMapPalette, buildMovingMap };
 `)((s) => s, state);
