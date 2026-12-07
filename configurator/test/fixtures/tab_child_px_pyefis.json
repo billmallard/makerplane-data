@@ -1,0 +1,690 @@
+{
+ "generator": "configurator/tools/tab_child_px_oracle.py",
+ "pyefis_rev": "9e545c76432c74bfc01ba59546faa85cb350ecc7",
+ "cases": [
+  {
+   "screen": {
+    "w": 1920,
+    "h": 1080
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 0,
+    "column": 131,
+    "span": {
+     "rows": 110,
+     "columns": 69
+    },
+    "options": {
+     "font_family": "B612",
+     "tab_position": "top",
+     "default_tab": 0
+    }
+   },
+   "tab_layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "box": {
+    "x": 1258,
+    "y": 0,
+    "w": 662,
+    "h": 1080
+   },
+   "bar": {
+    "x": 0,
+    "y": 0,
+    "w": 662,
+    "h": 28
+   },
+   "stack": {
+    "x": 0,
+    "y": 28,
+    "w": 662,
+    "h": 1052
+   },
+   "children": [
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 106,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "radio_id": 2,
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 351,
+      "y": 29,
+      "w": 298,
+      "h": 287
+     }
+    },
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 1,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 3,
+      "y": 29,
+      "w": 298,
+      "h": 287
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1920,
+    "h": 1080
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 0,
+    "column": 131,
+    "span": {
+     "rows": 110,
+     "columns": 69
+    },
+    "options": {
+     "font_family": "B612",
+     "tab_position": "bottom",
+     "default_tab": 0
+    }
+   },
+   "tab_layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "box": {
+    "x": 1258,
+    "y": 0,
+    "w": 662,
+    "h": 1080
+   },
+   "bar": {
+    "x": 0,
+    "y": 1052,
+    "w": 662,
+    "h": 28
+   },
+   "stack": {
+    "x": 0,
+    "y": 0,
+    "w": 662,
+    "h": 1052
+   },
+   "children": [
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 106,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "radio_id": 2,
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 351,
+      "y": 29,
+      "w": 298,
+      "h": 287
+     }
+    },
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 1,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 3,
+      "y": 29,
+      "w": 298,
+      "h": 287
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1920,
+    "h": 1080
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 0,
+    "column": 131,
+    "span": {
+     "rows": 110,
+     "columns": 69
+    },
+    "options": {
+     "font_family": "B612",
+     "tab_position": "left",
+     "default_tab": 0
+    }
+   },
+   "tab_layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "box": {
+    "x": 1258,
+    "y": 0,
+    "w": 662,
+    "h": 1080
+   },
+   "bar": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 1080
+   },
+   "stack": {
+    "x": 28,
+    "y": 0,
+    "w": 634,
+    "h": 1080
+   },
+   "children": [
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 106,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "radio_id": 2,
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 336,
+      "y": 29,
+      "w": 285,
+      "h": 295
+     }
+    },
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 1,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 3,
+      "y": 29,
+      "w": 285,
+      "h": 295
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1920,
+    "h": 1080
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 0,
+    "column": 131,
+    "span": {
+     "rows": 110,
+     "columns": 69
+    },
+    "options": {
+     "font_family": "B612",
+     "tab_position": "right",
+     "default_tab": 0
+    }
+   },
+   "tab_layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "box": {
+    "x": 1258,
+    "y": 0,
+    "w": 662,
+    "h": 1080
+   },
+   "bar": {
+    "x": 634,
+    "y": 0,
+    "w": 28,
+    "h": 1080
+   },
+   "stack": {
+    "x": 0,
+    "y": 0,
+    "w": 634,
+    "h": 1080
+   },
+   "children": [
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 106,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "radio_id": 2,
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 336,
+      "y": 29,
+      "w": 285,
+      "h": 295
+     }
+    },
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 1,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 3,
+      "y": 29,
+      "w": 285,
+      "h": 295
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1920,
+    "h": 1080
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 0,
+    "column": 131,
+    "span": {
+     "rows": 110,
+     "columns": 69
+    },
+    "options": {
+     "font_family": "B612",
+     "tab_position": "top",
+     "default_tab": 0,
+     "font_percent": 150
+    }
+   },
+   "tab_layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "box": {
+    "x": 1258,
+    "y": 0,
+    "w": 662,
+    "h": 1080
+   },
+   "bar": {
+    "x": 0,
+    "y": 0,
+    "w": 662,
+    "h": 35
+   },
+   "stack": {
+    "x": 0,
+    "y": 35,
+    "w": 662,
+    "h": 1045
+   },
+   "children": [
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 106,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "radio_id": 2,
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 351,
+      "y": 29,
+      "w": 298,
+      "h": 285
+     }
+    },
+    {
+     "type": "com_radio",
+     "row": 3,
+     "column": 1,
+     "span": {
+      "rows": 30,
+      "columns": 90
+     },
+     "options": {
+      "show_volume": true,
+      "show_squelch": true
+     },
+     "geom": {
+      "x": 3,
+      "y": 29,
+      "w": 298,
+      "h": 285
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1280,
+    "h": 800
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 10,
+    "column": 20,
+    "span": {
+     "rows": 60,
+     "columns": 120
+    },
+    "options": {}
+   },
+   "tab_layout": {
+    "rows": 4,
+    "columns": 8
+   },
+   "box": {
+    "x": 128,
+    "y": 73,
+    "w": 768,
+    "h": 436
+   },
+   "bar": {
+    "x": 0,
+    "y": 0,
+    "w": 768,
+    "h": 26
+   },
+   "stack": {
+    "x": 0,
+    "y": 26,
+    "w": 768,
+    "h": 410
+   },
+   "children": [
+    {
+     "type": "static_text",
+     "row": 0,
+     "column": 0,
+     "span": {
+      "rows": 2,
+      "columns": 5
+     },
+     "options": {
+      "text": "OIL"
+     },
+     "geom": {
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 205
+     }
+    },
+    {
+     "type": "static_text",
+     "row": 2,
+     "column": 1,
+     "span": {
+      "rows": 1,
+      "columns": 3
+     },
+     "options": {
+      "text": "CHT"
+     },
+     "geom": {
+      "x": 96,
+      "y": 205,
+      "w": 288,
+      "h": 103
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1024,
+    "h": 600
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 10,
+    "column": 20,
+    "span": {
+     "rows": 60,
+     "columns": 120
+    },
+    "options": {}
+   },
+   "tab_layout": {
+    "rows": 4,
+    "columns": 8
+   },
+   "box": {
+    "x": 102,
+    "y": 55,
+    "w": 614,
+    "h": 327
+   },
+   "bar": {
+    "x": 0,
+    "y": 0,
+    "w": 614,
+    "h": 26
+   },
+   "stack": {
+    "x": 0,
+    "y": 26,
+    "w": 614,
+    "h": 301
+   },
+   "children": [
+    {
+     "type": "static_text",
+     "row": 0,
+     "column": 0,
+     "span": {
+      "rows": 2,
+      "columns": 5
+     },
+     "options": {
+      "text": "OIL"
+     },
+     "geom": {
+      "x": 0,
+      "y": 0,
+      "w": 384,
+      "h": 151
+     }
+    },
+    {
+     "type": "static_text",
+     "row": 2,
+     "column": 1,
+     "span": {
+      "rows": 1,
+      "columns": 3
+     },
+     "options": {
+      "text": "CHT"
+     },
+     "geom": {
+      "x": 77,
+      "y": 151,
+      "w": 230,
+      "h": 75
+     }
+    }
+   ]
+  },
+  {
+   "screen": {
+    "w": 1920,
+    "h": 1080
+   },
+   "layout": {
+    "rows": 110,
+    "columns": 200
+   },
+   "tab_section": {
+    "type": "tab_section",
+    "tabs": null,
+    "row": 10,
+    "column": 20,
+    "span": {
+     "rows": 60,
+     "columns": 120
+    },
+    "options": {}
+   },
+   "tab_layout": {
+    "rows": 4,
+    "columns": 8
+   },
+   "box": {
+    "x": 192,
+    "y": 98,
+    "w": 1152,
+    "h": 589
+   },
+   "bar": {
+    "x": 0,
+    "y": 0,
+    "w": 1152,
+    "h": 26
+   },
+   "stack": {
+    "x": 0,
+    "y": 26,
+    "w": 1152,
+    "h": 563
+   },
+   "children": [
+    {
+     "type": "static_text",
+     "row": 0,
+     "column": 0,
+     "span": {
+      "rows": 2,
+      "columns": 5
+     },
+     "options": {
+      "text": "OIL"
+     },
+     "geom": {
+      "x": 0,
+      "y": 0,
+      "w": 720,
+      "h": 282
+     }
+    },
+    {
+     "type": "static_text",
+     "row": 2,
+     "column": 1,
+     "span": {
+      "rows": 1,
+      "columns": 3
+     },
+     "options": {
+      "text": "CHT"
+     },
+     "geom": {
+      "x": 144,
+      "y": 282,
+      "w": 432,
+      "h": 141
+     }
+    }
+   ]
+  }
+ ]
+}
