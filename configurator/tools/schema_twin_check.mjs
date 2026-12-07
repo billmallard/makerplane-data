@@ -18,8 +18,9 @@
 //   * a twin constant that restates a spec enum or default and differs:
 //     FD_STYLES (fd_style), _ALIGN_JUSTIFY (static_text alignment),
 //     AP_COLORS (autopilot_panel), AP_STRIP_COLORS (ap_annunciator),
-//     VALUE_TEXT_DEFAULTS (value_text), and a TEXT_DEFAULTS font where the
-//     schema states a per-type font_family default;
+//     CR_COLORS (com_radio), VALUE_TEXT_DEFAULTS (value_text), and a
+//     TEXT_DEFAULTS font where the schema states a per-type font_family
+//     default;
 //   * a type the schema declares with no twin that is not on PLACEHOLDER_ONLY,
 //     or a PLACEHOLDER_ONLY type that has a twin;
 //   * an aircraft_ref the resolver cannot resolve, or one option declared
@@ -41,11 +42,11 @@ import { editorSource, extractConst, extractFunction } from "../test/support/ext
 // thumbnail) instead of a live twin. A new type must either get a twin or be
 // added here, so a type never lands in the static state unnoticed.
 export const PLACEHOLDER_ONLY = [
-  "about", "checklist", "com_radio", "data_status", "flight_plan", "listbox", "nav_status",
+  "about", "checklist", "data_status", "flight_plan", "listbox", "nav_status",
   "weather_page", "weston",
 ];
 
-const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "VALUE_TEXT_DEFAULTS",
+const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "CR_COLORS", "VALUE_TEXT_DEFAULTS",
   "TEXT_DEFAULTS", "LIVE_TEXT", "LIVE_GAUGE", "SCHEMA_VERSION_MAX"];
 
 function editorConsts(src) {
@@ -122,6 +123,7 @@ export function checkSchemaTwins(schema, src = editorSource()) {
   const isColor = (k, f) => f && f.type === "color";
   sameDefaults("AP_COLORS", "autopilot_panel", C.AP_COLORS, isColor);
   sameDefaults("AP_STRIP_COLORS", "ap_annunciator", C.AP_STRIP_COLORS, isColor);
+  sameDefaults("CR_COLORS", "com_radio", C.CR_COLORS, isColor);
   sameDefaults("VALUE_TEXT_DEFAULTS", "value_text", C.VALUE_TEXT_DEFAULTS, (k) => k in C.VALUE_TEXT_DEFAULTS);
 
   // --- text twins: one entry per live text type, its font the type's own ---

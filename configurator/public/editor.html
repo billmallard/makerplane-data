@@ -3586,6 +3586,8 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       el.appendChild(buildDataAnnunciation(inst));
     } else if (inst.type === "autopilot_panel") {
       el.appendChild(buildAutopilotPanel(inst));
+    } else if (inst.type === "com_radio") {
+      el.appendChild(buildComRadio(inst));
     } else if (inst.type === "ap_annunciator") {
       el.appendChild(buildApAnnunciator(inst));
     } else if (inst.type === "cas_window" || inst.type === "cas_marker") {
@@ -4721,6 +4723,9 @@ const COLOR_PROP_TOKENS = {
   button: { bg_color: "surface.raised", fg_color: "accent" },
   cas_marker: { warning_color: "", caution_color: "", advisory_color: "", background_color: "" },
   cas_window: { warning_color: "", caution_color: "", advisory_color: "", background_color: "" },
+  com_radio: { active_color: "ink.primary", standby_color: "nav.reference", lamp_color: "state.valid",
+    label_color: "ink.muted", caution_color: "state.caution", warning_color: "state.warning",
+    key_color: "surface.raised", line_color: "line.border", bg_color: "surface.base" },
   checklist: { text_color: "ink.primary", response_color: "accent", done_color: "state.valid",
     current_color: "state.caution", section_color: "ink.muted" },
   flight_plan: { active_color: "", future_color: "", past_color: "" },
@@ -6404,21 +6409,23 @@ function apColor(c) {
 // QFontMetricsF at px: [height, advance of each mask], whole pixels. Qt
 // picks the face's pixel size as floor(px + 0.505), so 8.495 px is already 9
 // (bisected at seven sizes from 2 to 133 px).
-function apFontMetrics(family, px) {
-  const t = AP_FONT_METRICS.families[family] || AP_FONT_METRICS.families["DejaVu Sans Condensed"];
-  const p = Math.max(1, Math.floor(px + 0.505));
-  const d = (j, base) => base + (p <= 400 ? t.d[j].charCodeAt(p - 1) - 50 : 0);
+// `table` is AP_FONT_METRICS or another oracle's (CR_FONT_METRICS); its
+// residuals are stored + `o`, 2 unless the table says otherwise.
+function apFontMetrics(family, px, table = AP_FONT_METRICS) {
+  const t = table.families[family] || table.families["DejaVu Sans Condensed"];
+  const p = Math.max(1, Math.floor(px + 0.505)), off = 48 + (table.o == null ? 2 : table.o);
+  const d = (j, base) => base + (p <= 400 ? t.d[j].charCodeAt(p - 1) - off : 0);
   const height = d(0, Math.round(DEJAVU_ASCENT * p) + Math.round(DEJAVU_DESCENT * p));
   const adv = {};
-  AP_FONT_METRICS.masks.forEach((m, i) => { adv[m] = d(i + 1, Math.round(t.em[i] * p)); });
+  table.masks.forEach((m, i) => { adv[m] = d(i + 1, Math.round(t.em[i] * p)); });
   return { height, adv, ascent: Math.round(DEJAVU_ASCENT * p), descent: Math.round(DEJAVU_DESCENT * p) };
 }
 // helpers.fit_to_mask, loop for loop, at the 96 dpi Qt's offscreen and the
 // Pi's eglfs report: the point size that fits `mask` to width x height.
-function apFitToMask(width, height, mask, family) {
+function apFitToMask(width, height, mask, family, table = AP_FONT_METRICS) {
   let size = 100, error = 100, minerror = 100;
   for (let n = 0; error > 0.02 && n < 200; n++) {
-    const m = apFontMetrics(family, size * 96 / 72);
+    const m = apFontMetrics(family, size * 96 / 72, table);
     const hf = height / m.height, wf = width / m.adv[mask];
     const factor = hf < 1 && wf < 1 ? Math.min(hf, wf) : hf > 1 && wf > 1 ? Math.max(hf, wf)
       : hf < 1 && wf > 1 ? hf : wf;
@@ -6580,6 +6587,197 @@ function buildAutopilotPanel(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
   return svgFromString(apPanelSvg(apPanelGeom(inst.options || {}, meta.preview || {}, w, h)));
+}
+
+// --- the COM radio twin (AER-7531) -------------------------------------------
+// pyEfis instruments/radio.ComRadio (`com_radio`, TESS6c), drawn in device
+// pixels from inst.options and the schema's preview block: the frequencies,
+// their names, the TX and RX lamps, the volume and squelch. On the device
+// every one is the radio's report; here it is the preview's, fresh (the
+// fail, old and bad looks are not shown). The geometry and paint are ports
+// of _layout and paintEvent; the tests pin them against what the real widget
+// paints (tools/com_radio_oracle.py).
+// ComRadio.__init__'s colours, for a prop the theme leaves unset.
+const CR_COLORS = { active_color: "#ffffff", standby_color: "#00ffff", lamp_color: "#00ff00", label_color: "#aaaaaa", caution_color: "#ffaa00", warning_color: "#ff0000", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
+// Qt's metrics for ComRadio's fit_to_mask masks, per rounded pixel size 1..400
+// (tools/autopilot_panel_metrics.py from the oracle's fixture, CR_FONT_METRICS).
+const CR_FONT_METRICS = {"masks":["000.000","XXXXXXXXXXXX","STBY0","TX","VOL00","00"],"o":23,"families":{"DejaVu Sans Condensed":{"em":[3.71921,7.39451,2.80487,1.16554,2.95083,1.1445],"d":["HHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IGIEGEGIGIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEGDGIFIEGDGIFIEGDGIFIEGDGIFHEGJGIFHEGJGIFHEGJGIFHEGJGIFHEGJFIFHEGJFIFHEGJFIFHEGJFIFHEGJFIFHDGJFIFHDGJFIFHDGJFIFHDGJFHFHDGJFHFHDGJFHFHDGJFHFHDGJFHFHDFJFHFHDFJFHFHDFJFHFHDFJFHEHDFJFHEHDFJFHEHDFJFHEHDFJFHEHJFIFHEHJFIFHEHJFIFHEHJFIFHEGJFIFHEGJFIFHEGJFIFHEGJFIFHEGJFIEHEGJFIEHEGJFIEHEGJFIEHEGJFIEHEGIFIEHEGIFIEHEGIFIEHEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIEIEG","LDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGLDIAFKCHLEJBGKDIA","IFIFHFGHHFFGFHGGGGGFHHGHGGGEHFGGFGGHFGFHGGIGIEGEGGFHFHFHGGGGIFHHGGFFFFHGGGGHGHFHHHGFHFHEGGGIFHGHGGGHFFHFGGGGFFHHHGGHGHFGFGGGGGHFHEHHGIFIGGFFGGHFHFHGGGFIGHHFGGFGEHHGGFHGHFHFHGFHFHEGFGIGHFGGHGGGFHFGGGGFFGHHHGGGHGGEGGGGFIFHEGIGIFHFGFGFFHFHFGHGGFFHHHGFHFGFGHGHGGGHFHFHIFHEGGGFGHGHGHFHGGGFHGGGFGHFGGHHGHGHGGEGHGGFHEHGGFFIGHGHFGFFHGHFGGGGHFGHHHFGFGFGGHHGGFHFHFGHFHFGFGFGHFIGHFGHGGGGGGGGFHFGFGHGHGGFIEGGFHFH","HGHFGGGGHFGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGGGHGHFGGGGGGGGGHGGFGHGHFGGGGHFGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGFGGGHFGGGGGGGGGGGGFGGGHFGGGGGFGGGHGGFGGGGGGGGGHGGFGHGHGGGGGHFGGGHGGGGGGGGGGGGHFGGGHGGGGGGGGFGHGHFGGGGGGGGGHGGFGGGHFGGGGHFGGGHGGGGGGGGGGGGHFGGGGGGGGGGGGFGHGHFGGGGGFGGGHGGFGGGHFGGGGHFGFGHGGFGGGGGGGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGGGHGHFGGGGGGGGGHGGFGHGHFGGGGHFGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGFGGGHFGGGGGGGGGG","IFHFHFGHGGHHGHIGHGHFHIGHGGGGHEHGGFHGGGGGFGGFHFGFGGGHHGGGHGHFHFHGGHFGFGHGIGHIHHHHGGIGHFHEGGFHGHFGIFHGHFGHGGGFFGHGIGHFHIGHGGGGIGHGGFHGHHHHGHIGIGGFGGFGGFFGHGHFHFHGGHFGGGHFHFGFGHHHGHGGHGIFHFGHGHGGGGIHHGHFGGGGFGFFHFGEGGGHHGGGFGHGGFHEGHGGFHGGIGHGHFHHGGGHHGHFHFIIGHFGGGHFHFGFGGGGFGGGHGIFHGGHGGGGGFHGGFIGHHHHGHGGIGHGHFGHHFFGFGHGGFHEGHGGFGFFHEGGHFHHGGGHFGHFHFHFGHFHHGGGIGHGHFHHGHFFEFHEHGGFGGGGGFFGGFHFGEGGGHGG","HGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGGFG"]},"DejaVu Sans":{"em":[4.13618,8.2211,3.12427,1.29595,3.28354,1.27276],"d":["GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IFHIFHDGIEHIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHJFHDFIEGIEGJFHEFHEGIFHJFHDFIEGIEGJFHEFHEGIFHJFHDFIEGIEGJFHEFHEGIFHJEHDFIEGIEGJFHEFHEGIFHJEHDFIEGIEGJFHEFHEGIFHJEHDFIEGIEGJFHEFHEGIFHJ","KCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIAEILDHLCGKCG","IFHHFHFGIFHGFHGGGFHHFFHGGIIGFFGGGHFHGFHEGIGHGFGFGHFHFFHGGGGHGGFHGFHHFGFGGGHFGIFHGGHFFHFGGGHGGFFHHGGHFFGGGGFHGFGFHHGIEGIEGHFHFFHFHGGIFGGGHGFHGFFGGGHGGGGGFHHFGGFHEGHGGFGHGHGGIEFHFGGGHGGFGHGHGGHGGGGGFGHFHGGIGGFGHGGHGGFFHGGGHGGHFGHGGGFGFHHGHEGHFHGGIGGEFHFGIFGGGHGGGGGGHEFHGFGGGFHHGGFGHFHFGGFGGGHFGHFGGGHGIEFGFGHGHFFHGGFHHFGGFGGGHFGFGGGHFGHGGGGGFGGFHFGHGHFFHGHGGHEGHFGGGHGGFGIGHGGGFGHGGFGGFHGGIHGFGGFGHGGF","HFGGGGGGGGHFGHGGGGGGGFGGGGHGGGGHGGGGGGGFGHFGGGGGGGGHFGHFGGGGGGFGHFGHGGGGGGGGGGGGFGGGGHGGGGGGGFGHFGGGGGHGGHFGHFGGGGGGFGHFGHGGGGGGGGGGGGFGGGGHGGGGGGGFGHFGGGGGHGGHFGHFGGGGGGFGHGGHGGGGGGGGGGGGFGGGGHGGGGGGHFGHFGGGGGHGGHFGHFGGGGGGFGHGGHGGGGGGGGGGGGFGGGGGGGGGGGHFGHFGGFGGHFGHFGHGGGGGGGFGHGGGGGGGGGGGGGGGFGHGGGGGGGGGHFGHFGGFGGHFGHFGHGGGGGGGFGHGGGGGGGGGGGGGGGFGHGGGGGGGGGHFGHFGGFGGHFGHFGHGGGGGGGFGGGGGGGGGHGGG","IFGHGGGFGGHHFHHGGFHHGGHFHHFHFGFFGGGGHFHEFGFHGFGHGGFGHGGGGHGFHFGHFGHHFHHHFGHFHGGHHHGFGHEFHFGGGFFGFFGHFGGGHFGGGGHFGIGGFHGFGGGHIFHGGGGHHGGHGHFGHGGGFGHFGFFHFFGGFGGGFGHEGHFGHGHFFHGGHGGHGGFHIFGIFHHGHGGGGGIEGHFHEGGFGGFGIEGFFGFHGGHGFHFFHFHHFGHFHGGHGGGGIHGHFGIFGIGHGGGFFGFGHFGGGGEGHFFHEGHGGFHGFGHFGHFHFGGFGIGGIGHFHGGHGGHIFGFFHFGGGFGGGGFGFGGFHGGGFFHGFHGGHGGFGGFGHGGHGGGGHGGIGGHHGFGGFFHEGIFGFGFFGHGFHFGFGHFHGFGI","HFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGH"]}}};
+// A bool option as apply_options leaves it: a string is "true"/"1"/"yes"/"on".
+function crBool(v, dflt) {
+  if (v == null) return dflt;
+  return typeof v === "string" ? ["true", "1", "yes", "on"].includes(v.trim().toLowerCase()) : Boolean(v);
+}
+// radio_id as the widget's setter takes it: int(), and 1 when that fails.
+function crRadioId(v) {
+  if (typeof v === "string") v = v.trim() === "" ? NaN : Number(v);
+  if (typeof v === "boolean") v = Number(v);
+  return typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : 1;
+}
+// Python's "%.<d>f": the double's exact decimal value, a tie to even.
+function crFixed(x, d) {
+  const exact = Math.abs(x).toFixed(100), dot = exact.indexOf(".");
+  const head = exact.slice(0, dot + 1 + d), rest = exact.slice(dot + 1 + d);
+  let out = Math.abs(x).toFixed(d);
+  if (/^50*$/.test(rest) && /[02468]$/.test(head.replace(".", ""))) out = head.replace(/\.$/, "");
+  return (x < 0 && /[1-9]/.test(out) ? "-" : "") + out;
+}
+// Python's round(): a tie to even (the font cache keys on it).
+function crRound(x) {
+  const f = Math.floor(x), r = x - f;
+  return r > 0.5 || (r === 0.5 && f % 2 !== 0) ? f + 1 : f;
+}
+// QRectF.adjusted, operation for operation.
+function crAdj(r, x1, y1, x2, y2) { return { x: r.x + x1, y: r.y + y1, w: r.w + x2 - x1, h: r.h + y2 - y1 }; }
+function crGeom(o, pv, w, h) {
+  o = o || {}; pv = pv || {};
+  const col = (k) => apColor(o[k] || CR_COLORS[k]);
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const scale = fontScale(o.font_percent);
+  const radio = crRadioId(o.radio_id);
+  const vol = crBool(o.show_volume, false), sq = crBool(o.show_squelch, false);
+  // _font: one fit per rounded box size, mask and scale, as the widget caches it.
+  const cache = new Map();
+  const font = (r, mask, sc) => {
+    const k = `${crRound(r.w)},${crRound(r.h)},${mask},${sc}`;
+    if (!cache.has(k)) cache.set(k, apFitToMask(Math.max(1, r.w * sc), Math.max(1, r.h * 0.8 * sc), mask, family, CR_FONT_METRICS));
+    return cache.get(k);
+  };
+  const text = (s, r, pt, color, bold, center) => {
+    const px = Math.max(1, pt * scale) * 96 / 72, m = apFontMetrics(family, px, CR_FONT_METRICS);
+    return { text: s, rect: r, px, family, color, bold, anchor: center ? "middle" : "start",
+      x: center ? r.x + r.w / 2 : r.x, baseline: r.y + (r.h - (m.ascent + m.descent)) / 2 + m.ascent };
+  };
+  // _layout
+  const pad = Math.max(2, Math.min(w, h) * 0.03);
+  const levelH = vol || sq ? h * 0.16 : 0;
+  const body = { x: pad, y: pad, w: w - 2 * pad, h: h - 2 * pad - levelH };
+  const keyW = body.w * 0.22;
+  const left = { x: body.x, y: body.y, w: body.w - keyW - pad, h: body.h };
+  const swap = { x: left.x + left.w + pad, y: body.y + body.h * 0.25, w: keyW, h: body.h * 0.5 };
+  const rh = left.h / 2;
+  const rows = [0, 1].map((i) => {
+    const top = left.y + i * rh;
+    const label = { x: left.x, y: top, w: left.w, h: rh * 0.24 };
+    const freq = { x: left.x, y: label.y + label.h, w: left.w, h: rh * 0.50 };
+    const name = { x: left.x, y: freq.y + freq.h, w: left.w, h: rh * 0.22 };
+    return { label, freq, name };
+  });
+  const level = { x: pad, y: h - pad - levelH, w: w - 2 * pad, h: levelH };
+  const freqText = (v) => { const n = Number(v); return Number.isFinite(n) ? crFixed(n, 3).padStart(7, "0") : "XXX.XXX"; };
+  const lampLook = (on) => on ? "on" : "off";
+  const lamps = [[["TX", lampLook(crBool(pv.tx, false))], ["RX", lampLook(crBool(pv.rx, false))]],
+    [["RX", lampLook(crBool(pv.standby_rx, false))]]];
+  const out = { w, h, bg: col("bg_color"), rows: [], swap: null, levels: [] };
+  ["COM" + radio, "STBY"].forEach((labelText, i) => {
+    const r = rows[i].label, row = { lamps: [] };
+    // _paint_label: the lamps at the right, the label fitted left of them.
+    const lampW = Math.min(r.h * 2, r.w * 0.22), gap = r.h * 0.3;
+    let x = r.x + r.w;
+    for (const [name, look] of [...lamps[i]].reverse()) {
+      x -= lampW;
+      const lr = { x, y: r.y + r.h * 0.08, w: lampW, h: r.h * 0.84 };
+      const radius = lr.h * 0.25, lw = Math.max(1, lr.h * 0.07);
+      const pt = font(crAdj(lr, lr.w * 0.2, 0, -lr.w * 0.2, 0), "TX", 1);
+      row.lamps.unshift({ name, look, radius, lw,
+        rect: look === "on" ? lr : crAdj(lr, lw / 2, lw / 2, -lw / 2, -lw / 2),
+        fill: look === "on" ? col("lamp_color") : null, line: look === "on" ? null : col("lamp_color"),
+        label: text(name, lr, pt, look === "on" ? col("bg_color") : col("lamp_color"), true, true) });
+      x -= gap;
+    }
+    const labelR = { x: r.x, y: r.y, w: Math.max(1, x - r.x), h: r.h };
+    row.label = text(labelText, labelR, font({ x: labelR.x, y: labelR.y, w: Math.min(labelR.w, r.w * 0.4), h: r.h }, "STBY0", 0.9),
+      col("label_color"), true, false);
+    const fr = rows[i].freq;
+    if (i === 0) {
+      row.freq = text(freqText(pv.active), fr, font(fr, "000.000", 0.95), col("active_color"), false, false);
+    } else {
+      // _paint_standby: the readout box, its text centred, the at-rest edit icon.
+      const m = 4.5, box = crAdj(fr, m, m, -m, -m);   // edit_focus.inset_for_marks
+      // draw_readout_panel sets the border's alpha to READOUT_BORDER_ALPHA,
+      // whatever alpha line_color carries.
+      row.box = { rect: box, radius: 0.145 * box.h, stroke: [col("line_color")[0], 0.85], strokeW: Math.max(1, box.h * 0.04) };
+      row.freq = text(freqText(pv.standby), box, font(box, "000.000", 0.85), col("standby_color"), false, true);
+      if (crBool(o.touch_edit, true)) {
+        const ic = editIconGeom({ x: box.x - fr.x, y: box.y - fr.y, w: box.w, h: box.h }, fr.w);
+        row.icon = { ...ic, x: ic.x + fr.x, y: ic.y + fr.y };
+      }
+    }
+    const nm = String((i === 0 ? pv.active_name : pv.standby_name) || "");
+    const nr = rows[i].name;
+    if (nm) row.name = text(nm, nr, font(nr, "XXXXXXXXXXXX", 0.9), col("label_color"), false, false);
+    out.rows.push(row);
+  });
+  // _paint_swap: the flip-flop key and its two arrows.
+  {
+    const r = swap, radius = Math.min(r.w, r.h) * 0.12, lw = Math.max(1, r.h * 0.025);
+    const cx = r.x + r.w / 2, span = r.w * 0.16, top = r.y + r.h * 0.2, bottom = r.y + r.h - r.h * 0.2;
+    const head = Math.min(r.w, r.h) * 0.12;
+    out.swap = { rect: crAdj(r, lw / 2, lw / 2, -lw / 2, -lw / 2), radius, lw, line: col("line_color"),
+      face: col("key_color"), arrowW: Math.max(1.5, r.w * 0.06),
+      arrows: [[cx - span, bottom, top], [cx + span, top, bottom]].map(([ax, y0, y1]) => {
+        const d = y1 > y0 ? head : -head;
+        return [["M", ax, y0], ["L", ax, y1], ["M", ax - head * 0.8, y1 - d], ["L", ax, y1], ["L", ax + head * 0.8, y1 - d]];
+      }) };
+  }
+  // _paint_levels
+  if (level.h > 0) {
+    const shown = vol ? [["volume", "VOL"]] : [];
+    if (sq) shown.push(["squelch", "SQ"]);
+    const cellW = level.w / Math.max(1, shown.length);
+    shown.forEach(([which, name], i) => {
+      const cell = { x: level.x + i * cellW, y: level.y, w: cellW, h: level.h };
+      const lr = { x: cell.x, y: cell.y, w: cell.w * 0.45, h: cell.h };
+      const vr = { x: lr.x + lr.w, y: cell.y, w: cell.w * 0.4, h: cell.h };
+      const n = Number(pv[which]);
+      const ok = pv[which] != null && String(pv[which]).trim() !== "" && Number.isFinite(n);
+      out.levels.push({ which,
+        label: text(name, lr, font(lr, "VOL00", 0.6), col("label_color"), true, false),
+        value: text(ok ? crFixed(n, 0) : "XX", vr, font(vr, "00", 0.8), col(ok ? "active_color" : "warning_color"), false, false) });
+    });
+  }
+  return out;
+}
+function crTextSvg(t) {
+  return `<text x="${t.x}" y="${t.baseline}" text-anchor="${t.anchor}" font-family="${apEsc(t.family)}" font-size="${t.px}"` +
+    `${t.bold ? ' font-weight="bold"' : ""} fill="${apEsc(t.color[0])}" fill-opacity="${t.color[1]}">${apEsc(t.text)}</text>`;
+}
+function crSvg(g) {
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`,
+    `<rect x="0" y="0" width="${g.w}" height="${g.h}" fill="${apEsc(g.bg[0])}" fill-opacity="${g.bg[1]}"/>`];
+  g.rows.forEach((row, i) => {
+    out.push(`<g class="cr-row" data-row="${i ? "standby" : "active"}">`);
+    for (const l of row.lamps) {
+      out.push(`<g class="cr-lamp" data-lamp="${l.name}" data-state="${l.look}">`,
+        l.fill ? apRectSvg(l.rect, l.radius, `fill="${apEsc(l.fill[0])}" fill-opacity="${l.fill[1]}"`)
+          : apRectSvg(l.rect, l.radius, `fill="none" stroke="${apEsc(l.line[0])}" stroke-opacity="${l.line[1]}" stroke-width="${l.lw}"`),
+        crTextSvg(l.label), "</g>");
+    }
+    out.push(crTextSvg(row.label));
+    if (row.box) {
+      const b = row.box;
+      out.push(apRectSvg(b.rect, b.radius, `fill="#000000" stroke="${apEsc(b.stroke[0])}" stroke-opacity="${b.stroke[1]}" stroke-width="${b.strokeW}"`));
+    }
+    out.push(crTextSvg(row.freq));
+    if (row.icon) out.push(editIconSvg(row.icon));
+    if (row.name) out.push(crTextSvg(row.name));
+    out.push("</g>");
+  });
+  const s = g.swap;
+  out.push(`<g class="cr-swap">`,
+    apRectSvg(s.rect, s.radius, `fill="${apEsc(s.face[0])}" fill-opacity="${s.face[1]}" stroke="${apEsc(s.line[0])}" stroke-opacity="${s.line[1]}" stroke-width="${s.lw}"`));
+  for (const a of s.arrows) {
+    out.push(`<path d="${a.map(([c, x, y]) => `${c} ${x} ${y}`).join(" ")}" fill="none" stroke="${apEsc(s.line[0])}"` +
+      ` stroke-opacity="${s.line[1]}" stroke-width="${s.arrowW}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+  out.push("</g>");
+  for (const l of g.levels) out.push(`<g class="cr-level" data-level="${l.which}">`, crTextSvg(l.label), crTextSvg(l.value), "</g>");
+  out.push("</svg>");
+  return out.join("\n");
+}
+function buildComRadio(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(crSvg(crGeom(inst.options || {}, meta.preview || {}, w, h)));
 }
 
 // --- the autopilot mode annunciator twin (AER-6286) --------------------------
