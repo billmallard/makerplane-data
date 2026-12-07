@@ -1,0 +1,39 @@
+# Layout advisory, written by the configurator when this layout was saved.
+# It advises; it does not block. Rules: makerplane-data configurator/public/layout_advisory.js
+#  - NOTE: This panel has no CAS window or CAS marker. Failures reach you only through each
+#    instrument's own flags, and a fuel sender that never reports has no cue at all: its bar
+#    just reads low. If fix-gateway runs crew alerting anyway, pyEfis shows CAS NOT SHOWN.
+main:
+  screenWidth: 1280
+  screenHeight: 800
+  defaultScreen: PFD
+screens:
+  PFD:
+    module: pyefis.screens.screenbuilder
+    title: PFD
+    layout:
+      rows: 110
+      columns: 200
+    instruments:
+      - type: atitude_indicator
+        row: 0
+        column: 0
+        span:
+          rows: 70
+          columns: 120
+      - type: com_radio
+        row: 0
+        column: 125
+        span:
+          rows: 38
+          columns: 70
+      - type: com_radio
+        row: 40
+        column: 125
+        span:
+          rows: 38
+          columns: 70
+        options:
+          radio_id: 2
+          show_volume: true
+
