@@ -110,7 +110,10 @@ Select an instrument to edit it in the inspector on the right:
   itself (see [[Configurator Internals]]). A checkbox or list put back to what
   it showed when the panel opened restores the option as it was, so an option
   that was unset stays unset rather than becoming an explicit copy of the
-  default.
+  default. On the moving map, each layer's range options (`<layer>_max_nm`,
+  such as `airports_max_nm` or `roads_max_nm`) are listed indented under that
+  layer's `layer_<layer>` switch. This changes only the panel order; the
+  saved options are the same.
 
 ### Fuel gauges bound to a tank
 
@@ -277,7 +280,8 @@ text as it was when that version was saved. pyEfis ignores comments.
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
-as numbers. The service does not check the panel itself; the device checks that
+as numbers. The service checks only the description files of any described
+instruments (below), not the panel itself; the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
 
@@ -299,6 +303,15 @@ gauges, the DATA flag, and the text instruments. A tab section draws its active 
 palette picture. An instrument outlined in amber is one pyEfis cannot draw
 off-screen when it generates the editor's pictures, for example synthetic
 vision, which renders with the GPU; treat its preview as an approximation.
+
+The HSI preview is heading-up only, as the device draws it. An HSI option
+`orientation` left in an older panel is dropped on save. The device boots with
+every bearing pointer Off, so the HSI's inspector has **Preview bearing
+pointers as**: `At boot (all Off)`, `On, ADF receiving`, `On, ADF no station`,
+`On, ADF in ANT` and `On, ADF switched OFF`. It changes the canvas only and is
+not saved. Which receiver each pointer follows is the HSI's
+`bearing1_source` (`vor1` or `adf1`) and `bearing2_source` (`vor2` or `adf1`)
+option.
 
 **Add instrument file...** in the palette loads a described instrument, a
 `makerplane.instrument/1` file. It is checked against pyEfis's rules and

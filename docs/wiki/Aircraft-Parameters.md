@@ -137,6 +137,22 @@ The address goes to every paired display of the aircraft with its next
 `preferences.yaml.custom`. FIX-Gateway's stratux connection uses it when its
 own `ownship_address` setting is blank; see [[Pairing and Config Delivery]].
 
+### Intercom
+
+The **Intercom** card sets the audio panel's **Headset stations**, 1 to 8.
+Station 1 is the pilot and station 2 the copilot; the rest are passengers.
+**Audio mixer** is `None yet (no audio hardware)` (`none`), `ICOM1 audio
+panel` (`icom1`) or `X-Plane (sim bench)` (`xplane`). A new section starts at
+4 stations and `none`. **No intercom section**, the default, leaves the
+aircraft's audio unmanaged. Volumes, alert levels and squelch are set from
+the audio panel in flight, not here
+([`configurator/public/intercom.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/intercom.js)).
+
+With its next `pyefis-data config-pull --maintenance`, each paired display
+turns on FIX-Gateway's `audio` plugin with that mixer and sets its headset
+station count. Removing the section turns the plugin off again; see
+[[Pairing and Config Delivery]].
+
 ## Checks
 
 The form marks problems as you type. Errors show as `Fix before saving: …` and
@@ -153,6 +169,8 @@ Saving checks the whole profile again on the server:
   `hPa`.
 - **Values:** every value is a number.
 - **Ownship:** the rules above.
+- **Intercom:** stations a whole number from 1 to 8, and the mixer one of
+  `none`, `icom1` or `xplane`.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
@@ -212,11 +230,15 @@ FIX-Gateway does not stay up. A key the aircraft's database does not have is
 refused, by line, and nothing is installed. Fuel tanks are the exception:
 when the file names a tank slot above FIX-Gateway's tank count (`FUELQ5` on
 the stock three tanks, say), the install first raises the count to match. It
-never lowers it. See [[Pairing and Config Delivery]].
+never lowers it. When the profile has cylinder bands, FIX-Gateway's cylinder
+count is set to the profile's cylinders per engine, up or down, so the engine
+screens draw one bar per cylinder; an older FIX-Gateway only has it raised,
+and the pull says so. See [[Pairing and Config Delivery]].
 
-Three more things ride the same pull outside the file: the **altimeter
-setting unit**, which every screen starts in; the **ownship address**; and
-the **label and slot of each tank** a panel gauge is bound to. See
+Four more things ride the same pull outside the file: the **altimeter
+setting unit**, which every screen starts in; the **ownship address**; the
+**intercom**; and the **label and slot of each tank** a panel gauge is bound
+to. See
 [[Pairing and Config Delivery]].
 
 ## Further reading

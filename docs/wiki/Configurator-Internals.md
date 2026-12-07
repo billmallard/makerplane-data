@@ -31,7 +31,7 @@ the Workers Web Crypto API.
 |---|---|
 | D1 (SQLite) | Users and their sign-in identities, projects, devices, panel versions, aircraft profile versions ([`configurator/migrations/`](https://github.com/billmallard/makerplane-data/tree/dev/configurator/migrations)) |
 | KV | Short-lived state: Google sign-in state (10 minutes), email sign-in links (15 minutes), pairing codes (15 minutes) |
-| R2 | Each saved panel, as `configs/<user>/<device>/v<n>.yaml`, and the editor assets under `assets/editor/` |
+| R2 | Each saved panel, as `configs/<user>/<device>/v<n>.yaml`, the description files of its described instruments beside it as `v<n>.instruments.json`, and the editor assets under `assets/editor/` |
 
 Every account query is scoped to the signed-in user: projects by owner, and
 devices, panels and profiles through the project they belong to
@@ -71,7 +71,8 @@ All `/api/*` routes need a session and answer `401` without one.
 | `POST /api/projects/:id/devices` | Add a device (`{name}`) |
 | `PATCH /api/devices/:id` | Set a device's display roles: `{aural: true\|false\|null, node_id: 1-5\|null}`, null meaning automatic. A node another device in the project has set gets `409` |
 | `DELETE /api/devices/:id` | Delete a device |
-| `GET`, `PUT /api/devices/:id/config` | The newest saved panel; save a new version (`{yaml}`) |
+| `GET`, `PUT /api/devices/:id/config` | The newest saved panel; save a new version (`{yaml, instruments}`). `instruments` maps each described (`user.*`) type the panel uses to its description file; each is checked again, and a missing or refused file gets `422` with the rule it breaks |
+| `GET /api/devices/:id/instruments` | The description files saved with the newest panel, `{instruments: {<type>: <file>}}` |
 | `GET /api/devices/:id/config/served` | The newest saved panel exactly as the device's next pull receives it, with its ETag (**Download YAML**) |
 | `GET /api/devices/:id/preferences` | The `preferences` and `fixgw` blocks the device would be sent |
 | `POST /api/devices/:id/pair` | Start pairing: `{claim_code, expires_in}` |

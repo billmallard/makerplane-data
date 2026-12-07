@@ -58,12 +58,12 @@ These kinds are in the live catalog
 - **Sizes** run from a few MB for the FAA packs to several GB for each terrain
   region and for water. The catalog on the website lists each one.
 
-These kinds are defined but not published:
+These kinds are defined but not published, or not yet installed on the device:
 
 | Kind | State |
 |---|---|
 | `cifp` | Deferred. The raw CIFP indexer is GPL-licensed and these tools are permissively licensed. The `procedures` pack is built from the same FAA file instead. |
-| `airspace` | `airspace-conus` (FAA CIFP Class B/C/D and special-use airspace) is approved for publishing (AER-4495): the nightly run publishes the first cycle that clears the gate, after this change reaches `main`. pyEfis has no airspace reader yet, so no device draws it. |
+| `airspace` | `airspace-conus` (FAA CIFP Class B/C/D and special-use airspace). The daily build builds it every AIRAC cycle and publishes each cycle that clears the publish gate. The updater does not install the kind yet, and pyEfis has no airspace reader, so no device draws it. |
 | `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
 | `rivers` | Reserved. There is no builder. |
 | `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. `packtool make-gnss` builds it by hand. `build-pack --upload` refuses the kind, because the publish gate has no checks for it yet. The updater tracks it by default and installs it once one is published. |
