@@ -30,10 +30,37 @@ zipfile DEFLATE loop, so per-core speed decides a pack, and build01 is about
 2.2x the QNAP per pack. The region packs are independent, so step 3 builds
 `PACK_JOBS` of them at once (default: one per core, bounded by the scratch
 space under `PACK_OUT`). The speeds in the table above are from before that
-(serial packs). Use the QNAP only when build01 is down. The two produce the
+(serial packs); the parallel timings are below. Use the QNAP only when build01
+is down. The two produce the
 same packs: a us-central rebuild on build01 matched the QNAP's staged pack in
 every one of its 4,044 members except `pack_meta.json`'s zip timestamp (the
 build time; its content matched).
+
+### Parallel region packs on build01 (TERRPAR1, 2026-12-06)
+
+A full stage run (`STAGE_ONLY=1`, edition 2024edr5 against 2024edr4) on
+build01, timed against a serial stage of the same edition, tile tree and masks
+the same day (AER-7410). `PACK_JOBS=0`, which on 6 vCPU and 8 regions means 6
+builds at once; image built from `dev` at `9804432`. AER-7456 has the details.
+
+| Span | Serial | Parallel |
+|---|---|---|
+| Region packs + mosaic (`[3/5]` start to mosaic done) | 262 min | 161.5 min (1.62x) |
+| Region pack builds only | interleaved | 100 min |
+| Stage checks after the builds (wmask-diff + report per pack) | interleaved | 61 min |
+| Mosaic pack | | under 1 min |
+| Whole container (`time`, incl. mips and water masks) | about 297 min | 189.5 min |
+
+The parallel packs matched the serial ones in byte size, member set, and every
+member's CRC and size, for all 9 packs; only zip timestamps differed. The stage
+reports matched apart from pack hash and path.
+
+What this measures and what it does not: a stage run uploads and signs
+nothing, so the publish-mode tail (the gate and one R2 upload + manifest write
+per pack, serial by design) is not in these numbers. In publish mode each pack
+is gated and uploaded as it finishes, so most of that tail overlaps the
+remaining builds. The next serial step in a stage run is the stage checks,
+which fetch each previous edition over the network.
 
 ### The mount (build01)
 
