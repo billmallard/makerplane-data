@@ -11,7 +11,7 @@ the pack header, the catalog, and the signature.
 A pack is one of two containers:
 
 - **SQLite** for every database kind: `navdata`, `navaids`, `obstacles`,
-  `procedures`, `airports`, `water`, `highways`.
+  `procedures`, `airports`, `water`, `highways`, `airspace`.
 - **Zip** for `terrain`: `<N|S>NN/<name>.hgt` elevation tiles, with reduced
   `.mip/` levels and a `.wmask` water mask beside each tile
   ([`packtools/make_terrain.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_terrain.py)).

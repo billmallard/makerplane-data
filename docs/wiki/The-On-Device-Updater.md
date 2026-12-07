@@ -173,7 +173,8 @@ with values shortened:
 
 `worst` is the highest severity across the packs (`none`, `white`, `amber`).
 `any_attention` is true when any pack is `EXPIRED`, `EXPIRES`, `UPDATE
-AVAILABLE`, `MISSING`, or the catalog was refused. When the catalog cannot be
+AVAILABLE`, `MISSING`, or the catalog was refused or failed its signature
+(`unverified` then holds the error and the cached catalog's date). When the catalog cannot be
 read at all, `status --json` prints `{"ok": false, "error": "...", "packs":
 []}`. `panel_change` is described below.
 

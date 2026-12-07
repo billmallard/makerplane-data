@@ -77,11 +77,14 @@ active aircraft profile and its devices
       Pressure: inHg      # or hPa
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  or the profile holds any parameter value:
+  the profile holds any parameter value, or it has an Intercom section:
 
   ```yaml
   fixgw:
     ownship_address: "AB4549"   # always quoted, six upper-case hex digits
+    intercom:
+      stations: 4                # headset stations, 1 to 8
+      mixer: none                # none, icom1 or xplane
     aircraft_ini_sha256: "8f2bc3d6..."
     aircraft_ini: |
       # aircraft.ini -- compiled by the pyEfis configurator ...
@@ -101,11 +104,14 @@ active aircraft profile and its devices
     nodeID: 2
     AuralEnabled: false
   ```
+- **An `instrument_descriptions:` block**, when the panel uses a described
+  (`user.*`) instrument: each description file saved with the panel, as
+  `{<type>: {sha256, base64}}`.
 
 A panel that already has its own top-level `preferences:` or `fixgw:` key does
 not get a second one. The ETag is `"v<version>"` when none of these
 applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks, the
-resolved tank bindings and the display roles. So changing the unit, the
+resolved tank bindings, the display roles and the description files. So changing the unit, the
 address, a bound tank's label or slot, any parameter value, or a device's node
 or alert tones is a new config, while a save that changes none of them is not.
 Adding or removing a device can move a sibling's automatic roles, and that
@@ -187,7 +193,9 @@ shipped files are never modified, and every write is atomic.
   raised to that slot first. It is never lowered. The cylinder count (`c`)
   is set to the highest cylinder slot the file names (`CHT1<n>`/`EGT1<n>`),
   up or down, so the EMS screens draw one bar per cylinder; a file naming
-  no cylinder leaves it alone. The file is then run
+  no cylinder leaves it alone. It is lowered only on a fix-gateway that
+  drops a plugin write to a cylinder slot it lacks; on an older one the count
+  is only raised, and the pull says so. The file is then run
   through fix-gateway's own loader, which refuses a key its database lacks
   or a value of the wrong type: either one would stop fix-gateway at
   startup. Then it is installed as `init_data/aircraft.ini` and listed last
@@ -202,7 +210,10 @@ shipped files are never modified, and every write is atomic.
   plugin) and `audio_mixer` (`none`, `icom1` or `xplane`). fix-gateway has
   the per-station audio keys (`AUD1RX` and the rest) only up to `h`.
   `variables.yaml` itself is never edited, because fix-gateway stops
-  updating a shipped file once it has been edited. The lines need a
+  updating a shipped file once it has been edited; an `h:` line an earlier
+  `config-pull` added there is removed. When fix-gateway's `default.yaml`
+  does not list `AUDIO_CONFIG` under `connections:`, the pull warns that the
+  plugin will not load there (the station count still applies). The lines need a
   fix-gateway with the `audio` plugin, which config-pull asks for first.
   They are staged outside maintenance mode, written before the aircraft.ini
   dry run in it, and put back with the file. A profile with no Intercom
@@ -266,11 +277,17 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 | `new config crashed pyEfis on load; rolled back to ...` | 1 |
 
 Before the restart it may also print `aircraft units: ...`,
-`display role: node <n>, plays alert tones` (or `alert tones off`),
-`fix-gateway ownship address: <address>` (or `removed`), what happened to
-`aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel tank
-count to <n> ...`, `aircraft.ini ... is staged ...` or `aircraft.ini not
-installed: ...`), and the result of restarting fix-gateway. In maintenance
+`instrument descriptions: <types>` (or `instrument descriptions not
+installed: ...`), `display role: node <n>, plays alert tones` (or `alert
+tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
+intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations
+(variables: h), mixer <mixer>`, `intercom: removed from the profile; ...`,
+`intercom (...) is staged ...` or `intercom not applied: ...`), what happened
+to `aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel
+tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
+fix-gateway's cylinder count at <n> ...`, `aircraft.ini ... is staged ...` or
+`aircraft.ini not installed: ...`), and the result of restarting
+fix-gateway. In maintenance
 mode the command exits 1 when fix-gateway could not be restarted or did not
 stay up, and, on a pull that found the panel up to date, when the staged
 `aircraft.ini` could not be installed. The new panel stays installed either

@@ -26,7 +26,7 @@ GitHub Actions, or on a workstation.
 
 | Workflow | When | Builds |
 |---|---|---|
-| [`cyclical.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/cyclical.yml) | Daily at 09:20 UTC, or by hand | `airports-conus`, `navaids-conus`, `obstacles-conus`, `procedures-conus` |
+| [`cyclical.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/cyclical.yml) | Daily at 09:20 UTC, or by hand | `airports-conus`, `navaids-conus`, `obstacles-conus`, `procedures-conus`, `airspace-conus` |
 | [`roads.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/roads.yml) | By hand | `highways-conus`, from Geofabrik state extracts. `publish: false` builds and reports without publishing |
 | [`water.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/water.yml) | By hand | Water packs. Small scopes build on the runner; the full `water-na` is a staged publish (below) |
 | On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner. Plates, with `packtool make-plates`, which has no workflow yet |
@@ -116,12 +116,13 @@ and refuses the pack when:
 - the record does not describe the bytes being signed;
 - the `(id, cycle)` is already published. Published editions never change; a
   rebuild needs a new cycle tag;
-- the kind is not yet allowed to publish (`airspace`, `plates`, `rivers`,
-  `cifp` and `gnss`).
+- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp` and
+  `gnss`).
 
 A refused pack's record is kept under `reports/rejected/`, and the pack is not
-published. A hand-started publish of several packs is all or nothing: if one is
-refused, none of them is published.
+published. A `make-plates --upload` of several packs is all or nothing: if one is
+refused, none of them is published. `make-terrain --upload` is the exception: it
+gates and publishes each region pack on its own (below).
 An accepted pack's record goes to `reports/<id>/<cycle>/report.json`, and the
 catalog entry is bound to it with `report_url` and `report_sha256`.
 
@@ -185,6 +186,23 @@ checks against the signed catalog first:
 packtool make-terrain HGT_TREE --edition 2024edr4 --upload
 packtool make-terrain HGT_TREE --edition 2024edr4 --mosaic --upload
 ```
+
+The region packs build in parallel. `-j N` (`--jobs`) sets how many build at
+once. The default, `0`, means one per core, at most one per region, and no
+more than the free space under `--out` holds, counting each build as the size
+of the largest region. The largest region builds first. Pack contents do not
+depend on `-j`.
+
+With `--upload`, each region pack is gated, uploaded and added to the catalog
+on its own as it finishes, one catalog write per pack. A region that fails to
+build, or that the gate refuses, does not stop the others; the run names the
+failed packs at the end and exits 1. A region already published at that
+edition is skipped, so a re-run picks up only what is missing.
+`--rm-uploaded` deletes each pack from `--out` once it is published.
+`--require-wmask` refuses to upload a pack unless every reduced-level tile in
+it has its water mask
+([`packtools/cli.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/cli.py),
+[`packtools/make_terrain.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_terrain.py)).
 
 The GPS almanac and NANU pack is built in two steps. `packtool make-gnss`
 fetches the almanac and NANUs from NAVCEN and writes the JSON document
