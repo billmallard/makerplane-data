@@ -191,7 +191,10 @@ the same steps for a workstation.
 **Which host.** Stage runs and publishes run on **build01** (Proxmox VM 103,
 `10.110.10.40`), which NFS-mounts the NAS tile tree at the QNAP's own path and
 runs the same compose file from `/opt/terrain/cloud`. It builds a pack about
-2.2x faster than the QNAP, and a full publish took 4 h 32 min there. The QNAP's
+2.2x faster than the QNAP, and a full publish took 4 h 32 min there with serial
+packs. With parallel region packs (TERRPAR1) a full stage run took 189.5 min
+against about 297 min serial (`packtools/cloud/README.md`, § Parallel region
+packs on build01). The QNAP's
 Container Station is the fallback. The two hosts must run the same image, each
 keeps its own `.env`, and only one terrain or retro job may run across **both**
 hosts at a time, because the cloud lock does not cross hosts. The mount, the
