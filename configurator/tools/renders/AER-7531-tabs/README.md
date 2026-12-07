@@ -13,6 +13,11 @@ drawn at the wrong aspect and letterboxed small in its box.
   the no-data look (red XXX, dashed stale lamps). Layout is what this compares.
 - `autopilot_tab_before_after.png`, `map_tab_before_after.png`: the same
   panel's Autopilot and Map tabs on `dev` today and with this fix.
+- `live_vs_glass_radio_tab.png`: the definition-of-done pair. Left is the
+  deployed pyefis-dev editor (dev `fffe4ee`, with #324 and #325) drawing the
+  v72 design's Radio tab. Right is the Beelink glass. `editor_live_radio.png`
+  is the editor frame uncropped. It was taken with `EDITOR_ORIGIN` set, so the
+  editor page came from the live site, not this checkout.
 - `beelink_v72_radio_tab.png`: the full 1920 x 1080 glass grab.
   `beelink_v72_managed.yaml`: the screen file config-pull installed for v72,
   which is what the editor captures load.
@@ -29,6 +34,8 @@ Chromium:
 export PW=/path/to/playwright-core CHROME=/path/to/chrome-headless-shell
 SCREEN=tools/renders/AER-7531-tabs/beelink_v72_managed.yaml TAB=Radio \
   node tools/tab_page_bench_capture.mjs radio.png
+# from the deployed editor instead of this checkout:
+EDITOR_ORIGIN=https://pyefis-dev.aerocommons.org SCREEN=... TAB=Radio node tools/tab_page_bench_capture.mjs live.png
 ```
 
 The device sizes come from `tools/tab_child_px_oracle.py`; see
