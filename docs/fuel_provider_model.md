@@ -186,7 +186,7 @@ fix-gateway (`abstract.py:315-327`). Until Phase C delivers `aircraft.ini`, the
 device's bands come from whatever `init_data` the Pi has. Phase C also has to
 keep `t` at or above the highest slot. A `FUELQ5.Max` line with `t: 3` raises
 `KeyError` in the ini loader, and fix-gateway does not start
-(`server.py:271-275`). So the pull tool sets `variables.yaml t` before it
+(`server.py:271-275`). So the pull tool sets fix-gateway's `t` before it
 installs the ini, and it never lowers `t` below a slot still used by a
 served config (row F8).
 

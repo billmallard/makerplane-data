@@ -289,9 +289,17 @@ above:
   config-pull (#302) added to `variables.yaml` is removed. The ini's dry run
   passes the same `variables:` to `database.init`, and the intercom is
   written first. Lowering is safe: only the `audio` plugin writes the
-  per-station keys, and it drops a saved station above `h`. `t` and `c`
-  still edit `variables.yaml` and so freeze it; moving them to the same
-  `variables:` block is a follow-up.
+  per-station keys, and it drops a saved station above `h`.
+- Where `t` and `c` go (AER-7525). On a fixgw with #408's override they go
+  in the same `variables:` block of `preferences.yaml.custom`, as marked
+  lines, and `variables.yaml` is not edited, so fixgw keeps updating it. A
+  `variables.yaml` an earlier config-pull edited, which differs from fixgw's
+  `variables.yaml.dist` only in `t`, `c` and the #302 `h:` line, is handed
+  back: its counts move into the preferences, so fixgw's values do not
+  change, and the shipped copy is written with fixgw's unedited mtime mark.
+  Any other difference is someone's edit and stays. On an older fixgw the
+  counts are edited in `variables.yaml`, as before. Rollback restores
+  `variables.yaml` with its mtime.
 
 This makes the last un-versioned deployed state (fixgw config's
 aircraft numbers) versioned, signed and reproducible.
