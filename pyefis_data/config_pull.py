@@ -75,8 +75,7 @@ fix-gateway has keys only for fuel tanks FUELQ1..FUELQ<t>, ``t`` from its
 ``database/variables.yaml``, and an aircraft.ini naming a higher slot stops
 it at startup. So before the dry run, the install raises ``t`` to the
 highest slot the file names. It never lowers ``t``, so a slot a served
-config uses always exists. The file is edited as text (one number) and
-re-parsed, snapshotted with the others, and put back on rollback.
+config uses always exists. Where the counts are written is below.
 
 **Cylinder count** (CYL3, AER-7230): the same for ``c``, the cylinder count.
 fix-gateway has CHT1<n>/EGT1<n> only for n up to ``c``, and pyEfis's stock
@@ -89,6 +88,23 @@ lacks rather than raising (``database.plugin_write``, fix-gateway #382), so
 the device's own fix-gateway is asked first; on an older one ``c`` is only
 raised, and the pull says so. A file naming no cylinder slot leaves ``c``
 alone.
+
+**Where the counts go** (AER-7525): fix-gateway stops updating a shipped
+config file once it is edited (its mtime is the mark) and ships each later
+version beside it as ``.dist``, so a count written into
+``database/variables.yaml`` freezes the whole file. On a fix-gateway that
+applies a ``variables:`` block in its preferences over variables.yaml
+(fix-gateway #408, asked of the device's own fix-gateway first), ``t`` and
+``c`` are set there instead, as marked lines in preferences.yaml.custom
+edited as text and re-parsed, and variables.yaml is not edited. A
+variables.yaml an earlier config-pull edited, which differs from
+fix-gateway's ``variables.yaml.dist`` only in ``t``, ``c`` and the AUD3
+``h:`` line, is handed back: the counts it held move into the preferences,
+so fix-gateway's values do not change, and the shipped copy is written with
+fix-gateway's unedited mark. Any other difference is someone's edit and is
+left alone. On an older fix-gateway the number on the one line in
+variables.yaml is edited, as before. Every file is snapshotted with the
+others (variables.yaml with its mtime) and put back on rollback.
 
 **Headset stations** (AUD3, makerplane-data#294): the ``fixgw:`` block may
 carry ``intercom: {stations, mixer}``, the profile's intercom section.
@@ -196,6 +212,17 @@ _VARS_REL = "database/variables.yaml"
 _VARS_BACKUP = "fixgw/variables.yaml"
 # ``c`` is the cylinder count the same way (CYL3): CHT<e><n>/EGT<e><n> exist
 # for n in 1..c, and config-pull sets it to exactly the highest n named.
+# On a fix-gateway with the ``variables:`` override (#408) both are set in
+# preferences.yaml.custom, marked, and variables.yaml is left as shipped
+# (AER-7525).
+_COUNT_KEYS = ("t", "c")
+_COUNT_MARK = "# aircraft.ini: set by pyefis-data config-pull from the aircraft profile"
+# fix-gateway's mark for a shipped config file it may still replace
+# (server.py create_config_dir): that mtime. A file with any other mtime is
+# edited; fix-gateway leaves it alone and writes the shipped copy beside it
+# as <name>.dist, with the mark.
+_FIXGW_UNEDITED = 350039106.789
+_VARS_DIST_REL = _VARS_REL + ".dist"
 _INI_TANK = re.compile(r"FUELQ(\d+)(\.[A-Za-z0-9]+)? =")
 _INI_CYL = re.compile(r"(?:CHT|EGT)[1-9](\d+)(\.[A-Za-z0-9]+)? =")
 # ``h`` is the headset station count (AUD3): AUD1RX..AUD<h>RX and the other
@@ -617,9 +644,10 @@ def snapshot(cd: Path | None = None, fcd: Path | None = None) -> None:
 def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
     """Add the fix-gateway files config-pull writes (preferences.yaml.custom,
     init_data/aircraft.ini, default.yaml, database/variables.yaml) to the
-    snapshot: each one's text, or an ``absent`` marker when there is none, so
-    rollback can remove a file the failed install created. Nothing when
-    fix-gateway has no config dir here."""
+    snapshot: each one's text (and mtime, which fix-gateway reads as its
+    edited mark), or an ``absent`` marker when there is none, so rollback
+    can remove a file the failed install created. Nothing when fix-gateway
+    has no config dir here."""
     if fcd is None or not fcd.is_dir():
         return
     for rel, saved in ((_FIXGW_CUSTOM, _FIXGW_BACKUP), (_INI_REL, _INI_BACKUP),
@@ -629,6 +657,8 @@ def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.exists():
             dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            st = src.stat()                   # fix-gateway's edited mark
+            os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
         else:
             (bk / (saved + ".absent")).write_text("", encoding="utf-8")
 
@@ -1214,6 +1244,153 @@ def _cylinders_to_set(have: int | None, cyls: int) -> int:
     return cyls
 
 
+_OVERRIDES_PROBE = ("import sys, inspect\nfrom fixgw import database\n"
+                    "sys.exit(0 if 'overrides' in inspect.signature(database.init).parameters "
+                    "else 1)\n")
+
+
+def fixgw_takes_overrides() -> bool:
+    """True when this device's fix-gateway applies a ``variables:`` block in
+    its preferences over database/variables.yaml (fix-gateway #408), so a
+    count can be set without editing the shipped file. False when it does
+    not, or when that cannot be found out here. Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return False
+    try:
+        out = subprocess.run([py[0], "-c", _OVERRIDES_PROBE], cwd=py[1],
+                             capture_output=True, text=True, timeout=60)
+    except Exception:
+        return False
+    return out.returncode == 0
+
+
+def _prefs_var(fcd: Path, key: str) -> int | None:
+    """``variables: <key>`` as fix-gateway's preferences set it
+    (preferences.yaml.custom over preferences.yaml), or None."""
+    import yaml
+    v = None
+    for rel in ("preferences.yaml", _FIXGW_CUSTOM):
+        try:
+            doc = yaml.safe_load(_read_text(fcd / rel) or "")
+        except Exception:
+            continue
+        var = doc.get("variables") if isinstance(doc, dict) else None
+        if isinstance(var, dict) and key in var:
+            v = var[key]
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _var_now(fcd: Path, vars_text: str | None, key: str) -> int | None:
+    """The count fix-gateway uses for ``key``: the preferences' override
+    when there is one, else variables.yaml's."""
+    v = _prefs_var(fcd, key)
+    return v if v is not None else _vars_int(vars_text, key)
+
+
+def _restorable_vars(fcd: Path) -> str | None:
+    """The shipped variables.yaml (fix-gateway's variables.yaml.dist) when
+    the device's copy is marked edited but differs from it only in the
+    counts config-pull sets (``t``, ``c``) and the ``h:`` line an earlier
+    config-pull added, so it can be handed back to fix-gateway's updater;
+    None otherwise. Any other difference is someone's edit, and stays."""
+    cur, dist = _read_text(fcd / _VARS_REL), _read_text(fcd / _VARS_DIST_REL)
+    if cur is None or dist is None:
+        return None
+    if cur == dist:
+        try:
+            edited = os.path.getmtime(fcd / _VARS_REL) != _FIXGW_UNEDITED
+        except OSError:
+            return None
+        return dist if edited else None
+    x = _drop_stale_h(cur)
+    for k in _COUNT_KEYS:
+        want = _vars_int(dist, k)
+        if want is not None and x is not None:
+            x = _set_var(x, k, want)
+    return dist if x == dist else None
+
+
+def _set_counts(text: str, doc: dict, counts: dict) -> str | None:
+    """preferences.yaml.custom ``text`` with ``variables:`` holding
+    ``counts``, marked, every other line kept; None when the result would
+    not re-parse to exactly that."""
+    import yaml
+    var = doc.get("variables", {})
+    if not isinstance(var, dict):
+        return None
+    want = dict(doc, variables=dict(var, **counts))
+    new = text
+    for k, n in counts.items():
+        if var.get(k) != n and new is not None:
+            new = _text_set_child(new, "variables", k, str(n), mark=_COUNT_MARK)
+    if new is None:
+        return None
+    try:
+        ok = (yaml.safe_load(new) or {}) == want
+    except Exception:
+        ok = False
+    return new if ok else None
+
+
+def _kept_counts(fcd: Path, old_vars: str | None, restore: str) -> dict:
+    """The counts an edited variables.yaml (``old_vars``) sets differently
+    from the shipped ``restore`` and the preferences do not override: they
+    move into the preferences, so handing the shipped file back changes
+    nothing fix-gateway uses."""
+    kept = {}
+    for k in _COUNT_KEYS:
+        mine = _vars_int(old_vars, k)
+        if _prefs_var(fcd, k) is None and mine is not None and mine != _vars_int(restore, k):
+            kept[k] = mine
+    return kept
+
+
+def variables_to_hand_back(fcd: Path | None = None) -> bool:
+    """True when fix-gateway's variables.yaml is an edited copy config-pull
+    can hand back (see _restorable_vars). Reads files only. Never raises."""
+    fcd = fcd or fixgw_config_dir()
+    return fcd is not None and _restorable_vars(fcd) is not None
+
+
+def hand_back_variables(fcd: Path | None = None) -> dict:
+    """Hand an edited variables.yaml back to fix-gateway's updater, on a pull
+    that installs no aircraft.ini (maintenance mode only -- the caller
+    decides that, and snapshots first): the counts it held move into
+    preferences.yaml.custom, then the shipped copy is written with
+    fix-gateway's unedited mark. ``{"changed": bool}``, plus ``counts`` (the
+    ones kept) or a ``skipped`` reason. Nothing on a fix-gateway without
+    the ``variables:`` override."""
+    fcd = fcd or fixgw_config_dir()
+    restore = _restorable_vars(fcd) if fcd is not None else None
+    if restore is None:
+        return {"changed": False}
+    if not fixgw_takes_overrides():
+        return {"changed": False, "skipped": "this device's fix-gateway has no variables: "
+                                             "override (fix-gateway #408)"}
+    vars_path, custom_path = fcd / _VARS_REL, fcd / _FIXGW_CUSTOM
+    counts = _kept_counts(fcd, _read_text(vars_path), restore)
+    if counts:
+        cur = _custom_doc(fcd)
+        new_custom = _set_counts(cur[0], cur[1], counts) if cur is not None else None
+        if new_custom is None:
+            return {"changed": False, "skipped": f"could not set the counts in {custom_path} "
+                                                 "safely"}
+        if new_custom != cur[0]:
+            _durable_write(custom_path, new_custom)
+    _write_vars(vars_path, restore, _FIXGW_UNEDITED)
+    return {"changed": True, "counts": counts}
+
+
+def _write_vars(path: Path, text: str, mtime: float | None) -> None:
+    """Write variables.yaml, then give it ``mtime`` (None: now). fix-gateway
+    reads its mtime as the edited mark."""
+    _durable_write(path, text)
+    if mtime is not None:
+        os.utime(path, (mtime, mtime))
+
+
 def _stage_ini(cd: Path, fcd: Path, text: str) -> None:
     _durable_write(fcd / _INI_PENDING_REL, text)
     _update_record(cd, "fixgw_aircraft_ini_pending", _ini_sha(text))
@@ -1256,12 +1433,13 @@ def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) ->
     need = _ini_tanks(served)
     cyls = _ini_cylinders(served)
     vars_text = _read_text(fcd / _VARS_REL)
-    tanks_ok = not need or (_vars_tanks(vars_text) or 0) >= need
-    have_c = _vars_int(vars_text, "c")
+    tanks_ok = not need or (_var_now(fcd, vars_text, "t") or 0) >= need
+    have_c = _var_now(fcd, vars_text, "c")
     if (_read_text(fcd / _INI_REL) == served and main is not None
             and _enrol_ini(main) == main and tanks_ok
             and (not cyls or have_c == cyls or (
-                have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))):
+                have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))
+            and (_restorable_vars(fcd) is None or not fixgw_takes_overrides())):
         _drop_pending(cd, fcd)
         return {"state": "unchanged", "changed": False, "sha256": sha}
     _stage_ini(cd, fcd, served)
@@ -1277,10 +1455,13 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     cylinder count was set. The staged file is checked against its recorded
     hash; fix-gateway's ``t`` is raised to the highest FUELQ slot it names
     (never lowered) and its ``c`` set to the highest CHT/EGT cylinder slot
-    (raised, or lowered when fix-gateway can take it); it is dry-run through fix-gateway's loader, which so
-    sees the edited counts; then written in place and listed in default.yaml,
+    (raised, or lowered when fix-gateway can take it), as overrides in
+    preferences.yaml.custom where fix-gateway reads them (an edited
+    variables.yaml is handed back, ``variables_restored``) or else in
+    variables.yaml; it is dry-run through fix-gateway's loader, which so
+    sees the new counts; then written in place and listed in default.yaml,
     in that order (a default.yaml naming a missing file stops fix-gateway).
-    The edited counts alone load with the old files, and are put back when
+    The new counts alone load with the old files, and are put back when
     the install goes no further. A file fix-gateway would refuse is dropped;
     one that could not be checked stays staged."""
     cd = cd or config_dir()
@@ -1290,32 +1471,73 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
         return {"state": None, "changed": False}
     staged = fcd / _INI_PENDING_REL
     vars_path = fcd / _VARS_REL
+    custom_path = fcd / _FIXGW_CUSTOM
     old_vars = _read_text(vars_path)
+    old_custom = _read_text(custom_path)
+    try:
+        old_mtime = os.path.getmtime(vars_path)
+    except OSError:
+        old_mtime = None
     text = staged.read_text("utf-8")
     need = _ini_tanks(text)
     cyls = _ini_cylinders(text)
-    new_vars = old_vars
-    if need:
-        new_vars = _raise_tanks(old_vars, need) if old_vars is not None else None
-        if new_vars is None:
-            return {"state": "pending", "changed": False, "sha256": sha,
-                    "skipped": f"aircraft.ini names fuel tank {need}; could not set "
-                               f"t: {need} in {vars_path} safely"}
-    tanks_vars = new_vars
-    want_c = cyls
-    if cyls:
-        want_c = _cylinders_to_set(_vars_int(new_vars, "c"), cyls)
-        new_vars = _set_var(new_vars, "c", want_c) if new_vars is not None else None
-        if new_vars is None:
-            return {"state": "pending", "changed": False, "sha256": sha,
-                    "skipped": f"aircraft.ini names cylinder {cyls}; could not set "
-                               f"c: {cyls} in {vars_path} safely"}
-    if new_vars != old_vars:
-        _durable_write(vars_path, new_vars)
+    t_was, c_was = _var_now(fcd, old_vars, "t"), _var_now(fcd, old_vars, "c")
+    new_vars, new_custom, want_c = old_vars, old_custom, cyls
+    keep = lambda why: {"state": "pending", "changed": False, "sha256": sha, "skipped": why}
+    restore = _restorable_vars(fcd)
+    if (need or cyls or restore is not None) and fixgw_takes_overrides():
+        counts = {}
+        if restore is not None:
+            counts = _kept_counts(fcd, old_vars, restore)
+            new_vars = restore
+        if need and t_was is None:
+            return keep(f"aircraft.ini names fuel tank {need}; fix-gateway sets no t "
+                        f"in {vars_path} to raise")
+        if need and need > t_was:
+            counts["t"] = need
+        if cyls and c_was is None:
+            return keep(f"aircraft.ini names cylinder {cyls}; fix-gateway sets no c "
+                        f"in {vars_path} to set")
+        if cyls:
+            want_c = _cylinders_to_set(c_was, cyls)
+            if want_c != c_was:
+                counts["c"] = want_c
+        if counts:
+            cur = _custom_doc(fcd)
+            new_custom = _set_counts(cur[0], cur[1], counts) if cur is not None else None
+            if new_custom is None:
+                return keep(f"aircraft.ini needs {', '.join(f'{k}: {n}' for k, n in counts.items())}; "
+                            f"could not set that in {custom_path} safely")
+    else:
+        # A fix-gateway without the override: the counts go in variables.yaml,
+        # which fix-gateway then no longer updates.
+        restore = None
+        if need:
+            new_vars = _raise_tanks(old_vars, need) if old_vars is not None else None
+            if new_vars is None:
+                return keep(f"aircraft.ini names fuel tank {need}; could not set "
+                            f"t: {need} in {vars_path} safely")
+        if cyls:
+            want_c = _cylinders_to_set(_vars_int(new_vars, "c"), cyls)
+            new_vars = _set_var(new_vars, "c", want_c) if new_vars is not None else None
+            if new_vars is None:
+                return keep(f"aircraft.ini names cylinder {cyls}; could not set "
+                            f"c: {cyls} in {vars_path} safely")
+    vars_written = new_vars != old_vars or restore is not None
+    if new_custom != old_custom:
+        _durable_write(custom_path, new_custom)
+    if vars_written:
+        _write_vars(vars_path, new_vars, _FIXGW_UNEDITED if restore is not None else None)
+    t_now, c_now = _var_now(fcd, new_vars, "t"), _var_now(fcd, new_vars, "c")
 
     def stopped(res: dict) -> dict:
-        if new_vars != old_vars:
-            _durable_write(vars_path, old_vars)
+        if new_custom != old_custom:
+            if old_custom is None:
+                custom_path.unlink(missing_ok=True)
+            else:
+                _durable_write(custom_path, old_custom)
+        if vars_written:
+            _write_vars(vars_path, old_vars, old_mtime)
         return res
 
     ok, why = validate_ini(fcd, staged)
@@ -1334,12 +1556,14 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
         _durable_write(fcd / _FIXGW_MAIN, new_main)
     _drop_pending(cd, fcd)
     res = {"state": "installed", "changed": True, "sha256": sha}
-    if tanks_vars != old_vars:
+    if t_now != t_was:
         res["tanks"] = need
-    if new_vars != tanks_vars:
+    if c_now != c_was:
         res["cylinders"] = want_c
     if want_c != cyls:
         res["cylinders_kept"] = {"c": want_c, "profile": cyls}
+    if restore is not None:
+        res["variables_restored"] = True
     return res
 
 
@@ -1426,13 +1650,14 @@ def _text_drop_top(text: str, key: str) -> str | None:
     return "".join(lines)
 
 
-def _text_set_child(text: str, section: str, key: str, value: str) -> str | None:
+def _text_set_child(text: str, section: str, key: str, value: str,
+                    mark: str = _IC_MARK) -> str | None:
     """``text`` with ``section: {key: value}`` set (YAML text), marked,
     keeping every sibling line. The section is added when absent; a flow
     form is refused (None)."""
     lines = text.splitlines(keepends=True)
     hits = _top_header(lines, section)
-    line_for = lambda indent: f"{indent}{key}: {value}  {_IC_MARK}\n"
+    line_for = lambda indent: f"{indent}{key}: {value}  {mark}\n"
     if len(hits) > 1:
         return None
     if not hits:
@@ -1728,8 +1953,9 @@ def install_config(yaml_text: str, cd: Path | None = None,
     ``maintenance`` (the aircraft is on the ground and a person said so)
     lets a served aircraft.ini and headset station count be installed;
     without it they are only staged. Returns a summary dict (always with
-    ``boot_screen`` + ``screens``, ``intercom`` from _apply_intercom and
-    ``aircraft_ini`` from _apply_aircraft_ini). Raises
+    ``boot_screen`` + ``screens``, ``intercom`` from _apply_intercom,
+    ``aircraft_ini`` from _apply_aircraft_ini and ``variables`` from
+    hand_back_variables). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
     caller can tell the user to re-save.
     """
@@ -1760,6 +1986,9 @@ def install_config(yaml_text: str, cd: Path | None = None,
     # preferences' ``variables:``, and h decides which station keys exist.
     summary["intercom"] = _apply_intercom(cd, fcd, doc.get("fixgw"), maintenance)
     summary["aircraft_ini"] = _apply_aircraft_ini(cd, fcd, doc.get("fixgw"), maintenance)
+    # After it: an install that already handed variables.yaml back leaves nothing.
+    summary["variables"] = (hand_back_variables(fcd) if maintenance and fcd is not None
+                            else {"changed": False})
     summary["config_dir"] = str(cd)
     summary["legacy_overlay"] = legacy
     return summary
@@ -2172,6 +2401,9 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
             text = saved.read_text("utf-8")
             if not path.exists() or path.read_text("utf-8") != text:
                 write(path, text)
+                if rel == _VARS_REL:            # and its edited mark with it
+                    st = saved.stat()
+                    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
                 changed = True
         elif (bk / (saved_rel + ".absent")).exists() and path.exists() \
                 and rel not in (_FIXGW_MAIN, _VARS_REL):   # config-pull never creates these

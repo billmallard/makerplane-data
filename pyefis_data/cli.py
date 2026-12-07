@@ -681,11 +681,12 @@ def _report_aircraft_ini(ini: dict) -> None:
         print(f"installed aircraft.ini (sha256 {sha}) in fix-gateway's init_data, "
               f"listed last in default.yaml")
         if ini.get("tanks"):
-            print(f"raised fix-gateway's fuel tank count to {ini['tanks']} "
-                  f"(database/variables.yaml t)")
+            print(f"raised fix-gateway's fuel tank count to {ini['tanks']} (t)")
         if ini.get("cylinders"):
-            print(f"set fix-gateway's cylinder count to {ini['cylinders']} "
-                  f"(database/variables.yaml c)")
+            print(f"set fix-gateway's cylinder count to {ini['cylinders']} (c)")
+        if ini.get("variables_restored"):
+            print("fix-gateway variables.yaml: back to its shipped copy, which fix-gateway "
+                  "updates again (its counts kept in preferences.yaml.custom)")
         kept = ini.get("cylinders_kept")
         if kept:
             print(f"kept fix-gateway's cylinder count at {kept['c']} (the profile has "
@@ -741,12 +742,23 @@ def _restart_fixgw_checked(config_pull) -> bool:
     return False
 
 
+def _report_hand_back(res: dict) -> None:
+    if res.get("changed"):
+        kept = ", ".join(f"{k}: {n}" for k, n in res.get("counts", {}).items())
+        print("fix-gateway variables.yaml: back to its shipped copy, which fix-gateway "
+              "updates again" + (f" ({kept} kept in preferences.yaml.custom)" if kept else ""))
+    elif res.get("skipped"):
+        print(f"fix-gateway variables.yaml: left edited ({res['skipped']})", file=sys.stderr)
+
+
 def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
     """On a pull that changed nothing: install an intercom change and an
-    aircraft.ini an earlier pull staged, if this is maintenance mode. 0
-    unless fix-gateway refused one."""
+    aircraft.ini an earlier pull staged, and hand an edited variables.yaml
+    back to fix-gateway (AER-7525), if this is maintenance mode. 0 unless
+    fix-gateway refused one."""
     staged = config_pull.pending_intercom()
-    if config_pull.pending_ini() is None and staged is None:
+    if config_pull.pending_ini() is None and staged is None \
+            and not (maintenance and config_pull.variables_to_hand_back()):
         return 0
     if not maintenance:
         if staged is not None:
@@ -760,7 +772,9 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
     _report_intercom(ic)
     ini = config_pull.install_pending_ini()
     _report_aircraft_ini(ini)
-    if not (ini.get("changed") or ic.get("changed")):
+    back = config_pull.hand_back_variables()
+    _report_hand_back(back)
+    if not (ini.get("changed") or ic.get("changed") or back.get("changed")):
         return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
     if no_restart:
         print("(skipped fix-gateway restart; --no-restart) restart it to apply its new config")
@@ -873,12 +887,14 @@ def cmd_config_pull(args) -> int:
     _report_intercom(ic)
     ini = summary.get("aircraft_ini") or {}
     _report_aircraft_ini(ini)
+    back = summary.get("variables") or {}
+    _report_hand_back(back)
     if fixgw.get("changed") and not maintenance:
         print("fix-gateway not restarted (not in maintenance mode); the ownship "
               "address applies when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
     fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
-                                 or ic.get("changed"))
+                                 or ic.get("changed") or back.get("changed"))
     n = summary.get("screens", 1)
     if n > 1:
         print(f"installed panel config v{version} -- {n} screens "

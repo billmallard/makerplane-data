@@ -809,3 +809,281 @@ def test_the_drop_check_asks_the_device_fixgw(fake_fixgw):
 def test_no_fixgw_found_means_c_is_not_lowered(monkeypatch):
     monkeypatch.setattr(config_pull, "_fixgw_unit", lambda: None)
     assert config_pull.fixgw_drops_cylinder_writes() is False
+
+
+# ---- AER-7525: on a fix-gateway with the variables: override, the counts ----
+# ---- go in preferences.yaml.custom and variables.yaml stays as shipped -------
+
+_REAL_OVERRIDES_PROBE = config_pull.fixgw_takes_overrides
+
+
+@pytest.fixture(autouse=True)
+def older_fixgw(monkeypatch):
+    """Every test above runs against a fix-gateway without the override
+    (before #408), the path that edits variables.yaml; never ask the host."""
+    monkeypatch.setattr(config_pull, "fixgw_takes_overrides", lambda: False)
+
+
+@pytest.fixture
+def overrides(monkeypatch):
+    monkeypatch.setattr(config_pull, "fixgw_takes_overrides", lambda: True)
+
+
+def _custom_vars(fcd):
+    p = fcd / "preferences.yaml.custom"
+    return (yaml.safe_load(p.read_text()) or {}).get("variables") if p.exists() else None
+
+
+def _edited(fcd, text):
+    """variables.yaml holding ``text``, marked edited (a fresh mtime), with
+    fix-gateway's shipped copy beside it as .dist, marked unedited."""
+    v = fcd / "database" / "variables.yaml"
+    v.write_text(text)
+    d = fcd / "database" / "variables.yaml.dist"
+    d.write_text(_VARS)
+    os_utime = __import__("os").utime
+    os_utime(d, (config_pull._FIXGW_UNEDITED,) * 2)
+
+
+def _mtime(fcd):
+    return __import__("os").path.getmtime(fcd / "database" / "variables.yaml")
+
+
+def test_counts_go_in_preferences_and_variables_stays_shipped(tanks, overrides, drops,
+                                                              monkeypatch):
+    cd, fcd = tanks
+    seen = []
+    monkeypatch.setattr(config_pull, "validate_ini", lambda fcd, staged: seen.append(
+        (_custom_vars(fcd), (fcd / "database" / "variables.yaml").read_text())) or (True, ""))
+    text = _INI5 + _cyl_ini(4)[len(_INI):]
+    s = config_pull.install_config(_served(text), cd=cd, fcd=fcd, maintenance=True)
+    a = s["aircraft_ini"]
+    assert a["state"] == "installed" and a["tanks"] == 5 and a["cylinders"] == 4
+    assert seen == [({"t": 5, "c": 4}, _VARS)]                    # the dry run saw both
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    custom = (fcd / "preferences.yaml.custom").read_text()
+    assert f"  t: 5  {config_pull._COUNT_MARK}\n" in custom
+    assert f"  c: 4  {config_pull._COUNT_MARK}\n" in custom
+    again = config_pull.install_config(_served(text), cd=cd, fcd=fcd, maintenance=True)
+    assert again["aircraft_ini"]["state"] == "unchanged"
+
+
+def test_an_override_keeps_the_builders_lines(tanks, overrides, valid):
+    cd, fcd = tanks
+    mine = "# mine\nenabled:\n  CAS: true\nvariables:\n  s: 62  # my buttons\n"
+    (fcd / "preferences.yaml.custom").write_text(mine)
+    config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    custom = (fcd / "preferences.yaml.custom").read_text()
+    assert custom.startswith(mine)
+    assert yaml.safe_load(custom) == {"enabled": {"CAS": True},
+                                      "variables": {"s": 62, "c": 9}}
+
+
+def test_override_t_is_never_lowered(tanks, overrides, valid):
+    cd, fcd = tanks
+    config_pull.install_config(_served(_INI5), cd=cd, fcd=fcd, maintenance=True)
+    s = config_pull.install_config(_served(_INI + "FUELQ2.Max = 20\n"), cd=cd, fcd=fcd,
+                                   maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and "tanks" not in s["aircraft_ini"]
+    assert _custom_vars(fcd) == {"t": 5}
+
+
+def test_a_file_within_the_counts_writes_no_override(tanks, overrides, valid):
+    cd, fcd = tanks
+    s = config_pull.install_config(_served(_cyl_ini(6) + "FUELQ3.Max = 9\n"), cd=cd, fcd=fcd,
+                                   maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed"
+    assert not (fcd / "preferences.yaml.custom").exists()
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+def test_outside_maintenance_no_override_is_written(tanks, overrides, valid):
+    cd, fcd = tanks
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd)
+    assert s["aircraft_ini"]["state"] == "pending"
+    assert not (fcd / "preferences.yaml.custom").exists()
+
+
+@pytest.mark.parametrize("verdict, state", [
+    ((False, "fix-gateway would refuse: X"), None),
+    ((None, "no fix-gateway service found"), "pending"),
+])
+def test_the_override_is_put_back_when_the_install_stops(tanks, overrides, drops, monkeypatch,
+                                                        verdict, state):
+    cd, fcd = tanks
+    (fcd / "preferences.yaml.custom").write_text("enabled:\n  CAS: true\n")
+    monkeypatch.setattr(config_pull, "validate_ini", lambda fcd, staged: verdict)
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == state
+    assert (fcd / "preferences.yaml.custom").read_text() == "enabled:\n  CAS: true\n"
+
+
+def test_an_override_that_cannot_be_written_keeps_the_file_staged(tanks, overrides, valid):
+    cd, fcd = tanks
+    (fcd / "preferences.yaml.custom").write_text("variables: {s: 62}\n")   # a flow form
+    s = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "pending" and "c: 9" in s["aircraft_ini"]["skipped"]
+    assert valid == []
+    assert (fcd / "preferences.yaml.custom").read_text() == "variables: {s: 62}\n"
+
+
+def test_an_edited_variables_yaml_is_handed_back_to_fixgw(tanks, overrides, drops, valid):
+    # The bench Pi 5 (AER-7522): an earlier config-pull wrote c: 4 into
+    # variables.yaml, so fix-gateway stopped updating it. Its own count moves
+    # into the preferences and the shipped copy goes back, marked unedited.
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4"))
+    s = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    a = s["aircraft_ini"]
+    assert a["state"] == "installed" and a["variables_restored"] is True
+    assert "cylinders" not in a                                   # c was 4 and stays 4
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    assert _mtime(fcd) == config_pull._FIXGW_UNEDITED
+    assert _custom_vars(fcd) == {"c": 4}
+    again = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert again["aircraft_ini"]["state"] == "unchanged"
+
+
+def test_a_handed_back_count_keeps_its_value_when_the_file_names_none(tanks, overrides, valid):
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4").replace("t: 3", "t: 5"))
+    config_pull.install_config(_served(_INI), cd=cd, fcd=fcd, maintenance=True)
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    assert _custom_vars(fcd) == {"t": 5, "c": 4}                  # what fix-gateway used
+
+
+def test_the_stale_h_line_goes_back_with_the_rest(tanks, overrides, valid):
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4") + f"  h: 2  # {config_pull._VARS_H_COMMENT}\n")
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+
+
+def test_an_identical_copy_marked_edited_gets_its_mark_back(tanks, overrides, valid):
+    cd, fcd = tanks
+    _edited(fcd, _VARS)
+    s = config_pull.install_config(_served(_INI), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["variables_restored"] is True
+    assert _mtime(fcd) == config_pull._FIXGW_UNEDITED
+    assert not (fcd / "preferences.yaml.custom").exists()
+
+
+def test_any_other_edit_to_variables_yaml_is_left_alone(tanks, overrides, drops, valid):
+    cd, fcd = tanks
+    theirs = _VARS.replace("c: 6", "c: 4").replace("s: 40", "s: 62")
+    _edited(fcd, theirs)
+    before = _mtime(fcd)
+    s = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed" and "variables_restored" not in s["aircraft_ini"]
+    assert (fcd / "database" / "variables.yaml").read_text() == theirs
+    assert _mtime(fcd) == before
+    assert _custom_vars(fcd) == {"c": 9}
+
+
+def test_an_older_fixgw_leaves_an_edited_copy_and_does_not_reinstall(tanks, drops, valid):
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4"))
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS.replace("c: 6", "c: 4")
+    again = config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert again["aircraft_ini"]["state"] == "unchanged"
+
+
+def test_a_failed_hand_back_restores_the_edited_copy_and_its_mark(tanks, overrides, monkeypatch):
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4"))
+    before = _mtime(fcd)
+    monkeypatch.setattr(config_pull, "validate_ini", lambda fcd, staged: (None, "no service"))
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd)          # staged
+    s = config_pull.install_pending_ini(cd, fcd)
+    assert s["state"] == "pending"
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS.replace("c: 6", "c: 4")
+    assert _mtime(fcd) == before
+    assert not (fcd / "preferences.yaml.custom").exists()
+
+
+def test_rollback_puts_the_hand_back_and_the_override_back(tanks, overrides, drops, valid):
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4"))
+    before = _mtime(fcd)
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert config_pull.rollback_fixgw(cd=cd, fcd=fcd) is True
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS.replace("c: 6", "c: 4")
+    assert _mtime(fcd) == before
+    assert not (fcd / "preferences.yaml.custom").exists()
+
+
+def test_rollback_keeps_the_unedited_mark_of_the_shipped_copy(tanks, valid, drops):
+    # An older fix-gateway: the install edits variables.yaml; rolling back
+    # must leave the shipped copy marked unedited, as it found it.
+    cd, fcd = tanks
+    v = fcd / "database" / "variables.yaml"
+    __import__("os").utime(v, (config_pull._FIXGW_UNEDITED,) * 2)
+    config_pull.install_config(_served(_cyl_ini(4)), cd=cd, fcd=fcd, maintenance=True)
+    assert _c(fcd) == 4
+    config_pull.rollback_fixgw(cd=cd, fcd=fcd)
+    assert v.read_text() == _VARS and _mtime(fcd) == config_pull._FIXGW_UNEDITED
+
+
+def test_a_nine_cylinder_override_passes_fixgws_own_loader(fake_fixgw, dirs, monkeypatch):
+    # Through the real probe and dry-run subprocess, against a stand-in
+    # fix-gateway with #408's override: c: 9 reaches its database from the
+    # preferences, and variables.yaml is never written.
+    cd, fcd = dirs
+    db = fake_fixgw.parent / "site" / "fixgw" / "database.py"
+    db.write_text(db.read_text().replace(
+        "def init(f):\n", "def init(f, overrides=None):\n").replace(
+        "    with open(f) as fh:\n",
+        "    variables.update(overrides or {})\n    with open(f) as fh:\n", 1))
+    monkeypatch.setattr(config_pull, "fixgw_takes_overrides", _REAL_OVERRIDES_PROBE)
+    monkeypatch.setattr(config_pull, "fixgw_drops_cylinder_writes", lambda: True)
+    (fcd / "database").mkdir()
+    (fcd / "database" / "variables.yaml").write_text(_VARS)
+    with open(fcd / "database.yaml", "a") as f:
+        f.write("CHT1c.Max float\nEGT1c.Max float\n")
+    assert config_pull.fixgw_takes_overrides() is True
+    s = config_pull.install_config(_served(_cyl_ini(9)), cd=cd, fcd=fcd, maintenance=True)
+    assert s["aircraft_ini"]["state"] == "installed", s["aircraft_ini"]
+    assert s["aircraft_ini"]["cylinders"] == 9
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    assert _custom_vars(fcd) == {"c": 9}
+
+
+def test_an_up_to_date_maintenance_pull_hands_variables_back(tanks, overrides, tmp_path,
+                                                             monkeypatch, capsys):
+    # The bench Pi 5 as it stands: panel up to date, nothing staged, an
+    # edited variables.yaml. Only a maintenance pull hands it back.
+    from pyefis_data import cli
+    from pyefis_data.config import write_config
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("c: 6", "c: 4"))
+    data = tmp_path / "data.yaml"
+    write_config(data, {"device_token": "t", "config_version": 5})
+    monkeypatch.setattr(config_pull, "config_dir", lambda: cd)
+    restarts = []
+    monkeypatch.setattr(config_pull, "restart_fixgw_and_verify",
+                        lambda: restarts.append(_custom_vars(fcd)) or config_pull.RESTART_OK)
+    monkeypatch.setattr(config_pull, "fetch_config", lambda cfg: ("up-to-date", 5, None, None))
+    args = lambda m: argparse.Namespace(config=str(data), configurator_url=None,
+                                        no_restart=False, wait_online=0, maintenance=m)
+    assert cli.cmd_config_pull(args(False)) == 0
+    assert restarts == [] and _mtime(fcd) != config_pull._FIXGW_UNEDITED
+    assert cli.cmd_config_pull(args(True)) == 0
+    assert restarts == [{"c": 4}]                                 # restarted on the new files
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    assert _mtime(fcd) == config_pull._FIXGW_UNEDITED
+    assert "c: 4 kept in preferences.yaml.custom" in capsys.readouterr().out
+    assert cli.cmd_config_pull(args(True)) == 0
+    assert len(restarts) == 1                                     # nothing left to do
+
+
+def test_a_served_config_with_no_ini_hands_variables_back_in_maintenance(tanks, overrides):
+    cd, fcd = tanks
+    _edited(fcd, _VARS.replace("t: 3", "t: 5"))
+    doc = "main:\n  defaultScreen: PFD\nscreens:\n  PFD:\n    instruments: []\n"
+    s = config_pull.install_config(doc, cd=cd, fcd=fcd)
+    assert s["variables"] == {"changed": False}
+    s = config_pull.install_config(doc, cd=cd, fcd=fcd, maintenance=True)
+    assert s["variables"] == {"changed": True, "counts": {"t": 5}}
+    assert (fcd / "database" / "variables.yaml").read_text() == _VARS
+    assert _custom_vars(fcd) == {"t": 5}
