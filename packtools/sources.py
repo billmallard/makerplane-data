@@ -161,8 +161,8 @@ SOURCES: dict[str, Source] = {
     #
     # Implemented on Bill's first-publish approval (AER-4495/AIRSP2). airspace
     # left report.UNGATED when QA accepted ASP-001..004 (AER-7394, AER-7408),
-    # so the gate decides each edition; ACC-001 is a declared no-reader
-    # exemption until pyEfis reads airspace (AIRSP4b). ASP-004 needs this
+    # so the gate decides each edition. ACC-001 opens it with pyEfis's
+    # airspace reader (AIRSP4b; it was exempt until AIRSP4). ASP-004 needs this
     # run's airports-conus of the same cycle (run_cyclical.AIRSPACE_REFERENCE).
     "airspace-conus": Source(
         pack_id="airspace-conus", kind="airspace", cadence="airac",

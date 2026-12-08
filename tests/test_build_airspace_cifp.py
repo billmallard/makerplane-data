@@ -325,53 +325,191 @@ def test_ring_problem_unclosed_and_touching():
     assert report._ring_problem(pinch) == "self-intersects"
 
 
-# --- ACC-001 while pyEfis has no airspace reader (AER-7394) -------------------
+# --- ACC-001: pyEfis's airspace reader opens the pack (AER-7612) ---------------
+#
+# AIRSP3 published airspace under a declared no-reader exemption (AER-7394)
+# because pyEfis had no airspace reader. AIRSP4 (pyEfis#772) added one, so the
+# exemption is gone and ACC-001 runs it like any other kind's probe.
 
 def _acc_blockers(rec):
     return [b for b in report.publish_blockers(rec) if b.startswith("ACC-001")]
 
 
-def test_acc_001_is_exempt_for_airspace_and_never_a_pass(built, tmp_path):
-    pack = _pack(built[0], tmp_path / "a.pack")
-    rec = report.build_report(pack, origin="federal", first_edition=True,
-                              inputs=FIXTURE_DIR, probe=True, commit="0" * 40)
+def _with_class_b(sqlite_path, dest, *, skip=()):
+    """The fixture pack plus one Class B square at each of the probe's US
+    points (the fixture's own Class B is in the Bay Area), less ``skip``."""
+    from packtools import device_probe
+    dest = _pack(sqlite_path, dest)
+    con = sqlite3.connect(str(dest))
+    for name, lat, lon in device_probe._US_POINTS:
+        if name in skip:
+            continue
+        ring = [[lon - .1, lat - .1], [lon + .1, lat - .1], [lon + .1, lat + .1],
+                [lon - .1, lat + .1], [lon - .1, lat - .1]]
+        con.execute(
+            "INSERT INTO airspaces (id, name, type, icao_class, country, lower_limit, "
+            "lower_limit_unit, lower_limit_reference, upper_limit, upper_limit_unit, "
+            "upper_limit_reference, geometry, properties_json) "
+            "VALUES (?, ?, '0', '1', 'US', '0', '1', '0', '10000', '1', '1', ?, '{}')",
+            (f"test-{name}", name, json.dumps({"type": "Polygon", "coordinates": [ring]})))
+    con.commit()
+    con.close()
+    return dest
+
+
+#: A stand-in for pyEfis's reader with its interface: ``ready`` only when
+#: the airspaces table opens, ``in_range`` a box test by category. Its
+#: package ``__init__`` raises, as the real one does on a host with no Qt:
+#: the probe must reach the reader without running it.
+_FAKE_AIRSPACE_DB = """
+import json, sqlite3
+CLASS_B = "B"
+class AirspaceDB:
+    def __init__(self, path):
+        try:
+            self._con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            self._rows = self._con.execute(
+                "SELECT icao_class, geometry FROM airspaces").fetchall()
+        except sqlite3.Error:
+            self._con = None
+    @property
+    def ready(self):
+        return self._con is not None
+    def in_range(self, lat0, lon0, range_nm, categories=None):
+        d = range_nm / 60.0
+        out = []
+        for cls, geom in self._rows:
+            if categories is not None and {"1": "B"}.get(cls) not in categories:
+                continue
+            ring = json.loads(geom)["coordinates"][0]
+            lons, lats = [p[0] for p in ring], [p[1] for p in ring]
+            if (min(lats) <= lat0 + d and max(lats) >= lat0 - d
+                    and min(lons) <= lon0 + 2 * d and max(lons) >= lon0 - 2 * d):
+                out.append(geom)
+        return out
+"""
+
+
+#: A stand-in reader that answers every query, for a test whose subject is
+#: not ACC-001 (the fixture has no Class B at the probe's metros).
+_FAKE_AIRSPACE_DB_ANSWERS = """
+CLASS_B = "B"
+class AirspaceDB:
+    ready = True
+    def __init__(self, path):
+        pass
+    def in_range(self, lat0, lon0, range_nm, categories=None):
+        return [object()]
+"""
+
+
+def _fake_pyefis(tmp_path, reader=_FAKE_AIRSPACE_DB):
+    src = tmp_path / "pyefis-src"
+    m = src / "pyefis" / "instruments" / "map"
+    m.mkdir(parents=True)
+    (src / "pyefis" / "__init__.py").write_text("")
+    (src / "pyefis" / "instruments" / "__init__.py").write_text("")
+    (m / "__init__.py").write_text("raise ImportError('libGL.so.1: no Qt on this host')\n")
+    (m / "airspace_db.py").write_text(reader)
+    return src
+
+
+def _rep(pack, **kw):
+    return report.build_report(pack, origin="federal", first_edition=True,
+                               inputs=FIXTURE_DIR, probe=True, commit="0" * 40, **kw)
+
+
+def test_acc_001_runs_the_airspace_reader_and_passes(built, tmp_path):
+    rec = _rep(_with_class_b(built[0], tmp_path / "a.pack"), pyefis_src=_fake_pyefis(tmp_path))
     c = _checks(rec)["ACC-001"]
-    assert (c["status"], c["not_run_reason"]) == ("not-run", "no-reader")
-    assert c["exempt"] == report.NO_READER[1]
-    assert c["note"].startswith("Exempt: pyEfis has no airspace reader yet")
-    # ASP-004 is the fifth not-run: no --airports here.
-    assert rec["summary"]["pass"] == 8 and rec["summary"]["not_run"] == 5
+    assert (c["status"], c["measured"]) == ("pass", "opened; 5/5 queries returned data")
+    assert "not_run_reason" not in c and "exempt" not in c
+    assert rec["metrics"]["ACC-001"][0]["query"] == \
+        "Class B sectors within 20 nm of Denver (box test)"
     assert _acc_blockers(rec) == []
     assert report.validate_report(rec) == []
-    # Device acceptance switched off is not the exemption: it still blocks.
-    off = report.build_report(pack, origin="federal", first_edition=True,
-                              inputs=FIXTURE_DIR, probe=False, commit="0" * 40)
-    assert "not_run_reason" not in _checks(off)["ACC-001"]
-    assert len(_acc_blockers(off)) == 1
 
 
-def test_acc_001_exemption_ends_when_an_airspace_probe_is_registered(built, tmp_path,
-                                                                      monkeypatch):
-    pack = _pack(built[0], tmp_path / "a.pack")
-    kw = dict(origin="federal", first_edition=True, inputs=FIXTURE_DIR, probe=True,
-              commit="0" * 40)
-    before = report.build_report(pack, **kw)
-    monkeypatch.setattr(report, "_PROBE_KINDS", report._PROBE_KINDS + ("airspace",))
-    assert not report.no_reader_exempt("airspace")
-    # A new build tries the reader; with no checkout here, that blocks.
-    after = report.build_report(pack, **kw)
-    assert _checks(after)["ACC-001"].get("not_run_reason") != "no-reader"
-    assert len(_acc_blockers(after)) == 1
-    # And a record written under the exemption no longer clears the gate.
-    assert len(_acc_blockers(before)) == 1
+def test_acc_001_fails_a_planted_unreadable_pack(built, tmp_path):
+    src = _fake_pyefis(tmp_path)
+    pack = _with_class_b(built[0], tmp_path / "a.pack")
+    con = sqlite3.connect(str(pack))
+    con.execute("DROP TABLE airspaces")
+    con.commit()
+    con.close()
+    rec = _rep(pack, pyefis_src=src)
+    c = _checks(rec)["ACC-001"]
+    assert c["status"] == "fail" and c["measured"].startswith("reader did not open the pack")
+    assert _acc_blockers(rec) == [f"ACC-001 failed: {c['measured']}"]
 
 
-def test_acc_001_exemption_follows_the_kind_not_the_record(built, tmp_path):
-    pack = _pack(built[0], tmp_path / "a.pack")
-    rec = report.build_report(pack, origin="federal", first_edition=True,
-                              inputs=FIXTURE_DIR, probe=True, commit="0" * 40)
-    rec["pack"]["kind"] = "navdata"
+def test_acc_001_fails_a_pack_missing_a_metro(built, tmp_path):
+    rec = _rep(_with_class_b(built[0], tmp_path / "a.pack", skip=("Atlanta",)),
+               pyefis_src=_fake_pyefis(tmp_path))
+    c = _checks(rec)["ACC-001"]
+    assert c["status"] == "fail"
+    assert c["measured"].endswith("empty: Class B sectors within 20 nm of Atlanta (box test)")
     assert len(_acc_blockers(rec)) == 1
+
+
+def test_acc_001_is_no_longer_exempt_for_airspace(built, tmp_path, monkeypatch):
+    monkeypatch.delenv("PYEFIS_SRC_DIR", raising=False)
+    monkeypatch.delenv("PYEFIS_TOOLS_DIR", raising=False)
+    pack = _pack(built[0], tmp_path / "a.pack")
+    # No pyEfis checkout: not-run, with no exemption, so it blocks.
+    rec = _rep(pack)
+    c = _checks(rec)["ACC-001"]
+    assert c["status"] == "not-run" and "not_run_reason" not in c
+    assert len(_acc_blockers(rec)) == 1
+    # A record written under AIRSP3's exemption no longer clears the gate.
+    old = report.build_report(pack, origin="federal", first_edition=True, inputs=FIXTURE_DIR,
+                              probe=True, commit="0" * 40)
+    acc = _checks(old)["ACC-001"]
+    acc.update(not_run_reason="no-reader", exempt="pyEfis has no reader for this kind yet")
+    assert len(_acc_blockers(old)) == 1
+    assert not any(c.id == "ACC-001" and c.exempt for c in report.catalogue("airspace", is_zip=False))
+
+
+def _real_pyefis():
+    src = report.resolve_pyefis_src()
+    if src is None or not (src / "pyefis" / "instruments" / "map" / "airspace_db.py").is_file():
+        pytest.skip("no pyEfis checkout with the airspace reader (set PYEFIS_SRC_DIR)")
+    pytest.importorskip("numpy")
+    return src
+
+
+def test_acc_001_with_pyefis_s_own_reader(built, tmp_path):
+    # Runs only beside a real pyEfis checkout (PYEFIS_SRC_DIR); CI has none.
+    src = _real_pyefis()
+    good = _with_class_b(built[0], tmp_path / "good.pack")
+    assert _checks(_rep(good, pyefis_src=src))["ACC-001"]["status"] == "pass"
+    # Planted unreadable packs, through the whole report: no airspaces table
+    # (refused at open), and every geometry garbage (opens, draws nothing).
+    no_table = _with_class_b(built[0], tmp_path / "no-table.pack")
+    garbage = _with_class_b(built[0], tmp_path / "garbage.pack")
+    for path, sql in ((no_table, "DROP TABLE airspaces"),
+                      (garbage, "UPDATE airspaces SET geometry = 'not geojson'")):
+        con = sqlite3.connect(str(path))
+        con.execute(sql)
+        con.commit()
+        con.close()
+    c = _checks(_rep(no_table, pyefis_src=src))["ACC-001"]
+    assert c["status"] == "fail" and c["measured"].startswith("reader did not open the pack")
+    c = _checks(_rep(garbage, pyefis_src=src))["ACC-001"]
+    assert c["status"] == "fail" and c["measured"].startswith("opened; 0/5 queries")
+    # A truncated pack never gets that far (the report cannot read its
+    # pack_meta), and a wrong kind is probed as that kind; the reader
+    # refuses both on its own as well.
+    truncated = tmp_path / "truncated.pack"
+    truncated.write_bytes(good.read_bytes()[:-4096])
+    wrong_kind = _with_class_b(built[0], tmp_path / "wrong.pack")
+    con = sqlite3.connect(str(wrong_kind))
+    con.execute("UPDATE pack_meta SET value = 'water' WHERE key = 'kind'")
+    con.commit()
+    con.close()
+    for bad in (truncated, wrong_kind):
+        res = report.run_device_probe("airspace", bad, src)
+        assert res["opened"] is False and not res.get("unavailable"), (bad.name, res)
 
 
 def test_the_gate_and_the_device_probe_register_the_same_kinds():
@@ -659,7 +797,8 @@ def test_the_pipeline_gives_the_airspace_gate_the_same_cycle_airports_pack(tmp_p
         if packmeta.read(path).kind == "navdata":
             return standin_reporter(path, **kw)
         seen.append(kw.get("airports"))
-        return report.build_report(path, **kw)
+        return report.build_report(path, **dict(kw, pyefis_src=fake))
+    fake = _fake_pyefis(tmp_path, _FAKE_AIRSPACE_DB_ANSWERS)
     runner = _runner(tmp_path, reporter)
     runner.builders = {**BUILDERS, "airports": build_airports}
     m = runner.run([dataclasses.replace(SOURCES["airports-conus"], implemented=True),

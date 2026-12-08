@@ -419,30 +419,9 @@ def _c_sources(ctx):
     return ("pass", f"{n} source(s), each with edition and sha256", "")
 
 
-#: ACC-001's declared exemption for a kind no pyEfis reader consumes yet
-#: (AER-7394). A deferral, never evidence: it says there is no device
-#: reader to accept the bytes, not that the data is right. Two limits, both
-#: enforced in the gate as well as here: it holds only for the kinds in
-#: NO_READER_KINDS, and it lapses on its own once a probe for the kind is
-#: registered in _PROBE_KINDS (airspace: AIRSP4b), after which a missing
-#: reader blocks again.
-NO_READER = ("no-reader", "pyEfis has no reader for this kind yet, so there is no device to "
-             "accept the pack; a deferral, not evidence the data is right")
-NO_READER_KINDS = ("airspace",)
-
-
-def no_reader_exempt(kind: str) -> bool:
-    """Whether ACC-001 may be exempt for ``kind``: declared, and no probe yet."""
-    return kind in NO_READER_KINDS and kind not in _PROBE_KINDS
-
-
 def _c_device(ctx):
     if not ctx.probe:
         return _not_run("Device acceptance was switched off for this run (--no-device).")
-    if no_reader_exempt(ctx.kind):
-        return _not_run(f"Exempt: pyEfis has no {ctx.kind} reader yet, so there is no device "
-                        "acceptance to run. This is a deferral, not a pass; it ends when a "
-                        f"probe for {ctx.kind} is registered.", NO_READER[0])
     if ctx.kind not in _PROBE_KINDS:
         return _not_run(f"No pyEfis reader probe is defined for kind {ctx.kind!r} in catalogue v1.")
     if ctx.pyefis_src is None:
@@ -462,7 +441,7 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "water", "terrain")
+                "highways", "water", "terrain", "airspace")
 
 
 # --- checks: sqlite ---------------------------------------------------------
@@ -1919,7 +1898,8 @@ def _names(points) -> str:
 
 def _probe_coverage() -> str:
     d = device_probe
-    return (f"US kinds, {len(d._US_POINTS)} CONUS metros ({_names(d._US_POINTS)}); "
+    return (f"US kinds, {len(d._US_POINTS)} CONUS metros ({_names(d._US_POINTS)}; "
+            "for airspace, Class B sectors there); "
             f"airports (Canada), {_names(d._CA_POINTS)}; water, {_names(d._WATER_POINTS)}; "
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
@@ -1954,8 +1934,7 @@ _COMMON = [
           "these bytes, not that what it returns is right. The queries cover fixed "
           "points only: " + _probe_coverage() + ". So it cannot catch a missing Alaska, "
           "Hawaii or Puerto Rico, or any state or province that holds none of those "
-          "points. Exempt (not-run, never pass) for a kind no reader consumes yet, until "
-          "a probe for it is registered: airspace.", _c_device, exempt=(NO_READER,)),
+          "points.", _c_device),
 ]
 
 _SQLITE = [
@@ -2819,11 +2798,7 @@ def publish_blockers(report: dict) -> list[str]:
         elif c.get("raised"):
             out.append(f"{c['id']} raised, so it measured nothing: {c['measured']}")
         elif c["status"] == "not-run" and spec.blocking:
-            reason = c.get("not_run_reason")
-            # no-reader follows the record's kind and the probe registry,
-            # never the record's word for it (AER-7394).
-            if reason not in dict(spec.exempt) or (reason == NO_READER[0]
-                                                   and not no_reader_exempt(kind)):
+            if c.get("not_run_reason") not in dict(spec.exempt):
                 out.append(f"{c['id']} is blocking and did not run: {c.get('note', '')}")
         elif c["status"] == "fail" and spec.blocking:
             out.append(f"{c['id']} failed: {c['measured']}")
