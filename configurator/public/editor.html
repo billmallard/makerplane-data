@@ -6226,6 +6226,15 @@ function toScreenInstrument(inst) {
   // with no Bind-a-control on the screen. Two maps on one screen zoom together;
   // accepted (Bill, AER-6705). A key the user chose is kept.
   if (inst.type === "moving_map" && !opts.range_key) opts.range_key = "MAPRANGE";
+  // Its layers, style, radar and METAR dots follow the map keys the same way
+  // (AER-7555): the Tessera MAP page and pyEfis's MAPCTL2 buttons write
+  // MAPAIRPORTS..MAPTRAFFIC, MAPSTYLE, MAPRADAR and MAPMETAR, and a map with
+  // these options empty ignores every press. A key the user chose is kept.
+  if (inst.type === "moving_map") {
+    const keys = { layer_keys: "MAP",   // prefix: MAP + AIRPORTS, FIXES, ... TRAFFIC
+      map_style_key: "MAPSTYLE", nexrad_key: "MAPRADAR", flight_category_key: "MAPMETAR" };
+    for (const [k, v] of Object.entries(keys)) if (!opts[k]) opts[k] = v;
+  }
   if (Object.keys(opts).length) out.options = opts;
   for (const slot of (meta?.containers || [])) {
     const tabs = inst[slot.name];

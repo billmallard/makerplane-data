@@ -16,6 +16,13 @@ and the `configurator`. Semver on the Python package; process in
   Pack contents do not depend on `-j`. `entrypoint.sh` runs all regions in
   one call (`PACK_JOBS`), in publish and stage mode.
 
+### Configurator
+- **Every saved moving map follows the map's control keys (AER-7555):**
+  `layer_keys: MAP`, `map_style_key: MAPSTYLE`, `nexrad_key: MAPRADAR` and
+  `flight_category_key: MAPMETAR`, beside `range_key: MAPRANGE`. Before this a
+  configured map ignored the Tessera MAP page and pyEfis's MAPCTL2 buttons.
+  A key the user chose is kept.
+
 ## 0.9.0 — 2026-12-06
 
 Promotes the `dev` work since 0.8.0 (10 PRs). It exists to put the
