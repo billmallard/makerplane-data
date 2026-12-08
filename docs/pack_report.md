@@ -164,12 +164,11 @@ record it judges (R1). Editing `blocking`, dropping a check or changing
   `OSM-001`, `ROW-003` and `TER-006`, given only when the caller passes
   `--first-edition`; and `mosaic-pack` on `TER-002`, only for the pack whose
   `pack_meta.id` is `terrain-mosaic` (R2). A regional terrain pack with no
-  native tiles fails `TER-002`. `ACC-001` declares `no-reader`, only for a
-  kind in `report.NO_READER_KINDS` (airspace) while no probe for it is
-  registered in `report._PROBE_KINDS` (AER-7394). The gate checks both
-  against the record's kind, not the record's word. Once a probe is
-  registered the exemption lapses. For every other kind a missing or
-  unloadable pyEfis reader always blocks, and so does `--no-device` for any kind;
+  native tiles fails `TER-002`. `ACC-001` declares no exemption: a missing
+  or unloadable pyEfis reader always blocks, and so does `--no-device`. (It
+  declared `no-reader` for airspace until pyEfis had an airspace reader,
+  AER-7394; AIRSP4b, AER-7612, removed it, so a record written under it no
+  longer clears the gate);
 - in a `build` record, a kind that is ungated.
 
 A `retro` or `rejected` record never clears the gate.
@@ -325,8 +324,11 @@ answers 403 to Python's default `urllib` one (`packtools.fetch.USER_AGENT`).
 
 pyEfis's own reader opens the pack and answers a fixed set of queries for
 the kind: airports near five US cities, ident lookups, airway legs, road
-and water features near fixed points, one terrain tile or mosaic level
-(`packtools/device_probe.py`). The probe runs in its own process against
+and water features near fixed points, Class B airspace near the same five
+cities, one terrain tile or mosaic level (`packtools/device_probe.py`).
+The airspace reader sits in pyEfis's map package, whose `__init__` is the
+map widget and imports PyQt6; the probe imports the reader module without
+running that `__init__`, so the build host needs numpy but not Qt. The probe runs in its own process against
 a separate pyEfis checkout (`--pyefis-src`, `PYEFIS_SRC_DIR`, or the
 `src/` beside `PYEFIS_TOOLS_DIR`), the same way the builders run
 `pyEfis/tools`; no pyEfis code is in this repo. If no checkout is available,
@@ -426,9 +428,8 @@ Two smaller findings, for the same follow-on:
   all 16 such rows are surface-to-surface holes (`zero_height`). A sector
   with an equal non-zero floor and ceiling has no source convention that
   explains it, so `ASP-002` could fail it.
-- `ACC-001` has a declared `no-reader` exemption for airspace (above).
-  It is `not-run` on the record, with the `exempt` field giving the
-  reason, and it ends when a pyEfis airspace probe is registered.
+- `ACC-001` runs pyEfis's airspace reader (above). Its declared
+  `no-reader` exemption ended with AIRSP4b (AER-7612).
 
 When `ASP-004` lands and QA accepts it, `airspace` leaves `UNGATED`.
 (It has: QA accepted `ASP-004` on AER-7408, below.)
