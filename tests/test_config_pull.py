@@ -227,6 +227,36 @@ def test_prep_screen_without_virtual_vfr_gets_no_include():
     assert "include" not in out
 
 
+_AIRSPACE = "/data/makerplane-data/airspace/current/airspace.sqlite"
+
+
+def test_prep_screen_points_moving_maps_at_the_airspace_pack():
+    """A configurator-built map gets the path the updater installs the
+    airspace kind at (AER-7599), at top level and inside a tab page; a map
+    that names its own path keeps it, and other instruments are untouched."""
+    own = "/media/usb/airspace.sqlite"
+    screen = {"instruments": [
+        {"type": "moving_map", "options": {"navaid_db_path": "n.sqlite"}},
+        {"type": "moving_map"},
+        {"type": "moving_map", "options": {"airspace_db_path": own}},
+        {"type": "tab_section", "tabs": [
+            {"label": "Map", "instruments": [{"type": "moving_map", "options": {}}]},
+            {"label": "Plan", "instruments": [{"type": "flight_plan", "options": {}}]},
+        ]},
+        {"type": "altimeter_tape", "options": {}},
+    ]}
+    out = config_pull._prep_screen(screen)
+    i = out["instruments"]
+    assert i[0]["options"] == {"navaid_db_path": "n.sqlite", "airspace_db_path": _AIRSPACE}
+    assert i[1]["options"] == {"airspace_db_path": _AIRSPACE}
+    assert i[2]["options"] == {"airspace_db_path": own}
+    assert i[3]["tabs"][0]["instruments"][0]["options"] == {"airspace_db_path": _AIRSPACE}
+    assert i[3]["tabs"][1]["instruments"][0]["options"] == {}
+    assert i[4]["options"] == {}
+    assert screen["instruments"][1] == {"type": "moving_map"}       # input not mutated
+    assert screen["instruments"][3]["tabs"][0]["instruments"][0]["options"] == {}
+
+
 def _pin_pyefis(monkeypatch, pkg):
     # raising=False so the same test runs (and fails) on a config_pull that has
     # no probe at all -- the pre-fix baseline.

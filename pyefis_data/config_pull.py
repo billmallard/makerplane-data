@@ -264,6 +264,12 @@ _SVS_OPTS = {
     "water_max_vertices": 1024,
 }
 
+# The airspace pack's on-device path (the updater installs the airspace kind
+# here, AER-7599). Injected into a moving_map that names none: pyEfis's
+# airspace layer is on by default but draws nothing without a path (AIRSP4),
+# and a builder has no reason to know where the device keeps the pack.
+_MAP_AIRSPACE_DB = "/data/makerplane-data/airspace/current/airspace.sqlite"
+
 # Touchscreen-button fixids are TSBTN<node><suffix>, PRE-REGISTERED in the FIX
 # database from the template key `TSBTNns` over n=1..NODES, s=1..TS_BUTTONS (the
 # fixgw database/variables.yaml ranges -- default n:5, s:40). A button's dbkey
@@ -493,6 +499,8 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
       ``screens/virtualvfr_db.yaml`` include. That overlay raises on a ``None``
       dbpath on its first resize, which aborts pyEfis (AER-5675). On a pyEfis
       with #457 (VVFR1) nothing is added (AER-5421).
+    * a ``moving_map``, top level or in a ``tab_section`` page, gets the
+      airspace pack's ``airspace_db_path`` unless it names one (_prep_maps).
 
     An include a screen already lists is left alone. Returns a new screen dict
     (the input is not mutated)."""
@@ -508,7 +516,7 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
             if legacy == LEGACY_ALWAYS or (
                     legacy == LEGACY_SVS_SKIP and not _svs_enabled(opts)):
                 needs_db = True
-        insts.append(inst)
+        insts.append(_prep_maps(inst))
     screen_def["instruments"] = insts
     if needs_db:
         inc = list(screen_def.get("include") or [])
@@ -516,6 +524,27 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
             inc.append(_VVFR_DB_INCLUDE)
         screen_def["include"] = inc
     return screen_def
+
+
+def _prep_maps(inst):
+    """Give a ``moving_map`` the airspace pack path when it names none, also
+    inside a ``tab_section``'s pages. Returns a new dict when it changes one;
+    an explicit path is kept."""
+    if not isinstance(inst, dict):
+        return inst
+    if inst.get("type") == "moving_map":
+        opts = dict(inst.get("options") or {})
+        if not opts.get("airspace_db_path"):
+            opts["airspace_db_path"] = _MAP_AIRSPACE_DB
+        return {**inst, "options": opts}
+    if inst.get("type") == "tab_section" and isinstance(inst.get("tabs"), list):
+        tabs = []
+        for tab in inst["tabs"]:
+            if isinstance(tab, dict) and isinstance(tab.get("instruments"), list):
+                tab = {**tab, "instruments": [_prep_maps(i) for i in tab["instruments"]]}
+            tabs.append(tab)
+        return {**inst, "tabs": tabs}
+    return inst
 
 
 def _switch_button(button_cfg: str) -> dict:

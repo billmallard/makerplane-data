@@ -111,8 +111,8 @@ so the change of cycle needs no network on the day.
 
 ## What the device installs, and where
 
-By default a device tracks `navdata`, `navaids`, `obstacles` and `procedures`
-for the continental US, and `gnss` once one is published. Everything else is opt-in: by region for terrain,
+By default a device tracks `navdata`, `navaids`, `obstacles`, `procedures` and
+`airspace` for the continental US, and `gnss` once one is published. Everything else is opt-in: by region for terrain,
 water, roads and plates, and by pack id for any pack. The updater stores packs under
 its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 
@@ -122,6 +122,7 @@ its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 | `navaids` | `navaids/current/navaids.sqlite` |
 | `obstacles` | `obstacles/current/obstacles.sqlite` |
 | `procedures` | `procedures/current/procedures.sqlite` |
+| `airspace` | `airspace/current/airspace.sqlite` |
 | `water` | `water/current/water.sqlite` |
 | `highways` | `highways/current/highways.sqlite` |
 | `airports` | `airports/<pack id>/current/airports.sqlite` |
