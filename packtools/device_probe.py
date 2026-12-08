@@ -24,9 +24,12 @@ pack missing a whole state (#17) returns nothing there.
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import sys
 import tempfile
+import types
 import zipfile
 from pathlib import Path
 
@@ -124,6 +127,33 @@ def probe_water(path):
                   for name, lat, lon in _WATER_POINTS]
 
 
+def _import_reader(module: str):
+    """Import a pyEfis reader module without running its package's
+    ``__init__``. ``pyefis.instruments.map`` is the map widget and imports
+    PyQt6 at the top; the airspace reader inside it does not, and the build
+    host has no Qt. The module imported is the one the device runs, byte for
+    byte; only the widget beside it is skipped."""
+    pkg = module.rpartition(".")[0]
+    if pkg not in sys.modules:
+        spec = importlib.util.find_spec(pkg)
+        if spec is None or spec.submodule_search_locations is None:
+            raise ImportError(f"no package {pkg}")
+        stub = types.ModuleType(pkg)
+        stub.__path__ = list(spec.submodule_search_locations)
+        sys.modules[pkg] = stub
+    return importlib.import_module(module)
+
+
+def probe_airspace(path):
+    m = _import_reader("pyefis.instruments.map.airspace_db")
+    db = m.AirspaceDB(path)
+    if not db.ready:
+        return False, []
+    return True, [_q(f"Class B sectors within 20 nm of {name} (box test)",
+                     len(db.in_range(lat, lon, 20, categories=(m.CLASS_B,))))
+                  for name, lat, lon in _US_POINTS]
+
+
 def probe_terrain(path):
     """Extract the smallest piece the SVS reads (one native tile, or the
     coarsest mosaic level) and load it through ``svs.TileCache``."""
@@ -166,6 +196,7 @@ PROBES = {
     "navdata": probe_navdata, "airports": probe_airports, "navaids": probe_navaids,
     "obstacles": probe_obstacles, "procedures": probe_procedures,
     "highways": probe_highways, "water": probe_water, "terrain": probe_terrain,
+    "airspace": probe_airspace,
 }
 
 
