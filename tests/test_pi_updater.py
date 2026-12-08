@@ -795,3 +795,46 @@ def test_prune_removes_old_cycles(tmp_path):
     remaining = sorted(p.name for p in base.iterdir() if p.is_dir())
     assert "2604" not in remaining and "2605" not in remaining
     assert "2606" in remaining and "2607" in remaining
+
+
+def test_airspace_pack_installs_where_pyefis_reads_it(tmp_path):
+    """pyEfis's moving-map airspace layer opens
+    <root>/airspace/current/airspace.sqlite (AIRSP4, AER-7599). Before the kind
+    was in SQLITE_KINDS the updater listed airspace-conus and never installed
+    it, so this pins the whole path: verified download, canonical filename,
+    current symlink, and default tracking on a fresh device."""
+    import hashlib
+    sk, pub = signing.generate_keypair()
+    remote_dir = tmp_path / "remote"
+    (remote_dir / "packs").mkdir(parents=True)
+    pack = remote_dir / "packs" / "airspace-conus-2606.pack"
+    con = sqlite3.connect(str(pack))
+    con.execute("CREATE TABLE airspaces (id TEXT, geometry TEXT)")
+    con.execute("INSERT INTO airspaces VALUES ('KDEN-B-A', 'x')")
+    con.commit()
+    con.close()
+    obj = {
+        "manifest_version": 1, "generated": "2026-06-14T00:00:00Z",
+        "packs": [
+            {"id": "airspace-conus", "kind": "airspace", "cycle": "2606",
+             "bytes": pack.stat().st_size,
+             "sha256": hashlib.sha256(pack.read_bytes()).hexdigest(),
+             "url": f"{ORIGIN}/packs/airspace-conus-2606.pack",
+             "effective": "2026-06-11", "expires": "2026-07-09",
+             "regions": ["conus"]},
+        ],
+        "regions": {},
+    }
+    _sign_manifest_dir(tmp_path, obj, sk)
+    cfg = Config(base_url=ORIGIN, root=tmp_path / "pi")      # default track_kinds
+    up = Updater(cfg, pub, remote=LocalDirRemote(remote_dir), today=TODAY)
+    assert up._tracked_ids(up.fetch_manifest()) == ["airspace-conus"]
+    up.update()
+
+    db = tmp_path / "pi" / "airspace" / "current" / "airspace.sqlite"
+    assert db.is_file()
+    assert up._current_target(tmp_path / "pi" / "airspace") == "2606"
+    con = sqlite3.connect(str(db))
+    assert con.execute("SELECT id FROM airspaces").fetchall() == [("KDEN-B-A",)]
+    con.close()
+    assert [r.status for r in up.status() if r.pack_id == "airspace-conus"] == [CURRENT]

@@ -69,6 +69,7 @@ regions: []
 #   navdata    FAA airports & runways        (small, nationwide)
 #   navaids    FAA navaids, fixes & airways  (small, nationwide)
 #   obstacles  FAA obstacles / DOF           (small, nationwide)
+#   airspace   FAA Class B/C/D + special use (small, nationwide)
 #   cifp       FAA procedures & waypoints    (planned -- not yet published)
 #   terrain    Copernicus GLO-30 elevation   (LARGE -- ~8-15 GB per region)
 #   water      coastline + inland water      (~1.4 GB, US + Canada)
