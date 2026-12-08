@@ -56,6 +56,9 @@ SQLITE_KINDS: dict[str, tuple[str, str]] = {
     "water": ("water", "water.sqlite"),
     "highways": ("highways", "highways.sqlite"),
     "rivers": ("rivers", "rivers.sqlite"),
+    # Class B/C/D and special-use airspace (airspace-conus, FAA CIFP). pyEfis's
+    # moving-map layer reads airspace/current/airspace.sqlite (AIRSP4).
+    "airspace": ("airspace", "airspace.sqlite"),
     # Supplemental airport providers (Canada/OurAirports, future sources). Many
     # packs share this kind, so each installs under its own pack-id subdir
     # (airports/<pack_id>/current/airports.sqlite) and the SVS merges them.
@@ -112,6 +115,7 @@ KIND_LABELS = {
     "charts": "Charts",
     "highways": "Roads & Highways",
     "rivers": "Rivers & Waterways",
+    "airspace": "Airspace",
     "plates": "Approach Plates",
     "gnss": "GPS Almanac & NANUs",
 }
