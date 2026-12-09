@@ -4157,6 +4157,52 @@ function knobBadges(instruments) {
   return out;
 }
 
+// --- The knob, Phase B: per-type edit options (makerplane-data#19) ----------
+// How the knob edits an instrument once it has it. These are the simple
+// options; the digit-mask / radio-tuning family (encoder_num_mask and the rest)
+// stays in the generic Options list until Phase C. Which of them a type takes
+// is the capability catalogue's call -- `encoder.options` lists the names it
+// honours, and their field metadata is its own declared options -- so a type
+// shows only what it declares. encoder_revert is here for when a type declares
+// it; pyEfis's gauges do not (they set it themselves on every push).
+// Spec: docs/knob_encoder_configurator.md, Phase B.
+const KNOB_EDIT_OPTIONS = [
+  "encoder_set_key", "encoder_multiplier", "encoder_set_real_time",
+  "encoder_revert", "encoder_num_require_confirm",
+];
+const KNOB_EDIT_NOTES = {
+  encoder_set_real_time: "Each detent writes the key as the knob turns, so intermediate values reach the FIX bus.",
+  encoder_num_require_confirm: "Takes effect only with a digit mask (under Options).",
+};
+
+// [name, spec] for each simple edit option the instrument's type declares, in
+// KNOB_EDIT_OPTIONS order. A name the catalogue lists without field metadata
+// is skipped: there is nothing to build its field from.
+function knobEditOptions(inst) {
+  const meta = (inst && state.schema.instruments[inst.type]) || {};
+  const declared = meta.encoder?.options || [];
+  const specs = meta.options || {};
+  return KNOB_EDIT_OPTIONS.filter((n) => declared.includes(n) && specs[n]).map((n) => [n, specs[n]]);
+}
+
+// The "Knob edit" fields under the Knob section. They write the same
+// inst.options the rest of the panel does, so they save and reload with it.
+function renderKnobEditOptions(p, inst) {
+  const edit = knobEditOptions(inst);
+  if (!edit.length) return;
+  const h = document.createElement("div"); h.className = "knob-ring-head";
+  h.textContent = "Knob edit - how a turn changes it";
+  p.appendChild(h);
+  for (const [name, spec] of edit) {
+    p.appendChild(optionField(inst, name, spec));
+    if (KNOB_EDIT_NOTES[name]) {
+      const n = document.createElement("p"); n.className = "muted knob-note";
+      n.textContent = KNOB_EDIT_NOTES[name];
+      p.appendChild(n);
+    }
+  }
+}
+
 // --- properties panel -------------------------------------------------------
 function renderProps() {
   const p = $("props");
@@ -4258,6 +4304,7 @@ function renderProps() {
   inst.options = inst.options || {};
   const opts = { ...state.schema.common_options, ...meta.options };
   if (knobCapable(inst)) delete opts.encoder_order;   // owned by the Knob section below
+  if (knobCapable(inst)) for (const [n] of knobEditOptions(inst)) delete opts[n];   // and these, under Knob edit
   if (Object.keys(opts).length) {
     const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
     for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
@@ -4269,7 +4316,7 @@ function renderProps() {
   }
   if (meta.described) p.appendChild(describedPreviewControl());
   if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
-  if (knobCapable(inst)) renderKnobInstrument(p, inst);
+  if (knobCapable(inst)) { renderKnobInstrument(p, inst); renderKnobEditOptions(p, inst); }
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
 

@@ -166,8 +166,12 @@ The manual `wrangler r2 object put` + `wrangler deploy` are now GitHub Actions k
 on branch:
 
 - **makerplane-data** `.github/workflows/deploy-configurator.yml` — push to
-  `dev`/`qa`/`main` → `wrangler deploy --env {env}` + `d1 migrations apply` for that
-  env (`main` = the bare-prod top-level default).
+  `dev`/`qa`/`main` → `d1 migrations apply` for that env, **then** `wrangler deploy
+  --env {env}` (`main` = the bare-prod top-level default). Migrate runs first, as its
+  own step, so a failed migration stops the job before the Worker deploys and the new
+  Worker never serves against an old schema. That order is safe only while every
+  migration is additive; the expand/contract rule (a drop or rename ships in two
+  releases) is in `configurator/CLAUDE.md`.
 - **pyEfis** `.github/workflows/editor-assets.yml` — push to `dev`/`qa`/`master` →
   regenerate `schema.json` + `groups.json` and upload to the branch's asset prefix
   (`assets/editor/{env}/`; `master` → bare `assets/editor/`). **Palette SVGs and the
