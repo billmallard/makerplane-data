@@ -1,0 +1,46 @@
+main:
+  defaultScreen: PFD
+screens:
+  PFD:
+    instruments:
+    - type: static_text
+      options: {text: 1e3}
+# Aircraft preferences from the configurator's aircraft profile (not part
+# of the panel design); pyefis-data config-pull merges these into
+# preferences.yaml.custom.
+preferences:
+  units:
+    Pressure: inHg
+# The aircraft profile document; pyefis-data config-pull writes `json`
+# as aircraft_profile.json beside the panel config.
+profile:
+  schema_version: 1
+  version: 7
+  sha256: "4bd7e66714381901f4549dbdce68d23f40f1d2576dc4aafcb7228adbb1569644"
+  json: |
+    {
+      "schema_version": 1,
+      "meta": {
+        "engines": 1,
+        "cylinders": 4,
+        "tanks": 2,
+        "speed_unit": "kt",
+        "baro_unit": "inHg",
+        "fuel": {
+          "schema": 2,
+          "tanks": [
+            {
+              "id": "tk_1",
+              "label": "R\u00e9servoir G",
+              "slot": 1
+            },
+            {
+              "id": "tk_2",
+              "label": "R\u0085\u2028",
+              "slot": 2
+            }
+          ]
+        }
+      },
+      "values": {}
+    }

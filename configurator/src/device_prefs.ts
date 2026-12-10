@@ -25,6 +25,13 @@
 // plugin with that mixer and sets its headset station count `h`, in
 // fix-gateway's preferences.yaml.custom.
 //
+// The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
+// section 8a) rides as a top-level `profile:` block: the active version's
+// JSON document with its schema version, version number and sha256.
+// config-pull writes it as aircraft_profile.json beside the panel config, so
+// the aircraft carries its own definition and not only the values compiled
+// from it.
+//
 // Pure functions, so node:test can load this file directly.
 
 import { ownshipAddress } from "./ownship.ts";
@@ -96,6 +103,42 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   return out;
 }
 
+// The profile document schema version this Worker writes; every saved
+// profile so far is version 1 (public/aircraft.html starts each one there).
+export const PROFILE_SCHEMA_VERSION = 1;
+
+export interface DeviceProfile {
+  schema_version: number;
+  version: number;
+  json: string;
+}
+
+// The profile document the device receives (WEB5): the stored profile,
+// re-serialised two-space indented with every non-ASCII character escaped,
+// so the YAML literal block carrying it holds only printable ASCII lines
+// (PyYAML refuses C1 controls and reads U+0085/U+2028 as line breaks). A
+// profile saved before it carried `schema_version` is given the current one.
+// `version` is the active profile version. null when the profile is
+// missing, unparseable or not an object, or the version is not a positive
+// integer -- never throws.
+export function deviceProfile(profile: unknown, version: unknown): DeviceProfile | null {
+  let doc: unknown = profile;
+  if (typeof doc === "string") {
+    try { doc = JSON.parse(doc); } catch { return null; }
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+  const v = typeof version === "string" ? Number(version) : version;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1) return null;
+  const sv = (doc as { schema_version?: unknown }).schema_version;
+  if (sv !== undefined && !(typeof sv === "number" && Number.isInteger(sv) && sv >= 1))
+    return null;
+  const out = sv === undefined ? { schema_version: PROFILE_SCHEMA_VERSION, ...doc } : doc;
+  const json = JSON.stringify(out, null, 2)
+    .replace(/[\u007f-￿]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"))
+    + "\n";
+  return { schema_version: (out as { schema_version: number }).schema_version, version: v, json };
+}
+
 const isEmpty = (p: DevicePreferences) => !p.units || Object.keys(p.units).length === 0;
 
 async function sha256Hex(text: string): Promise<string> {
@@ -139,6 +182,13 @@ const shortHash = async (text: string) => (await sha256Hex(text)).slice(0, 12);
 //   as a top-level `instrument_descriptions:` block and the hash covers each
 //   file's sha256. None (every panel without a described instrument) leaves
 //   the body and the ETag exactly as before INS11.
+// * `profileVersion` (WEB5) is the active profile's version. With it, the
+//   profile document rides as a top-level `profile:` block (deviceProfile).
+//   The hash covers the document's sha256 but not the version number, so a
+//   save that changes nothing (a new version, the same document) is still a
+//   304 and the device keeps the number it last installed. Each device whose
+//   project has a profile re-pulls once when this ships, and from then on
+//   every change to the profile is a new config.
 export async function serveDeviceConfig(
   panelYaml: string,
   version: number | string,
@@ -147,6 +197,7 @@ export async function serveDeviceConfig(
   table: RefTable = FALLBACK_REFS,
   roles: MainRoles = {},
   descriptions: Record<string, string> = {},
+  profileVersion: unknown = null,
 ): Promise<{ body: string; etag: string }> {
   let refs = resolveAircraftRefs(panelYaml, profile, {}, table);
   if (retired && refs.bindings.some((b) => b.unbound))
@@ -159,12 +210,13 @@ export async function serveDeviceConfig(
   if (/^preferences\s*:/m.test(panel)) prefs = {};
   if (/^fixgw\s*:/m.test(panel)) fixgw = {};
   if (new RegExp(`^${DESCRIPTIONS_BLOCK}\\s*:`, "m").test(panel)) descriptions = {};
+  const doc = /^profile\s*:/m.test(panel) ? null : deviceProfile(profile, profileVersion);
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
     || fixgw.intercom !== undefined;
   const withRefs = refs.bindings.length > 0;
-  if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described) {
+  if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
     return { body: panel, etag: `"v${version}"` };
   }
   let body = panel.replace(/\s*$/, "\n");
@@ -194,6 +246,16 @@ export async function serveDeviceConfig(
     }
   }
   body += described;
+  const docSha = doc ? await sha256Hex(doc.json) : "";
+  if (doc) {
+    // A literal block, as for aircraft_ini: the document ends in one newline
+    // and has no blank line, so `|` (clip) reads it back byte for byte.
+    body += "# The aircraft profile document; pyefis-data config-pull writes `json`\n"
+      + "# as aircraft_profile.json beside the panel config.\n"
+      + `profile:\n  schema_version: ${doc.schema_version}\n  version: ${doc.version}\n`
+      + `  sha256: "${docSha}"\n  json: |\n`
+      + doc.json.split("\n").slice(0, -1).map((l) => "    " + l).join("\n") + "\n";
+  }
   let block = withRoles
     ? JSON.stringify({ preferences: prefs, fixgw, refs: refs.bindings, main: main.roles })
     : withRefs ? JSON.stringify({ preferences: prefs, fixgw, refs: refs.bindings })
@@ -204,5 +266,7 @@ export async function serveDeviceConfig(
       .map(async (t) => [t, await sha256Hex(descriptions[t])]));
     block += JSON.stringify({ descriptions: Object.fromEntries(shas) });
   }
+  // Appended too, so every hash served before WEB5 is unchanged.
+  if (doc) block += JSON.stringify({ profile: docSha });
   return { body, etag: `"v${version}-p${await shortHash(block)}"` };
 }
