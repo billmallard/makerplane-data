@@ -15,6 +15,12 @@ and the `configurator`. Semver on the Python package; process in
   or nothing: a region that fails or is refused does not stop the rest.
   Pack contents do not depend on `-j`. `entrypoint.sh` runs all regions in
   one call (`PACK_JOBS`), in publish and stage mode.
+- **Zip packs are compressed once, not twice (TERRPAR2, AER-7678).**
+  `embed_zip` now appends `pack_meta.json` to the built zip instead of
+  copying every member through a re-DEFLATE. A us-central terrain pack
+  built in 1,196 s instead of 2,308 s; its members are unchanged (names,
+  order, CRC, sizes), and the pack drops a stale 12-byte zip64 extra field
+  the copy put in each local header past 2 GiB. No pack format change.
 
 ### Configurator
 - **Every saved moving map follows the map's control keys (AER-7555):**

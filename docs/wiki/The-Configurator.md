@@ -227,13 +227,22 @@ each instrument it can reach, in the order a turn visits them.
   entry, or use ↑ ↓, to reorder it; click one to select it.
 - A selected instrument the knob can reach has a **Knob** section with
   **Reachable by knob**. Ticking it adds the instrument at the end of the ring.
+- Under it, **Knob edit** sets how a turn changes the value, for the
+  instrument types that take these settings: the key the knob writes
+  (`encoder_set_key`), the step per detent (`encoder_multiplier`), whether
+  each detent is written as the knob turns (`encoder_set_real_time`), and
+  whether a digit-mask entry needs a final confirming push
+  (`encoder_num_require_confirm`). Which ones appear comes from pyEfis's list
+  for that type; today the arc, bar and numeric gauges take them, and a type
+  that takes none shows no Knob edit fields.
 
 The editor writes the order as `encoder_order` integers (10, 20, 30 ...), so
 you never type them. Adding an instrument keeps the numbers already there, as
 in a panel written by hand; reordering renumbers the ring. The raw number is
-under **Advanced** for matching an existing panel. Instruments inside a tab
-section, and how the knob edits a value (step, real-time, confirm), are still
-set in the YAML; see
+under **Advanced** for matching an existing panel. Digit-by-digit and radio
+tuning (`encoder_num_mask` and the settings that go with it) are in the
+instrument's **Options** list. Instruments inside a tab section are still set
+in the YAML; see
 [Customizing Beyond the Configurator](https://github.com/billmallard/pyEfis/wiki/Customizing-Beyond-the-Configurator)
 in the pyEfis manual.
 

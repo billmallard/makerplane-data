@@ -53,6 +53,18 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
 - Secrets are already set in prod (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET`). `APP_URL` is a non-secret `var` in `wrangler.jsonc`.
 - DB migrations: `npm run migrate` (remote D1) / `npm run migrate:local`.
+- **Migrations must be additive (expand only).** `deploy-configurator.yml` applies
+  the D1 migrations *before* it deploys the Worker, so for a moment the **old**
+  Worker serves against the **new** schema. That is invisible only while a
+  migration adds things: `CREATE TABLE/INDEX IF NOT EXISTS`, `ALTER TABLE ... ADD
+  COLUMN` (nullable or with a default). A `DROP`, a `RENAME`, a type change, or a
+  new `NOT NULL` column without a default breaks the old Worker in that window.
+  A contracting change ships in **two releases**: (1) expand -- add the new
+  column/table and deploy a Worker that no longer reads or writes the old one;
+  (2) contract -- only once (1) is live in prod, a later release's migration
+  drops or renames the old one. Never both in one migration file. (CFGDEPLOY1;
+  the old deploy-then-migrate order served the 0.8.0 prod Worker ~2 s against a
+  schema that lacked `devices.aural`/`node_id`.)
 
 ## Architecture map
 

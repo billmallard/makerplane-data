@@ -64,6 +64,57 @@ def test_zip_embed_read_roundtrip(tmp_path):
         assert "N32/N32W097.hgt" in zf.namelist()
 
 
+def _zip_body(path):
+    """The bytes before a zip's central directory: every member's local
+    header and compressed data."""
+    with zipfile.ZipFile(path) as zf:
+        start_dir = zf.start_dir
+    return path.read_bytes()[:start_dir]
+
+
+def test_zip_embed_appends_without_recompressing(tmp_path):
+    # TERRPAR2: built at compresslevel 1, so a re-DEFLATE at the default
+    # level would change the members' compressed bytes and sizes.
+    z = tmp_path / "terrain-us-central.pack"
+    tile = bytes(range(256)) * 400
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zf:
+        zf.writestr("N32/N32W097.hgt", tile)
+        zf.writestr(".mip/1/N32/N32W097.hgt", tile[:5000])
+        zf.writestr(".mip/1/N32/N32W097.wmask", b"\x01" * 3000,
+                    compress_type=zipfile.ZIP_STORED)
+    body = _zip_body(z)
+    with zipfile.ZipFile(z) as zf:
+        before = [(i.filename, i.CRC, i.file_size, i.compress_size, i.compress_type,
+                   i.header_offset) for i in zf.infolist()]
+
+    meta = PackMeta(id="terrain-us-central", kind="terrain", cycle="2024edr4")
+    packmeta.embed_zip(z, meta)
+
+    assert z.read_bytes().startswith(body)
+    with zipfile.ZipFile(z) as zf:
+        infos = zf.infolist()
+        assert zf.testzip() is None
+        after = [(i.filename, i.CRC, i.file_size, i.compress_size, i.compress_type,
+                  i.header_offset) for i in infos[:-1]]
+        assert after == before
+        assert infos[-1].filename == "pack_meta.json"
+        assert infos[-1].compress_type == zipfile.ZIP_DEFLATED
+    assert packmeta.read_zip(z) == meta
+
+
+def test_zip_reembed_replaces_the_member(tmp_path):
+    z = tmp_path / "t.pack"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("N32/N32W097.hgt", b"\x00\x01" * 100)
+    packmeta.embed_zip(z, PackMeta(id="t", kind="terrain", cycle="2024edr3"))
+    packmeta.embed_zip(z, PackMeta(id="t", kind="terrain", cycle="2024edr4"))
+    with zipfile.ZipFile(z) as zf:
+        names = zf.namelist()
+        assert zf.read("N32/N32W097.hgt") == b"\x00\x01" * 100
+    assert names == ["N32/N32W097.hgt", "pack_meta.json"]
+    assert packmeta.read_zip(z).cycle == "2024edr4"
+
+
 def test_read_dispatch_detects_container(tmp_path):
     db = tmp_path / "a.sqlite"
     _make_sqlite(db)
