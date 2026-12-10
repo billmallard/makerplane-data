@@ -119,9 +119,25 @@ _ZIP_META_NAME = "pack_meta.json"
 
 
 def embed_zip(path: str | Path, meta: PackMeta) -> None:
-    """Add/replace pack_meta.json inside an existing zip pack."""
+    """Add/replace pack_meta.json inside an existing zip pack.
+
+    A zip without one (every fresh build) gets the member appended in place:
+    the other members' compressed bytes are not touched, only the central
+    directory is rewritten after the new member. Copying through
+    ``zin.read()`` + ``zout.writestr()`` instead inflates and re-DEFLATEs
+    every member, which was ~37% of a terrain region pack's build
+    (TERRPAR2). The caller owns atomicity: ``make_terrain`` embeds into a
+    ``.part`` file, ``build-pack`` into its own copy of the source."""
     path = Path(path)
-    # zipfile cannot rewrite a member in place; copy through a temp file.
+    data = json.dumps(meta.as_dict(), indent=2)
+    with zipfile.ZipFile(path, "r") as z:
+        has_meta = _ZIP_META_NAME in z.namelist()
+    if not has_meta:
+        with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED) as z:
+            z.writestr(_ZIP_META_NAME, data)
+        return
+    # Replacing one: zipfile cannot drop a member, so copy through a temp
+    # file. Only a re-embed takes this path.
     tmp = path.with_suffix(path.suffix + ".tmp")
     with zipfile.ZipFile(path, "r") as zin, \
          zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -129,7 +145,7 @@ def embed_zip(path: str | Path, meta: PackMeta) -> None:
             if item.filename == _ZIP_META_NAME:
                 continue
             zout.writestr(item, zin.read(item.filename))
-        zout.writestr(_ZIP_META_NAME, json.dumps(meta.as_dict(), indent=2))
+        zout.writestr(_ZIP_META_NAME, data)
     tmp.replace(path)
 
 
