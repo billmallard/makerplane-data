@@ -46,7 +46,7 @@ in the workspace ledger (`makerplane/STATE.md`, local umbrella dir).
 | [aircraft_params_schema_env_prefix_fix.md](aircraft_params_schema_env_prefix_fix.md) | Env-prefix R2 gotcha note (untracked — should be committed) |
 | [do200b_applicability.md](do200b_applicability.md) | RESEARCH BRIEF 2026-09-07 — DO-200B/AC 20-153B applicability; verdict: not legally required, adopt a per-source pedigree label on engineering merit, do nothing else |
 | [route_sync.md](route_sync.md) | DESIGN PASS 2026-09-08 (FP9, AER-811) — configurator route/user-waypoint sync D1 schema, pull/push endpoints, token scope; **awaiting Bill's review, no code until approved** |
-| [vfr_sectional_spike.md](vfr_sectional_spike.md) | BRIEF 2026-12-09 (SECT1, AER-7676): the VFR Sectional and TAC raster pack. Measured sizes per region, the tile scheme on the terrain cell grid, a `vfr_cycle()` (the VFR editions are not on the DOF grid), and Pi 5 draw cost. Nothing built; the new kind and ownship on a chart are Bill's |
+| [vfr_sectional_spike.md](vfr_sectional_spike.md) | BRIEF 2026-12-09 (SECT1, AER-7676): the VFR Sectional and TAC raster pack. Measured sizes per region, the tile scheme on the terrain cell grid, a `vfr_cycle()` (the VFR editions are not on the DOF grid), and Pi 5 draw cost. Nothing built. Bill ruled 2026-12-10: `charts` kind and rasterio approved, and ownship allowed on VFR raster charts (§5.1); the first publish is still his |
 | [seattle_avionics_compatibility.md](seattle_avionics_compatibility.md) | RESEARCH BRIEF 2026-09-07 — licensing/interop evaluation vs. Seattle Avionics ChartData; verdict: distracts from CAP-206, do not pursue |
 
 ## Historical (executed — record only)
