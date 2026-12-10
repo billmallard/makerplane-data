@@ -348,6 +348,17 @@ formats now (self-describing `aircraft.ini` header, profile JSON as
 the canonical artifact, schema from fix-gateway) so the local-server
 future does not require a migration.
 
+**Delivered (WEB5, makerplane-data#334):** the active profile now rides on
+every served config as a `profile:` document with its schema version,
+profile version and sha256, and config-pull installs it as
+`<pyEfis config dir>/aircraft_profile.json` (default
+`~/makerplane/pyefis/config/aircraft_profile.json`). That file is where an
+on-aircraft reader takes the profile from; format and rules in
+`panel_config_format.md`, "The aircraft profile document". The params
+schema is not delivered: fix-gateway exports it itself
+(`src/fixgw/tools/export_param_schema.py`), so the device makes its own
+copy.
+
 ## 9. Phases
 
 - **Phase A — profile editing (no delivery).** Schema exporter in
