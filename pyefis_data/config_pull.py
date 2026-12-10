@@ -145,6 +145,18 @@ validates each file again and draws ``INVALID INSTRUMENT`` for one it refuses,
 so config-pull checks only that each file arrived intact; a block that did not
 changes nothing.
 
+**The aircraft profile** (WEB5, makerplane-data#334; docs/canfix_configurator.md
+section 8a): the served YAML may carry a top-level ``profile:`` block,
+``{schema_version, version, sha256, json}``, the project's active profile as a
+JSON document. It is checked against its hash, parsed as a JSON object whose
+own ``schema_version`` is the block's, and written as ``aircraft_profile.json``
+in the pyEfis config dir, byte for byte as served. A served config without the
+block removes the file; a malformed block changes nothing. The file is part of
+the panel snapshot, so a crashed install restores the one it replaced, or
+removes one it created. Nothing fix-gateway reads changes, so it needs no
+maintenance mode. The device never edits the file: the configurator is its
+editor, and the next pull replaces it.
+
 The shipped config files are never modified. Before each install the current
 panel state is snapshotted to ``.panel_backup/`` so a config that crashes pyEfis
 is rolled back to the last working panel. Every write is atomic (temp +
@@ -246,6 +258,10 @@ def _vars_line(key: str) -> re.Pattern:
 _DESC_DIR = "instruments"
 _DESC_PREFIX = "managed_"
 _DESC_TYPE = re.compile(r"user\.[a-z0-9_]+")
+
+# The aircraft profile document (WEB5), beside the panel config. Readers:
+# docs/panel_config_format.md, "The aircraft profile document".
+_PROFILE_REL = "aircraft_profile.json"
 
 # Standard on-device SVS data layout (the makerplane-data updater installs here).
 # Injected into a virtual_vfr instrument so it renders terrain, mirroring the
@@ -574,6 +590,8 @@ def _managed_rel_paths(cd: Path) -> list[str]:
     if (cd / _MAIN_MANAGED).exists():
         rels.append(_MAIN_MANAGED)
     rels += _managed_descriptions(cd)
+    if (cd / _PROFILE_REL).exists():
+        rels.append(_PROFILE_REL)
     return rels
 
 
@@ -637,6 +655,63 @@ def _apply_descriptions(cd: Path, block) -> dict:
         if Path(rel).name not in want:
             (cd / rel).unlink(missing_ok=True)
     return {"types": sorted(served)}
+
+
+def _positive_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 1
+
+
+def _served_profile(block):
+    """The served ``profile:`` block as ``{schema_version, version, json}``.
+
+    None when the block is absent (no active profile); ``(_MALFORMED,
+    reason)`` when it is not a mapping whose ``json`` matches its
+    ``sha256`` and parses as a JSON object carrying the block's
+    ``schema_version``. Never raises."""
+    import json
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "profile is not a mapping")
+    text, digest = block.get("json"), block.get("sha256")
+    if not (isinstance(text, str) and isinstance(digest, str)):
+        return (_MALFORMED, "json or sha256 is not a string")
+    sv, version = block.get("schema_version"), block.get("version")
+    if not (_positive_int(sv) and _positive_int(version)):
+        return (_MALFORMED, "schema_version or version is not a positive integer")
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() != digest.strip().lower():
+        return (_MALFORMED, "json does not match its sha256")
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return (_MALFORMED, "json does not parse")
+    if not isinstance(doc, dict):
+        return (_MALFORMED, "json is not an object")
+    if doc.get("schema_version") != sv:
+        return (_MALFORMED, "the document's schema_version is not the block's")
+    return {"schema_version": sv, "version": version, "json": text}
+
+
+def _apply_profile(cd: Path, block) -> dict:
+    """Write the served profile document as ``aircraft_profile.json``, or
+    remove the file when the served config carries none. Returns
+    ``{"installed": bool, "changed": bool}``, plus ``version`` and
+    ``schema_version`` when installed, or ``skipped`` when a malformed block
+    changed nothing."""
+    path = cd / _PROFILE_REL
+    served = _served_profile(block)
+    if isinstance(served, tuple):
+        return {"installed": path.exists(), "changed": False, "skipped": served[1]}
+    if served is None:
+        if not path.exists():
+            return {"installed": False, "changed": False}
+        path.unlink()
+        return {"installed": False, "changed": True}
+    changed = _read_text(path) != served["json"]
+    if changed:
+        _atomic_write(path, served["json"])
+    return {"installed": True, "changed": changed, "version": served["version"],
+            "schema_version": served["schema_version"]}
 
 
 def _snapshot(cd: Path, fcd: Path | None = None) -> None:
@@ -2010,6 +2085,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
     else:
         summary = _install_multi(cd, screens, default_name, boot, prefs, legacy, main)
     summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
+    summary["profile"] = _apply_profile(cd, doc.get("profile"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
     # Before aircraft.ini: its dry run builds fix-gateway's database on the
     # preferences' ``variables:``, and h decides which station keys exist.
@@ -2376,8 +2452,9 @@ def restart_and_verify(wait_s: int = 16, scope: str | None = None) -> str:
 def rollback(cd: Path | None = None) -> str:
     """Revert to the last working config after a failed swap: restore every file
     captured in the pre-install ``.panel_backup/`` snapshot (the override + all
-    managed screen/button files and instrument descriptions), and remove a
-    description the failed install added. Falls back to the pristine (stock) override if
+    managed screen/button files, instrument descriptions and the profile
+    document), and remove a description or profile document the failed
+    install added. Falls back to the pristine (stock) override if
     there's no snapshot. The caller restarts pyEfis afterwards."""
     cd = cd or config_dir()
     manifest = cd / _BACKUP_DIR / "manifest.txt"
@@ -2388,6 +2465,9 @@ def rollback(cd: Path | None = None) -> str:
         for rel in _managed_descriptions(cd):
             if rel not in rels:
                 (cd / rel).unlink(missing_ok=True)
+        # And a profile document the failed install created.
+        if _PROFILE_REL not in rels:
+            (cd / _PROFILE_REL).unlink(missing_ok=True)
         restored_any = False
         for rel in rels:
             src = cd / _BACKUP_DIR / rel
