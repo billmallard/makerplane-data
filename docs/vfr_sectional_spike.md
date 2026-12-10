@@ -44,7 +44,9 @@ measurements, and §1.3 says how they were made. The scripts and raw outputs are
 5. **Second stage, named only:** a pyEfis `charts` map layer and tile cache,
    later an SVS drape (§5). **One decision comes before it.** The moving map
    draws ownship over every layer, so a chart layer under it is ownship on a
-   chart. That stays out until Bill reopens guardrail 5 (§5.1).
+   chart. **Bill reopened guardrail 5 for the VFR raster charts on
+   2026-12-10**, so stage 2 can ship as a moving-map layer with ownship
+   (§5.1).
 6. **Licence: the charts are public domain.** The build-time tools are
    permissive: rasterio is BSD-3-Clause, GDAL and PROJ are MIT. None of them
    runs on the device (§6).
@@ -419,20 +421,30 @@ How to read it:
   `data_layers_rendering_plan.md` §5, which is why the tiles share the terrain
   cells.
 
-### 5.1 Ownship: a decision before stage 2
+### 5.1 Ownship: guardrail 5 reopened for VFR raster charts
 
 The moving map draws ownship at the centre, over every layer. A chart raster
-layer under it is, by definition, ownship on a chart. The issue's guardrail
-keeps ownship off every chart until Bill reopens guardrail 5, so **stage 2
-cannot ship as a moving-map layer under the current guardrail.**
+layer under it is, by definition, ownship on a chart. When this brief was
+written, the issue's guardrail kept ownship off every chart until Bill
+reopened guardrail 5.
 
-Unlike d-TPP plates, the VFR rasters carry the FAA's own georeferencing.
-PA10 §2.1 drew that same distinction. So the evidence Bill would need to
-reopen the guardrail can be measured at build time. The proposal is the
-registration-check row below, which compares NASR airport reference points
-against where the chart draws them, per chart. Until then, the alternative
-is a pan-and-zoom chart viewer with no ownship. That is much less useful in
-flight, and it is still Bill's call.
+**Ruling (Bill, 2026-12-10, on AER-7676): guardrail 5 is reopened for the
+FAA VFR raster charts (Sectional and TAC). Ownship may be drawn on them.
+Stage 2 can ship as a moving-map layer with ownship.** The same ruling
+accepted the card on AER-7684: the `charts` kind and rasterio as a
+build-only `[charts]` extra are approved. The first publish (SECT6) is
+still Bill's.
+
+- **Why.** Guardrail 5 came from the plates brief. d-TPP plates carry no
+  georeferencing, so our code would have to guess where they sit. The VFR
+  rasters carry the FAA's own georeferencing, the distinction PA10 §2.1
+  drew. The risk that remains sits in our own crop, warp and tile pipeline
+  (SECT3, SECT4). A first-round check shows the pipeline holding: the moving
+  map's NASR airport symbols sit over the chart's own airports.
+- **Scope.** VFR raster charts only. Guardrail 5 still applies to approach
+  plates (d-TPP) and to any chart without FAA georeferencing.
+- **What guards it now.** SECT5 is a build gate, not evidence for a ruling.
+  It runs on every 56-day edition, so a pipeline regression cannot ship.
 
 ---
 
@@ -467,9 +479,9 @@ carry it. Nothing here states or implies certification.
 | SECT2 | S | `cycles.vfr_cycle()` + `current_and_next("vfr")`, anchor 2026-10-29, tests pinned to both live editions; `sources.py` `charts-vfr` entry held `implemented=False` | `Architecture: packtools/cycles.py + sources.py only; no kind, no manifest change` |
 | SECT3 | M | Crop table: one neatline box per Sectional sheet + 34 TAC pixel quads, built by eye with a corner-zoom review sheet per chart, and a per-edition check that each crop lies inside its raster | `Architecture: packtools/data/vfr_crops.yaml + a pure-function checker; no network in tests` |
 | SECT4 | M | `make_charts.py` builder: crop, warp to the 640 px k-grid, box-average pyramid, PNG-8 encode, per-region zip with `pack_meta`; dispatched `charts.yml` workflow; process-parallel encode | `Architecture: build-time rasterio in a [charts] extra; region assignment via regions.regions_for_tile; reuses upload/publish unchanged` |
-| SECT5 | S | Registration check: per chart, NASR airport reference points against where the chart draws them, residuals in the pack report; the evidence for Bill to reopen guardrail 5 | `Architecture: report.py check over the built tiles + navdata; no device code` |
+| SECT5 | S | Registration **build gate** in the pack report: per chart, NASR airport reference points against where the chart draws them. The build fails when a chart's residual exceeds a limit. SECT5 proposes that limit from the residuals it measures and states the reason for it; the only figure so far is this brief's by-eye corner check (about 5 source px, about 200 m, §2.3). It runs on every 56-day edition, so a pipeline regression cannot ship | `Architecture: report.py check over the built tiles + navdata; no device code` |
 | SECT6 | S | **Bill's decision**, not a build: new kind `charts` and first publish (merge-order rule) | `Architecture: packmeta.KINDS + updater on dev first, then publish` |
-| SECT7 | M | pyEfis `charts` map layer + palette-index tile cache, with a GuiProbe run beside the SVS on the Pi; gated on §5.1 | `Architecture: pyEfis map JobWorkerLayer, reads charts/current/, no projection code of its own` |
+| SECT7 | M | pyEfis `charts` map layer with ownship, plus a palette-index tile cache, with a GuiProbe run beside the SVS on the Pi. Depends on SECT4 and SECT5. Bench evidence includes the map's airport symbols against the chart's own airports at several ranges, with screenshots | `Architecture: pyEfis map JobWorkerLayer, reads charts/current/, no projection code of its own` |
 
 ---
 
