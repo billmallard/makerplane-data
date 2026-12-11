@@ -119,7 +119,22 @@ if it was entered as a quoted string (`bg_opacity: '5'` in the Code pane, or a
 legacy save) — it is written `bg_opacity: 5`. A blank or non-numeric string on
 such an option is dropped on save, so the device uses the option's default.
 Options typed `string` (e.g. `font_mask: '00000'`) and options the schema doesn't
-declare are written exactly as entered.
+declare are written exactly as entered. An enum whose members are numbers
+(`moving_map` `declutter`) is saved as the member, `declutter: 2`, not `'2'`.
+
+## Options outside the schema are refused on save
+
+The editor will not save a panel with an option value the schema rules out: a
+value that is not in the option's `enum`, or a number below its `min` or above
+its `max`. The save stops, nothing is sent, and the status line names each one,
+with where it is, the value, and what is allowed:
+
+    Not saved: MAP, moving_map: range_nm 900 is not allowed (1 to 500).
+
+The check runs after the numeric coercion above, and inside container tabs too.
+An option or a type the schema does not declare is not checked. The device
+itself still only warns and applies such a value, so a typo in a screen cannot
+blank an instrument in flight; the editor is where it is refused (BRF65).
 
 ## Round-trip + backward compatibility
 
