@@ -34,6 +34,13 @@ and the `configurator`. Semver on the Python package; process in
   `flight_category_key: MAPMETAR`, beside `range_key: MAPRANGE`. Before this a
   configured map ignored the Tessera MAP page and pyEfis's MAPCTL2 buttons.
   A key the user chose is kept.
+- **The aircraft's minimum runway reaches the device (NRSTRWY1, AER-7839):**
+  a profile that sets `performance.min_runway_ft` serves
+  `preferences: {nearest: {min_runway_ft: N}}`, in whole feet rounded up, and
+  `config-pull` merges it into `preferences.yaml.custom` with the bookkeeping
+  it uses for `units`. pyEfis dims a nearest airport whose longest runway is
+  shorter (billmallard/pyEfis#778). A profile without the field keeps its
+  ETag, so no device re-pulls for this change alone.
 
 ## 0.9.0 — 2026-12-06
 
