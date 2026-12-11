@@ -400,6 +400,15 @@ def _generated_at(stamp) -> _dt.datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=_dt.timezone.utc)
 
 
+def _write_json_atomic(path: Path, obj) -> None:
+    """Write ``obj`` as JSON to ``path`` via a sibling temp file and a rename,
+    so a reader never sees a half-written file and a hard-linked inode is
+    replaced, never truncated in place."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2, sort_keys=True))
+    os.replace(tmp, path)
+
+
 def _entry_notice(entry: PackEntry | None) -> str:
     """The entry's notice, or "" -- a missing entry, a pre-TV1 entry, or a
     malformed (non-string) value never raises."""
@@ -772,10 +781,16 @@ class Updater:
         return final
 
     def _install_tile_pack(self, entry: PackEntry, remote=None) -> Path:
-        """Install a zip tile pack (terrain): verify, then unzip-merge the HGT
-        tree into terrain/tiles/. Tiles union across region packs into one
-        tree the SVS reads; there is no current-symlink (tiles aren't
-        versioned). Verify-then-extract keeps a bad download out of the tree."""
+        """Install a zip tile pack (terrain): verify, then build the merged HGT
+        tree *beside* the live one and swap it in. Tiles union across region
+        packs into one tree the SVS reads at ``terrain/tiles``.
+
+        ``terrain/tiles`` is a relative symlink to a ``.tiles.<token>`` tree.
+        The new tree gets the pack's tiles extracted fresh, then hard links to
+        every live tile the pack does not replace, then the updated region
+        records; only then does one ``os.replace`` flip the link. A cancel,
+        crash, or bad zip at any earlier point discards the staged tree and
+        the live tiles and ``.regions.json`` are untouched (BRF63)."""
         remote = remote or self.remote
         root = self.config.root
         staging = root / "staging"
@@ -791,43 +806,119 @@ class Updater:
                 f"sha256 mismatch for {entry.id} {entry.cycle}: "
                 f"expected {entry.sha256[:12]}…, got {got[:12]}…")
 
-        tiles_dir = root / "terrain" / "tiles"
-        tiles_dir.mkdir(parents=True, exist_ok=True)
         import zipfile
-        tiles = []
-        with zipfile.ZipFile(part) as z:
-            for member in z.namelist():
-                if member.endswith("/") or member == "pack_meta.json":
-                    continue
-                z.extract(member, tiles_dir)   # zipfile sanitizes path traversal
-                tiles.append(member)
+        terrain = root / "terrain"
+        live = terrain / "tiles"
+        terrain.mkdir(parents=True, exist_ok=True)
+        self._sweep_terrain_builds(terrain)
+        new = terrain / f".tiles.{os.urandom(4).hex()}"
+        try:
+            new.mkdir()
+            tiles = []
+            with zipfile.ZipFile(part) as z:
+                for member in z.namelist():
+                    if member.endswith("/") or member == "pack_meta.json":
+                        continue
+                    z.extract(member, new)     # zipfile sanitizes path traversal
+                    tiles.append(member)
+            if live.is_dir():
+                self._link_tree(live, new)
+            self._record_terrain_region(entry, tiles, src=live, dst=new)
+            self._swap_terrain_tree(terrain, new)
+        except BaseException:
+            # Keep whichever tree ``tiles`` points at and drop the rest: before
+            # the flip that discards ``new``; after it, the superseded tree.
+            self._sweep_terrain_builds(terrain)
+            raise
         part.unlink(missing_ok=True)
-        self._record_terrain_region(entry, tiles)
-        return tiles_dir
+        return live
 
-    def _record_terrain_region(self, entry: PackEntry, tiles=None) -> None:
+    @staticmethod
+    def _link_tree(src: Path, dst: Path) -> None:
+        """Carry ``src``'s files into ``dst`` as hard links, skipping any path
+        ``dst`` already has (the new pack's tile wins) and the region records
+        (rewritten fresh, never through a shared inode). No copy fallback: a
+        filesystem without hard links fails the install cleanly rather than
+        silently duplicating a tree that runs to tens of gigabytes."""
+        skip = {".regions.json", ".region_tiles.json"}
+        for dirpath, _dirs, files in os.walk(src):
+            rel = Path(dirpath).relative_to(src)
+            for name in files:
+                if rel == Path(".") and name in skip:
+                    continue
+                target = dst / rel / name
+                if target.exists():
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.link(Path(dirpath) / name, target)
+
+    @staticmethod
+    def _swap_terrain_tree(terrain: Path, new: Path) -> None:
+        """Point ``terrain/tiles`` at ``new`` with one atomic rename, then
+        reclaim the tree it replaced. A pre-BRF63 real directory is moved
+        aside first (its tiles are already linked into ``new``)."""
+        import shutil
+        live = terrain / "tiles"
+        old = None
+        if live.is_symlink():
+            old = terrain / os.readlink(live)
+        elif live.exists():
+            old = terrain / f".tiles.legacy-{os.urandom(4).hex()}"
+            os.rename(live, old)
+        tmp = terrain / ".tiles.link.new"
+        if tmp.is_symlink() or tmp.exists():
+            tmp.unlink()
+        os.symlink(new.name, tmp, target_is_directory=True)
+        os.replace(tmp, live)                    # POSIX-atomic swap
+        if old is not None and old.resolve() != new.resolve():
+            shutil.rmtree(old, ignore_errors=True)
+
+    @staticmethod
+    def _sweep_terrain_builds(terrain: Path) -> None:
+        """Remove ``.tiles.*`` trees the live link does not point at: a staged
+        build a crash left behind, or a superseded tree whose cleanup was cut
+        short. If ``tiles`` is missing but a legacy tree was moved aside (a
+        crash between the two renames of a migration), put it back."""
+        import shutil
+        live = terrain / "tiles"
+        if not live.is_symlink() and not live.exists():
+            legacy = sorted(terrain.glob(".tiles.legacy-*"))
+            if legacy:
+                os.rename(legacy[0], live)
+        keep = os.readlink(live) if live.is_symlink() else None
+        for p in terrain.glob(".tiles.*"):
+            if p.name == keep:
+                continue
+            if p.is_symlink() or p.is_file():
+                p.unlink(missing_ok=True)
+            else:
+                shutil.rmtree(p, ignore_errors=True)
+
+    def _record_terrain_region(self, entry: PackEntry, tiles=None,
+                               src: Path | None = None, dst: Path | None = None) -> None:
         """Track which terrain regions/edition are merged into the tile tree
         (``.regions.json``: region -> edition) and, separately, which tile files
         each region contributed (``.region_tiles.json``: region -> [paths]) so a
         deselected region's exclusive tiles can be removed later. The two files
         are kept separate so ``.regions.json`` stays the simple region->edition
-        contract other code reads."""
+        contract other code reads. Reads the records from ``src`` and writes
+        them to ``dst`` (both default to the live tree)."""
         base = self.config.root / "terrain" / "tiles"
-        regf = base / ".regions.json"
-        tilef = base / ".region_tiles.json"
+        src = src or base
+        dst = dst or base
         try:
-            regs = json.loads(regf.read_text())
+            regs = json.loads((src / ".regions.json").read_text())
         except Exception:
             regs = {}
         try:
-            tmap = json.loads(tilef.read_text())
+            tmap = json.loads((src / ".region_tiles.json").read_text())
         except Exception:
             tmap = {}
         for region in (entry.regions or [entry.id]):
             regs[region] = entry.cycle
             tmap[region] = sorted(tiles or [])
-        regf.write_text(json.dumps(regs, indent=2, sort_keys=True))
-        tilef.write_text(json.dumps(tmap, indent=2, sort_keys=True))
+        _write_json_atomic(dst / ".regions.json", regs)
+        _write_json_atomic(dst / ".region_tiles.json", tmap)
 
     # --- removal (reconcile installed -> tracked selection) ---
     def remove_pack(self, pid: str, kind: str, m: Manifest | None = None) -> None:
@@ -866,7 +957,12 @@ class Updater:
         removing = set(regions)
         remaining = [r for r in regs if r not in removing]
         if not remaining:                       # nothing left -> reclaim everything
-            shutil.rmtree(base, ignore_errors=True)
+            if base.is_symlink():
+                target = base.parent / os.readlink(base)
+                base.unlink()
+                shutil.rmtree(target, ignore_errors=True)
+            else:
+                shutil.rmtree(base, ignore_errors=True)
             return
         keep = set()
         for r in remaining:
@@ -879,8 +975,8 @@ class Updater:
         for r in removing:
             regs.pop(r, None)
             tmap.pop(r, None)
-        regf.write_text(json.dumps(regs, indent=2, sort_keys=True))
-        tilef.write_text(json.dumps(tmap, indent=2, sort_keys=True))
+        _write_json_atomic(regf, regs)
+        _write_json_atomic(tilef, tmap)
         self._prune_empty_dirs(base)
 
     @staticmethod
