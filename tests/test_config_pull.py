@@ -770,6 +770,107 @@ def test_rollback_restores_previous_units_and_drops_a_new_record(tmp_path):
     assert not (cd / ".panel_prefs.yaml").exists()
 
 
+# NRSTRWY1 (billmallard/pyEfis#778): the profile's minimum runway rides in the
+# same preferences block as nearest.min_runway_ft, with the same bookkeeping.
+
+_SERVED_RWY = "preferences:\n  units:\n    Pressure: hPa\n  nearest:\n    min_runway_ft: 2500\n"
+
+
+def test_served_min_runway_merges_into_custom_and_leaves_the_rest(tmp_path):
+    cd = _config_dir(tmp_path, custom={"style": {"basic": True},
+                                       "nearest": {"radius_nm": 50}})   # by hand
+    summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["nearest"] == {"radius_nm": 50, "min_runway_ft": 2500}
+    assert custom["units"] == {"Pressure": "hPa"}
+    assert custom["style"] == {"basic": True}
+    assert summary["nearest"] == {"min_runway_ft": 2500}
+    assert _read(cd, ".panel_prefs.yaml") == {"units": ["Pressure"], "nearest": ["min_runway_ft"]}
+
+
+def test_served_min_runway_alone_multi_screen_path(tmp_path):
+    cd = _config_dir(tmp_path)
+    summary = config_pull.install_config(_served("PFD", "EMS",
+        prefs="preferences:\n  nearest:\n    min_runway_ft: 1800\n"), cd=cd)
+    assert summary["mode"] == "multi"
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["nearest"] == {"min_runway_ft": 1800}
+    assert "units" not in custom
+    assert summary["units"] == {}
+
+
+def test_min_runway_change_and_unset_remove_only_what_we_wrote(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY",
+        prefs=_SERVED_RWY.replace("2500", "3000")), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"min_runway_ft": 3000}
+    # The profile stops setting it: our key goes, no empty nearest: is left,
+    # and the units beside it stay.
+    config_pull.install_config(_served("PFD_AI_ONLY"), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert "nearest" not in custom
+    assert custom["units"] == {"Pressure": "hPa"}
+    assert _read(cd, ".panel_prefs.yaml") == {"units": ["Pressure"], "nearest": []}
+
+
+def test_unset_min_runway_keeps_the_rest_of_a_hand_made_nearest(tmp_path):
+    cd = _config_dir(tmp_path, custom={"nearest": {"radius_nm": 50}})
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=None), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"radius_nm": 50}
+
+
+def test_absent_block_never_touches_a_hand_set_min_runway(tmp_path):
+    cd = _config_dir(tmp_path, custom={"nearest": {"min_runway_ft": 2200}})
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=None), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY"), cd=cd)     # units only
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"min_runway_ft": 2200}
+    assert "nearest" not in _read(cd, ".panel_prefs.yaml")
+
+
+def test_malformed_nearest_changes_nothing_and_units_still_apply(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    for bad in ("  nearest: 2500\n",
+                "  nearest:\n    min_runway_ft: 0\n",
+                "  nearest:\n    min_runway_ft: -2500\n",
+                "  nearest:\n    min_runway_ft: '2500'\n",
+                "  nearest:\n    min_runway_ft: true\n",
+                "  nearest:\n    min_runway_ft: .inf\n",
+                "  nearest:\n    min_runway_ft: .nan\n",
+                "  nearest:\n    min_runway_ft: 2500\n    radius_nm: 9\n",
+                "  nearest:\n  - 2500\n"):
+        prefs = "preferences:\n  units:\n    Pressure: inHg\n" + bad
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=prefs), cd=cd)
+        custom = _read(cd, "preferences.yaml.custom")
+        assert custom["nearest"] == {"min_runway_ft": 2500}, bad
+        assert custom["units"] == {"Pressure": "inHg"}, bad
+        assert _read(cd, ".panel_prefs.yaml")["nearest"] == ["min_runway_ft"], bad
+        assert summary["nearest"] == {}, bad
+
+
+def test_malformed_block_keeps_a_managed_min_runway(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    for bad in ("preferences: 2500\n", "preferences:\n- nearest\n"):
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=bad), cd=cd)
+        custom = _read(cd, "preferences.yaml.custom")
+        assert custom["nearest"] == {"min_runway_ft": 2500}, bad
+        assert custom["units"] == {"Pressure": "hPa"}, bad
+        assert summary["units"] == {} and summary["nearest"] == {}, bad
+
+
+def test_rollback_restores_previous_min_runway(tmp_path):
+    cd = _config_dir(tmp_path, custom={"nearest": {"min_runway_ft": 2000}})
+    before = (cd / "preferences.yaml.custom").read_text("utf-8")
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"min_runway_ft": 2500}
+    assert config_pull.rollback(cd=cd) == "previous panel"
+    assert (cd / "preferences.yaml.custom").read_text("utf-8") == before
+    assert not (cd / ".panel_prefs.yaml").exists()
+
+
 class _FakeResp:
     def __init__(self, body, headers):
         self._body, self.headers = body, headers

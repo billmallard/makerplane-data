@@ -40,6 +40,13 @@ the group's unit), leaving every other key there alone. Which unit groups
 config-pull set is recorded in ``.panel_prefs.yaml``, so when the profile stops
 setting one (the block is absent) only a key config-pull itself wrote is
 removed -- a hand-set unit is never touched. A malformed block changes nothing.
+The block may also carry ``nearest: {min_runway_ft: N}`` (NRSTRWY1,
+billmallard/pyEfis#778), the profile's minimum runway in whole feet; pyEfis
+dims a nearest airport whose longest runway is shorter. It is merged into
+``preferences.yaml.custom``'s top-level ``nearest:`` mapping and recorded the
+same way, so it is removed when the profile stops setting it, a value
+config-pull did not write is never touched, and a malformed ``nearest`` changes
+nothing (the ``units`` beside it still apply).
 
 **fix-gateway settings** (P3f, AER-5458): the served YAML may also carry a
 top-level ``fixgw:`` block, today only ``ownship_address: "<6 hex>"``, the
@@ -182,9 +189,10 @@ _DEFAULT_PYEFIS_CONFIG = "~/makerplane/pyefis/config"
 # by rollback() to restore the last working panel after a failed swap.
 _BACKUP_DIR = ".panel_backup"
 
-# Record of the unit groups config-pull last wrote into preferences.yaml.custom
-# (from the served preferences block), so a group the profile no longer sets is
-# removed without touching one the user set by hand. Snapshotted with the panel.
+# Record of the unit groups (and nearest keys) config-pull last wrote into
+# preferences.yaml.custom (from the served preferences block), so one the
+# profile no longer sets is removed without touching one the user set by hand.
+# Snapshotted with the panel.
 _PREFS_RECORD = ".panel_prefs.yaml"
 
 # The display-role overlay (DSP1): the pyEfis main: keys config-pull manages,
@@ -827,41 +835,79 @@ def _update_record(cd: Path, key: str, value) -> None:
     _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False))
 
 
-def _load_prefs_record(cd: Path) -> list[str]:
-    groups = _load_record(cd).get("units")
+def _served_nearest(prefs):
+    """The ``nearest`` mapping of a served ``preferences:`` block (NRSTRWY1).
+
+    ``{}`` when the block or its ``nearest`` is absent (the profile sets no
+    minimum runway); ``_MALFORMED`` when ``nearest`` is present but not a
+    mapping holding only ``min_runway_ft`` as a number above 0. Never raises."""
+    if not isinstance(prefs, dict):
+        return {} if prefs is None else _MALFORMED
+    nearest = prefs.get("nearest")
+    if nearest is None:
+        return {}
+    if not isinstance(nearest, dict) or set(nearest) != {"min_runway_ft"}:
+        return _MALFORMED
+    v = nearest["min_runway_ft"]
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0 < v < float("inf")):
+        return _MALFORMED
+    return {"min_runway_ft": v}
+
+
+def _load_prefs_record(cd: Path, key: str = "units") -> list[str]:
+    groups = _load_record(cd).get(key)
     return [g for g in groups if isinstance(g, str)] if isinstance(groups, list) else []
 
 
-def _apply_preferences(cd: Path, custom: dict, prefs) -> dict:
-    """Merge the served preferences block's ``units`` into ``custom`` (the
-    loaded preferences.yaml.custom, written by the caller) and update the
-    record of the unit groups config-pull manages. Returns the units now
-    managed (``{}`` if none). A malformed block changes nothing at all.
-
-    Only ``units.<group>`` keys are written, and a group is only removed if
-    the record says config-pull wrote it -- every other key in the file, and a
-    unit the user set by hand, is left alone."""
-    served = _served_units(prefs)
-    if served is _MALFORMED:
-        return {}
-    previous = _load_prefs_record(cd)
-    units = custom.get("units")
-    if units is not None and not isinstance(units, dict):
+def _merge_managed(cd: Path, custom: dict, key: str, served: dict) -> None:
+    """Merge ``served`` into the ``key`` mapping of ``custom`` and record which
+    of its keys config-pull wrote. A key is removed only if the record says
+    config-pull wrote it; every other key under ``key`` is left alone. A
+    non-mapping value there is left when there is nothing to write or remove,
+    and replaced otherwise."""
+    previous = _load_prefs_record(cd, key)
+    current = custom.get(key)
+    if current is not None and not isinstance(current, dict):
         if not served and not previous:
-            return {}                     # nothing to do; leave the user's value
-        units = None                      # an unreadable units: is replaced
-    units = dict(units or {})
-    for g in previous:
-        if g not in served:
-            units.pop(g, None)
-    units.update(served)
-    if units:
-        custom["units"] = units
+            return                        # nothing to do; leave the user's value
+        current = None                    # an unreadable value is replaced
+    current = dict(current or {})
+    for k in previous:
+        if k not in served:
+            current.pop(k, None)
+    current.update(served)
+    if current:
+        custom[key] = current
     else:
-        custom.pop("units", None)
+        custom.pop(key, None)
     if served or previous:
-        _update_record(cd, "units", sorted(served))
-    return served
+        _update_record(cd, key, sorted(served))
+
+
+def _apply_preferences(cd: Path, custom: dict, prefs) -> tuple[dict, dict]:
+    """Merge the served preferences block's ``units`` and ``nearest`` into
+    ``custom`` (the loaded preferences.yaml.custom, written by the caller) and
+    update the record of the keys config-pull manages. Returns the units and
+    the nearest settings now managed (``{}`` for none). A malformed block
+    changes nothing at all; a malformed ``units`` or ``nearest`` leaves only
+    that one alone.
+
+    Only ``units.<group>`` and ``nearest.<key>`` keys are written, and one is
+    only removed if the record says config-pull wrote it -- every other key in
+    the file, and a value the user set by hand, is left alone."""
+    if prefs is not None and not isinstance(prefs, dict):
+        return {}, {}
+    units = _served_units(prefs)
+    if units is _MALFORMED:
+        units = {}
+    else:
+        _merge_managed(cd, custom, "units", units)
+    nearest = _served_nearest(prefs)
+    if nearest is _MALFORMED:
+        nearest = {}
+    else:
+        _merge_managed(cd, custom, "nearest", nearest)
+    return units, nearest
 
 
 def _served_main_roles(main) -> dict:
@@ -2113,11 +2159,11 @@ def _install_single(cd: Path, screen_def: dict, boot: str, prefs=None,
     _clear_managed_includes(inc, boot)
     inc[f"SCREEN_{boot}"] = "screens/managed.yaml"
     _ensure_boot_loaded(cd, inc, boot)   # boot may be a non-stock name
-    units = _apply_preferences(cd, custom, prefs)
+    units, nearest = _apply_preferences(cd, custom, prefs)
     roles = _apply_main(cd, custom, main)
     _write_custom(cd, custom)
     return {"mode": "single", "boot_screen": boot, "screens": 1,
-            "screen_names": [boot], "units": units, "main": roles}
+            "screen_names": [boot], "units": units, "nearest": nearest, "main": roles}
 
 
 _STOCK_SCREEN_LIST = "screens/default_list.yaml"
@@ -2244,11 +2290,11 @@ def _install_multi(cd: Path, screens: dict, default_name: str, boot: str,
         inc["SCREENS_CONFIG"] = "screens/managed_list.yaml"
     # (boot is stock + no additional screens -> keep the stock SCREENS_CONFIG)
 
-    units = _apply_preferences(cd, custom, prefs)
+    units, nearest = _apply_preferences(cd, custom, prefs)
     roles = _apply_main(cd, custom, main)
     _write_custom(cd, custom)
     return {"mode": "multi", "boot_screen": boot, "screens": len(screens),
-            "screen_names": on_names, "units": units, "main": roles}
+            "screen_names": on_names, "units": units, "nearest": nearest, "main": roles}
 
 
 # The systemd unit that runs pyEfis. The Raspberry Pi image runs it as a

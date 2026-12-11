@@ -195,8 +195,10 @@ GET /device/config            Authorization: Bearer <device token>
 ### Aircraft preferences block (#108)
 
 A few aircraft-profile settings must reach the device itself, not just the
-panel. Today that is only the **altimeter setting units** (aircraft settings ->
-Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`).
+panel. Today that is the **altimeter setting units** (aircraft settings ->
+Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`)
+and the **minimum runway** (aircraft settings -> Performance,
+`profile.meta.performance.min_runway_ft`; NRSTRWY1).
 The aircraft profile is per project and the panel per device, so the server
 joins them at pull time: when the project's active profile sets a unit, the
 served YAML gets a top-level block appended after the panel text:
@@ -205,7 +207,12 @@ served YAML gets a top-level block appended after the panel text:
 preferences:
   units:
     Pressure: hPa       # pyEfis unit group -> unit
+  nearest:
+    min_runway_ft: 2500 # whole feet, rounded up from the profile's value
 ```
+
+Each key is present only when the profile sets it; a profile with only a
+minimum runway serves `nearest` alone.
 
 - The stored panel YAML is not changed and the editor never sees this block;
   it is added to the device response only (`src/device_prefs.ts`). The panel
@@ -220,12 +227,17 @@ preferences:
   every unit-switching instrument in that group's unit). Other keys in that file
   are left alone, and the merge is covered by the panel snapshot, so a crashed
   install rolls it back too.
+- `nearest.min_runway_ft` is merged the same way into a top-level `nearest:`
+  mapping there; pyEfis dims a nearest airport whose longest runway is shorter
+  (billmallard/pyEfis#778). It never hides one, and raises no alert.
 - **Unset:** config-pull records which groups it wrote in
   `<config>/.panel_prefs.yaml`. If the profile stops setting a unit (an older
   profile version activated, say), the block is absent and only a group in that
   record is removed, returning pyEfis to its inHg default. A unit set in
   `preferences.yaml.custom` by hand is never touched. A malformed block changes
-  nothing.
+  nothing. `nearest` keeps its own record (`nearest: [min_runway_ft]`) with the
+  same rules, and a malformed `nearest` leaves only itself unchanged: the
+  `units` beside it still apply.
 - `pressure: true` is pyEfis's whole **Pressure** unit group, so `hPa` applies to
   every instrument configured with it, not only the baro box.
 - The editor preview reads the same derived block from

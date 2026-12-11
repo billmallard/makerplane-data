@@ -8,6 +8,10 @@
 // merges its `units` into the device's preferences.yaml.custom, which pyEfis
 // reads as `units: {<unit group>: <unit>}`.
 //
+// The profile's minimum runway (NRSTRWY1, billmallard/pyEfis#778) rides in the
+// same block as `nearest: {min_runway_ft: N}`; pyEfis dims a nearest airport
+// whose longest runway is shorter. A display preference, not a FIX key.
+//
 // The aircraft's ownship address (P3f, AER-5458) rides the same way, as a
 // top-level `fixgw:` block: config-pull writes its one key into
 // fix-gateway's preferences.yaml.custom, where the stratux traffic writer
@@ -47,12 +51,22 @@ export type BaroUnit = (typeof BARO_UNITS)[number];
 
 export interface DevicePreferences {
   units?: { Pressure?: BaroUnit };
+  nearest?: { min_runway_ft: number };
 }
 
 // The device-relevant subset of an aircraft profile (a JSON string from D1, or
 // an already-parsed object). Never throws: a missing/unparseable profile or an
 // unknown value yields {} -- "the configurator does not manage this", which the
-// device reads as "remove only what config-pull itself set earlier".
+// device reads as "remove only what config-pull itself set earlier". Each key
+// is independent: a profile with a minimum runway and no baro unit serves
+// `nearest` alone.
+//
+// min_runway_ft is served in whole feet, rounded UP: runway lengths are whole
+// feet, and for a whole number L, L < v exactly when L < ceil(v), so the
+// rounding dims the same runways the stored value would. An integer also
+// reaches PyYAML as an int, where a JS float could print as `1e+21`, which
+// YAML 1.1 reads as a string. A value that is not a number above 0, or rounds
+// past a safe integer, is not served.
 export function devicePreferences(profile: unknown): DevicePreferences {
   let doc: unknown = profile;
   if (typeof doc === "string") {
@@ -61,9 +75,17 @@ export function devicePreferences(profile: unknown): DevicePreferences {
   if (!doc || typeof doc !== "object") return {};
   const meta = (doc as { meta?: unknown }).meta;
   if (!meta || typeof meta !== "object") return {};
+  const out: DevicePreferences = {};
   const baro = (meta as { baro_unit?: unknown }).baro_unit;
-  if (typeof baro !== "string" || !(BARO_UNITS as readonly string[]).includes(baro)) return {};
-  return { units: { Pressure: baro as BaroUnit } };
+  if (typeof baro === "string" && (BARO_UNITS as readonly string[]).includes(baro))
+    out.units = { Pressure: baro as BaroUnit };
+  const perf = (meta as { performance?: unknown }).performance;
+  const rwy = perf && typeof perf === "object" && !Array.isArray(perf)
+    ? (perf as { min_runway_ft?: unknown }).min_runway_ft : undefined;
+  if (typeof rwy === "number" && Number.isFinite(rwy) && rwy > 0
+      && Number.isSafeInteger(Math.ceil(rwy)))
+    out.nearest = { min_runway_ft: Math.ceil(rwy) };
+  return out;
 }
 
 // The fix-gateway settings derived from the profile: the traffic writer's
@@ -139,7 +161,8 @@ export function deviceProfile(profile: unknown, version: unknown): DeviceProfile
   return { schema_version: (out as { schema_version: number }).schema_version, version: v, json };
 }
 
-const isEmpty = (p: DevicePreferences) => !p.units || Object.keys(p.units).length === 0;
+const isEmpty = (p: DevicePreferences) =>
+  (!p.units || Object.keys(p.units).length === 0) && !p.nearest;
 
 async function sha256Hex(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -165,7 +188,9 @@ const shortHash = async (text: string) => (await sha256Hex(text)).slice(0, 12);
 //   fixgw block carries the compiled aircraft.ini whenever the profile holds a
 //   value, so the hash covers every parameter value: a value change is a
 //   new ETag (that is the delivery), and each device whose profile holds values
-//   re-pulls once when this ships.
+//   re-pulls once when this ships. `nearest` (NRSTRWY1) is a key after
+//   `units` in the preferences JSON, so a profile with no minimum runway
+//   keeps the hash it had.
 // * `retired` loads the last label of each id the profile no longer has. It
 //   is called only when a reference is unbound.
 // * `refs` is the reference table from the served schema.json
@@ -224,8 +249,12 @@ export async function serveDeviceConfig(
     body += "# Aircraft preferences from the configurator's aircraft profile (not part\n"
       + "# of the panel design); pyefis-data config-pull merges these into\n"
       + "# preferences.yaml.custom.\n"
-      + "preferences:\n  units:\n"
-      + Object.entries(prefs.units!).map(([g, u]) => `    ${g}: ${u}\n`).join("");
+      + "preferences:\n";
+    if (prefs.units && Object.keys(prefs.units).length)
+      body += "  units:\n"
+        + Object.entries(prefs.units).map(([g, u]) => `    ${g}: ${u}\n`).join("");
+    if (prefs.nearest)
+      body += `  nearest:\n    min_runway_ft: ${prefs.nearest.min_runway_ft}\n`;
   }
   if (withFixgw) {
     body += "# fix-gateway settings from the aircraft profile; pyefis-data config-pull\n"
