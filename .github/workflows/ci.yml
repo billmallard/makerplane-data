@@ -37,8 +37,12 @@ jobs:
         env:
           MAKERPLANE_REQUIRE_MINISIGN: "1"
         run: python -m pytest
+      # The range path's tests run the SQLite engine the page pins; npm
+      # installs that exact version (tests/inspector/package-lock.json).
       - name: Pack inspector JS tests
-        run: node --test tests/inspector/*.test.mjs
+        run: |
+          npm ci --prefix tests/inspector
+          node --test tests/inspector/*.test.mjs
       - name: Pipeline dry-run (no network, no secrets)
         run: python -m packtools.run_cyclical --dry-run --date 2026-06-14
 
