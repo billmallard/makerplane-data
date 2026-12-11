@@ -317,6 +317,43 @@ previous edition for a delta, the upstream CSVs for `schema_guard` layers
 1-3, a pyEfis checkout for device acceptance) prints as "not reproducible
 here" with the reason, not as a mismatch. It exits 1 on any mismatch.
 
+### The weekly audit (BRF74)
+
+```bash
+packtool report-audit [--only id,id] [--max-bytes N] [--cache DIR] [--keep] \
+                      [--summary FILE] [--pyefis-src DIR | --no-device]
+```
+
+`report-audit` runs `--check` on every pack the signed live manifest lists,
+both editions of each id. It verifies the manifest signature once, then for
+each pack fetches `report.json` (checked against `report_sha256`), downloads
+the pack (checked against `sha256`), re-runs the checks and deletes the
+download. When the record's `previous` is an edition the manifest still
+carries, that edition's published record is supplied as `--previous`, so
+the delta checks reproduce as well; otherwise they print as not reproducible
+here, with the reason in the summary.
+
+Any mismatch, and any pack it could not audit (a report or pack whose hash
+does not match), exits 1, naming the pack, the check and both values.
+What it does not cover is listed as skipped, with the reason: zip and JSON
+kinds (terrain, plates, gnss), any pack over `--max-bytes` (1 GB; today the
+water pack), and any entry with no published record.
+
+`.github/workflows/report-audit.yml` runs it every Monday, and on dispatch
+for a comma list of ids. A scheduled run checks out `main`, the code the
+publish workflows build with, and `pyEfis@dev` for device acceptance; the
+job summary carries the mismatch, covered and skipped tables. It is
+read-only: it downloads public objects and writes nothing to R2.
+
+A mismatch says the published number and this week's re-run disagree. It
+does not say which is wrong: the pack bytes are fixed by the signed
+`sha256`, so one cause is a catalogue change since the record was written,
+which the record cannot reflect because records are immutable. The first
+run (2026-12-11) found exactly that: both live navaids editions were built
+2026-11-26 and pass `SG-004` in their records, and the row floors for the
+holds tables (AER-6323) landed 2026-12-05, so today's catalogue fails them
+on `holds 0` and `hold_limits 0`. Read the two values before acting.
+
 Every request either command makes sends its own user agent: the CDN
 answers 403 to Python's default `urllib` one (`packtools.fetch.USER_AGENT`).
 
