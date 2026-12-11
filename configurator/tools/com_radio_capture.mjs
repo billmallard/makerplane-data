@@ -7,7 +7,10 @@
 // tools/com_radio_oracle.py --render. The preview block is the one the
 // oracle read from pyEfis (test/fixtures/com_radio_pyefis.json). FONT_DIR
 // holds the DejaVu TTFs the editor loads from jsdelivr (dejavu-fonts-ttf
-// 2.37); OPTIONS is optional JSON for the options.
+// 2.37); OPTIONS is optional JSON for the options. RADIO=nav renders the
+// nav_radio twin instead (AER-7862: crGeom with NR_KIND, the preview block
+// from test/fixtures/nav_radio_pyefis.json), beside
+// tools/nav_radio_oracle.py --render.
 //
 //   PW=/path/to/node_modules/playwright-core CHROME=/path/to/chrome-headless-shell \
 //   FONT_DIR=/path/to/dejavu/ttf node tools/com_radio_capture.mjs OUT.png W H
@@ -19,16 +22,19 @@ const { chromium } = await import(resolve(process.env.PW, "index.mjs"));
 const [out, W, H] = process.argv.slice(2);
 const w = Number(W), h = Number(H);
 const src = editorSource();
-const CONSTS = ["AP_FONT_METRICS", "CR_FONT_METRICS", "CR_COLORS", "DEJAVU_ASCENT"];
+const NAV = process.env.RADIO === "nav";
+const CONSTS = ["AP_FONT_METRICS", "CR_FONT_METRICS", "CR_COLORS", "CR_KIND", "NR_FONT_METRICS", "NR_COLORS",
+  "NR_KIND", "DEJAVU_ASCENT"];
 const FUNCS = ["fontScale", "apColor", "apFontMetrics", "apFitToMask", "editIconGeom", "editIconSvg",
   "apEsc", "apRectSvg", "crBool", "crRadioId", "crFixed", "crRound", "crAdj", "crGeom", "crTextSvg", "crSvg"];
-const { crGeom, crSvg } = new Function(`
+const { crGeom, crSvg, CR_KIND, NR_KIND } = new Function(`
   ${CONSTS.map((c) => extractConst(src, c)).join("\n")}
   ${FUNCS.map((f) => extractFunction(src, f)).join("\n\n")}
-  return { crGeom, crSvg };
+  return { crGeom, crSvg, CR_KIND, NR_KIND };
 `)();
-const pv = JSON.parse(readFileSync(new URL("../test/fixtures/com_radio_pyefis.json", import.meta.url), "utf8")).schema_preview;
-const svg = crSvg(crGeom(JSON.parse(process.env.OPTIONS || "{}"), pv, w, h));
+const fixture = NAV ? "nav_radio_pyefis.json" : "com_radio_pyefis.json";
+const pv = JSON.parse(readFileSync(new URL(`../test/fixtures/${fixture}`, import.meta.url), "utf8")).schema_preview;
+const svg = crSvg(crGeom(JSON.parse(process.env.OPTIONS || "{}"), pv, w, h, NAV ? NR_KIND : CR_KIND));
 
 // The editor's own @font-face set.
 const face = (fam, wt, file) => `@font-face { font-family: "${fam}"; font-weight: ${wt}; src: url("http://cap.test/${file}"); }`;

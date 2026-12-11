@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { editorSource, extractFunction, extractConst } from "./support/extract.mjs";
 
 const src = editorSource();
-const CONSTS = ["AP_FONT_METRICS", "CR_FONT_METRICS", "CR_COLORS", "DEJAVU_ASCENT"];
+const CONSTS = ["AP_FONT_METRICS", "CR_FONT_METRICS", "CR_COLORS", "CR_KIND", "DEJAVU_ASCENT"];
 const FUNCS = ["fontScale", "apColor", "apFontMetrics", "apFitToMask", "editIconGeom", "editIconSvg",
   "apEsc", "apRectSvg", "crBool", "crRadioId", "crFixed", "crRound", "crAdj", "crGeom", "crTextSvg", "crSvg"];
 const twin = new Function(`

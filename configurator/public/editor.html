@@ -3607,6 +3607,8 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       el.appendChild(buildAutopilotPanel(inst));
     } else if (inst.type === "com_radio") {
       el.appendChild(buildComRadio(inst));
+    } else if (inst.type === "nav_radio") {
+      el.appendChild(buildNavRadio(inst));
     } else if (inst.type === "ap_annunciator") {
       el.appendChild(buildApAnnunciator(inst));
     } else if (inst.type === "cas_window" || inst.type === "cas_marker") {
@@ -4803,6 +4805,9 @@ const COLOR_PROP_TOKENS = {
     bearing_color: "nav.reference" },
   moving_map: { symbol_color: "nav.ownship", range_ring_color: "", road_color: "map.road",
     road_casing_color: "", river_color: "map.water" },
+  nav_radio: { active_color: "ink.primary", standby_color: "nav.reference", tag_color: "state.valid",
+    label_color: "ink.muted", caution_color: "state.caution", warning_color: "state.warning",
+    key_color: "surface.raised", line_color: "line.border", bg_color: "surface.base" },
   nav_status: { active_color: "", text_color: "" },
   tab_section: { fg_color: "", bg_color: "" },
   value_text: { prefix_color: "ink.secondary", value_color: "ink.primary",
@@ -6704,22 +6709,25 @@ function crRound(x) {
 }
 // QRectF.adjusted, operation for operation.
 function crAdj(r, x1, y1, x2, y2) { return { x: r.x + x1, y: r.y + y1, w: r.w + x2 - x1, h: r.h + y2 - y1 }; }
-function crGeom(o, pv, w, h) {
+// What crGeom draws per radio: ComRadio's, or NavRadio's overrides of it.
+const CR_KIND = { label: "COM", colors: CR_COLORS, metrics: CR_FONT_METRICS, freqMask: "000.000", digits: 3, fail: "XXX.XXX", tag: false };
+function crGeom(o, pv, w, h, kind = CR_KIND) {
   o = o || {}; pv = pv || {};
-  const col = (k) => apColor(o[k] || CR_COLORS[k]);
+  const col = (k) => apColor(o[k] || kind.colors[k]);
   const family = o.font_family || "DejaVu Sans Condensed";
   const scale = fontScale(o.font_percent);
   const radio = crRadioId(o.radio_id);
-  const vol = crBool(o.show_volume, false), sq = crBool(o.show_squelch, false);
+  // NavRadio._has_levels: a NAV receiver has no volume or squelch row.
+  const vol = !kind.tag && crBool(o.show_volume, false), sq = !kind.tag && crBool(o.show_squelch, false);
   // _font: one fit per rounded box size, mask and scale, as the widget caches it.
   const cache = new Map();
   const font = (r, mask, sc) => {
     const k = `${crRound(r.w)},${crRound(r.h)},${mask},${sc}`;
-    if (!cache.has(k)) cache.set(k, apFitToMask(Math.max(1, r.w * sc), Math.max(1, r.h * 0.8 * sc), mask, family, CR_FONT_METRICS));
+    if (!cache.has(k)) cache.set(k, apFitToMask(Math.max(1, r.w * sc), Math.max(1, r.h * 0.8 * sc), mask, family, kind.metrics));
     return cache.get(k);
   };
   const text = (s, r, pt, color, bold, center) => {
-    const px = Math.max(1, pt * scale) * 96 / 72, m = apFontMetrics(family, px, CR_FONT_METRICS);
+    const px = Math.max(1, pt * scale) * 96 / 72, m = apFontMetrics(family, px, kind.metrics);
     return { text: s, rect: r, px, family, color, bold, anchor: center ? "middle" : "start",
       x: center ? r.x + r.w / 2 : r.x, baseline: r.y + (r.h - (m.ascent + m.descent)) / 2 + m.ascent };
   };
@@ -6739,12 +6747,16 @@ function crGeom(o, pv, w, h) {
     return { label, freq, name };
   });
   const level = { x: pad, y: h - pad - levelH, w: w - 2 * pad, h: levelH };
-  const freqText = (v) => { const n = Number(v); return Number.isFinite(n) ? crFixed(n, 3).padStart(7, "0") : "XXX.XXX"; };
+  const freqText = (v) => { const n = Number(v); return Number.isFinite(n) ? crFixed(n, kind.digits).padStart(kind.freqMask.length, "0") : kind.fail; };
   const lampLook = (on) => on ? "on" : "off";
-  const lamps = [[["TX", lampLook(crBool(pv.tx, false))], ["RX", lampLook(crBool(pv.rx, false))]],
-    [["RX", lampLook(crBool(pv.standby_rx, false))]]];
+  // NavRadio: one slot at the active row's right, the VOR or LOC tag (no tag,
+  // a slot left empty); the standby row has none.
+  const tag = kind.tag ? ({ VOR: "VOR", LOC: "LOC" }[pv.type] || "") : "";
+  const lamps = kind.tag ? [[[tag, tag ? "on" : null]], []]
+    : [[["TX", lampLook(crBool(pv.tx, false))], ["RX", lampLook(crBool(pv.rx, false))]],
+      [["RX", lampLook(crBool(pv.standby_rx, false))]]];
   const out = { w, h, bg: col("bg_color"), rows: [], swap: null, levels: [] };
-  ["COM" + radio, "STBY"].forEach((labelText, i) => {
+  [kind.label + radio, "STBY"].forEach((labelText, i) => {
     const r = rows[i].label, row = { lamps: [] };
     // _paint_label: the lamps at the right, the label fitted left of them.
     const lampW = Math.min(r.h * 2, r.w * 0.22), gap = r.h * 0.3;
@@ -6753,6 +6765,14 @@ function crGeom(o, pv, w, h) {
       x -= lampW;
       const lr = { x, y: r.y + r.h * 0.08, w: lampW, h: r.h * 0.84 };
       const radius = lr.h * 0.25, lw = Math.max(1, lr.h * 0.07);
+      if (kind.tag) {
+        // NavRadio._paint_lamp: the tag outlined and lettered in tag_color.
+        if (look) row.lamps.unshift({ name, look, radius, lw, rect: crAdj(lr, lw / 2, lw / 2, -lw / 2, -lw / 2),
+          fill: null, line: col("tag_color"),
+          label: text(name, lr, font(crAdj(lr, lr.w * 0.12, 0, -lr.w * 0.12, 0), "LOC", 1), col("tag_color"), true, true) });
+        x -= gap;
+        continue;
+      }
       const pt = font(crAdj(lr, lr.w * 0.2, 0, -lr.w * 0.2, 0), "TX", 1);
       row.lamps.unshift({ name, look, radius, lw,
         rect: look === "on" ? lr : crAdj(lr, lw / 2, lw / 2, -lw / 2, -lw / 2),
@@ -6765,20 +6785,21 @@ function crGeom(o, pv, w, h) {
       col("label_color"), true, false);
     const fr = rows[i].freq;
     if (i === 0) {
-      row.freq = text(freqText(pv.active), fr, font(fr, "000.000", 0.95), col("active_color"), false, false);
+      row.freq = text(freqText(pv.active), fr, font(fr, kind.freqMask, 0.95), col("active_color"), false, false);
     } else {
       // _paint_standby: the readout box, its text centred, the at-rest edit icon.
       const m = 4.5, box = crAdj(fr, m, m, -m, -m);   // edit_focus.inset_for_marks
       // draw_readout_panel sets the border's alpha to READOUT_BORDER_ALPHA,
       // whatever alpha line_color carries.
       row.box = { rect: box, radius: 0.145 * box.h, stroke: [col("line_color")[0], 0.85], strokeW: Math.max(1, box.h * 0.04) };
-      row.freq = text(freqText(pv.standby), box, font(box, "000.000", 0.85), col("standby_color"), false, true);
+      row.freq = text(freqText(pv.standby), box, font(box, kind.freqMask, 0.85), col("standby_color"), false, true);
       if (crBool(o.touch_edit, true)) {
         const ic = editIconGeom({ x: box.x - fr.x, y: box.y - fr.y, w: box.w, h: box.h }, fr.w);
         row.icon = { ...ic, x: ic.x + fr.x, y: ic.y + fr.y };
       }
     }
-    const nm = String((i === 0 ? pv.active_name : pv.standby_name) || "");
+    // NavRadio: the station ident under the active frequency, no standby name.
+    const nm = String((kind.tag ? (i === 0 ? pv.ident : "") : i === 0 ? pv.active_name : pv.standby_name) || "");
     const nr = rows[i].name;
     if (nm) row.name = text(nm, nr, font(nr, "XXXXXXXXXXXX", 0.9), col("label_color"), false, false);
     out.rows.push(row);
@@ -6854,6 +6875,25 @@ function buildComRadio(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
   return svgFromString(crSvg(crGeom(inst.options || {}, meta.preview || {}, w, h)));
+}
+
+// --- the NAV radio twin (AER-7862) -------------------------------------------
+// pyEfis instruments/radio.NavRadio (`nav_radio`, NAVR3), a ComRadio on the
+// NAVR1 keys: crGeom draws it with NR_KIND, the overrides NavRadio makes.
+// The frequencies take two decimals, the active row carries the station
+// ident and, in the lamps' place, the VOR or LOC tag from the preview's
+// `type`; there are no lamps, volume or squelch. The tests pin it against
+// what the real widget paints (tools/nav_radio_oracle.py).
+// NavRadio.__init__'s colours, for a prop the theme leaves unset.
+const NR_COLORS = { active_color: "#ffffff", standby_color: "#00ffff", tag_color: "#00ff00", label_color: "#aaaaaa", caution_color: "#ffaa00", warning_color: "#ff0000", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
+// Qt's metrics for NavRadio's fit_to_mask masks, per rounded pixel size 1..400
+// (tools/autopilot_panel_metrics.py from the oracle's fixture, NR_FONT_METRICS).
+const NR_FONT_METRICS = {"masks":["000.00","XXXXXXXXXXXX","STBY0","LOC"],"o":23,"families":{"DejaVu Sans Condensed":{"em":[3.14696,7.39451,2.80487,1.8015],"d":["HHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IGIEGEGIGIEGEGIGIEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIFHEGEGIFHEGEGIFHEGJGIFHEGJGIFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHDFIFHFHDFIFHFHDFIFHFHIFIFHFHIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEG","LDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGLDIAFKCHLEJBGKDIA","IFIFHFGHHFFGFHGGGGGFHHGHGGGEHFGGFGGHFGFHGGIGIEGEGGFHFHFHGGGGIFHHGGFFFFHGGGGHGHFHHHGFHFHEGGGIFHGHGGGHFFHFGGGGFFHHHGGHGHFGFGGGGGHFHEHHGIFIGGFFGGHFHFHGGGFIGHHFGGFGEHHGGFHGHFHFHGFHFHEGFGIGHFGGHGGGFHFGGGGFFGHHHGGGHGGEGGGGFIFHEGIGIFHFGFGFFHFHFGHGGFFHHHGFHFGFGHGHGGGHFHFHIFHEGGGFGHGHGHFHGGGFHGGGFGHFGGHHGHGHGGEGHGGFHEHGGFFIGHGHFGFFHGHFGGGGHFGHHHFGFGFGGHHGGFHFHFGHFHFGFGFGHFIGHFGHGGGGGGGGFHFGFGHGHGGFIEGGFHFH","HFHHHGGHHGHHHHGFGGGGGGGGHFGHHGGGHGHGGHIGHGGGGGGGHFGGHGHGGGHGGGIGHGGGHHGFGGGGGFHGGGGGGGHFHHGGGHHGHGGGGFGGGGGFHGHFGHGGHGHGHGGHIGGFGGGFGGHFGGGGHGGHHGGGIGHHGHGFGFHGGGFGHGGGHGGGGGHHGGHGHGGGGGGFHGGGGGHGGFHHGGHFHGHGGHGFGFGGGFGGGGGGGGHFGHHGGGHGHHFGGFGFGGGGFGHFGGHGHGGGHHGGIGGFFGGGGFHFGGGGHGGFHGGGHGHHGGGGGFGGGGGFHGGGGGGGHFHHGGGHHGGFGGHFGGGGGFGGHFGGGGHGGGHGGGHFGFFGGFGFHFGGFGHGGGHGGGHGHHFFGFGFGGGGFFHGGGGGGGHF"]},"DejaVu Sans":{"em":[3.4998,8.2211,3.12427,2.0069],"d":["GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IFHIGHEGIEHIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHI","KCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIAEILDHLCGKCG","IFHHFHFGIFHGFHGGGFHHFFHGGIIGFFGGGHFHGFHEGIGHGFGFGHFHFFHGGGGHGGFHGFHHFGFGGGHFGIFHGGHFFHFGGGHGGFFHHGGHFFGGGGFHGFGFHHGIEGIEGHFHFFHFHGGIFGGGHGFHGFFGGGHGGGGGFHHFGGFHEGHGGFGHGHGGIEFHFGGGHGGFGHGHGGHGGGGGFGHFHGGIGGFGHGGHGGFFHGGGHGGHFGHGGGFGFHHGHEGHFHGGIGGEFHFGIFGGGHGGGGGGHEFHGFGGGFHHGGFGHFHFGGFGGGHFGHFGGGHGIEFGFGHGHFFHGGFHHFGGFGGGHFGFGGGHFGHGGGGGFGGFHFGHGHFFHGHGGHEGHFGGGHGGFGIGHGGGFGHGGFGGFHGGIHGFGGFGHGGF","HGGGGGHGGHHGGHFGFGGGHFGGGFGHGHGGGHHGHHHGHGGHFGGHGGGGHHGGHHGGHHHHGHHHGHHGFFFFGEFGGGFGFGFFGGHFGGGGGGFGGFFGGFGFGGGFGHGGGGGGFGHHGGGFGFFGGGFGGGFGGGHGGGHGGHGHGHFGGFGGGGGGGGGGGHGGGHHHHGHHGGGGGGGGGHFGHGGGHGHGGHHHGHHHHHGGHFGGHFFGFGGFFGGFGGGGGFGGGGFGFFFFGGFFGGGFGGGHFGGHFGHGHGFFGGFGGGFGFGGGGGHGGGGGGGGHHGFGFGGFGGHFGGGGGGGHGGHHHGHGHGGGGHFGGGGGHGHGGGHGGHHHHHGHHGGGGGGGGGHGGHFGFGFGGFGGGFGGGHFFFGEFGGGFGFGGFGGHFGGG"]}}};
+const NR_KIND = { label: "NAV", colors: NR_COLORS, metrics: NR_FONT_METRICS, freqMask: "000.00", digits: 2, fail: "XXX.XX", tag: true };
+function buildNavRadio(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(crSvg(crGeom(inst.options || {}, meta.preview || {}, w, h, NR_KIND)));
 }
 
 // --- the autopilot mode annunciator twin (AER-6286) --------------------------
