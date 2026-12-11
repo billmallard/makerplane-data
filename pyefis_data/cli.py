@@ -863,6 +863,8 @@ def cmd_config_pull(args) -> int:
     if summary.get("units"):
         print("aircraft units: " + ", ".join(
             f"{g} {u}" for g, u in summary["units"].items()))
+    if (summary.get("nearest") or {}).get("min_runway_ft"):
+        print(f"minimum runway: {summary['nearest']['min_runway_ft']} ft")
     described = summary.get("instruments") or {}
     if described.get("skipped"):
         print(f"instrument descriptions not installed: {described['skipped']}",
