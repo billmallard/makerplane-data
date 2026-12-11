@@ -131,6 +131,37 @@
     </div>
     <p class="help" id="intercom-out"></p>
   </div>
+  <div class="card" id="performance">
+    <h2>Performance</h2>
+    <p class="sub">Five numbers that planned in-flight features will read:
+      engine-out glide, fuel reserve, nearest-runway suitability and top of
+      descent. Every field is optional: blank means
+      unset, and none has a default. Take each from your POH, or for an
+      experimental amateur-built aircraft from your own flight testing. Saved
+      with the profile only: nothing here is sent to the display yet.</p>
+    <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
+      <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
+      <p class="help">The speed for the greatest gliding distance in still air,
+        clean: gear and flaps up. POH, or flight test for an E-AB. Entered in the
+        airspeed entry unit above; must lie between Vs and Vno where those are set.</p></div>
+    <div class="field setting"><label>Glide ratio, clean (N:1)</label>
+      <input id="perf-glide_ratio" type="number" step="any" min="0" data-perf="glide_ratio">
+      <p class="help">Distance travelled per unit of height lost at best glide,
+        gear and flaps up, entered as N for N:1. POH, or flight test for an E-AB.</p></div>
+    <div class="field setting"><label>Reserve (minutes)</label>
+      <input id="perf-reserve_min" type="number" step="any" min="0" data-perf="reserve_min">
+      <p class="help">The fuel you plan to land with, in minutes. 14 CFR
+        91.151(a) (VFR) and 91.167 (IFR) set the fuel requirements on the pilot;
+        this field records your number and enforces neither.</p></div>
+    <div class="field setting"><label>Minimum runway length (ft)</label>
+      <input id="perf-min_runway_ft" type="number" step="any" min="0" data-perf="min_runway_ft">
+      <p class="help">The shortest runway you will plan to use. From the POH
+        takeoff and landing distances, or flight test for an E-AB, with your
+        own margins.</p></div>
+    <div class="field setting"><label>Descent rate (fpm)</label>
+      <input id="perf-descent_fpm" type="number" step="any" min="0" data-perf="descent_fpm">
+      <p class="help">Your normal en-route descent rate, in feet per minute.</p></div>
+  </div>
   <div id="groups"></div>
   <p class="footer-note">Aircraft Parameter Profile — schema from fix-gateway
     (<span id="schema-ver"></span>). These settings reach every paired
@@ -435,6 +466,71 @@ function intercomStatus(meta) {
     + (ic.stations > 2 ? `, stations 3-${ic.stations} passengers.` : ".");
 }
 
+// ---- performance (PERF1) -------------------------------------------------------
+// Copy of PERF_FIELDS and performanceErrors() in src/aircraft_profile.ts;
+// test/performance_profile.test.mjs holds the two equal, message for message,
+// over one table of profiles. Change both or neither. meta.performance holds
+// only the fields that are set; best_glide_kt is stored in knots.
+const PERF_FIELDS = [
+  ["best_glide_kt", "Best-glide speed"],
+  ["glide_ratio", "Glide ratio"],
+  ["reserve_min", "Reserve"],
+  ["min_runway_ft", "Minimum runway length"],
+  ["descent_fpm", "Descent rate"],
+];
+
+// `mark`, when given, is called with the field name of every error.
+function performanceErrors(meta, values, mark) {
+  const errs = [];
+  const perf = meta && meta.performance;
+  if (perf === undefined) return errs;
+  if (!perf || typeof perf !== "object" || Array.isArray(perf))
+    return ["meta.performance must be an object"];
+  const known = new Map(PERF_FIELDS);
+  for (const k of Object.keys(perf))
+    if (!known.has(k)) errs.push(`meta.performance: unknown field ${k}`);
+  for (const [k, label] of PERF_FIELDS) {
+    const v = perf[k];
+    if (v === undefined) continue;
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
+      errs.push(`${label}: must be a number above 0`); mark?.(k);
+    }
+  }
+  // Best glide inside [Vs, Vno], against whichever of the two is set.
+  const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
+  if (typeof vg === "number" && Number.isFinite(vg) && vg > 0) {
+    const vs = V["IAS.Vs"], vno = V["IAS.Vno"];
+    if (typeof vs === "number" && vg < vs) {
+      errs.push(`Best-glide speed (${vg} kt) must be at least Vs (${vs} kt)`); mark?.("best_glide_kt");
+    }
+    if (typeof vno === "number" && vg > vno) {
+      errs.push(`Best-glide speed (${vg} kt) must be at most Vno (${vno} kt)`); mark?.("best_glide_kt");
+    }
+  }
+  return errs;
+}
+
+// Best glide converts through the airspeed entry unit; the rest are as typed.
+function perfToDisplay(k, v) { return k === "best_glide_kt" ? v * KT[profile.meta.speed_unit] : v; }
+function perfToNative(k, v) { return k === "best_glide_kt" ? v / KT[profile.meta.speed_unit] : v; }
+
+function fillPerformance() {
+  const perf = profile.meta.performance || {};
+  $("perf-vg-unit").textContent = SPEED_UNIT_LABEL[profile.meta.speed_unit];
+  for (const [k] of PERF_FIELDS)
+    $("perf-" + k).value = perf[k] == null ? "" : fmt(perfToDisplay(k, perf[k]));
+}
+
+// A typed entry -> meta.performance; blank removes the field, and an empty
+// section removes meta.performance.
+function setPerformance(meta, k, raw) {
+  const perf = meta.performance || {};
+  raw = raw.trim();
+  if (raw === "") delete perf[k];
+  else if (isFinite(Number(raw))) perf[k] = perfToNative(k, Number(raw));
+  if (Object.keys(perf).length) meta.performance = perf; else delete meta.performance;
+}
+
 // ---- ownship identity (P3e) ----------------------------------------------------
 // Copy of src/ownship.ts (this page cannot load .ts); test/ownship.test.mjs
 // holds the two equal over every N-number. A US N-number derives its 24-bit
@@ -618,6 +714,7 @@ function fillCounts() {
   $("registration").value = profile.meta.registration || "";
   $("icaoaddr").value = profile.meta.icao_address || "";
   fillIntercom();
+  fillPerformance();
 }
 
 function render() {
@@ -826,6 +923,8 @@ function validate() {
   $("intercom-out").textContent = intercomStatus(profile.meta);
   $("icstations").classList.toggle("err", ic.length > 0);
   hard.push(...ic);
+  // Performance: the same rules the save checks.
+  hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k).classList.add("err")));
   // Fuel system: the same errors the server refuses, and its warnings.
   const fuel = fuelCheck(profile.meta, V);
   hard.push(...fuel.errors); errs.push(...fuel.warnings);
@@ -1020,6 +1119,8 @@ $("icmixer").addEventListener("change", e => {
   if (profile.meta.intercom) profile.meta.intercom.mixer = e.target.value;
   validate();
 });
+for (const [k] of PERF_FIELDS)
+  $("perf-" + k).addEventListener("input", e => { setPerformance(profile.meta, k, e.target.value); validate(); });
 $("speedunit").addEventListener("change", e => { profile.meta.speed_unit = e.target.value; render(); });
 $("barounit").addEventListener("change", e => { profile.meta.baro_unit = e.target.value; });
 $("twinspeeds").addEventListener("change", e => { profile.meta.twin_speeds = e.target.value === "1"; render(); });

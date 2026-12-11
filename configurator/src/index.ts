@@ -404,7 +404,7 @@ app.get("/api/devices/:id/config/served", async (c) => {
   const roles = servedRoles(await projectDeviceRoles(c.env.DB, projectId), Number(device["id"]));
   const served = await serveDeviceConfig(await obj.text(), String(latest["version"]), profile,
     () => retiredForProject(c.env.DB, projectId, profile, refs), refs, roles,
-    await storedDescriptions(c.env, String(latest["yaml_r2_key"])));
+    await storedDescriptions(c.env, String(latest["yaml_r2_key"])), row ? row["version"] : null);
   const file = `${String(device["name"]).replace(/[^A-Za-z0-9_.-]+/g, "_")}-v${latest["version"]}.yaml`;
   return c.body(served.body, 200, {
     "content-type": "application/x-yaml",
@@ -464,7 +464,8 @@ app.post("/device/pair", async (c) => {
 // `preferences:` (#108) and `fixgw:` (P3f) blocks from the project's aircraft
 // profile, with its aircraft references resolved against that profile
 // (aircraft_refs.ts), and the display roles in `main:` (DSP1, device_roles.ts)
-// when the project has more than one device. Authed by the device token (Bearer). ETag = config
+// when the project has more than one device, and the profile document itself
+// as `profile:` (WEB5). Authed by the device token (Bearer). ETag = config
 // version (+ a hash of the blocks and the resolved references when there are
 // any -- see device_prefs.ts), so the on-Pi updater can
 // send If-None-Match and get a cheap 304 when nothing changed. #65 P2.
@@ -490,7 +491,7 @@ app.get("/device/config", async (c) => {
   const roles = servedRoles(await projectDeviceRoles(c.env.DB, projectId), deviceId);
   const served = await serveDeviceConfig(await obj.text(), String(row["version"]), row["profile_json"],
     () => retiredForProject(c.env.DB, projectId, row["profile_json"], refs), refs, roles,
-    await storedDescriptions(c.env, String(row["yaml_r2_key"])));
+    await storedDescriptions(c.env, String(row["yaml_r2_key"])), row["profile_version"]);
   if (c.req.header("if-none-match") === served.etag) {
     return c.body(null, 304, { etag: served.etag });
   }

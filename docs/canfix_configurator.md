@@ -125,6 +125,45 @@ Mirror the instrument-schema pattern (pyEfis generates
   init_data file — parse the exact fixgw dialect) so nobody starts from
   a blank form.
 
+## 5a. Performance section (PERF1, AER-7736)
+
+Five numbers that planned in-flight features will read. Brief:
+`makerplane/briefs/aircraft_performance_profile.md` (maos-workspace), section
+1. It is a narrow section, not a ForeFlight-style performance profile: no
+cruise, climb or descent tables, because in flight the panel measures `GS`
+and fuel flow instead.
+
+Stored as `meta.performance` on the profile version, holding only the
+fields that are set. Every field is optional, blank means absent, and none
+has a default:
+
+| Field | Unit | What | Planned consumer |
+|---|---|---|---|
+| `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug) |
+| `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius) |
+| `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
+| `min_runway_ft` | ft | Shortest runway the pilot will plan to use | NRSTRWY1 (dim short runways) |
+| `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
+
+The page's help text names the source: the POH, or flight test for an
+experimental amateur-built aircraft. For the reserve it cites 14 CFR
+91.151(a) (VFR) and 91.167 (IFR) by number and enforces neither: those are
+preflight requirements on the pilot, and the field records the pilot's own
+number.
+
+The PUT refuses (422) a `meta.performance` that is not an object, carries a
+field not in the table, holds a field that is not a number above 0, or puts
+`best_glide_kt` below `IAS.Vs` or above `IAS.Vno` (inclusive; each bound is
+checked when it is set). `performanceErrors()` in `src/aircraft_profile.ts`;
+`public/aircraft.html` carries a copy, and
+`test/performance_profile.test.mjs` holds the two equal over one table.
+
+**Not delivered.** Nothing in `meta.performance` reaches the served config,
+`aircraft.ini` or any FIX key, and no `IAS` aux slot is added (a best-glide
+`Vg` slot is GLIDE1's proposal, and a FIX contract change). Delivery is
+each consumer's own item. The same test asserts that the served
+preferences, the `fixgw:` block and `aircraft.ini` are unchanged by it.
+
 ## 6. UI
 
 New **"Aircraft"** tab in the project view (sibling of the device/panel
@@ -347,6 +386,17 @@ None of this is a first-pass deliverable; it shapes naming and file
 formats now (self-describing `aircraft.ini` header, profile JSON as
 the canonical artifact, schema from fix-gateway) so the local-server
 future does not require a migration.
+
+**Delivered (WEB5, makerplane-data#334):** the active profile now rides on
+every served config as a `profile:` document with its schema version,
+profile version and sha256, and config-pull installs it as
+`<pyEfis config dir>/aircraft_profile.json` (default
+`~/makerplane/pyefis/config/aircraft_profile.json`). That file is where an
+on-aircraft reader takes the profile from; format and rules in
+`panel_config_format.md`, "The aircraft profile document". The params
+schema is not delivered: fix-gateway exports it itself
+(`src/fixgw/tools/export_param_schema.py`), so the device makes its own
+copy.
 
 ## 9. Phases
 

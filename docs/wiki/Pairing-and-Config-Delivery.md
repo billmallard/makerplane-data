@@ -107,13 +107,16 @@ active aircraft profile and its devices
 - **An `instrument_descriptions:` block**, when the panel uses a described
   (`user.*`) instrument: each description file saved with the panel, as
   `{<type>: {sha256, base64}}`.
+- **A `profile:` block**, when the project has an active aircraft profile:
+  the profile itself as a JSON document, `{schema_version, version, sha256,
+  json}`.
 
 A panel that already has its own top-level `preferences:` or `fixgw:` key does
 not get a second one. The ETag is `"v<version>"` when none of these
 applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks, the
-resolved tank bindings, the display roles and the description files. So changing the unit, the
-address, a bound tank's label or slot, any parameter value, or a device's node
-or alert tones is a new config, while a save that changes none of them is not.
+resolved tank bindings, the display roles, the description files and the
+profile document. So any change to the profile, or a change to a device's node
+or alert tones, is a new config, while a save that changes nothing is not.
 Adding or removing a device can move a sibling's automatic roles, and that
 sibling then reinstalls on its next pull. The parameter values arrive as `aircraft.ini`;
 see [[Aircraft Parameters]].
@@ -243,6 +246,12 @@ shipped files are never modified, and every write is atomic.
   the panel, including one the failed install added. pyEfis checks each file
   again and draws `INVALID INSTRUMENT` for one it refuses; a block that
   arrived damaged changes nothing.
+- **The aircraft profile:** the `profile:` block's JSON is checked against its
+  sha256 and written as `aircraft_profile.json` in the pyEfis config dir
+  (`~/makerplane/pyefis/config/aircraft_profile.json` by default), so the
+  aircraft carries its own definition. A config without the block removes the
+  file. It is backed up and rolled back with the panel, needs no maintenance
+  mode, and is never edited on the device: the next pull replaces it.
 - **The change record:** a pull that changed the panel is recorded for the
   Data Status screen until someone acknowledges it; see
   [[The On-Device Updater]].

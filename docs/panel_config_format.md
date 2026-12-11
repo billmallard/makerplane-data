@@ -354,6 +354,56 @@ fixgw:
   puts them back too.
 - The preview endpoint returns the block as `fixgw` beside `preferences`.
 
+### The aircraft profile document (WEB5)
+
+The aircraft profile also reaches the device whole, not only compiled into
+the blocks above, so the aircraft carries its own definition
+(docs/canfix_configurator.md section 8a). With an active profile, the
+served YAML gets one more top-level block, after every other one:
+
+```yaml
+profile:
+  schema_version: 1        # the profile document's own schema_version
+  version: 7               # the active profile version in the configurator
+  sha256: "4bd7e667..."    # sha256 of the json text below, 64 hex digits
+  json: |
+    {
+      "schema_version": 1,
+      "meta": { ... },
+      "values": { ... }
+    }
+```
+
+- **The document** is the stored profile, two-space indented JSON with every
+  non-ASCII character written as a `\uXXXX` escape, so the literal block is
+  printable ASCII and reads back byte for byte (PyYAML refuses C1 controls and
+  reads U+0085 and U+2028 as line breaks). A profile saved before it carried
+  `schema_version` is served with `1`, the only version there has been.
+- **On the device** `pyefis-data config-pull` checks `json` against `sha256`,
+  parses it as a JSON object whose `schema_version` is the block's, and writes
+  it atomically as **`<pyEfis config dir>/aircraft_profile.json`**
+  (`~/makerplane/pyefis/config/aircraft_profile.json` by default;
+  `PYEFIS_CONFIG_DIR` overrides the directory), the same bytes that were
+  hashed. That path is the one to read the profile from on the device. The
+  file is UTF-8 JSON; any JSON parser decodes the escapes.
+- A served config **without** the block (the project has no active profile)
+  removes the file. A malformed block changes nothing and is reported.
+- The file is in the panel snapshot, so a new panel that crashes pyEfis puts
+  back the profile it replaced, or removes one it created.
+- Nothing fix-gateway reads changes, so the block needs no maintenance mode.
+  pyEfis does not read the file today.
+- The device never edits it: the configurator is the profile's editor, and
+  the next pull replaces the file. Editing it locally and syncing it back is
+  WEB3's design (makerplane-data#333).
+- **ETag:** the hash covers the document's sha256, not the version number. A
+  save that changes nothing in the document is a new version but still a 304,
+  so the file can carry an earlier version number than the configurator's
+  active one while holding the same document. Each device whose project has a
+  profile re-pulls once when this ships, and from then on any change to the
+  profile, including one nothing else on the device reads (a tank's feed
+  edges, a performance figure), is a new config: the device reinstalls,
+  restarts pyEfis and raises the panel-change cue (CERT17).
+
 ### Aircraft references: a gauge bound to a tank (FUEL1 F3)
 
 A bar or arc gauge can hold a reference to a fuel tank on the aircraft

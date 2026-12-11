@@ -81,3 +81,32 @@ def test_sha256_file(tmp_path):
     payload = b"some pack bytes" * 1000
     f.write_bytes(payload)
     assert signing.sha256_file(f) == hashlib.sha256(payload).hexdigest()
+
+
+def test_missing_global_signature_refused():
+    # Drop the global signature and the trusted comment is no longer bound to
+    # anything: a forger can write any comment over a genuine data signature.
+    # Stock minisign refuses a signature file without that fourth line.
+    sk, pub = signing.generate_keypair()
+    data = b"payload"
+    lines = signing.sign(data, sk, trusted_comment="cycle 2606").splitlines()
+    forged = "\n".join([lines[0], lines[1], "trusted comment: cycle 9999"]) + "\n"
+    with pytest.raises(ValueError):
+        signing.verify(data, forged, pub)
+
+
+def test_missing_trusted_comment_refused():
+    sk, pub = signing.generate_keypair()
+    data = b"payload"
+    lines = signing.sign(data, sk).splitlines()
+    with pytest.raises(ValueError):
+        signing.verify(data, "\n".join(lines[:2]) + "\n", pub)
+
+
+def test_unprefixed_trusted_comment_refused():
+    sk, pub = signing.generate_keypair()
+    data = b"payload"
+    lines = signing.sign(data, sk).splitlines()
+    lines[2] = lines[2].removeprefix("trusted comment: ")
+    with pytest.raises(ValueError):
+        signing.verify(data, "\n".join(lines) + "\n", pub)
