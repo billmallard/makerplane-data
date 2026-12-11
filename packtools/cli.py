@@ -903,6 +903,28 @@ def cmd_report(args) -> int:
     return 1 if (blockers or errs) else 0
 
 
+def cmd_report_audit(args) -> int:
+    """Re-check every live pack this runner can hold against its published
+    record (BRF74); exit 1 on any mismatch or audit error."""
+    from . import audit
+    from .fetch import http_get
+    log = lambda msg: print(msg, flush=True)
+    a = audit.run(http_get(args.manifest_url),
+                  http_get(args.manifest_url + ".minisig").decode("ascii"),
+                  Path(args.pub).read_text(encoding="ascii"), args.cache,
+                  max_bytes=args.max_bytes, only=args.only.split(",") if args.only else None,
+                  keep=args.keep, log=log, pyefis_src=args.pyefis_src, probe=not args.no_device)
+    for e, why in a.skipped:
+        print(f"skipped {e.id} {e.cycle}: {why}")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for line in audit.annotations(a):
+            print(line)
+    audit.write_summary(a, args.summary)
+    print(f"{len(a.covered)} covered, {len(a.failed)} did not reproduce, "
+          f"{len(a.skipped)} skipped")
+    return 1 if a.failed else 0
+
+
 def cmd_diffmap(args) -> int:
     """Write the per-state diff maps (OSM-002/OSM-006) for two records as
     one standalone HTML page: the same figures the report site renders."""
@@ -1261,6 +1283,24 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--manifest-url", default=_DEFAULT_URL_BASE.rsplit("/", 1)[0] + "/manifest.json")
     rep.add_argument("--pub", default="keys/minisign.pub")
     rep.set_defaults(func=cmd_report)
+
+    ra = sub.add_parser("report-audit", help="re-run report --check on every live pack "
+                        "a hosted runner can hold; fail on any mismatch (BRF74)")
+    ra.add_argument("--cache", default="work/audit", help="download dir (packs are deleted "
+                    "after each check unless --keep)")
+    ra.add_argument("--keep", action="store_true", help="keep the downloaded packs")
+    ra.add_argument("--only", help="comma list of pack ids")
+    ra.add_argument("--max-bytes", dest="max_bytes", type=int, default=1_000_000_000,
+                    help="skip packs larger than this (default 1 GB)")
+    ra.add_argument("--summary", help="append the markdown summary here "
+                    "(default: $GITHUB_STEP_SUMMARY when set)")
+    ra.add_argument("--pyefis-src", dest="pyefis_src",
+                    help="pyEfis checkout's src/ for device acceptance "
+                         "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
+    ra.add_argument("--no-device", action="store_true", help="skip device acceptance")
+    ra.add_argument("--manifest-url", default=_DEFAULT_URL_BASE.rsplit("/", 1)[0] + "/manifest.json")
+    ra.add_argument("--pub", default="keys/minisign.pub")
+    ra.set_defaults(func=cmd_report_audit)
 
     dm = sub.add_parser("diffmap", help="per-state diff maps (OSM-002/OSM-006) for two "
                         "records of an OSM pack, as one HTML page")
