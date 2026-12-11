@@ -430,7 +430,7 @@ def cmd_update(args) -> int:
     if _report_refusal(up):
         return 2
     if up.errors:
-        print(f"FAILED: {len(up.errors)} verification error(s); current data left untouched",
+        print(f"FAILED: {len(up.errors)} pack error(s); current data left untouched",
               file=sys.stderr)
         return 2
     return 0
