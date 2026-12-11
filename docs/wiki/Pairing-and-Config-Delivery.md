@@ -179,6 +179,9 @@ shipped files are never modified, and every write is atomic.
   `preferences.yaml.custom`. A unit you set by hand is never removed; only a
   unit `config-pull` itself wrote is removed when the profile stops setting it
   (recorded in `.panel_prefs.yaml`).
+- **Minimum runway:** the block's `nearest: {min_runway_ft: N}`, from the
+  profile's Performance section, is merged into `preferences.yaml.custom` the
+  same way; pyEfis dims nearest airports with a shorter longest runway.
 - **Ownship address:** the `fixgw:` block's address is written as one
   top-level `ownship_address:` line in fix-gateway's
   `~/makerplane/fixgw/config/preferences.yaml.custom` (or `$FIXGW_CONFIG_DIR`).

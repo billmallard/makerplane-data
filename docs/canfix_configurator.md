@@ -142,7 +142,7 @@ has a default:
 | `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug) |
 | `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius) |
 | `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
-| `min_runway_ft` | ft | Shortest runway the pilot will plan to use | NRSTRWY1 (dim short runways) |
+| `min_runway_ft` | ft | Shortest runway the pilot will plan to use | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
 | `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
 
 The page's help text names the source: the POH, or flight test for an
@@ -158,11 +158,19 @@ checked when it is set). `performanceErrors()` in `src/aircraft_profile.ts`;
 `public/aircraft.html` carries a copy, and
 `test/performance_profile.test.mjs` holds the two equal over one table.
 
-**Not delivered.** Nothing in `meta.performance` reaches the served config,
-`aircraft.ini` or any FIX key, and no `IAS` aux slot is added (a best-glide
-`Vg` slot is GLIDE1's proposal, and a FIX contract change). Delivery is
-each consumer's own item. The same test asserts that the served
-preferences, the `fixgw:` block and `aircraft.ini` are unchanged by it.
+**Delivered: `min_runway_ft` only.** NRSTRWY1 (AER-7839,
+billmallard/pyEfis#778) serves it in the served config's `preferences:`
+block as `nearest: {min_runway_ft: N}`, in whole feet rounded up (runway
+lengths are whole feet, so this dims exactly the runways the stored value
+would), and omits it when unset; `pyefis-data config-pull` merges it into
+`preferences.yaml.custom` with the bookkeeping it uses for `units`
+(docs/panel_config_format.md, "Aircraft preferences block"). It is a display
+preference, not a FIX key. The other four fields reach no served block,
+`aircraft.ini` or FIX key, and no `IAS` aux slot is added (a best-glide `Vg`
+slot is GLIDE1's proposal, and a FIX contract change). Delivery is each
+consumer's own item. `test/performance_profile.test.mjs` asserts that only
+`nearest` is added to the served preferences, and that the `fixgw:` block
+and `aircraft.ini` are unchanged.
 
 ## 6. UI
 
