@@ -274,8 +274,9 @@ and cheap:
 New module `packtools/schema_guard.py` plus committed snapshots under
 `packtools/schemas/`. Apache-side, zero pyEfis coupling — the contracts
 describe the builders' *inputs and outputs*, keyed by `Source.builder`
-(`"airports"`, `"navaids"`); sources with no contract (obstacles, cifp)
-pass through untouched.
+(`"airports"`, `"navaids"`). Obstacles (FAA DOF) and the two CIFP builders
+(`"procedures"`, `"airspace-cifp"`) gained contracts in BRF66 (makerplane-data
+#344); only the deferred `cifp` builder still passes through untouched.
 
 ```python
 class SchemaGuardError(RuntimeError):

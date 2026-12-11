@@ -158,11 +158,12 @@ _FEDERAL_SQLITE = ("navdata", "navaids", "obstacles", "procedures")
 _OSM = ("water", "highways", "rivers")
 
 # Which schema_guard contract speaks for which pack kind. Obstacles (FAA
-# DOF) has no contract, so its SG checks could never run; OBS-001 is its
-# floor instead.
+# DOF), procedures and CIFP airspace have contracts since BRF66, but they run
+# at build time only: these kinds are not mapped here yet, so their reports
+# carry no SG checks, and OBS-001 stays the obstacles floor.
 _GUARD_BUILDER = {"navdata": "airports", "navaids": "navaids"}
 
-#: OBS-001: row floors for kinds with no schema_guard contract, by the
+#: OBS-001: row floors for kinds whose report runs no SG-004, by the
 #: SG-004 convention (50% of an observed build, rounded down to the
 #: hundred). obstacles: 50% of the 657,181 rows in obstacles-conus 261001
 #: (260806 had 652,407).
