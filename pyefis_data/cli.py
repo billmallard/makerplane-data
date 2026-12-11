@@ -869,6 +869,14 @@ def cmd_config_pull(args) -> int:
               file=sys.stderr)
     elif described.get("types"):
         print("instrument descriptions: " + ", ".join(described["types"]))
+    prof = summary.get("profile") or {}
+    if prof.get("skipped"):
+        print(f"aircraft profile not installed: {prof['skipped']}", file=sys.stderr)
+    elif prof.get("installed") and prof.get("changed"):
+        print(f"aircraft profile: version {prof['version']} "
+              f"(schema {prof['schema_version']})")
+    elif prof.get("changed"):
+        print("aircraft profile: removed (the configurator serves none)")
     roles = summary.get("main") or {}
     if roles:
         tones = roles.get("AuralEnabled")
