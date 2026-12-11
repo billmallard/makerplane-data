@@ -59,7 +59,8 @@ function chainErrors(values: Record<string, unknown>, inst: string,
 
 // The Performance section, `meta.performance` (PERF1, docs/canfix_configurator.md
 // section 5a): five optional numbers, each absent when unset. No defaults, no
-// tables, and nothing here reaches the device yet. best_glide_kt is stored in
+// tables. Only min_runway_ft reaches the device (NRSTRWY1, as the served
+// preferences' nearest.min_runway_ft, device_prefs.ts). best_glide_kt is stored in
 // knots, the FIX native unit of IAS, so it compares straight against IAS.Vs and
 // IAS.Vno. public/aircraft.html carries a copy of PERF_FIELDS and
 // performanceErrors() (test/performance_profile.test.mjs holds them equal).
