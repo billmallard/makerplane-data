@@ -6,7 +6,9 @@
 brief for Bill. Nothing is built. No auth scheme and no sync rule is chosen
 here: both are recommended and left for Bill (sections 2 and 4.3). It follows
 the product spike `makerplane/briefs/aircraft_web_page.md` (section 4) and
-Architecture's placement on AER-7626 (register 7.19).
+Architecture's placement on AER-7626 (register 7.19). Revised 2026-12-11 on
+Bill's reading of the 91.411 pitot-static check: there is no idle timeout and
+no in-flight guard, and HWP-3 is a residual he accepted (sections 1 and 8).
 
 The question: with no internet in the hangar, how does a builder get a signed
 pack, a panel config, or an aircraft-profile change onto the airplane from a
@@ -23,8 +25,9 @@ Every code reference below is to makerplane-data `dev` at `b2b6c5c`
 1. **Maintenance mode is declared by a person, on the panel, and is never
    inferred from a sensor.** It is a state file written by `pyefis-data`, not
    a FIX key. It is shown on the panel for as long as it is held, and it ends
-   when someone leaves it, after an idle timeout, or at the next power-up
-   (section 1).
+   when someone leaves it or at the next power-up. There is no idle timeout,
+   so a pitot-static or transponder check can run in it (section 1; Bill,
+   2026-12-11).
 2. **A configuration write authenticates with a short code shown on the
    panel** when maintenance mode is declared, typed on the phone. The Wi-Fi
    password alone is not enough, and the pairing `device_token` is the wrong
@@ -73,6 +76,18 @@ What the brief builds on, read from the code:
 
 ## 1. Maintenance mode: entered, shown, left
 
+**A use case it has to support: the ground tests of the pitot-static system
+and the transponder.** Under 14 CFR 91.411 a technician runs the pitot-static
+system with a test set every 24 calendar months. The 91.413 transponder check
+is the same situation. During the check the aircraft is on the ground, the
+panel is in maintenance mode, and the panel shows a live indicated airspeed.
+The panel can sit for a long time with no write. Bill expects the panel to be
+in maintenance mode during this check (2026-12-11).
+
+So maintenance mode gates only the write path. It never changes what the panel
+displays, and no sensor reading, airspeed included, enters, ends or restricts
+it. A later change that breaks either property breaks this check.
+
 ### 1.1 Entered
 
 **Recommendation: on the panel, by a person, with a confirm.** The Data
@@ -101,7 +116,7 @@ Rejected:
 **Recommendation: a state file, not a FIX key.**
 `$XDG_STATE_HOME/makerplane/maintenance.json`, written atomically by
 `pyefis-data` and carrying who declared it (`panel` or `shell`), when, and
-when it expires. `pyefis-data status --json` gains a `maintenance` block in
+the boot it was declared in. `pyefis-data status --json` gains a `maintenance` block in
 `status.json`, so the panel and the read page see it the way they already see
 pack currency.
 
@@ -124,34 +139,35 @@ gave for pack currency. This is a contract question for later, not for WEB3.
 **Recommendation: a persistent MAINT annunciation on every screen** of the
 panel while the mode is held, beside the DATA flag, plus the panel code
 (section 2) on the Data Status screen. The read page shows a banner with who
-declared it and when it expires.
+declared it and when.
 
-**Reason.** The risk worth designing against is a mode someone forgot to
-leave, then flew in (FHA row HWP-3). An annunciation on every screen makes
-that visible on the first glance at the panel.
+**Reason.** It costs nothing and makes a mode someone forgot to leave visible
+at the first glance at the panel. Bill has accepted the remaining risk of
+flying in it (FHA row HWP-3).
 
 ### 1.4 Left
 
-**Recommendation: any of four things ends it.** A person leaves it on the
-panel or the page. An idle timeout passes (30 minutes with no write is a
-suggestion; the number is Bill's). The box powers up: the state file is
-ignored if it predates the current boot. A shell user runs `pyefis-data
-maintenance exit`.
+**Recommendation: any of three things ends it.** A person leaves it on the
+panel or the page. A shell user runs `pyefis-data maintenance exit`. The box
+powers up: the state file is ignored if it was declared in an earlier boot.
+
+**No idle timeout** (Bill, 2026-12-11). The first draft of this brief proposed
+ending the mode after 30 minutes with no write. A pitot-static check makes no
+writes, so that timeout would drop the mode partway through the check.
 
 When it ends, the maintenance service finishes the job it is running and
 then stops listening. An install is never cut off between verify and swap,
 because those steps are atomic already. It refuses any new upload.
 
 **Reason.** Power-up clears it, so every flight starts outside maintenance
-mode however the last session ended. The timeout covers a phone left in the
-hangar.
+mode however the last session ended.
 
-**Not recommended: leaving maintenance mode when airspeed comes alive.** It
-looks fail-safe, but it is still a mode change driven by a sensor, and a
-spurious reading would cut off a builder mid-session for no visible reason.
-The annunciation and the power-up rule cover the forgotten mode without it. If
-Bill wants a sensor guard, the narrower option is in HWP-3: refuse only a
-*fix-gateway restart* while airspeed is alive, and leave the mode alone.
+**The design uses no sensor, and that is chosen** (Bill, 2026-12-11). No
+airspeed reading ends maintenance mode, and nothing refuses a fix-gateway
+restart while airspeed is alive. Both would break the pitot-static check,
+where airspeed is alive on the ground. Bill judged that maintenance mode will
+be used rarely, and that leaving it on by accident "is not a substantial
+risk". HWP-3 records that residual as accepted, with no interlock.
 
 ---
 
@@ -394,7 +410,7 @@ credited until it has a test.
 |---|---|---|---|---|---|
 | HWP-1 | A stranger on the aircraft Wi-Fi makes a configuration write | At the next start: wrong V-speeds or limits (CFG-1); a gauge made editable (CFG-2); a wrong initial `PITCHSET` through an `aircraft.ini` line the dialect admits (GW-5); an unwanted but validly signed pack selection | Cat, by GW-5 | No listener outside maintenance mode. Maintenance mode is declared only on the panel. A panel code gates each session (section 2, option C). The CERT17 cue holds a changed panel on the Data Status screen until acknowledged, with trigger `hangar`. Packs keep their signature, sha256 and CERT3 checks. An append-only log records each write | The session is sniffable by another WPA2 member (section 2). A carried config file has no provenance (section 3.2). The CERT17 cue covers the panel, not `aircraft.ini` values. Auth is Bill's decision |
 | HWP-2 | A bad upload: corrupt, tampered, truncated, oversized or malformed | Packs: none, as PKG-1 and PKG-2. Config: none if fix-gateway or pyEfis refuses it. A config that loads but is wrong is CFG-1 or CFG-2 | as CFG-1, CFG-2 | Packs: the unchanged verify-then-swap chain. Config: `install_config` refuses a non-native file. The fix-gateway dry run refuses a bad `aircraft.ini`. A config that crashes pyEfis rolls back. A local profile edit is checked against H4 on the device (section 4.2). Staging has a size cap and a free-space floor, and unpacking refuses unsafe paths. An interrupted upload touches only staging | A config that loads cleanly with wrong values is caught only by a person (CFG-1 open item) |
-| HWP-3 | Maintenance mode is still held in flight | The write path stays open in flight. An install that restarts fix-gateway loses every PFD function for the restart (GW-1) | Cat, by GW-1 | MAINT annunciation on every screen. Idle timeout. Power-up clears the mode | No interlock. Option for Bill: refuse a fix-gateway *restart*, not the mode, while airspeed is alive. Accepting this residual is Bill's call |
+| HWP-3 | Maintenance mode is still held in flight | The write path stays open in flight. An install that restarts fix-gateway loses every PFD function for the restart (GW-1) | Cat, by GW-1 | MAINT annunciation on every screen. Power-up clears the mode | No interlock, by design: a sensor-based interlock would break the 91.411 pitot-static check (section 1). Residual accepted by Bill, 2026-12-11: maintenance mode is used rarely, and leaving it on by accident "is not a substantial risk" |
 
 ---
 
@@ -406,7 +422,7 @@ Every row carries AVI-CON-2 (no internet-reachable listener) and AVI-CON-4
 
 | Row | What | Owner, repo | Size | Architecture | Depends on |
 |---|---|---|---|---|---|
-| HWP1 | Maintenance state: `pyefis-data maintenance enter\|exit\|status`, the state file with expiry and boot-clearing, the `status.json` block, and `config-pull` treating a held mode as `--maintenance` | AVIONICS-DATA, makerplane-data | S | A state file `pyefis-data` writes. Not a FIX key, no bus change | Bill's section 1 rulings |
+| HWP1 | Maintenance state: `pyefis-data maintenance enter\|exit\|status`, the state file with boot-clearing and no idle timeout, the `status.json` block, and `config-pull` treating a held mode as `--maintenance` | AVIONICS-DATA, makerplane-data | S | A state file `pyefis-data` writes. Not a FIX key, no bus change. No sensor input (section 1) | none |
 | HWP2 | Panel side: declare and leave on the Data Status screen, the MAINT annunciation, and display of the code | AVIONICS, pyEfis | M | pyEfis runs `pyefis-data` as it does for `panel-ack`, and reads `status.json`. No FIX key | HWP1 |
 | HWP3 | `pyefis-data config-install <file> [--maintenance]`: the post-fetch install, restart, roll-back and CERT17 path factored out of `cmd_config_pull`, with trigger `hangar` | AVIONICS-DATA, makerplane-data | S | A refactor inside the CLI. `config-pull` calls the same path | none |
 | HWP4 | The maintenance service: listens only while the mode is held, authenticates (section 2), takes pack uploads for `import` and config uploads for `config-install`, staging limits, an append-only write log | AVIONICS-DATA, makerplane-data | M | A new user unit in makerplane-data, out of fix-gateway's process. It runs the CLIs as subprocesses. No new runtime dependency beyond Python's standard library | HWP1, HWP3, Bill's section 2 ruling |
@@ -428,15 +444,22 @@ to calibrate. Draft them when the puck exists.
 
 ## 8. Bill's decisions, collected
 
-1. **Maintenance mode** (section 1): declared on the panel; held as a state
-   file, not a FIX key; ended by a person, a timeout (what length?) or a
-   power-up.
-2. **Authentication** (section 2): A, B or C, and whether C's sniffable
+Open:
+
+1. **Authentication** (section 2): A, B or C, and whether C's sniffable
    session is an acceptable residual for the first build.
-3. **Sync rule** (section 4.3): no automatic merge, with a conflict shown on
+2. **Sync rule** (section 4.3): no automatic merge, with a conflict shown on
    both sides; or the cloud wins, with a local edit as a marked temporary
    override.
-4. **In-flight guard** (HWP-3): accept the residual, or refuse a fix-gateway
-   restart while airspeed is alive.
-5. **Licence of the port** (section 4.2): publish the Python validator and
+3. **Licence of the port** (section 4.2): publish the Python validator and
    compiler under Apache-2.0.
+
+Settled by Bill, 2026-12-11, on his reading of the 91.411 pitot-static check:
+
+- **No idle timeout.** A person or a power-up ends maintenance mode
+  (section 1.4).
+- **No in-flight guard.** The design uses no sensor, and HWP-3 is a residual
+  he accepted, with no interlock.
+
+The rest of section 1 (declared on the panel, held as a state file, not a FIX
+key) was not raised as a decision. It stands as the design for HWP1.
