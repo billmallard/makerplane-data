@@ -47,6 +47,7 @@ MISSING = "MISSING"
 UNKNOWN = "unknown"
 ROLLBACK = "CATALOG REFUSED"     # an older signed manifest was offered and refused
 UNVERIFIED = "CATALOG UNVERIFIED"  # the offered manifest failed its signature check
+PACK_UNVERIFIED = "PACK UNVERIFIED"  # a downloaded pack failed its sha256; not installed
 
 # kind -> (subdirectory under root, canonical filename pyEfis opens)
 SQLITE_KINDS: dict[str, tuple[str, str]] = {
@@ -127,7 +128,7 @@ SEVERITY = {
     CURRENT: "none", STAGED: "none",
     EXPIRES: "white", MISSING: "white", UNKNOWN: "white", ROLLBACK: "white",
     UNVERIFIED: "white",
-    UPDATE: "amber", EXPIRED: "amber",
+    UPDATE: "amber", EXPIRED: "amber", PACK_UNVERIFIED: "amber",
 }
 
 
@@ -995,7 +996,7 @@ class Updater:
                         except VerificationError as e:
                             # leave 'current' untouched; record as a hard error
                             self.errors.append(f"{pid}: {e}")
-                            results.append(PackStatus(pid, EXPIRED, str(e)))
+                            results.append(PackStatus(pid, PACK_UNVERIFIED, str(e)))
                             continue
                         except OSError as e:
                             # a dropped link or a full card: nothing flipped, so

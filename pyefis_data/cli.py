@@ -33,7 +33,7 @@ from packtools import signing
 from .config import Config
 from .core import (Updater, detect_sources, disk_info, list_drives,
                    EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK,
-                   UNVERIFIED)
+                   UNVERIFIED, PACK_UNVERIFIED)
 
 # The keys this device trusts (CERT16). Defined in packtools.signing so the
 # build side checks the live catalog against the same set (PACKSIG1); the
@@ -42,7 +42,8 @@ PUBLIC_KEY = signing.PUBLIC_KEY
 PUBLIC_KEYS = signing.PUBLIC_KEYS
 
 # statuses that mean "the EFIS should annunciate" — also used for exit codes.
-_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED}
+_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED,
+              PACK_UNVERIFIED}
 
 # Exit code for a user-cancelled update (the on-device picker sends SIGTERM
 # when the user taps Cancel on the progress screen). Distinct from the

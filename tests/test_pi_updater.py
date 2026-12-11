@@ -267,6 +267,23 @@ def test_bad_sha_leaves_current_untouched(tmp_path):
     assert (tmp_path / "pi" / "obstacles" / "260611" / "obstacles.sqlite").exists()
 
 
+def test_bad_sha_is_reported_as_pack_unverified_not_expired(tmp_path):
+    """A pack that fails its sha256 gets its own status word (BRF61). Before,
+    it was reported EXPIRED, so the pilot read a currency fault for what was a
+    verification fault."""
+    root, pub = build_store(tmp_path)
+    pack = root / "packs" / "airports-conus-2606.pack"
+    pack.write_bytes(pack.read_bytes() + b"tamper")
+    up = make_updater(tmp_path, pub, remote_root=root)
+    rows = {r.pack_id: r for r in up.update()}
+    assert rows["airports-conus"].status == core.PACK_UNVERIFIED
+    assert rows["airports-conus"].status != core.EXPIRED
+    assert "sha256 mismatch" in rows["airports-conus"].detail
+    assert rows["obstacles-conus"].status == CURRENT
+    assert core.PACK_UNVERIFIED in cli._ATTENTION
+    assert core.SEVERITY[core.PACK_UNVERIFIED] == "amber"
+
+
 class FailingRemote:
     """Delegates to ``inner`` but raises ``exc`` on download number ``fail_on``
     (1-based). Records every URL it was asked for."""
