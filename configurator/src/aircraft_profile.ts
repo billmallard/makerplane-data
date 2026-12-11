@@ -57,6 +57,52 @@ function chainErrors(values: Record<string, unknown>, inst: string,
   return errs;
 }
 
+// The Performance section, `meta.performance` (PERF1, docs/canfix_configurator.md
+// section 5a): five optional numbers, each absent when unset. No defaults, no
+// tables, and nothing here reaches the device yet. best_glide_kt is stored in
+// knots, the FIX native unit of IAS, so it compares straight against IAS.Vs and
+// IAS.Vno. public/aircraft.html carries a copy of PERF_FIELDS and
+// performanceErrors() (test/performance_profile.test.mjs holds them equal).
+export const PERF_FIELDS: [string, string][] = [
+  ["best_glide_kt", "Best-glide speed"],
+  ["glide_ratio", "Glide ratio"],
+  ["reserve_min", "Reserve"],
+  ["min_runway_ft", "Minimum runway length"],
+  ["descent_fpm", "Descent rate"],
+];
+
+// `mark`, when given, is called with the field name of every error.
+export function performanceErrors(meta: any, values: any,
+                                  mark?: (field: string) => void): string[] {
+  const errs: string[] = [];
+  const perf = meta && meta.performance;
+  if (perf === undefined) return errs;
+  if (!perf || typeof perf !== "object" || Array.isArray(perf))
+    return ["meta.performance must be an object"];
+  const known = new Map(PERF_FIELDS);
+  for (const k of Object.keys(perf))
+    if (!known.has(k)) errs.push(`meta.performance: unknown field ${k}`);
+  for (const [k, label] of PERF_FIELDS) {
+    const v = perf[k];
+    if (v === undefined) continue;
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
+      errs.push(`${label}: must be a number above 0`); mark?.(k);
+    }
+  }
+  // Best glide inside [Vs, Vno], against whichever of the two is set.
+  const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
+  if (typeof vg === "number" && Number.isFinite(vg) && vg > 0) {
+    const vs = V["IAS.Vs"], vno = V["IAS.Vno"];
+    if (typeof vs === "number" && vg < vs) {
+      errs.push(`Best-glide speed (${vg} kt) must be at least Vs (${vs} kt)`); mark?.("best_glide_kt");
+    }
+    if (typeof vno === "number" && vg > vno) {
+      errs.push(`Best-glide speed (${vg} kt) must be at most Vno (${vno} kt)`); mark?.("best_glide_kt");
+    }
+  }
+  return errs;
+}
+
 // Every rule the profile breaks, as a user-facing line; [] when it is valid.
 export function aircraftProfileErrors(profile: object): string[] {
   const errs: string[] = [];
@@ -76,6 +122,7 @@ export function aircraftProfileErrors(profile: object): string[] {
     // show; only the errors refuse the save.
     errs.push(...fuelCheck(meta, p.values).errors);
     errs.push(...intercomErrors(meta));
+    errs.push(...performanceErrors(meta, p.values));
   }
 
   const values = (p.values ?? {}) as Record<string, unknown>;

@@ -62,9 +62,12 @@ function makeDom() {
   const root = new El("body"), byId = {};
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
-                    "ownship-out", "icstations", "icmixer", "intercom-out"]) {
+                    "ownship-out", "icstations", "icmixer", "intercom-out", "perf-vg-unit",
+                    "perf-best_glide_kt", "perf-glide_ratio", "perf-reserve_min",
+                    "perf-min_runway_ft", "perf-descent_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input",
-                       "ownship-out": "p", "intercom-out": "p" }[id] || "select"); e.id = id; byId[id] = e; root.append(e);
+                       "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
+                       || (id.startsWith("perf-") ? "input" : "select")); e.id = id; byId[id] = e; root.append(e);
   }
   const all = () => [...root.walk()];
   return {
@@ -82,17 +85,19 @@ function makeDom() {
 
 const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS",
   "N_LETTERS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX",
-  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN"];
+  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS"];
 const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress",
   "ownshipStatus", "instances", "isSpeed", "toNative", "toDisplay", "fmt",
   "unitLabel", "auxSettings", "setEntry", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
   "adoptTankValues", "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fillIntercom", "intercomStatus"];
+  "fuelEditor", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
+  "fillPerformance"];
 // Helpers this change introduced are skipped when absent, so the same test
 // run against the pre-change page fails on behaviour, not on extraction.
-const NEW = new Set(["fillIntercom", "intercomStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
+const NEW = new Set(["PERF_FIELDS", "performanceErrors", "perfToDisplay", "fillPerformance",
+  "fillIntercom", "intercomStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
   "N_LETTERS", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress", "ownshipStatus",
   "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "newTankId", "migrateFuel", "adoptTankValues",
   "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",

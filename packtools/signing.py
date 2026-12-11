@@ -168,10 +168,12 @@ def verify(data: bytes, sig_text: str, public_key_text: str | Sequence[str]) -> 
         raise ValueError("no trusted public key")
     trusted = [PublicKey.from_text(k) for k in keys]
     lines = [ln for ln in sig_text.splitlines()]
+    # All four lines are required, as stock minisign requires them: without
+    # the global signature the trusted comment is bound to nothing.
     try:
         sig_blob = base64.b64decode(lines[1])
-        trusted_comment = lines[2].split("trusted comment: ", 1)[1] if len(lines) > 2 else ""
-        global_sig = base64.b64decode(lines[3]) if len(lines) > 3 else None
+        trusted_comment = lines[2].split("trusted comment: ", 1)[1]
+        global_sig = base64.b64decode(lines[3])
     except (IndexError, ValueError) as e:
         raise ValueError(f"malformed signature file: {e}") from e
 
@@ -189,8 +191,7 @@ def verify(data: bytes, sig_text: str, public_key_text: str | Sequence[str]) -> 
         raise ValueError(f"unknown signature algorithm {sig_alg!r}")
 
     pk.verify_key.verify(message, signature)               # raises on bad sig
-    if global_sig is not None:
-        pk.verify_key.verify(signature + trusted_comment.encode("utf-8"), global_sig)
+    pk.verify_key.verify(signature + trusted_comment.encode("utf-8"), global_sig)
     return trusted_comment
 
 

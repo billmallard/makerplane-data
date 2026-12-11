@@ -21,6 +21,12 @@ and the `configurator`. Semver on the Python package; process in
   built in 1,196 s instead of 2,308 s; its members are unchanged (names,
   order, CRC, sizes), and the pack drops a stale 12-byte zip64 extra field
   the copy put in each local header past 2 GiB. No pack format change.
+- **`signing.verify` requires all four `.minisig` lines (BRF77, AER-7761).**
+  A signature file without the trusted comment or its global signature is
+  now refused, as stock `minisign` refuses it. Before this the trusted
+  comment of such a file was returned without being checked. Every file
+  `packtools` has signed carries all four lines, so nothing published is
+  affected.
 
 ### Configurator
 - **Every saved moving map follows the map's control keys (AER-7555):**

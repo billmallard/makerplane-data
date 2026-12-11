@@ -25,8 +25,10 @@ const fresh = () => JSON.parse(RAW);
 // The editor twins com_radio ahead of this fixture (pyEfis #752 adds the
 // type), so it notes as undeclared. Drop this once the fixture declares it.
 // Until then its entry comes from the com_radio oracle's fixture, which
-// records the schema entry pyEfis builds (AER-7531).
-const AHEAD = ["com_radio"];
+// records the schema entry pyEfis builds (AER-7531). nav_radio is on
+// PLACEHOLDER_ONLY ahead of the fixture the same way (pyEfis #771 adds the
+// type, AER-7775), so it too notes as undeclared.
+const AHEAD = ["com_radio", "nav_radio"];
 const COM_RADIO = JSON.parse(readFileSync(new URL("./fixtures/com_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
 const SRC = editorSource();
@@ -91,7 +93,9 @@ test("a colour default: autopilot panel, AP strip, value_text", () => {
 test("com_radio has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
   let s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
-  assert.deepEqual(checkSchemaTwins(s, SRC), { errors: [], warnings: [], notes: [] });
+  const r = checkSchemaTwins(s, SRC);
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !n.startsWith("nav_radio:")) },
+    { errors: [], warnings: [], notes: [] });
   s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
   s.instruments.com_radio.options.lamp_color.default = "#00ff80";
