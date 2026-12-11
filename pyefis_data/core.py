@@ -47,6 +47,7 @@ MISSING = "MISSING"
 UNKNOWN = "unknown"
 ROLLBACK = "CATALOG REFUSED"     # an older signed manifest was offered and refused
 UNVERIFIED = "CATALOG UNVERIFIED"  # the offered manifest failed its signature check
+PACK_UNVERIFIED = "PACK UNVERIFIED"  # a downloaded pack failed its sha256; not installed
 
 # kind -> (subdirectory under root, canonical filename pyEfis opens)
 SQLITE_KINDS: dict[str, tuple[str, str]] = {
@@ -127,7 +128,7 @@ SEVERITY = {
     CURRENT: "none", STAGED: "none",
     EXPIRES: "white", MISSING: "white", UNKNOWN: "white", ROLLBACK: "white",
     UNVERIFIED: "white",
-    UPDATE: "amber", EXPIRED: "amber",
+    UPDATE: "amber", EXPIRED: "amber", PACK_UNVERIFIED: "amber",
 }
 
 
@@ -1067,52 +1068,63 @@ class Updater:
         if not dry_run:
             self._emit({"event": "begin", "total": len(need)})
         installed_idx = 0
-        for pid in tracked:
-            entries = m.for_id(pid)
-            if not entries:
-                results.append(PackStatus(pid, UNKNOWN, "not in catalog"))
-                continue
-            inv = self.inventory.get(pid) or {}
-            cur = m.select(pid, self.today)
+        # Save even when the loop unwinds (a user Cancel): a pack already
+        # flipped current must be on record, or status reports stale data.
+        try:
+            for pid in tracked:
+                entries = m.for_id(pid)
+                if not entries:
+                    results.append(PackStatus(pid, UNKNOWN, "not in catalog"))
+                    continue
+                inv = self.inventory.get(pid) or {}
+                cur = m.select(pid, self.today)
 
-            if cur and inv.get("current") != cur.cycle:
-                if dry_run:
-                    results.append(PackStatus(pid, UPDATE, f"would install {cur.cycle}"))
+                if cur and inv.get("current") != cur.cycle:
+                    if dry_run:
+                        results.append(PackStatus(pid, UPDATE, f"would install {cur.cycle}"))
+                    else:
+                        installed_idx += 1
+                        self._emit({"event": "pack", "index": installed_idx,
+                                    "total": len(need), "id": pid,
+                                    "name": KIND_LABELS.get(entries[0].kind, pid)})
+                        try:
+                            self.install_pack(cur, make_current=True, remote=remote)
+                        except VerificationError as e:
+                            # leave 'current' untouched; record as a hard error
+                            self.errors.append(f"{pid}: {e}")
+                            results.append(PackStatus(pid, PACK_UNVERIFIED, str(e)))
+                            continue
+                        except OSError as e:
+                            # a dropped link or a full card: nothing flipped, so
+                            # the update is still owed; the other packs go on
+                            self.errors.append(f"{pid}: download failed: {e}")
+                            results.append(PackStatus(pid, UPDATE, f"download failed: {e}"))
+                            continue
+                        except NotImplementedError as e:
+                            results.append(PackStatus(pid, UNKNOWN, str(e)))
+                            continue
+                        self.inventory.set_current(pid, cur.cycle, cur.sha256, kind=cur.kind)
+                        results.append(PackStatus(pid, CURRENT, f"installed {cur.cycle}"))
                 else:
-                    installed_idx += 1
-                    self._emit({"event": "pack", "index": installed_idx,
-                                "total": len(need), "id": pid,
-                                "name": KIND_LABELS.get(entries[0].kind, pid)})
-                    try:
-                        self.install_pack(cur, make_current=True, remote=remote)
-                    except VerificationError as e:
-                        # leave 'current' untouched; record as a hard error
-                        self.errors.append(f"{pid}: {e}")
-                        results.append(PackStatus(pid, EXPIRED, str(e)))
-                        continue
-                    except NotImplementedError as e:
-                        results.append(PackStatus(pid, UNKNOWN, str(e)))
-                        continue
-                    self.inventory.set_current(pid, cur.cycle, cur.sha256, kind=cur.kind)
-                    results.append(PackStatus(pid, CURRENT, f"installed {cur.cycle}"))
-            else:
-                results.append(PackStatus(pid, CURRENT, cur.cycle if cur else "(no current cycle)"))
+                    results.append(PackStatus(pid, CURRENT, cur.cycle if cur else "(no current cycle)"))
 
-            # pre-stage the next cycle so rollover is seamless on its effective date
-            if self.config.stage_next and not dry_run:
-                nxt = self._next_entry(m, pid)
-                inv_now = self.inventory.get(pid) or {}
-                if nxt and inv_now.get("staged") != nxt.cycle:
-                    try:
-                        self.install_pack(nxt, make_current=False, remote=remote)
-                        self.inventory.set_staged(pid, nxt.cycle, nxt.sha256)
-                        self.log(f"  staged next: {pid} {nxt.cycle} (effective {nxt.effective})")
-                    except (VerificationError, NotImplementedError) as e:
-                        self.log(f"  stage-next skipped for {pid}: {e}")
+                # pre-stage the next cycle so rollover is seamless on its effective date
+                if self.config.stage_next and not dry_run:
+                    nxt = self._next_entry(m, pid)
+                    inv_now = self.inventory.get(pid) or {}
+                    if nxt and inv_now.get("staged") != nxt.cycle:
+                        try:
+                            self.install_pack(nxt, make_current=False, remote=remote)
+                            self.inventory.set_staged(pid, nxt.cycle, nxt.sha256)
+                            self.log(f"  staged next: {pid} {nxt.cycle} (effective {nxt.effective})")
+                        except (VerificationError, NotImplementedError, OSError) as e:
+                            # pre-staging is best effort: the live cycle is good,
+                            # and the next run retries it
+                            self.log(f"  stage-next skipped for {pid}: {e}")
 
-            self._prune(pid, entries[0].kind)
-
-        self.inventory.save()
+                self._prune(pid, entries[0].kind)
+        finally:
+            self.inventory.save()
         return results
 
     def _prune(self, pid: str, kind: str) -> None:

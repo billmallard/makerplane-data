@@ -267,6 +267,120 @@ def test_bad_sha_leaves_current_untouched(tmp_path):
     assert (tmp_path / "pi" / "obstacles" / "260611" / "obstacles.sqlite").exists()
 
 
+def test_bad_sha_is_reported_as_pack_unverified_not_expired(tmp_path):
+    """A pack that fails its sha256 gets its own status word (BRF61). Before,
+    it was reported EXPIRED, so the pilot read a currency fault for what was a
+    verification fault."""
+    root, pub = build_store(tmp_path)
+    pack = root / "packs" / "airports-conus-2606.pack"
+    pack.write_bytes(pack.read_bytes() + b"tamper")
+    up = make_updater(tmp_path, pub, remote_root=root)
+    rows = {r.pack_id: r for r in up.update()}
+    assert rows["airports-conus"].status == core.PACK_UNVERIFIED
+    assert rows["airports-conus"].status != core.EXPIRED
+    assert "sha256 mismatch" in rows["airports-conus"].detail
+    assert rows["obstacles-conus"].status == CURRENT
+    assert core.PACK_UNVERIFIED in cli._ATTENTION
+    assert core.SEVERITY[core.PACK_UNVERIFIED] == "amber"
+
+
+class FailingRemote:
+    """Delegates to ``inner`` but raises ``exc`` on download number ``fail_on``
+    (1-based). Records every URL it was asked for."""
+
+    def __init__(self, inner, fail_on, exc):
+        self.inner, self.fail_on, self.exc = inner, fail_on, exc
+        self.urls = []
+
+    def get_bytes(self, url, timeout=30):
+        return self.inner.get_bytes(url)
+
+    def download(self, url, dest, progress=None):
+        self.urls.append(url)
+        if len(self.urls) == self.fail_on:
+            raise self.exc
+        return self.inner.download(url, dest, progress=progress)
+
+
+def test_stage_next_connection_error_does_not_abort_update(tmp_path):
+    """BRF61: a ConnectionError while pre-staging the next cycle (here the
+    second download: airports-conus 2607) used to escape update(), so
+    installed.json was never written -- the airports pack that had just been
+    flipped current went unrecorded -- and obstacles was never tried."""
+    root, pub = build_store(tmp_path)
+    up = make_updater(tmp_path, pub, remote_root=root)
+    remote = FailingRemote(LocalDirRemote(root), 2, ConnectionError("link dropped"))
+    up.remote = remote
+    rows = {r.pack_id: r for r in up.update()}
+
+    assert remote.urls[1].endswith("airports-conus-2607.pack")
+    # current packs recorded on disk
+    inv = json.loads((tmp_path / "pi" / "installed.json").read_text())
+    assert inv["packs"]["airports-conus"]["current"] == "2606"
+    assert "staged" not in inv["packs"]["airports-conus"]
+    assert inv["packs"]["obstacles-conus"]["current"] == "260611"
+    # the next pack was still tried, and installed
+    assert any(u.endswith("obstacles-conus-260611.pack") for u in remote.urls[2:])
+    assert rows["airports-conus"].status == CURRENT
+    assert rows["obstacles-conus"].status == CURRENT
+    # a failed pre-stage leaves the live data good: not an update error
+    assert up.errors == []
+
+
+def test_current_download_connection_error_does_not_abort_update(tmp_path):
+    """The same transport fault on a current-cycle download is recorded
+    against that pack (still UPDATE AVAILABLE, live data untouched) and the
+    remaining packs are still tried and recorded."""
+    root, pub = build_store(tmp_path)
+    up = make_updater(tmp_path, pub, remote_root=root)
+    remote = FailingRemote(LocalDirRemote(root), 1, ConnectionError("link dropped"))
+    up.remote = remote
+    rows = {r.pack_id: r for r in up.update()}
+
+    assert rows["airports-conus"].status == UPDATE
+    assert "download failed" in rows["airports-conus"].detail
+    assert not (tmp_path / "pi" / "navdata" / "current").exists()
+    assert up.errors and up.errors[0].startswith("airports-conus:")
+    inv = json.loads((tmp_path / "pi" / "installed.json").read_text())
+    assert "airports-conus" not in inv["packs"]
+    assert inv["packs"]["obstacles-conus"]["current"] == "260611"
+
+
+def test_cli_update_exits_2_on_a_download_failure(tmp_path, monkeypatch, capsys):
+    root, pub = build_store(tmp_path)
+    monkeypatch.setattr(cli, "PUBLIC_KEYS", (pub,))
+    monkeypatch.setattr(cli, "Updater", partial(Updater, today=TODAY))
+    monkeypatch.setattr("pyefis_data.config.default_status_path",
+                        lambda: tmp_path / "status.json")
+    real_download = LocalDirRemote.download
+    calls = []
+
+    def flaky(self, url, dest, progress=None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise ConnectionError("link dropped")
+        return real_download(self, url, dest, progress=progress)
+
+    monkeypatch.setattr(LocalDirRemote, "download", flaky)
+    rc = cli.main(["--base-url", ORIGIN, "--root", str(tmp_path / "pi"),
+                   "update", "--source", str(root)])
+    assert rc == 2
+    assert "1 pack error(s)" in capsys.readouterr().err
+
+
+def test_cancel_mid_update_still_records_flipped_pack(tmp_path):
+    """A user Cancel raised during the second download unwinds update(), but
+    the airports pack already flipped current is written to installed.json."""
+    root, pub = build_store(tmp_path)
+    up = make_updater(tmp_path, pub, remote_root=root)
+    up.remote = FailingRemote(LocalDirRemote(root), 2, cli.UpdateCancelled())
+    with pytest.raises(cli.UpdateCancelled):
+        up.update()
+    inv = json.loads((tmp_path / "pi" / "installed.json").read_text())
+    assert inv["packs"]["airports-conus"]["current"] == "2606"
+    assert up._current_target(tmp_path / "pi" / "navdata") == "2606"
+
+
 def test_bad_signature_is_refused(tmp_path):
     root, pub = build_store(tmp_path)
     manifest = root / "manifest.json"
