@@ -125,6 +125,45 @@ Mirror the instrument-schema pattern (pyEfis generates
   init_data file — parse the exact fixgw dialect) so nobody starts from
   a blank form.
 
+## 5a. Performance section (PERF1, AER-7736)
+
+Five numbers that planned in-flight features will read. Brief:
+`makerplane/briefs/aircraft_performance_profile.md` (maos-workspace), section
+1. It is a narrow section, not a ForeFlight-style performance profile: no
+cruise, climb or descent tables, because in flight the panel measures `GS`
+and fuel flow instead.
+
+Stored as `meta.performance` on the profile version, holding only the
+fields that are set. Every field is optional, blank means absent, and none
+has a default:
+
+| Field | Unit | What | Planned consumer |
+|---|---|---|---|
+| `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug) |
+| `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius) |
+| `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
+| `min_runway_ft` | ft | Shortest runway the pilot will plan to use | NRSTRWY1 (dim short runways) |
+| `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
+
+The page's help text names the source: the POH, or flight test for an
+experimental amateur-built aircraft. For the reserve it cites 14 CFR
+91.151(a) (VFR) and 91.167 (IFR) by number and enforces neither: those are
+preflight requirements on the pilot, and the field records the pilot's own
+number.
+
+The PUT refuses (422) a `meta.performance` that is not an object, carries a
+field not in the table, holds a field that is not a number above 0, or puts
+`best_glide_kt` below `IAS.Vs` or above `IAS.Vno` (inclusive; each bound is
+checked when it is set). `performanceErrors()` in `src/aircraft_profile.ts`;
+`public/aircraft.html` carries a copy, and
+`test/performance_profile.test.mjs` holds the two equal over one table.
+
+**Not delivered.** Nothing in `meta.performance` reaches the served config,
+`aircraft.ini` or any FIX key, and no `IAS` aux slot is added (a best-glide
+`Vg` slot is GLIDE1's proposal, and a FIX contract change). Delivery is
+each consumer's own item. The same test asserts that the served
+preferences, the `fixgw:` block and `aircraft.ini` are unchanged by it.
+
 ## 6. UI
 
 New **"Aircraft"** tab in the project view (sibling of the device/panel
