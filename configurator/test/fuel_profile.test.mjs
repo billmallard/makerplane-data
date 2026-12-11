@@ -19,7 +19,7 @@ import { labelFitError } from "../public/fuel_label.js";
 import { buildAircraftIni } from "../public/aircraft_ini.js";
 import { fuelCheck as serverFuelCheck, TANK_CEILING, TANK_LABEL_MAX, FUEL_ROLES }
   from "../src/fuel_profile.ts";
-import { checkAircraftProfilePut } from "../src/aircraft_profile.ts";
+import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");

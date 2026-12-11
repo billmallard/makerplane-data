@@ -1,0 +1,4258 @@
+{
+  "$comment": "SPDX-License-Identifier: Apache-2.0. Shared fixture set for docs/aircraft_profile.schema.json and the configurator's save check (WEB5, makerplane-data#334). kind: valid = both accept; refused = both refuse; beyond = the configurator refuses on a rule the schema cannot express, the schema accepts; difference = the configurator accepts, the schema refuses. Checked by configurator/test/aircraft_profile_schema.test.mjs; docs/aircraft_profile_schema.md lists the rules.",
+  "cases": [
+    {
+      "name": "full profile: every section",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "minimal document",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1
+      }
+    },
+    {
+      "name": "blank identity",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "0x-prefixed lower-case ICAO address",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "0xab4549",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "schema-1 fuel array is left to the page",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": [
+            {
+              "label": "L"
+            }
+          ],
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "no capacity, no unusable",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": null,
+                "unusable": null,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "a transfer tank feeding another",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_t",
+                "label": "TIP",
+                "role": "tip",
+                "slot": 3,
+                "feeds": [
+                  {
+                    "to": "tank",
+                    "id": "tk_l"
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "hPa, mph, no performance",
+      "kind": "valid",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "mph",
+          "baro_unit": "hPa",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown speed unit",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "knots",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown baro unit",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "mb",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "registration of 11 characters",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "ABCDEFGHIJK",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "registration not a string",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": 825,
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "registration with a dot",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825.V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "ICAO address 000000",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "000000",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "ICAO address of five digits",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "AB454",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "meta is a list",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": [],
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "fuel schema 1 as an object",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 1,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "fuel null",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": null,
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "nine tanks",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "t1",
+                "label": "T1",
+                "role": "aux",
+                "slot": 1,
+                "feeds": []
+              },
+              {
+                "id": "t2",
+                "label": "T2",
+                "role": "aux",
+                "slot": 2,
+                "feeds": []
+              },
+              {
+                "id": "t3",
+                "label": "T3",
+                "role": "aux",
+                "slot": 3,
+                "feeds": []
+              },
+              {
+                "id": "t4",
+                "label": "T4",
+                "role": "aux",
+                "slot": 4,
+                "feeds": []
+              },
+              {
+                "id": "t5",
+                "label": "T5",
+                "role": "aux",
+                "slot": 5,
+                "feeds": []
+              },
+              {
+                "id": "t6",
+                "label": "T6",
+                "role": "aux",
+                "slot": 6,
+                "feeds": []
+              },
+              {
+                "id": "t7",
+                "label": "T7",
+                "role": "aux",
+                "slot": 7,
+                "feeds": []
+              },
+              {
+                "id": "t8",
+                "label": "T8",
+                "role": "aux",
+                "slot": 8,
+                "feeds": []
+              },
+              {
+                "id": "t9",
+                "label": "T9",
+                "role": "aux",
+                "slot": 9,
+                "feeds": []
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {}
+      }
+    },
+    {
+      "name": "tank id with a space",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "blank tank label",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "  ",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "tank label of 13 characters",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "ABCDEFGHIJKLM",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown tank role",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "wing",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "tank slot 0",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 0,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "tank slot 9",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 9,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "tank capacity 0",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 0,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "negative unusable",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": -1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "tank without feeds",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "feed to neither engine nor tank",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "wing"
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "feed to engine 0",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 0
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "intercom with 9 stations",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 9,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown intercom mixer",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom2"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "intercom without a mixer",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown intercom setting",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1",
+            "volume": 5
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "glide ratio 0",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 0,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "performance figure as text",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": "45",
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown performance field",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500,
+            "vy_kt": 80
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "value as text",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": "139",
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "values is a list",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": []
+      }
+    },
+    {
+      "name": "Vne below Vno",
+      "kind": "beyond",
+      "why": "airspeed ordering (section 6)",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 120,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "band warn outside alarm",
+      "kind": "beyond",
+      "why": "band ordering (section 6)",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 20,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "registration N0123 is no N-number",
+      "kind": "beyond",
+      "why": "N-number allocation",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N0123",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "duplicate tank id",
+      "kind": "beyond",
+      "why": "unique tank ids",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_l",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "duplicate tank slot",
+      "kind": "beyond",
+      "why": "unique slots",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "labels equal ignoring case",
+      "kind": "beyond",
+      "why": "unique labels",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "left",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "label too wide for the stock bar",
+      "kind": "beyond",
+      "why": "label fits the stock tank bar",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "WWWWWWWWWWWW",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "FUELQ1.Max not capacity - unusable",
+      "kind": "beyond",
+      "why": "FUELQ<slot>.Max = capacity - unusable",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 21,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unusable without capacity",
+      "kind": "beyond",
+      "why": "unusable needs a capacity",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": null,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unusable equal to capacity",
+      "kind": "beyond",
+      "why": "unusable below capacity",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 21,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "feed to an engine the aircraft lacks",
+      "kind": "beyond",
+      "why": "engine number within meta.engines",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 2
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "feed to a tank that does not exist",
+      "kind": "beyond",
+      "why": "feed target exists",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "tank",
+                    "id": "tk_x"
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "tank feeds itself",
+      "kind": "beyond",
+      "why": "no self feed",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "tank",
+                    "id": "tk_l"
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "best glide below Vs",
+      "kind": "beyond",
+      "why": "best glide within [Vs, Vno]",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 45,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "no schema_version",
+      "kind": "difference",
+      "why": "the save does not require it; delivery supplies it",
+      "profile": {
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "schema_version 2",
+      "kind": "difference",
+      "why": "the save does not check it",
+      "profile": {
+        "schema_version": 2,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "meta null",
+      "kind": "difference",
+      "why": "the save reads null as absent",
+      "profile": {
+        "schema_version": 1,
+        "meta": null,
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    }
+  ]
+}
