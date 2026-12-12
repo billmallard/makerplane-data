@@ -250,6 +250,10 @@
     outline: 1px dashed rgba(46,160,67,.6); outline-offset: -1px;
   }
   .tab-twin-content.reject-flash { outline: 1px dashed rgba(224,35,31,.85); }
+  /* Phase C: the tab a dragged instrument will drop into, and a tab child
+     dragged past its tab's edge (it goes back onto the screen on release). */
+  .tab-twin-content.drop-into { outline: 2px dashed rgba(46,160,67,.95); outline-offset: -2px; }
+  .inst.drag-out { outline: 1px dashed rgba(210,153,34,.95); }
   .field { margin-bottom: 9px; }
   .field label { display: block; font-size: 11px; color: #8b949e; margin-bottom: 2px; }
   .field label .info { display: inline-flex; align-items: center; vertical-align: -2px; margin-left: 5px; color: #6b7785; cursor: help; }
@@ -279,6 +283,9 @@
   }
   ul.layers .layer:hover { border-color: #8b949e; }
   ul.layers .layer.sel { border-color: #2ea043; color: #e6edf3; }
+  ul.layers .layer.nested { margin-left: 14px; }
+  ul.layers .layer-tab { margin: 2px 0 3px 8px; font-size: 11px; color: #6e7681; }
+  .layer-hint { font-size: 11px; margin: 0 0 8px; }
   /* --- Knob (encoder) panel + ring badges (G96) ---------------------------- */
   .knob-panel { margin: 10px 0 4px; }
   .knob-panel > summary { font-size: 13px; font-weight: 600; color: #e6edf3; cursor: pointer; margin-bottom: 8px; }
@@ -3822,6 +3829,20 @@ function startMove(e, i, el) {
   const { gw, gh } = cell();
   const inst = state.instruments[i];
   const sx = e.clientX, sy = e.clientY, srow = inst.row, scol = inst.column;
+  // The tabs this drag can end in (Phase C): every other container's showing
+  // tab, front first, except one the pointer started inside -- so nudging an
+  // instrument that already overlaps a tab_section leaves it on the screen.
+  const cr = canvas.getBoundingClientRect();
+  const targets = [];
+  if (!state.schema.instruments[inst.type]?.containers?.length) {
+    for (let ci = state.instruments.length - 1; ci >= 0; ci--) {
+      const c = state.instruments[ci];
+      if (ci === i || !state.schema.instruments[c.type]?.containers?.length) continue;
+      const f = tabFrame(c);
+      if (!inFrame(f, sx - cr.left, sy - cr.top)) targets.push({ ci, f });
+    }
+  }
+  let into = -1;
   const move = (ev) => {
     const col = clamp(snapTo(scol + (ev.clientX - sx) / gw), 0, state.layout.columns - inst.span.columns);
     const row = clamp(snapTo(srow + (ev.clientY - sy) / gh), 0, state.layout.rows - inst.span.rows);
@@ -3830,9 +3851,30 @@ function startMove(e, i, el) {
     inst.row = clamp(a.row, 0, state.layout.rows - inst.span.rows);
     positionEl(el, inst); syncPosFields(inst);
     drawAlign(a.vg, a.hg);
+    const hit = targets.find((t) => inFrame(t.f, ev.clientX - cr.left, ev.clientY - cr.top));
+    into = hit ? hit.ci : -1;
+    markTabTarget(into);
   };
-  const up = () => { clearAlign(); syncCode(); document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+  const up = () => {
+    clearAlign(); markTabTarget(-1);
+    document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+    const ns = into >= 0 ? moveIntoTab(i, into) : null;
+    if (ns) {
+      state.selected = ns.ci; state.nestedSel = ns;
+      renderCanvas(); renderProps();
+      return;
+    }
+    syncCode();
+  };
   document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+}
+
+// Outline the tab a drag would drop into (container index ci; -1 clears).
+function markTabTarget(ci) {
+  document.querySelectorAll(".tab-twin-content.drop-into").forEach((n) => n.classList.remove("drop-into"));
+  if (ci < 0) return;
+  const n = document.querySelector(`.inst[data-i="${ci}"] > .tab-twin > .tab-twin-content`);
+  if (n) n.classList.add("drop-into");
 }
 
 function startResize(e, i, el) {
@@ -3863,12 +3905,31 @@ function startMoveNested(e, ci, slot, ti, ii, el, space, tabLayout) {
   const inst = state.instruments[ci][slot][ti].instruments[ii];
   const { gw, gh } = space;
   const sx = e.clientX, sy = e.clientY, srow = inst.row, scol = inst.column;
+  // Released outside the tab, the child goes back onto the screen (Phase C),
+  // where the pointer left it -- `free` is that unclamped tab-local spot.
+  const cr = canvas.getBoundingClientRect();
+  const frame = tabFrame(state.instruments[ci], ti);
+  let free = null;
   const move = (ev) => {
-    inst.column = clamp(snapTo(scol + (ev.clientX - sx) / gw), 0, tabLayout.columns - inst.span.columns);
-    inst.row = clamp(snapTo(srow + (ev.clientY - sy) / gh), 0, tabLayout.rows - inst.span.rows);
+    free = { column: scol + (ev.clientX - sx) / gw, row: srow + (ev.clientY - sy) / gh, span: inst.span };
+    inst.column = clamp(snapTo(free.column), 0, tabLayout.columns - inst.span.columns);
+    inst.row = clamp(snapTo(free.row), 0, tabLayout.rows - inst.span.rows);
     positionEl(el, inst, space); syncPosFields(inst);
+    const out = !inFrame(frame, ev.clientX - cr.left, ev.clientY - cr.top);
+    el.classList.toggle("drag-out", out); canvas.classList.toggle("dragover", out);
+    if (!out) free = null;
   };
-  const up = () => { syncCode(); document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+  const up = () => {
+    canvas.classList.remove("dragover");
+    document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+    const j = free ? moveOutOfTab({ ci, slot, ti, ii }, free) : -1;
+    if (j >= 0) {
+      state.selected = j; state.nestedSel = null;
+      renderCanvas(); renderProps();
+      return;
+    }
+    syncCode();
+  };
   document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
 }
 
@@ -4206,6 +4267,11 @@ function renderKnobEditOptions(p, inst) {
 }
 
 // --- properties panel -------------------------------------------------------
+function layerLabel(inst) {
+  return state.schema.instruments[inst.type]?.label
+    || (inst.type === "group" ? (state.groupsById[inst.id]?.label || "Group") : inst.type);
+}
+
 function renderProps() {
   const p = $("props");
   p.innerHTML = "";
@@ -4223,16 +4289,45 @@ function renderProps() {
     }
     p.appendChild(tools);
     const list = document.createElement("ul"); list.className = "layers";
+    const ns = state.nestedSel;
+    let nesting = false;
     for (let i = state.instruments.length - 1; i >= 0; i--) {   // top = last = front
       const inst = state.instruments[i];
       const li = document.createElement("li");
-      li.className = "layer" + (i === state.selected ? " sel" : "");
-      li.textContent = state.schema.instruments[inst.type]?.label
-        || (inst.type === "group" ? (state.groupsById[inst.id]?.label || "Group") : inst.type);
+      li.className = "layer" + (i === state.selected && !ns ? " sel" : "");
+      li.textContent = layerLabel(inst);
       li.addEventListener("click", () => select(i));
       list.appendChild(li);
+      // A container's tabs, each with its own children top = front (Phase C).
+      // Picking a child on another tab shows that tab first, so the child is
+      // on the canvas to move.
+      for (const slot of (state.schema.instruments[inst.type]?.containers || [])) {
+        nesting = true;
+        (Array.isArray(inst[slot.name]) ? inst[slot.name] : []).forEach((tab, ti) => {
+          const th = document.createElement("li"); th.className = "layer-tab";
+          th.textContent = tab.label || `Tab ${ti + 1}`;
+          list.appendChild(th);
+          const kids = tab.instruments || [];
+          for (let ii = kids.length - 1; ii >= 0; ii--) {
+            const cl = document.createElement("li");
+            const on = ns && ns.ci === i && ns.slot === slot.name && ns.ti === ti && ns.ii === ii;
+            cl.className = "layer nested" + (on ? " sel" : "");
+            cl.textContent = layerLabel(kids[ii]);
+            cl.addEventListener("click", () => {
+              if (inst.activeTab !== ti) { inst.activeTab = ti; renderCanvas(); }
+              selectNested(i, slot.name, ti, ii);
+            });
+            list.appendChild(cl);
+          }
+        });
+      }
     }
     p.appendChild(list);
+    if (nesting) {
+      const hint = document.createElement("p"); hint.className = "muted layer-hint";
+      hint.textContent = "Drag an instrument onto a tab to put it in the tab; drag it off the tab to take it out.";
+      p.appendChild(hint);
+    }
   }
   renderKnobPanel(p);
 
@@ -4388,6 +4483,17 @@ function renderNestedProps(p, container, ns, tab, inst) {
     renderCanvas();
   });
   p.appendChild(rm);
+
+  // The keyboard-free twin of dragging it off the tab (Phase C).
+  const out = document.createElement("button");
+  out.textContent = "Move out of tab"; out.style.marginTop = "8px"; out.style.marginLeft = "6px";
+  out.addEventListener("click", () => {
+    const j = moveOutOfTab(ns);
+    if (j < 0) return;
+    state.selected = j; state.nestedSel = null;
+    renderCanvas(); renderProps();
+  });
+  p.appendChild(out);
 }
 
 // --- container slots (e.g. tab_section's "tabs") ----------------------------
@@ -4395,8 +4501,9 @@ function renderNestedProps(p, container, ns, tab, inst) {
 // scalar option: an ordered list of {label, layout, instruments} tab pages,
 // the same shape pyEfis nests a Screen from (docs/screenbuilder.md#tab_section
 // on the pyEfis side). This section is the tab-list CRUD; the on-canvas drop
-// target + nested twin (buildContainerTwin, below) and dragging an EXISTING
-// top-level instrument into a tab are AER-345 (Phase B) / AER-173 §6 Phase C.
+// target + nested twin (buildContainerTwin, below) are AER-345 (Phase B); the
+// layers panel's tab children and dragging an EXISTING instrument into or out
+// of a tab (moveIntoTab/moveOutOfTab) are AER-173 §6 Phase C (AER-7871).
 
 // A dropped/loaded container instrument should never have zero tabs -- mirrors
 // pyEfis's own empty-tabs fallback in tab_section/__init__.py.
@@ -4671,19 +4778,112 @@ function buildContainerTwin(inst, meta, ci) {
   return wrap;
 }
 
-// Reorder the selected instrument in the array (= change paint order).
-function moveSelected(where) {
-  const i = state.selected;
-  if (i < 0) return;
-  const arr = state.instruments;
+// --- an existing instrument into / out of a tab (AER-173 sec 6 Phase C) -----
+// A grid frame in root-canvas px: where its (0,0) cell sits, how big a cell
+// is, and how many there are. The screen is one frame; a container's tab is
+// another -- origin at the tab content box (net of the tab bar on whichever
+// edge tab_position names), cells from the TAB's own layout, the same nested
+// space buildContainerTwin draws the tab's children in.
+function screenFrame() {
+  const { gw, gh } = rootSpace();
+  return { ox: 0, oy: 0, gw, gh, rows: state.layout.rows, columns: state.layout.columns };
+}
+
+// `ti` defaults to the tab the container is showing.
+function tabFrame(container, ti) {
+  const slot = state.schema.instruments[container.type].containers[0];   // v1: one slot
+  const tabs = ensureContainerSlot(container, slot);
+  if (ti == null) ti = defaultActiveTab(container, tabs);
+  const layout = tabs[ti].layout || { rows: 110, columns: 200 };
+  const box = rect(container, rootSpace());   // a container is always top-level
+  const c = tabContentGeom(box, tabPosition(container), tabBarThickness(container));
+  return {
+    ox: box.x + c.x, oy: box.y + c.y,
+    gw: c.w / (layout.columns || 1), gh: c.h / (layout.rows || 1),
+    rows: layout.rows, columns: layout.columns,
+    slot: slot.name, ti, tab: tabs[ti],
+  };
+}
+
+function inFrame(f, x, y) {
+  return x >= f.ox && x < f.ox + f.gw * f.columns && y >= f.oy && y < f.oy + f.gh * f.rows;
+}
+
+// Re-base a geometry from one frame to another, keeping its rect on the
+// glass: the same pixels, counted in the target grid's cells. The span is held
+// to the target grid and the position clamped so the instrument lands wholly
+// inside it, as a palette drop does.
+function rebaseGeom(g, from, to) {
+  const x = from.ox + g.column * from.gw, y = from.oy + g.row * from.gh;
+  const columns = clamp(snapTo(g.span.columns * from.gw / to.gw), 1, to.columns);
+  const rows = clamp(snapTo(g.span.rows * from.gh / to.gh), 1, to.rows);
+  return {
+    column: clamp(snapTo((x - to.ox) / to.gw), 0, to.columns - columns),
+    row: clamp(snapTo((y - to.oy) / to.gh), 0, to.rows - rows),
+    span: { rows, columns },
+  };
+}
+
+// Move top-level instrument i into container ci's showing tab, on top of its
+// children, where it already sits on the glass. Returns the child's selection
+// path, or null when it cannot go there: a container never nests another
+// (sec 3/sec 7 Q1), nor itself.
+function moveIntoTab(i, ci) {
+  const inst = state.instruments[i], container = state.instruments[ci];
+  if (!inst || !container || i === ci) return null;
+  if (!state.schema.instruments[container.type]?.containers?.length) return null;
+  if (state.schema.instruments[inst.type]?.containers?.length) return null;
+  const f = tabFrame(container);
+  Object.assign(inst, rebaseGeom(inst, screenFrame(), f));
+  state.instruments.splice(i, 1);
+  f.tab.instruments = f.tab.instruments || [];
+  f.tab.instruments.push(inst);
+  return { ci: i < ci ? ci - 1 : ci, slot: f.slot, ti: f.ti, ii: f.tab.instruments.length - 1 };
+}
+
+// Take a tab's child (selection path `ns`) back onto the screen, on top.
+// `g` overrides its tab-local geometry: a drag released past the tab's edge,
+// which the tab-clamped move never wrote back. Returns its top-level index,
+// or -1 when the path is stale.
+function moveOutOfTab(ns, g) {
+  const container = state.instruments[ns.ci];
+  const tab = container?.[ns.slot]?.[ns.ti];
+  const inst = tab?.instruments?.[ns.ii];
+  if (!inst) return -1;
+  Object.assign(inst, rebaseGeom(g || inst, tabFrame(container, ns.ti), screenFrame()));
+  tab.instruments.splice(ns.ii, 1);
+  state.instruments.push(inst);
+  return state.instruments.length - 1;
+}
+
+// Move arr[i] in paint order (last = painted on top); returns its new index.
+// The screen's list and a tab's list are the same shape -- pyEfis paints both
+// in list order.
+function reorderLayer(arr, i, where) {
   const item = arr.splice(i, 1)[0];
   let j;
-  if (where === "front") j = arr.length;          // last = painted on top
+  if (where === "front") j = arr.length;
   else if (where === "back") j = 0;
   else if (where === "up") j = Math.min(arr.length, i + 1);
   else j = Math.max(0, i - 1);
   arr.splice(j, 0, item);
-  state.selected = j;
+  return j;
+}
+
+// Reorder the selection (= change paint order): a tab's child within its tab,
+// otherwise a top-level instrument within the screen.
+function moveSelected(where) {
+  const ns = state.nestedSel;
+  if (ns) {
+    const kids = state.instruments[ns.ci]?.[ns.slot]?.[ns.ti]?.instruments;
+    if (!kids || !kids[ns.ii]) return;
+    ns.ii = reorderLayer(kids, ns.ii, where);
+    renderCanvas(); renderProps();
+    return;
+  }
+  const i = state.selected;
+  if (i < 0) return;
+  state.selected = reorderLayer(state.instruments, i, where);
   renderCanvas(); renderProps();
 }
 
