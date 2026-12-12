@@ -618,9 +618,10 @@ def test_osm_region_wording_when_every_region_grew(tmp_path):
 def test_kinds_without_an_accepted_catalogue_are_declared_ungated(tmp_path):
     # AER-4102: rivers, cifp and plates have no content check beyond the
     # common ones and no device probe. A record may be emitted, but it must
-    # not count as a gate. gnss (RAIM1) is a json pack with the common checks
-    # only. airspace left on QA's acceptance of ASP-001..004 (AER-7408).
-    assert set(report.UNGATED) == {"rivers", "cifp", "plates", "gnss"}
+    # not count as a gate. gnss (RAIM1) and magmodel (MAGVAR2a) are json packs
+    # with the common checks only. airspace left on QA's acceptance of
+    # ASP-001..004 (AER-7408).
+    assert set(report.UNGATED) == {"rivers", "cifp", "plates", "gnss", "magmodel"}
     pack = _hwy_pack(tmp_path / "r.pack", "r1", {CA: 5})
     packmeta.embed_sqlite(pack, PackMeta(id="rivers-conus", kind="rivers", cycle="r1",
                                          attribution="OSM", license="ODbL-1.0"))

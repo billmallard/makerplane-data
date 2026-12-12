@@ -116,8 +116,8 @@ and refuses the pack when:
 - the record does not describe the bytes being signed;
 - the `(id, cycle)` is already published. Published editions never change; a
   rebuild needs a new cycle tag;
-- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp` and
-  `gnss`).
+- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp`,
+  `gnss` and `magmodel`).
 
 A refused pack's record is kept under `reports/rejected/`, and the pack is not
 published. A `make-plates --upload` of several packs is all or nothing: if one is
@@ -216,6 +216,20 @@ kind, so a `gnss` pack can be built and signed locally but not published:
 ```bash
 packtool make-gnss --out work/gnss/gnss.json
 packtool build-pack work/gnss/gnss.json --id gnss-global --kind gnss --sec keys/minisign.sec
+```
+
+The magnetic model pack is built the same way. `packtool make-magmodel` reads
+NCEI's World Magnetic Model coefficient zip (fetched from `--url`, by default
+WMM2025's, or a local copy with `--zip` and `--retrieved`) and writes the JSON
+document (default `work/magmodel/magmodel.json`). It refuses, and exits 2, when
+the `.COF` header, the file names and the epoch disagree, or the model misses
+any of NCEI's test values. `build-pack --kind magmodel` takes the cycle (the
+model's name, such as `WMM2025`) and the currency window (the model's epoch to
+its `valid_until`) from the document. It refuses `--upload` for this kind too:
+
+```bash
+packtool make-magmodel --out work/magmodel/magmodel.json
+packtool build-pack work/magmodel/magmodel.json --id magmodel-wmm --kind magmodel --sec keys/minisign.sec
 ```
 
 ### Staged publish for very large builds

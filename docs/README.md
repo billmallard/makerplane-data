@@ -37,6 +37,7 @@ in the workspace ledger (`makerplane/STATE.md`, local umbrella dir).
 | [control_head_configurator.md](control_head_configurator.md) | BRIEF 2026-12-03 (TESS8, AER-7224) — the Tessera control head in the configurator: module catalogue, touch-size and legibility rules, free-page writes, delivery, preview; decided by Bill 2026-12-04 (up to two heads per device; no rail tap moves focus; the gear toggles the menu); no code until promoted |
 | [soft_controls_configurator.md](soft_controls_configurator.md) | Soft-controls configurator notes |
 | [hpf_holds.md](hpf_holds.md) | VERIFIED 2026-11-22 (HOLDFIX3, AER-6323) — NASR HPF as the source of published holds: fields, CIFP cross-check, proposed `holds` tables, rollout order |
+| [magmodel.md](magmodel.md) | MAGVAR2a (AER-7892) — the `magmodel` pack: NCEI's WMM coefficients as `mp-magmodel/1` JSON, the test-value checks, the device path for fix-gateway; built, not yet published |
 | [gnss.md](gnss.md) | RAIM1 (AER-6755) — the `gnss` pack: NAVCEN almanac + NANUs, the `mp-gnss/1` JSON, fail-closed checks, the device path for fix-gateway; built, not yet published |
 | [nasr_2601_dpn_prep.md](nasr_2601_dpn_prep.md) | Prep for the NASR 26-01 DPN subscriber change (companion PDF here) |
 | [regionalize_bulk_packs.md](regionalize_bulk_packs.md) | PLAN — extend the provider model to water/highways/obstacles |

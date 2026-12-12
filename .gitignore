@@ -32,6 +32,8 @@ CloudFlare*
 *.hgt
 *.sqlite
 *.zip
+# NCEI's WMM coefficient zip, a recorded upstream download (AER-7892)
+!tests/fixtures/magmodel/WMM2025COF.zip
 # ...but allow tiny sqlite fixtures used by the test suite.
 !tests/fixtures/*.sqlite
 
