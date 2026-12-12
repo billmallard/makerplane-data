@@ -80,8 +80,12 @@ test("ETag: the station count and the mixer move it; no section leaves it as bef
   assert.notEqual(four, await at({ intercom: { stations: 6, mixer: "none" } }));
   assert.notEqual(four, await at({ intercom: { stations: 4, mixer: "icom1" } }));
   assert.equal(four, await at({ intercom: { stations: 4, mixer: "none" }, speed_unit: "mph" }));
-  // Every profile without the section is served exactly as before AUD3.
-  assert.equal(await at({}), '"v7"');
+  // A profile without the section serves no fixgw block: its config is the
+  // preferences block alone (since NRSTHELI1 every profile carries the
+  // category), the same as a profile that sets nothing at all.
+  assert.equal(await at({}), (await serveDeviceConfig(PANEL, 7,
+    JSON.stringify({ schema_version: 1, meta: {}, values: {} }))).etag);
+  assert.doesNotMatch((await serveDeviceConfig(PANEL, 7, prof({}))).body, /^fixgw:/m);
   assert.equal(await at({ registration: "N825V" }),
                await at({ registration: "N825V", intercom: { stations: 9, mixer: "none" } }));
 });

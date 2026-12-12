@@ -3,7 +3,9 @@
 // NRSTHELI1 (billmallard/pyEfis#849): the aircraft category is a profile
 // setting, `meta.category` (fixed_wing | rotorcraft, the page defaults it to
 // fixed_wing), refused on save when it is anything else, and served to the
-// device as preferences.aircraft.category -- its own key, never inside
+// device as preferences.aircraft.category -- fixed_wing for every profile that
+// stores none (Bill, AER-7901), so only a project with no profile serves no
+// category. Its own key, never inside
 // `nearest`, which config-pull drops whole when it holds anything but
 // min_runway_ft. Runs the REAL normalizeProfile() out of aircraft.html and the
 // REAL src/device_prefs.ts and src/aircraft_profile.ts.
@@ -46,10 +48,11 @@ test("the select offers fixed-wing (default) and rotorcraft", () => {
   assert.deepEqual(opts, [["fixed_wing", "Fixed-wing (default)"], ["rotorcraft", "Rotorcraft"]]);
 });
 
-test("a profile saved before the field loads as fixed_wing, and its next save serves it", () => {
+test("a profile saved before the field serves fixed_wing now, and loads and saves as it", () => {
   const old = { schema_version: 1, meta: { engines: 1, baro_unit: "hPa" }, values: {} };
-  assert.deepEqual(devicePreferences(JSON.stringify(old)), { units: { Pressure: "hPa" } },
-                   "until it is saved again, the device keeps its full list");
+  assert.deepEqual(devicePreferences(JSON.stringify(old)),
+                   { units: { Pressure: "hPa" }, aircraft: { category: "fixed_wing" } },
+                   "served before anyone saves it again (AER-7901)");
   const back = roundTrip(old);
   assert.equal(back.meta.category, "fixed_wing");
   assert.equal(back.meta.baro_unit, "hPa", "other meta keys untouched");
@@ -75,15 +78,32 @@ test("the save refuses any other category", () => {
   }
 });
 
-test("devicePreferences: category -> aircraft.category; none or bad -> no key", () => {
+test("devicePreferences: category -> aircraft.category; none or bad -> fixed_wing; no profile -> none", () => {
   assert.deepEqual(devicePreferences(profile({ category: "fixed_wing" })),
                    { aircraft: { category: "fixed_wing" } });
   assert.deepEqual(devicePreferences(profile({ category: "rotorcraft", baro_unit: "inHg",
                                                performance: { min_runway_ft: 2500 } })),
                    { units: { Pressure: "inHg" }, nearest: { min_runway_ft: 2500 },
                      aircraft: { category: "rotorcraft" } });
-  for (const bad of ["glider", "FIXED_WING", "", 1, null, ["fixed_wing"]])
-    assert.deepEqual(devicePreferences(profile({ category: bad })), {}, JSON.stringify(bad));
+  assert.deepEqual(devicePreferences(profile({ category: "rotorcraft" })),
+                   { aircraft: { category: "rotorcraft" } }, "a stored rotorcraft is never overridden");
+  for (const bad of [undefined, "glider", "FIXED_WING", "", 1, null, ["fixed_wing"]])
+    assert.deepEqual(devicePreferences(profile({ category: bad })),
+                     { aircraft: { category: "fixed_wing" } }, JSON.stringify(bad));
+  for (const p of [JSON.stringify({ schema_version: 1 }), { meta: null }, { meta: "x" }])
+    assert.deepEqual(devicePreferences(p), { aircraft: { category: "fixed_wing" } },
+                     `a profile without a meta object: ${JSON.stringify(p)}`);
+  for (const p of [null, undefined, "", "{not json", "[]", 42])
+    assert.deepEqual(devicePreferences(p), {}, `no profile: ${String(p)}`);
+});
+
+test("served: a profile with no saved category serves fixed_wing; no profile serves the panel bare", async () => {
+  const s = await serveDeviceConfig(PANEL, 7, profile({ baro_unit: "inHg" }));
+  assert.deepEqual(yaml.load(s.body).preferences,
+                   { units: { Pressure: "inHg" }, aircraft: { category: "fixed_wing" } });
+  const none = await serveDeviceConfig(PANEL, 7, null);
+  assert.equal(none.body, PANEL);
+  assert.equal(none.etag, '"v7"');
 });
 
 test("served: aircraft is its own key beside nearest, never inside it", async () => {
@@ -96,14 +116,14 @@ test("served: aircraft is its own key beside nearest, never inside it", async ()
   assert.match(s.etag, /^"v7-p[0-9a-f]{12}"$/);
 });
 
-test("ETag: no category keeps the hash it had; setting or changing one moves it", async () => {
+test("ETag: no saved category is the fixed_wing config; a change to rotorcraft moves it", async () => {
   const etag = async (meta) => (await serveDeviceConfig(PANEL, 7, profile(meta))).etag;
-  const before = await etag({ baro_unit: "hPa" });
+  const unset = await etag({ baro_unit: "hPa" });
   const bad = await etag({ baro_unit: "hPa", category: "glider" });
   const fw = await etag({ baro_unit: "hPa", category: "fixed_wing" });
   const rc = await etag({ baro_unit: "hPa", category: "rotorcraft" });
-  assert.equal(bad, before, "an unservable category must not make a device re-pull");
-  assert.notEqual(fw, before);
+  assert.equal(unset, fw, "saving the page's default must not make a device re-pull");
+  assert.equal(bad, fw);
   assert.notEqual(fw, rc, "a category change must not 304");
 });
 

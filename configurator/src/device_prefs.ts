@@ -78,17 +78,24 @@ export type AircraftCategory = (typeof AIRCRAFT_CATEGORIES)[number];
 // YAML 1.1 reads as a string. A value that is not a number above 0, or rounds
 // past a safe integer, is not served.
 //
-// The category is served only when the profile stores one; a profile saved
-// before the field existed serves none (the device keeps its full list) until
-// the aircraft page, which defaults it to fixed_wing, saves it again.
+// Every profile serves a category: the stored one, or fixed_wing when it has
+// none (saved before the field existed) or one the save would refuse -- the
+// aircraft page loads both as fixed_wing too (Bill, AER-7901). Only a project
+// with no profile, or an unparseable one, serves no category, and that device
+// keeps its full nearest list.
 export function devicePreferences(profile: unknown): DevicePreferences {
   let doc: unknown = profile;
   if (typeof doc === "string") {
     try { doc = JSON.parse(doc); } catch { return {}; }
   }
-  if (!doc || typeof doc !== "object") return {};
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return {};
   const meta = (doc as { meta?: unknown }).meta;
-  if (!meta || typeof meta !== "object") return {};
+  const cat = meta && typeof meta === "object" ? (meta as { category?: unknown }).category : undefined;
+  const aircraft = {
+    category: typeof cat === "string" && (AIRCRAFT_CATEGORIES as readonly string[]).includes(cat)
+      ? cat as AircraftCategory : "fixed_wing" as AircraftCategory,
+  };
+  if (!meta || typeof meta !== "object") return { aircraft };
   const out: DevicePreferences = {};
   const baro = (meta as { baro_unit?: unknown }).baro_unit;
   if (typeof baro === "string" && (BARO_UNITS as readonly string[]).includes(baro))
@@ -99,9 +106,7 @@ export function devicePreferences(profile: unknown): DevicePreferences {
   if (typeof rwy === "number" && Number.isFinite(rwy) && rwy > 0
       && Number.isSafeInteger(Math.ceil(rwy)))
     out.nearest = { min_runway_ft: Math.ceil(rwy) };
-  const cat = (meta as { category?: unknown }).category;
-  if (typeof cat === "string" && (AIRCRAFT_CATEGORIES as readonly string[]).includes(cat))
-    out.aircraft = { category: cat as AircraftCategory };
+  out.aircraft = aircraft;
   return out;
 }
 
@@ -208,7 +213,9 @@ const shortHash = async (text: string) => (await sha256Hex(text)).slice(0, 12);
 //   re-pulls once when this ships. `nearest` (NRSTRWY1) is a key after
 //   `units` in the preferences JSON, so a profile with no minimum runway
 //   keeps the hash it had. `aircraft` (NRSTHELI1) follows `nearest` the
-//   same way: a profile with no category keeps its hash.
+//   same way. Every profile serves a category (fixed_wing when it stores
+//   none), so each device whose project has a profile re-pulls once when this
+//   ships.
 // * `retired` loads the last label of each id the profile no longer has. It
 //   is called only when a reference is unbound.
 // * `refs` is the reference table from the served schema.json

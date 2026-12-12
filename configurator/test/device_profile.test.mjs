@@ -106,8 +106,9 @@ test("a blob carrying its own top-level profile: key gets no second one", async 
   const panel = PANEL + "profile: mine\n";
   const bare = { schema_version: 1, meta: {}, values: {} };
   const out = await serveDeviceConfig(panel, 3, bare, undefined, undefined, {}, {}, 7);
-  assert.equal(out.body, panel);
-  assert.equal(out.etag, '"v3"');
+  // No profile: block; only the preferences block every profile carries.
+  assert.equal(out.body.match(/^profile\s*:/gm).length, 1);
+  assert.deepEqual(out, await serveDeviceConfig(panel, 3, bare));
 });
 
 test("other blocks keep their hashes: the profile hash is appended", async () => {
@@ -118,7 +119,8 @@ test("other blocks keep their hashes: the profile hash is appended", async () =>
   const withDoc = await serveDeviceConfig(PANEL, 3, prof, undefined, undefined, {}, {}, 1);
   assert.ok(withDoc.body.startsWith(without.body), "profile block appended after the others");
   const docSha = sha(deviceProfile(prof, 1).json);
-  const block = JSON.stringify({ units: { Pressure: "hPa" } }) + JSON.stringify({ profile: docSha });
+  const block = JSON.stringify({ units: { Pressure: "hPa" }, aircraft: { category: "fixed_wing" } })
+    + JSON.stringify({ profile: docSha });
   assert.equal(withDoc.etag, `"v3-p${sha(block).slice(0, 12)}"`);
 });
 
