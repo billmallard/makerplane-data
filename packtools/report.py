@@ -2846,6 +2846,19 @@ def compare(published: dict, here: dict) -> tuple[list[Comparison], list[str]]:
     return rows, problems
 
 
+def recheck(pack_path: str | Path, published: dict,
+            **kw) -> tuple[list[Comparison], list[str]]:
+    """Re-run the catalogue on ``pack_path`` and :func:`compare` it with the
+    ``published`` record. ``kw`` goes to :func:`build_report` (previous,
+    inputs, pyefis_src, probe, ...)."""
+    # Re-run with --origin only if the record says it was passed, so
+    # PACK-003's "how the label was set" reproduces either way.
+    given = any(c["id"] == "PACK-003" and ORIGIN_PASSED in str(c.get("measured"))
+                for c in published.get("checks") or [])
+    here = build_report(pack_path, origin=published.get("origin") if given else None, **kw)
+    return compare(published, here)
+
+
 def auspex_lines(published: dict) -> list[str]:
     """The black-box section, printed for the reader, never re-run."""
     a = published.get("auspex")
