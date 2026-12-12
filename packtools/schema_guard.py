@@ -126,7 +126,9 @@ class Contract:
 #   + VISUAL_GLIDE_PATH_ANGLE added 2026-08-01 when build_airport_db began
 #   ingesting them, VG1/CAP-123; APT_BASE ICAO_ID added 2026-11-25 when it began
 #   feeding airports.icao_id, the name the readers show -- PANC, not KANC --
-#   FPA4/AER-6548, pyEfis#583).
+#   FPA4/AER-6548, pyEfis#583; APT_BASE SITE_TYPE_CODE added 2026-12-12 when it
+#   began feeding airports.site_type, which leaves heliports off a fixed-wing
+#   aircraft's nearest list -- NRSTHELI1/AER-7890, pyEfis#849).
 # floors: 50% of the 2607 build, derived 2026-07-05 from the inputs under
 #   work/localwork/. Airports: 19436 / 23208 / 23731. Navaids: 1629 / 70031 /
 #   17307. Navaids holds / hold_limits: 50% of the 2613 build on pyEfis dev
@@ -139,7 +141,8 @@ CONTRACTS: dict[str, Contract] = {
         required_columns={
             "APT_BASE.csv": frozenset({
                 "SITE_NO", "ARPT_ID", "ARPT_NAME", "LAT_DECIMAL", "LONG_DECIMAL",
-                "ELEV", "MAG_VARN", "MAG_HEMIS", "STATE_CODE", "CITY", "ICAO_ID"}),
+                "ELEV", "MAG_VARN", "MAG_HEMIS", "STATE_CODE", "CITY", "ICAO_ID",
+                "SITE_TYPE_CODE"}),
             "APT_RWY.csv": frozenset({
                 "SITE_NO", "RWY_ID", "RWY_LEN", "RWY_WIDTH",
                 "SURFACE_TYPE_CODE", "RWY_LGT_CODE"}),

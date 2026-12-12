@@ -432,6 +432,21 @@ def test_airports_contract_refuses_apt_base_without_icao_id(tmp_path):
     assert "ICAO_ID" in str(e.value)
 
 
+def test_airports_contract_refuses_apt_base_without_site_type_code(tmp_path):
+    """NRSTHELI1: build_airport_db reads APT_BASE.SITE_TYPE_CODE into
+    airports.site_type, and pyEfis leaves heliports off a fixed-wing
+    aircraft's nearest list by it. If a NASR cycle dropped or renamed it, the
+    pack would ship without the facility type and heliports would come back
+    on every fixed-wing list with no alarm."""
+    guard = SchemaGuard()
+    guard._check_headers(CONTRACTS["airports"], _airports_input(tmp_path / "ok"))
+    with pytest.raises(SchemaGuardError) as e:
+        guard._check_headers(CONTRACTS["airports"],
+                             _airports_input(tmp_path / "bad", drop={"SITE_TYPE_CODE"}))
+    assert "APT_BASE.csv" in str(e.value)
+    assert "SITE_TYPE_CODE" in str(e.value)
+
+
 def test_navaids_contract_guards_hpf_holds():
     """HOLDFIX3: the navaids pack takes its published holds from the NASR HPF
     zip, so the guard must require the columns the holds tables are built from
