@@ -7,6 +7,17 @@ and the `configurator`. Semver on the Python package; process in
 ## Unreleased
 
 ### Packs (packtools)
+- **One record per pack kind (KIND1, BRF62, AER-7866).** `packmeta.KIND_RECORDS`
+  holds each kind's container, labels, builder, default origin, gate status,
+  cadence and device install route; the report catalogue, schema site,
+  report site, `build-pack` and the device updater read it instead of their
+  own tables. Plates is now catalogued as the SQLite pack it is, so
+  `SQL-001`, `ROW-001` and `ROW-003` (blocking) run on it; it stays ungated.
+  Schema capture handles a gnss (json) pack instead of raising. The publish
+  gate refuses a kind the device updater cannot install (today: `cifp`).
+  The report and schema sites gain labels for airspace, plates and gnss
+  (they showed the bare kind). The device drops a `charts` label and bulk entry no `KINDS` ever had. No
+  pack format or catalog change.
 - **Terrain region packs build in parallel (TERRPAR1, AER-7456).**
   `make-terrain -j N` (default: one per core, bounded by scratch space) builds
   that many region packs at once, largest first. Each finished pack is gated

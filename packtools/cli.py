@@ -24,13 +24,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import cycles, signing
+from . import cycles, packmeta, signing
 from .manifest import Manifest, PackEntry
 from .packmeta import PackMeta, KINDS, read as read_packmeta
 from .regions import load_regions, manifest_regions_block
-
-# Which cycle cadence each AIRAC-or-DOF pack kind follows.
-_KIND_CADENCE = {"navdata": "airac", "cifp": "airac", "obstacles": "dof"}
 
 _DEFAULT_URL_BASE = "https://navdata.aerocommons.org/packs"
 
@@ -128,7 +125,7 @@ def cmd_build_pack(args) -> int:
         effective = date.isoformat()
         expires = (date + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat()
     else:
-        cadence = _KIND_CADENCE.get(args.kind)
+        cadence = packmeta.kind_record(args.kind).cadence
         if cadence is None:
             raise SystemExit(f"kind {args.kind!r} is non-cyclical; pass --cycle explicitly")
         cur, _nxt = cycles.current_and_next(cadence, today=date)
@@ -159,12 +156,16 @@ def cmd_build_pack(args) -> int:
     print(f"copying {src} -> {pack_path} ...")
     shutil.copy2(src, pack_path)
 
-    # Embed pack_meta (sqlite table, zip member or json key).
-    import zipfile
-    from . import packmeta
-    if zipfile.is_zipfile(pack_path):
+    # Embed pack_meta (sqlite table, zip member or json key), by the kind's
+    # container; a source that is some other container is the wrong file.
+    box = packmeta.kind_record(args.kind).container
+    if packmeta.container(pack_path) != box:
+        pack_path.unlink()
+        raise SystemExit(f"build-pack: {src} is a {packmeta.container(src)} file, but a "
+                         f"{args.kind} pack is a {box} pack")
+    if box == "zip":
         packmeta.embed_zip(pack_path, meta)
-    elif packmeta.is_json_pack(pack_path):
+    elif box == "json":
         packmeta.embed_json(pack_path, meta)
     else:
         # highways, procedures: schema_version has to speak for the
@@ -874,12 +875,10 @@ def cmd_report(args) -> int:
     notes = {}
     if args.notes_file:
         # The gate's own scoping: CHECK, or <pack id>:CHECK for one pack.
-        import zipfile
-        from . import gate, packmeta
+        from . import gate
         meta = packmeta.read(pack)
         try:
-            notes = gate.notes_for(meta.id, meta.kind, gate.read_notes_file(args.notes_file),
-                                   is_zip=zipfile.is_zipfile(pack))
+            notes = gate.notes_for(meta.id, meta.kind, gate.read_notes_file(args.notes_file))
         except gate.GateError as e:
             raise SystemExit(f"report: {e}")
     notes.update(_kv_list(args.note, "--note"))
