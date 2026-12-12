@@ -283,9 +283,9 @@ def test_note_for_an_unknown_check_is_refused(tmp_path):
 
 def test_scoped_note_applies_to_its_pack_only():
     notes = {"terrain-alaska:TER-004": "glacier voids", "TER-002": "every region"}
-    assert gate.notes_for("terrain-alaska", "terrain", notes, is_zip=True) == {
+    assert gate.notes_for("terrain-alaska", "terrain", notes) == {
         "TER-004": "glacier voids", "TER-002": "every region"}
-    assert gate.notes_for("terrain-canada-west", "terrain", notes, is_zip=True) == {
+    assert gate.notes_for("terrain-canada-west", "terrain", notes) == {
         "TER-002": "every region"}
 
 
