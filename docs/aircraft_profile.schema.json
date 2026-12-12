@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "makerplane.aircraft_profile/1",
+  "title": "Aircraft profile document, schema version 1",
+  "description": "The aircraft profile the configurator stores and delivers to the device as aircraft_profile.json (WEB5, makerplane-data#334; docs/aircraft_profile_schema.md). It refuses what the configurator's save refuses, except the rules listed there under 'Beyond the schema', which relate two fields or measure a label and are checked only by the configurator; and it accepts what the save accepts, except the three differences listed there. Fields not listed are allowed, as the save allows them. This is a data format description; it states nothing about airworthiness.",
+  "type": "object",
+  "required": ["schema_version"],
+  "properties": {
+    "schema_version": {
+      "description": "The profile document's schema version. The configurator writes 1 and serves 1 for a profile saved before the field existed.",
+      "const": 1
+    },
+    "meta": {
+      "description": "Aircraft settings: units, identity, fuel system, intercom, performance. Keys not listed here are written by the aircraft page (engines, cylinders, tanks, engine_type, twin_speeds, ...) and are not checked on save.",
+      "type": "object",
+      "properties": {
+        "speed_unit": { "enum": ["kt", "mph", "kph"] },
+        "baro_unit": {
+          "description": "Altimeter-setting unit, delivered to the device as preferences.units.Pressure.",
+          "enum": ["inHg", "hPa"]
+        },
+        "registration": {
+          "description": "Up to 10 letters, digits and hyphens once upper-cased and stripped of whitespace, or empty. One starting with N must also be an assignable US N-number (beyond the schema).",
+          "type": "string",
+          "anyOf": [
+            { "const": "" },
+            { "pattern": "^\\s*[A-Za-z0-9](\\s*[A-Za-z0-9-]){0,9}\\s*$" }
+          ]
+        },
+        "icao_address": {
+          "description": "The 24-bit ADS-B address as six hex digits, optionally 0x-prefixed, not 000000; or empty.",
+          "type": "string",
+          "anyOf": [
+            { "const": "" },
+            { "pattern": "^\\s*(0[xX])?(?!000000)[0-9A-Fa-f]{6}\\s*$" }
+          ]
+        },
+        "fuel": {
+          "description": "The fuel system (docs/fuel_provider_model.md). A schema-1 positional array is from a page loaded before schema 2 and is not checked; the page migrates it.",
+          "anyOf": [
+            { "type": "array" },
+            { "$ref": "#/$defs/fuel2" }
+          ]
+        },
+        "intercom": {
+          "description": "The intercom section (AUD3): headset stations and mixer.",
+          "type": "object",
+          "required": ["stations", "mixer"],
+          "properties": {
+            "stations": { "type": "integer", "minimum": 1, "maximum": 8 },
+            "mixer": { "enum": ["none", "icom1", "xplane"] }
+          },
+          "additionalProperties": false
+        },
+        "performance": {
+          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0. best_glide_kt is in knots and must lie within [IAS.Vs, IAS.Vno] (beyond the schema).",
+          "type": "object",
+          "properties": {
+            "best_glide_kt": { "type": "number", "exclusiveMinimum": 0 },
+            "glide_ratio": { "type": "number", "exclusiveMinimum": 0 },
+            "reserve_min": { "type": "number", "exclusiveMinimum": 0 },
+            "min_runway_ft": { "type": "number", "exclusiveMinimum": 0 },
+            "descent_fpm": { "type": "number", "exclusiveMinimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "values": {
+      "description": "FIX parameter values, '<KEY>.<aux>' to a number, in the FIX database's native units. An absent key is unset. The ordering rules of docs/canfix_configurator.md section 6 are beyond the schema.",
+      "type": "object",
+      "additionalProperties": { "type": "number" }
+    }
+  },
+  "$defs": {
+    "fuel2": {
+      "type": "object",
+      "required": ["schema", "tanks"],
+      "properties": {
+        "schema": { "const": 2 },
+        "tanks": {
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/tank" }
+        }
+      }
+    },
+    "tank": {
+      "description": "One tank. Ids, slots and labels (case-insensitive) are unique across tanks, the label must fit every stock pyEfis tank bar, and FUELQ<slot>.Max must equal capacity - unusable when a capacity is set: all beyond the schema.",
+      "type": "object",
+      "required": ["id", "label", "role", "slot", "feeds"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+        "label": { "type": "string", "maxLength": 12, "pattern": "\\S" },
+        "role": { "enum": ["main", "aux", "tip", "header", "transfer"] },
+        "slot": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "capacity": {
+          "anyOf": [ { "type": "null" }, { "type": "number", "exclusiveMinimum": 0 } ]
+        },
+        "unusable": {
+          "description": "Below capacity, and only with a capacity when above 0 (beyond the schema).",
+          "anyOf": [ { "type": "null" }, { "type": "number", "minimum": 0 } ]
+        },
+        "feeds": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "description": "Feeds engine n; n is at most meta.engines (beyond the schema).",
+                "type": "object",
+                "required": ["to", "n"],
+                "properties": {
+                  "to": { "const": "engine" },
+                  "n": { "type": "integer", "minimum": 1 }
+                }
+              },
+              {
+                "description": "Feeds the tank with this id, which must exist and not be this tank (beyond the schema).",
+                "type": "object",
+                "required": ["to", "id"],
+                "properties": {
+                  "to": { "const": "tank" },
+                  "id": { "type": "string" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

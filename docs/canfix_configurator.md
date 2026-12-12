@@ -401,7 +401,9 @@ profile version and sha256, and config-pull installs it as
 `<pyEfis config dir>/aircraft_profile.json` (default
 `~/makerplane/pyefis/config/aircraft_profile.json`). That file is where an
 on-aircraft reader takes the profile from; format and rules in
-`panel_config_format.md`, "The aircraft profile document". The params
+`panel_config_format.md`, "The aircraft profile document". Its JSON
+Schema is `aircraft_profile.schema.json` (`aircraft_profile_schema.md`).
+The params
 schema is not delivered: fix-gateway exports it itself
 (`src/fixgw/tools/export_param_schema.py`), so the device makes its own
 copy.
