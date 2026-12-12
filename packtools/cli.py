@@ -103,12 +103,14 @@ def cmd_build_pack(args) -> int:
     if not src.exists():
         raise SystemExit(f"source not found: {src}")
 
-    if args.kind == "gnss" and args.upload:
+    if args.kind in ("gnss", "magmodel") and args.upload:
         # The publish gate's checks are sqlite/zip ones, and its previous-
-        # edition reader takes any JSON file for a test record: a gnss pack
-        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755).
-        raise SystemExit("build-pack --upload: the publish gate has no gnss checks yet; "
-                         "a gnss pack can be built and signed locally, not published")
+        # edition reader takes any JSON file for a test record: a json pack
+        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755;
+        # MAGVAR2a, AER-7892).
+        raise SystemExit(f"build-pack --upload: the publish gate has no {args.kind} checks "
+                         f"yet; a {args.kind} pack can be built and signed locally, not "
+                         "published")
 
     # Resolve the cycle + currency window. An explicit --cycle is enough
     # (non-cyclical kinds like water/terrain/highways have no effective/expires);
@@ -124,6 +126,14 @@ def cmd_build_pack(args) -> int:
         cycle = date.strftime("%y%m%d")
         effective = date.isoformat()
         expires = (date + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat()
+    elif args.kind == "magmodel":
+        # Current for the model's whole life: the cycle is the model's name,
+        # effective at its epoch, expiring at valid_until (docs/magmodel.md).
+        from . import magmodel
+        try:
+            cycle, effective, expires = magmodel.currency(json.loads(src.read_text("utf-8")))
+        except (ValueError, KeyError, TypeError) as e:
+            raise SystemExit(f"build-pack: {src} is not an mp-magmodel/1 document: {e!r}")
     else:
         cadence = packmeta.kind_record(args.kind).cadence
         if cadence is None:
@@ -138,6 +148,11 @@ def cmd_build_pack(args) -> int:
         args.attribution = args.attribution or gnss.ATTRIBUTION
         args.license = args.license or gnss.LICENSE
         args.license_url = args.license_url or gnss.LICENSE_URL
+    elif args.kind == "magmodel":
+        from . import magmodel
+        args.attribution = args.attribution or magmodel.ATTRIBUTION
+        args.license = args.license or magmodel.LICENSE
+        args.license_url = args.license_url or magmodel.LICENSE_URL
 
     # The pyEfis commit the source was built from goes into pack_meta as well
     # as the test record (CERT5a): the pack names its builder on its own.
@@ -569,6 +584,37 @@ def cmd_make_gnss(args) -> int:
     print(f"wrote {out}: almanac week {doc['almanac']['week']} "
           f"(TOA {doc['almanac']['toa_gps']} GPS), {len(doc['almanac']['satellites'])} satellites, "
           f"NANU {doc['nanu']['latest']}, {len(doc['nanu']['outages'])} outage window(s)")
+    return 0
+
+
+def cmd_make_magmodel(args) -> int:
+    """Read NCEI's WMM coefficient zip (a local copy, or fetched) and write the
+    magmodel payload. ``build-pack <out> --kind magmodel`` then packs and
+    signs it."""
+    from . import magmodel
+    url = args.url or magmodel.COF_ZIP_URL
+    if args.zip:
+        data = Path(args.zip).read_bytes()
+        retrieved = args.retrieved
+        if not retrieved:
+            raise SystemExit("make-magmodel --zip: pass --retrieved, the time the zip was "
+                             "downloaded from --url")
+    else:
+        import urllib.request
+        req = urllib.request.Request(url, headers={"User-Agent": magmodel.USER_AGENT})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+        retrieved = args.retrieved or _dt.datetime.now(_dt.timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+    try:
+        doc = magmodel.build(data, url=url, retrieved=retrieved)
+    except magmodel.MagmodelError as e:
+        print(f"make-magmodel: refused: {e}", file=sys.stderr)
+        return 2
+    out = magmodel.write(doc, args.out)
+    cycle, effective, expires = magmodel.currency(doc)
+    print(f"wrote {out}: {doc['version']} (epoch {doc['epoch']}, valid {effective} to "
+          f"{expires}), {len(doc['checks'])} NCEI test values reproduced")
     return 0
 
 
@@ -1143,6 +1189,15 @@ def build_parser() -> argparse.ArgumentParser:
     gn.add_argument("--retrieved", help="ISO-8601 UTC time to stamp the sources with "
                     "(a fixture build passes the recording time; default: --now)")
     gn.set_defaults(func=cmd_make_gnss)
+
+    mg = sub.add_parser("make-magmodel", help="turn NCEI's WMM coefficient zip into the "
+                        "magmodel payload (pack it with build-pack --kind magmodel)")
+    mg.add_argument("--out", default="work/magmodel/magmodel.json")
+    mg.add_argument("--zip", help="a downloaded copy of the zip, instead of fetching --url")
+    mg.add_argument("--url", default=None, help="the zip's NCEI URL (default: WMM2025's)")
+    mg.add_argument("--retrieved", help="ISO-8601 UTC time the zip was downloaded "
+                    "(required with --zip; default: now)")
+    mg.set_defaults(func=cmd_make_magmodel)
 
     t = sub.add_parser("make-terrain", help="build terrain packs from an HGT tile tree")
     t.add_argument("source", help="root of the HGT tile tree (e.g. .../glo30hgt)")
