@@ -8,6 +8,11 @@
 // the pack's entry in the now-trusted manifest, fetch the bytes, check their
 // length and sha256 against that entry, and only then hand them to SQLite.
 // Nothing here opens bytes the signed manifest has not vouched for.
+//
+// water and highways are too large for that. They take the range path
+// (inspect-range.js): the same signed catalog, but the pack is read a piece
+// at a time, so its whole-file sha256 is never computed. What the range path
+// checks instead is below, from RANGE_KINDS down, and on the page.
 
 // keys/minisign.pub; the same key pyefis_data/cli.py embeds.
 export const PUBLIC_KEY =
@@ -15,9 +20,10 @@ export const PUBLIC_KEY =
   "RWQXjK7+q8WvsWtCd+QPQNxO7OcI5XuF1uxY7MGp+R2JidxFSO/20AR4\n";
 
 // Kinds whose pack is a single SQLite file small enough to read whole.
-// water and highways are SQLite too, but hundreds of MB to GB: they need the
-// range-read mode (HTTP Range pages), which is a follow-on.
 export const SQLITE_KINDS = ["navdata", "airports", "navaids", "obstacles", "procedures"];
+// SQLite kinds of hundreds of MB to GB, read over HTTP Range instead.
+export const RANGE_KINDS = ["water", "highways"];
+export const OPENABLE_KINDS = [...SQLITE_KINDS, ...RANGE_KINDS];
 
 export const MAX_ROWS = 1000;
 
@@ -78,6 +84,10 @@ export function sqliteEntries(manifest) {
   return (manifest.packs || []).filter((p) => SQLITE_KINDS.includes(p.kind));
 }
 
+export function openableEntries(manifest) {
+  return (manifest.packs || []).filter((p) => OPENABLE_KINDS.includes(p.kind));
+}
+
 // The edition a bare `pack=<id>` opens: the one in effect today, else the
 // newest listed. Cycle strings of one id sort in issue order.
 export function pickEntry(manifest, id, cycle, today) {
@@ -96,6 +106,82 @@ export async function checkPack(entry, bytes, subtle) {
   if (got !== entry.sha256)
     throw new Error(`sha256 ${got} does not match the signed catalog's ${entry.sha256}`);
   return got;
+}
+
+// ---- The range path's checks. None of them is the whole-file sha256. ----
+
+// One piece of the pack, as the server answered a `Range: bytes=start-end`
+// request: { status, contentRange, etag, body }. Throws unless it is a 206
+// for exactly those bytes, out of a file of exactly the signed size, from
+// the same object version (`etag`) every earlier piece came from. Returns
+// the ETag to pin the next request to (sent as If-Match, so a changed
+// object answers 412 rather than mixing two versions in one session).
+export function checkRangeResponse(entry, start, end, resp, etag) {
+  if (resp.status === 412)
+    throw new Error("the pack changed on the server during this session " +
+                    "(its ETag no longer matches); reload the page");
+  if (resp.status !== 206)
+    throw new Error(`HTTP ${resp.status} for bytes ${start}-${end}; expected 206 Partial Content`);
+  const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(resp.contentRange || "");
+  if (!m) throw new Error(`malformed Content-Range ${JSON.stringify(resp.contentRange)}`);
+  if (+m[3] !== entry.bytes)
+    throw new Error(`the server's copy is ${m[3]} bytes; the signed catalog says ${entry.bytes}`);
+  if (+m[1] !== start || +m[2] !== end || resp.body.length !== end - start + 1)
+    throw new Error(`asked for bytes ${start}-${end}, got ${m[1]}-${m[2]} ` +
+                    `(${resp.body.length} bytes)`);
+  if (!resp.etag) throw new Error("the server sent no ETag, so reads cannot be pinned to one version");
+  if (etag && resp.etag !== etag)
+    throw new Error(`the pack changed on the server during this session (ETag ${resp.etag}, ` +
+                    `was ${etag}); reload the page`);
+  return resp.etag;
+}
+
+const u16 = (b, i) => (b[i] << 8) | b[i + 1];
+const u32 = (b, i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+
+// The first 100 bytes of the pack. Throws unless they are a SQLite header
+// whose page size times page count is exactly the signed size: a truncated,
+// padded or non-SQLite file fails here, before SQLite reads anything else.
+export function checkSqliteHeader(entry, head) {
+  if (head.length < 100 || new TextDecoder().decode(head.slice(0, 16)) !== "SQLite format 3\0")
+    throw new Error("not a SQLite file (no SQLite header)");
+  const pageSize = u16(head, 16) === 1 ? 65536 : u16(head, 16);
+  if (pageSize < 512 || pageSize > 65536 || pageSize & (pageSize - 1))
+    throw new Error(`invalid page size ${pageSize}`);
+  const pages = u32(head, 28);
+  if (u32(head, 92) !== u32(head, 24))
+    throw new Error("the header's page count is not current (version-valid-for differs " +
+                    "from the change counter), so the size cannot be checked");
+  if (pages * pageSize !== entry.bytes)
+    throw new Error(`header says ${pages} pages of ${pageSize} bytes = ${pages * pageSize}; ` +
+                    `the signed catalog says ${entry.bytes}`);
+  return { pageSize, pages };
+}
+
+// pack_meta fields that the manifest entry also carries. id, kind and cycle
+// must be present and equal; the rest are compared when both sides have one.
+export const PACK_META_REQUIRED = ["id", "kind", "cycle"];
+export const PACK_META_COMPARED = ["effective", "expires", "attribution", "license",
+                                   "license_url", "pyefis_commit"];
+
+// `rows` is `SELECT key, value FROM pack_meta`. Throws on the first field
+// the file and the signed entry disagree on; returns the fields compared.
+export function checkPackMeta(entry, rows) {
+  const meta = Object.fromEntries(rows.map(([k, v]) => [k, v === null ? "" : String(v)]));
+  const have = (x) => x !== undefined && x !== null && x !== "";
+  const compared = [];
+  for (const k of [...PACK_META_REQUIRED, ...PACK_META_COMPARED]) {
+    const req = PACK_META_REQUIRED.includes(k);
+    if (!have(meta[k]) || !have(entry[k])) {
+      if (req) throw new Error(`pack_meta or the signed entry has no ${k}`);
+      continue;
+    }
+    if (meta[k] !== String(entry[k]))
+      throw new Error(`pack_meta ${k} is ${JSON.stringify(meta[k])}; ` +
+                      `the signed catalog says ${JSON.stringify(String(entry[k]))}`);
+    compared.push(k);
+  }
+  return compared;
 }
 
 // A locator is the page's query string (docs/pack_inspector.md). Every field
@@ -162,6 +248,13 @@ const airportQueries = (ident) => [
    "FROM runways r JOIN airports a USING (site_no)\nORDER BY r.length_ft DESC LIMIT 25"],
 ];
 
+// Range-read packs: every canned query goes through an R-tree or a rowid,
+// so it reads a few pages, not the file. The box is the obstacles one, about
+// 3 nm around Oshkosh (KOSH).
+const rtreeBox = (rtree, table, cols, tail = "") =>
+  `SELECT ${cols}\nFROM ${rtree} r JOIN ${table} t ON t.id = r.id\n` +
+  "WHERE r.max_lat >= 43.93 AND r.min_lat <= 44.03\n  AND r.max_lon >= -88.61 AND r.min_lon <= -88.51" + tail;
+
 export const CANNED = {
   navdata: airportQueries("OSH"),
   airports: airportQueries("CYYZ"),
@@ -195,6 +288,35 @@ export const CANNED = {
     ["One airway, in order",
      "SELECT l.* FROM airways w JOIN airway_legs l ON l.airway_id = w.id\n" +
      "WHERE w.ident = 'V2' ORDER BY l.seq"],
+  ],
+  water: [
+    ["Water bodies near a point (about 3 nm box)",
+     rtreeBox("water_rtree", "water_polygons",
+              "t.id, t.kind, t.elev_ft, length(t.vertices) AS vertex_bytes,\n" +
+              "       t.min_lat, t.max_lat, t.min_lon, t.max_lon", "\nORDER BY vertex_bytes DESC")],
+    ["Largest water body near a point, with its geometry sizes",
+     rtreeBox("water_rtree", "water_polygons",
+              "t.id, t.kind, length(t.vertices) AS vertex_bytes,\n" +
+              "       length(t.triangles) AS triangle_bytes, length(t.rings) AS ring_bytes",
+              "\nORDER BY vertex_bytes DESC LIMIT 1")],
+    ["Water kinds near a point",
+     rtreeBox("water_rtree", "water_polygons", "t.kind, count(*) AS n",
+              "\nGROUP BY t.kind ORDER BY n DESC")],
+    ["The first 100 water polygons",
+     "SELECT id, kind, elev_ft, length(vertices) AS vertex_bytes, min_lat, max_lat, min_lon, max_lon\n" +
+     "FROM water_polygons LIMIT 100"],
+  ],
+  highways: [
+    ["Roads near a point (about 3 nm box)",
+     rtreeBox("highway_rtree", "highway_lines",
+              "t.id, t.fclass, t.ref, t.flags, length(t.verts) AS vertex_bytes,\n" +
+              "       t.min_lat, t.max_lat, t.min_lon, t.max_lon", "\nORDER BY t.fclass, t.ref")],
+    ["Road classes near a point",
+     rtreeBox("highway_rtree", "highway_lines", "t.fclass, count(*) AS n",
+              "\nGROUP BY t.fclass ORDER BY n DESC")],
+    ["The first 100 roads",
+     "SELECT id, fclass, ref, flags, length(verts) AS vertex_bytes, min_lat, max_lat, min_lon, max_lon\n" +
+     "FROM highway_lines LIMIT 100"],
   ],
 };
 
