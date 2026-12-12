@@ -1,5 +1,5 @@
 {
- "pyefis_commit": "9e545c76432c74bfc01ba59546faa85cb350ecc7",
+ "pyefis_commit": "64576a006d94f40fb5b309757030340024ccdf22",
  "shipped_theme_colors": {},
  "tokens": [
   {
@@ -207,6 +207,17 @@
    "road_color": "map.road",
    "road_casing_color": "",
    "river_color": "map.water"
+  },
+  "nav_radio": {
+   "active_color": "ink.primary",
+   "standby_color": "nav.reference",
+   "tag_color": "state.valid",
+   "label_color": "ink.muted",
+   "caution_color": "state.caution",
+   "warning_color": "state.warning",
+   "key_color": "surface.raised",
+   "line_color": "line.border",
+   "bg_color": "surface.base"
   },
   "nav_status": {
    "active_color": "",

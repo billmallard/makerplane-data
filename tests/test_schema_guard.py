@@ -18,8 +18,8 @@ from packtools import signing
 from packtools.manifest import Manifest
 from packtools.run_cyclical import CyclicalRunner, PipelineFailure
 from packtools.schema_guard import (CONTRACTS, DEFAULT, NULL_GUARD, SCHEMAS_DIR,
-                                     Contract, SchemaGuard, SchemaGuardError,
-                                     _structure_rows)
+                                     Contract, RecordContract, SchemaGuard,
+                                     SchemaGuardError, _layout_columns, _structure_rows)
 from packtools.sources import SOURCES
 from packtools.upload import LocalStore
 from tests.gatefake import STANDIN, standin_reporter
@@ -382,12 +382,17 @@ def test_no_summary_written_off_actions(tmp_path, monkeypatch):
 
 def test_real_contracts_self_consistent():
     """Every required/enum column in the real CONTRACTS exists in the committed
-    snapshot for its file -- catches a snapshot/contract typo at test time."""
+    snapshot for its file -- catches a snapshot/contract typo at test time.
+    The fixed-width (CIFP) contracts are checked in test_schema_guard_records."""
     for contract in CONTRACTS.values():
+        if isinstance(contract, RecordContract):
+            continue
         cols_by_file: dict[str, set[str]] = {}
         for snap in contract.structure_snapshots:
             for csv_file, col, *_ in _structure_rows(SCHEMAS_DIR / snap):
                 cols_by_file.setdefault(csv_file, set()).add(col)
+        for fname, snap in contract.layouts.items():
+            cols_by_file[fname[:-4]] = {c.name for c in _layout_columns(SCHEMAS_DIR / snap)}
         for fname, required in contract.required_columns.items():
             have = cols_by_file.get(fname[:-4], set())
             assert required <= have, (

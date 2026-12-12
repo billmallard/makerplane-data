@@ -1,0 +1,66 @@
+name: report-audit
+
+# Weekly reproducibility audit of the published packs (BRF74,
+# docs/pack_report.md "The weekly audit"). Every live pack this runner can
+# hold is downloaded through the signed manifest and its checks re-run
+# against its published report.json, as `packtool report --check` does, with
+# the checks of the commit that wrote that record (Bill, AER-7879). A
+# published number that does not reproduce fails the job, naming the pack,
+# the check and both values; the job summary lists what was covered and what
+# was skipped, with the reason (terrain and water are too large for a hosted
+# runner).
+#
+# Read-only: it downloads public objects and writes nothing to R2. A
+# scheduled run checks out main, the code the publish workflows build with.
+
+on:
+  schedule:
+    - cron: "41 10 * * 1"   # Mondays 10:41 UTC, after weekly.yml
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma list of pack ids (blank = every live pack)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # Same source as cyclical.yml: the pyEfis reader device acceptance (ACC-001)
+  # opens the pack with.
+  PYEFIS_REPO: ${{ vars.PYEFIS_REPO || 'billmallard/pyEfis' }}
+  PYEFIS_REF:  ${{ vars.PYEFIS_REF  || 'dev' }}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Full history: each record is re-run with the checks of the commit
+      # that wrote it, checked out as a worktree (packtools/audit.py).
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check out pyEfis (for device acceptance)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYEFIS_REPO }}
+          ref: ${{ env.PYEFIS_REF }}
+          path: pyefis-src
+
+      - run: pip install -e .[build] numpy
+
+      - name: Re-check every live pack against its published report
+        env:
+          PYEFIS_SRC_DIR: ${{ github.workspace }}/pyefis-src/src
+          ONLY: ${{ inputs.only }}
+        run: |
+          args=()
+          [ -n "$ONLY" ] && args+=(--only "$ONLY")
+          packtool report-audit --cache "$RUNNER_TEMP/audit" "${args[@]}"

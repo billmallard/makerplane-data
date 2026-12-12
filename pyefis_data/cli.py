@@ -220,7 +220,7 @@ _SEV_RANK = {"none": 0, "white": 1, "amber": 2}
 
 def _status_doc(up, software: dict | None = None) -> dict:
     from . import advisories as adv
-    from . import panel_change
+    from . import build, panel_change
     rows = up.status()
     worst = max((r.severity for r in rows), key=lambda s: _SEV_RANK.get(s, 1), default="none")
     return {
@@ -233,6 +233,7 @@ def _status_doc(up, software: dict | None = None) -> dict:
         "packs": [r.as_dict() for r in rows],
         "advisories": adv.report(up.config, up.public_key, up.inventory, software),
         "panel_change": panel_change.report(),
+        "updater": build.report(),
     }
 
 
@@ -267,7 +268,9 @@ def cmd_status(args) -> int:
         doc = _status_doc(up)
     except Exception as e:
         if args.json:
-            print(json.dumps({"ok": False, "error": str(e), "packs": []}))
+            from . import build
+            print(json.dumps({"ok": False, "error": str(e), "packs": [],
+                              "updater": build.report()}))
         else:
             print(f"ERROR: could not read catalog: {e}", file=sys.stderr)
         return 2
