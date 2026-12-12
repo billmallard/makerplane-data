@@ -248,6 +248,15 @@ The GeoTIFF is the whole printed sheet. Its FGDC bounding box
 (`West_Bounding_Coordinate` and the rest) describes the full raster,
 including the collar, so it cannot be the crop.
 
+> **Correction (2026-12-12, SECT3).** A Sectional's neatline is not a lat/lon
+> box. The FAA chart specification publishes four corners per Sectional (IAC 2,
+> Table 1.3), and the sides are straight lines in the chart's Lambert
+> projection. Denver runs from 35 35'N to 40 03'N, and its east side slants
+> from 103 57'W to 103 44'W. The 35.75 to 40 N, 104 to 111 W box below is a
+> graticule cross inside the sheet, about 7% smaller than the neatline. The
+> table that SECT3 built (`packtools/data/vfr_crops.yaml`) stores four corners
+> per Sectional. `docs/vfr_crops.md` has the method and the review.
+
 - **Sectional: a lat/lon box per chart, the printed neatline.** Denver is
   35.75 to 40 N and 104 to 111 W. Checked by eye: at 4x zoom, the computed
   40 N / 111 W corner lands on the chart's own printed graticule cross. The
