@@ -467,7 +467,7 @@ def test_acc_001_is_no_longer_exempt_for_airspace(built, tmp_path, monkeypatch):
     acc = _checks(old)["ACC-001"]
     acc.update(not_run_reason="no-reader", exempt="pyEfis has no reader for this kind yet")
     assert len(_acc_blockers(old)) == 1
-    assert not any(c.id == "ACC-001" and c.exempt for c in report.catalogue("airspace", is_zip=False))
+    assert not any(c.id == "ACC-001" and c.exempt for c in report.catalogue("airspace"))
 
 
 def _real_pyefis():

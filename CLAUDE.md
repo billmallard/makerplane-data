@@ -165,8 +165,11 @@ placeholder).
   and devices tracking `dev` still lost every pack in the manifest, not just
   the new one, because `main` was 15 commits ahead of `dev` on exactly the
   files that mattered. Merging to `main` alone proves nothing about what a
-  device tracking `dev` will see. New kinds land in `packmeta.KINDS` + the
-  updater on `dev` first, then promote to `qa`/`main`, then publish. AER-1935
+  device tracking `dev` will see. New kinds land as one record in
+  `packmeta.KIND_RECORDS` (container, labels, builder, gate, device install
+  route; `tests/test_kinds.py` fails on a kind-keyed table that names a kind
+  the record lacks) on `dev` first, then promote to `qa`/`main`, then publish.
+  The publish gate refuses a kind whose record has no device install route. AER-1935
   also hardened the client itself as defense-in-depth — an unrecognized kind
   is now dropped, not fatal, and can no longer poison the manifest cache — but
   that is a safety net, not a reason to skip the merge-order rule.
