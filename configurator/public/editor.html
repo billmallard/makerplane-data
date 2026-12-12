@@ -6137,10 +6137,19 @@ $("download").addEventListener("click", downloadServed);
 async function save() {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
   const yaml = serializeDesign();
+  const doc = jsyaml.load(yaml);
+  // An option outside its schema's enum or range is refused here, by name
+  // (BRF65); the device would only warn and apply it.
+  const bad = optionRefusals(doc);
+  if (bad.length) {
+    setStatus("Not saved: " + bad.slice(0, 4).map((r) => r.message).join("; ")
+      + (bad.length > 4 ? `; and ${bad.length - 4} more` : "") + ".");
+    return;
+  }
   // A described instrument is saved with its description file (INS11); a
   // type whose file this page does not hold is not, or the device would
   // draw INVALID INSTRUMENT in its place.
-  const described = describedTypesIn(jsyaml.load(yaml));
+  const described = describedTypesIn(doc);
   const missing = described.filter((t) => !state.described[t]);
   if (missing.length) {
     setStatus(`Not saved: no description file for ${missing.join(", ")}. `
@@ -6240,16 +6249,64 @@ function expandGroups(instruments) {
 // reach the device as a string (makerplane-data#10). Coerce string values of
 // schema number/integer options with Number(); a blank or non-numeric string is
 // dropped so the device falls back to its default. Every other type -- and any
-// option the schema doesn't declare -- passes through untouched.
+// option the schema doesn't declare -- passes through untouched. A <select>
+// writes its value as a string, so an enum of numbers (moving_map declutter)
+// gets "2" back; it is saved as the member it names, 2 (BRF65).
 function coerceNumericOptions(options, specs) {
   const out = { ...options };
   for (const [name, v] of Object.entries(out)) {
     const t = specs?.[name]?.type;
+    if (Array.isArray(specs?.[name]?.enum) && typeof v === "string") {
+      const m = specs[name].enum.find((e) => typeof e === "number" && String(e) === v);
+      if (m !== undefined) out[name] = m;
+      continue;
+    }
     if ((t !== "number" && t !== "integer") || typeof v !== "string") continue;
     const n = v.trim() === "" ? NaN : Number(v);
     if (Number.isFinite(n)) out[name] = n;
     else delete out[name];
   }
+  return out;
+}
+
+// The options in a design to be saved that its schema rules out (BRF65): a
+// value outside an enum, or a number outside min..max. The device only warns
+// and applies such a value, so a typo in a screen never blanks an instrument
+// in flight; the editor is where it is refused. Walks the doc save() is about
+// to send, after coercion, into container tabs at any depth. An option or a
+// type the schema does not declare is not checked. Each refusal names where
+// it is, the option, the value and what the schema allows.
+function optionRefusals(doc) {
+  const out = [];
+  const fmt = (v) => typeof v === "string" ? JSON.stringify(v) : String(v);
+  const walk = (instruments, where) => {
+    for (const inst of instruments || []) {
+      const meta = state.schema.instruments[inst?.type];
+      if (!meta) continue;
+      const specs = { ...state.schema.common_options, ...meta.options };
+      for (const [name, v] of Object.entries(inst.options || {})) {
+        const spec = specs[name];
+        if (!spec || v == null) continue;
+        let allowed = null;
+        if (Array.isArray(spec.enum)) {
+          if (!spec.enum.includes(v)) allowed = `one of ${spec.enum.map(fmt).join(", ")}`;
+        } else if ((spec.type === "number" || spec.type === "integer") && typeof v === "number") {
+          if ((spec.min != null && v < spec.min) || (spec.max != null && v > spec.max)) {
+            allowed = spec.min == null ? `at most ${spec.max}`
+              : spec.max == null ? `at least ${spec.min}` : `${spec.min} to ${spec.max}`;
+          }
+        }
+        if (allowed) out.push({ where, type: inst.type, option: name, value: v,
+          message: `${where}, ${inst.type}: ${name} ${fmt(v)} is not allowed (${allowed})` });
+      }
+      for (const slot of meta.containers || []) {
+        const tabs = inst[slot.name];
+        if (!Array.isArray(tabs)) continue;
+        tabs.forEach((tab, i) => walk(tab?.instruments, `${where} > ${tab?.label || `${slot.name} ${i + 1}`}`));
+      }
+    }
+  };
+  for (const [name, sc] of Object.entries(doc?.screens || {})) walk(sc?.instruments, name);
   return out;
 }
 
