@@ -968,6 +968,16 @@ def cmd_wmask_diff(args) -> int:
     return 1 if d.failures(args.max_lost) else 0
 
 
+def cmd_vfr_crops(args) -> int:
+    """Check an unpacked FAA VFR edition against the crop table (SECT3)."""
+    from . import vfr_crops
+    table = vfr_crops.load(args.table) if args.table else vfr_crops.load()
+    rasters = vfr_crops.scan_edition(args.edition)
+    problems = vfr_crops.check_edition(table, rasters)
+    print(vfr_crops.render(problems, table, len(rasters)))
+    return 1 if problems else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="packtool")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1331,6 +1341,12 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--max-lost", type=int, help="fail if more water posts are lost")
     wd.add_argument("-j", "--jobs", type=int, default=16, help="parallel member reads")
     wd.set_defaults(func=cmd_wmask_diff)
+
+    vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
+                        "against the crop table (SECT3; needs rasterio)")
+    vc.add_argument("edition", help="directory holding the edition's unzipped GeoTIFFs")
+    vc.add_argument("--table", help="crop table (default: packtools/data/vfr_crops.yaml)")
+    vc.set_defaults(func=cmd_vfr_crops)
 
     return ap
 
