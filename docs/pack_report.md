@@ -350,8 +350,8 @@ the one in the record.
 
 Any mismatch, and any pack it could not audit (a report or pack whose hash
 does not match), exits 1, naming the pack, the check and both values.
-What it does not cover is listed as skipped, with the reason: zip and JSON
-kinds (terrain, plates, gnss), any pack over `--max-bytes` (1 GB; today the
+What it does not cover is listed as skipped, with the reason: kinds whose
+container is not SQLite in the kind record (terrain, gnss), any pack over `--max-bytes` (1 GB; today the
 water pack), and any entry with no published record.
 
 `.github/workflows/report-audit.yml` runs it every Monday, and on dispatch

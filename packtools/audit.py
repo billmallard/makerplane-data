@@ -36,7 +36,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import fetch, fetch_pack, report, signing
+from . import fetch, fetch_pack, packmeta, report, signing
 from .manifest import Manifest, PackEntry
 
 #: The largest pack the audit downloads. A hosted runner has ~14 GB of disk;
@@ -74,10 +74,9 @@ class Audit:
 
 def skip_reason(entry: PackEntry, max_bytes: int = MAX_BYTES) -> str:
     """Why this run does not cover ``entry``, or "" if it does."""
-    if entry.kind in report._ZIP_KINDS:
-        return f"{entry.kind} is a zip pack, not a SQLite kind"
-    if entry.kind in report._JSON_KINDS:
-        return f"{entry.kind} is a JSON pack, not a SQLite kind"
+    box = packmeta.kind_record(entry.kind).container
+    if box != "sqlite":
+        return f"{entry.kind} is a {box} pack, not a SQLite kind"
     if entry.bytes > max_bytes:
         return (f"{entry.bytes / 1e9:.1f} GB, over the {max_bytes / 1e9:g} GB a hosted "
                 "runner audits")
