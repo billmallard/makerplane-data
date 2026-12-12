@@ -51,7 +51,7 @@ device on the current pack format. Cut it as **0.3.0** (from 0.2.11).
      PROD on the bare prefixes (`assets/editor/`, `configs/`, `packs/`,
      `manifest.json`), never a dev/qa resource.
    - No WIP / feature-flagged-off / "do not ship" code in the range.
-   - New pack kinds are registered in `packmeta.KINDS` + the updater (so the
+   - New pack kinds are registered in `packmeta.KIND_RECORDS` (so the
      post-release cron on `main` can load a manifest that contains them).
    - A water or terrain publish that moves coastline geometry has notified
      QA first — see [water.md](water.md#before-you-publish--notify-qa-aer-854)
