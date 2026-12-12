@@ -163,8 +163,8 @@ def report(path: Path | None = None) -> dict:
 
 
 def refresh_status(out: Path | None = None, path: Path | None = None) -> Path:
-    """Rewrite only the ``panel_change`` block of status.json, keeping every
-    other key, so the Data Status screen sees the change on pyEfis's next start
+    """Rewrite the ``panel_change`` block of status.json, and the ``updater``
+    block naming the build that wrote it, keeping every other key, so the Data Status screen sees the change on pyEfis's next start
     without a catalog fetch. With no status.json yet, write one that says the
     pack status is not known. Atomic, like every status.json write."""
     out = Path(out) if out else _config.default_status_path()
@@ -175,6 +175,8 @@ def refresh_status(out: Path | None = None, path: Path | None = None) -> Path:
     except Exception:
         doc = {"ok": False, "error": "pack status not yet checked", "packs": []}
     doc["panel_change"] = report(path)
+    from . import build
+    doc["updater"] = build.report()
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, indent=2), encoding="utf-8")
