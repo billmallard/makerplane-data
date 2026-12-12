@@ -87,3 +87,41 @@ def test_matches_legacy_faa_cifp_logic():
     cur, nxt = cycles.current_and_next("airac", today=today)
     assert cur.effective == legacy_current
     assert nxt.effective == legacy_next
+
+
+# --- VFR charts (SECT2) ---------------------------------------------------
+# The two FAA VFR editions live on 2026-12-12 (aeronav.faa.gov/visual/
+# 10-29-2026/ and 12-24-2026/, both answering 200). Next due 2027-02-18.
+
+@pytest.mark.parametrize("day,eff,cycle_id,expires", [
+    ("2026-10-29", "2026-10-29", "261029", "2026-12-24"),   # the anchor
+    ("2026-12-12", "2026-10-29", "261029", "2026-12-24"),
+    ("2026-12-23", "2026-10-29", "261029", "2026-12-24"),   # last day
+    ("2026-12-24", "2026-12-24", "261224", "2027-02-18"),   # rollover
+    ("2026-10-28", "2026-09-03", "260903", "2026-10-29"),   # day before anchor
+])
+def test_vfr_cycle_pinned_to_live_editions(day, eff, cycle_id, expires):
+    c = cycles.vfr_cycle(D(day))
+    assert (c.cycle, c.effective, c.expires) == (cycle_id, D(eff), D(expires))
+
+
+def test_current_and_next_vfr_gives_both_live_editions():
+    cur, nxt = cycles.current_and_next("vfr", today=D("2026-12-12"))
+    assert (cur.cycle, nxt.cycle) == ("261029", "261224")
+    assert cur.expires == nxt.effective
+
+
+def test_vfr_editions_fall_on_airac_dates():
+    for eff in ("2026-10-29", "2026-12-24"):
+        assert cycles.airac_id(D(eff)) in ("2611", "2613")
+        assert cycles.airac_effective_on_or_before(D(eff)) == D(eff)
+
+
+@pytest.mark.parametrize("edition", ["2026-10-29", "2026-12-24"])
+def test_dof_cycle_would_misdate_vfr_editions(edition):
+    # Same 56 days, opposite phase: dof_cycle() would date and expire every
+    # chart pack 28 days early (docs/vfr_sectional_spike.md §3.2).
+    dof, vfr = cycles.dof_cycle(D(edition)), cycles.vfr_cycle(D(edition))
+    assert dof.effective != vfr.effective
+    assert (vfr.effective - dof.effective).days == 28
+    assert (vfr.expires - dof.expires).days == 28

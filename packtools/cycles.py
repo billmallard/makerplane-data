@@ -8,6 +8,9 @@ Three upstream cadences matter:
     AIRAC id, ``YYNN`` (year + sequence-within-year), e.g. ``2606``.
   * DOF 56-day cycle    — FAA Digital Obstacle File. Two AIRAC cycles long;
     not AIRAC-numbered, so we identify it by its effective date.
+  * VFR 56-day cycle    — FAA VFR raster charts (Sectional, TAC). Also 56
+    days and also on AIRAC dates, but on the *other* half of the pairing
+    from DOF, so it has its own anchor (docs/vfr_sectional_spike.md §3.2).
   * Quarterly / yearly  — OSM water, Copernicus terrain. Edition-tagged,
     not date-critical; handled outside this module.
 
@@ -37,8 +40,14 @@ from dataclasses import dataclass
 #: this is also an AIRAC effective date.
 AIRAC_ANCHOR = _dt.date(2024, 4, 18)
 
+#: A live FAA VFR chart edition (Sectional/TAC), checked against
+#: aeronav.faa.gov/visual/10-29-2026/ and the next edition, 12-24-2026. It
+#: is AIRAC 2611 but sits 28 days off the DOF grid below.
+VFR_ANCHOR = _dt.date(2026, 10, 29)
+
 AIRAC_DAYS = 28
 DOF_DAYS = 56
+VFR_DAYS = 56
 
 
 def _today(today: _dt.date | None) -> _dt.date:
@@ -119,6 +128,18 @@ def dof_cycle(day: _dt.date) -> Cycle:
     return Cycle(eff.strftime("%y%m%d"), eff, eff + _dt.timedelta(days=DOF_DAYS))
 
 
+def vfr_cycle(day: _dt.date) -> Cycle:
+    """The VFR chart (56-day) edition current on ``day``.
+
+    Same length as DOF but the opposite phase: ``dof_cycle()`` would date
+    every chart pack 28 days early and expire it 28 days early. The id is
+    the effective date as ``YYMMDD``, the DOF convention.
+    """
+    steps = (day - VFR_ANCHOR).days // VFR_DAYS
+    eff = VFR_ANCHOR + _dt.timedelta(days=steps * VFR_DAYS)
+    return Cycle(eff.strftime("%y%m%d"), eff, eff + _dt.timedelta(days=VFR_DAYS))
+
+
 def current_and_next(kind: str, today: _dt.date | None = None) -> tuple[Cycle, Cycle]:
     """Return ``(current, next)`` cycles for a dataset kind.
 
@@ -126,7 +147,7 @@ def current_and_next(kind: str, today: _dt.date | None = None) -> tuple[Cycle, C
     cycle ahead of its effective date so devices can stage it early and it
     activates automatically on rollover (the Garmin experience).
 
-    ``kind`` is one of ``"airac"`` (NASR/CIFP) or ``"dof"``.
+    ``kind`` is one of ``"airac"`` (NASR/CIFP), ``"dof"`` or ``"vfr"``.
     """
     day = _today(today)
     if kind == "airac":
@@ -135,6 +156,10 @@ def current_and_next(kind: str, today: _dt.date | None = None) -> tuple[Cycle, C
     elif kind == "dof":
         cur = dof_cycle(day)
         nxt = dof_cycle(cur.expires)
+    elif kind == "vfr":
+        cur = vfr_cycle(day)
+        nxt = vfr_cycle(cur.expires)
     else:
-        raise ValueError(f"unknown cycle kind: {kind!r} (expected 'airac' or 'dof')")
+        raise ValueError(f"unknown cycle kind: {kind!r} "
+                         "(expected 'airac', 'dof' or 'vfr')")
     return cur, nxt

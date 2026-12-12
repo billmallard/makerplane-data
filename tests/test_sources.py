@@ -82,6 +82,24 @@ def test_faa_sources_carry_explicit_public_domain_license():
         assert src.license_url == ""
 
 
+def test_charts_vfr_source_is_held():
+    # SECT2 registers the source only: no builder, no kind, no publish.
+    src = sources.SOURCES["charts-vfr"]
+    assert (src.kind, src.cadence, src.implemented) == ("charts", "vfr", False)
+    assert src.license == "LicenseRef-us-public-domain"
+    assert "charts-vfr" not in {s.pack_id for s in sources.cyclical_sources()}
+    from packtools import packmeta
+    assert "charts" not in packmeta.KINDS     # a new kind is Bill's call (SECT6)
+
+
+def test_vfr_chart_urls_use_the_edition_date():
+    from packtools import cycles
+    cur = cycles.vfr_cycle(dt.date(2026, 12, 12))
+    assert sources.vfr_chart_urls(cur) == (
+        "https://aeronav.faa.gov/visual/10-29-2026/All_Files/Sectional.zip",
+        "https://aeronav.faa.gov/visual/10-29-2026/All_Files/Terminal.zip")
+
+
 # --- openAIP airspace (AER-547) -------------------------------------------
 
 def test_airspace_sources_carry_openaip_license():
