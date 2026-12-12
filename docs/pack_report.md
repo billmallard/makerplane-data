@@ -415,7 +415,7 @@ Which checks apply:
 | Every kind | `PACK-001..004` identity, attribution and license, origin, sources; `ACC-001` device acceptance |
 | SQLite packs | `SQL-001` quick_check; `ROW-001` no empty table (water declares `waterway_lines` empty by design); `ROW-002` row counts against the previous edition; `ROW-003` no table of the previous edition gone, unless `schema_version` changed |
 | navdata, navaids | `SG-001..004`, the four `schema_guard` layers, persisted |
-| obstacles | `OBS-001` row floor (no `schema_guard` contract exists for FAA DOF) |
+| obstacles | `OBS-001` row floor (the FAA DOF `schema_guard` contract runs at build time only; the report does not run `SG-001..004` for obstacles yet) |
 | navdata, airports, navaids, obstacles, procedures | `GEO-001` valid coordinates; `UNQ-001` unique identifiers |
 | FAA kinds | `GEO-002` points outside the US coverage envelope against the previous edition |
 | navaids | `UNQ-002` identifiers the FAA reuses, against the previous edition |
