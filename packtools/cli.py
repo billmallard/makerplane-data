@@ -978,6 +978,39 @@ def cmd_vfr_crops(args) -> int:
     return 1 if problems else 0
 
 
+def cmd_make_charts(args) -> int:
+    """Build per-region VFR chart packs (SECT4). Never publishes: a test
+    build is signed with a throwaway key and uploaded under the test prefix."""
+    from . import make_charts
+
+    if args.upload_test and not args.sign_test:
+        raise SystemExit("--upload-test needs --sign-test")
+    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    cur, nxt = cycles.current_and_next("vfr", today=date)
+    cycle = nxt if args.edition == "next" else cur
+    try:
+        result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
+                                 only_regions=args.region or None, only_charts=args.charts or None,
+                                 jobs=args.jobs, keep_downloads=args.keep_downloads)
+    except make_charts.ChartsBuildError as e:
+        if args.report:
+            Path(args.report).write_text(json.dumps({"problems": e.problems}, indent=1) + "\n")
+        print("make-charts: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
+        return 1
+    if args.report:
+        Path(args.report).write_text(json.dumps(result.report, indent=1) + "\n")
+    print(f"built {len(result.packs)} chart pack(s) under {args.out}/packs (not published)")
+    if args.sign_test:
+        files = make_charts.sign_test_catalog(result.packs, cycle, Path(args.out) / "test-catalog")
+        print(f"signed a test catalog with a throwaway key: {files[0]}")
+        if args.upload_test:
+            from .upload import R2Store
+            tag = f"{cycle.cycle}-partial" if args.charts else cycle.cycle
+            label = "+".join(sorted(p.region for p in result.packs)) or "none"
+            make_charts.upload_test(R2Store.from_env(args.bucket), result.packs, files, tag, label)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="packtool")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1341,6 +1374,29 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--max-lost", type=int, help="fail if more water posts are lost")
     wd.add_argument("-j", "--jobs", type=int, default=16, help="parallel member reads")
     wd.set_defaults(func=cmd_wmask_diff)
+
+    mc = sub.add_parser("make-charts", help="build per-region FAA VFR chart packs "
+                        "(Sectional + TAC; SECT4; needs the [charts] extra). Never publishes")
+    mc.add_argument("--edition", choices=("current", "next"), default="next",
+                    help="which VFR edition, relative to --date (default: next, the one "
+                         "the FAA posts about 20 days ahead)")
+    mc.add_argument("--date", help="treat this ISO date as today")
+    mc.add_argument("--region", action="append",
+                    help="region key, repeatable (default: the five US regions)")
+    mc.add_argument("--charts", nargs="*",
+                    help="only these sheets (name or file): a smoke build, tagged <cycle>-partial")
+    mc.add_argument("--work", default="work/charts", help="download and scratch dir")
+    mc.add_argument("--out", default="work", help="packs go to OUT/packs")
+    mc.add_argument("-j", "--jobs", type=int, default=0, help="worker processes (0: one per core)")
+    mc.add_argument("--keep-downloads", action="store_true",
+                    help="keep each chart's zip and GeoTIFF after it is tiled")
+    mc.add_argument("--report", help="write the build report (JSON) here")
+    mc.add_argument("--sign-test", action="store_true",
+                    help="sign a test catalog of the packs with a throwaway key")
+    mc.add_argument("--upload-test", action="store_true",
+                    help="upload packs + test catalog under R2 test-fixtures/charts/ (R2_* env)")
+    mc.add_argument("--bucket", default="makerplane-data")
+    mc.set_defaults(func=cmd_make_charts)
 
     vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
                         "against the crop table (SECT3; needs rasterio)")
