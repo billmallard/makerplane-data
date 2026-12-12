@@ -40,11 +40,11 @@ import json
 import re
 import shutil
 import tempfile
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import packmeta
 from . import report as _report
 from . import signing
 from .build.errors import BuildError
@@ -154,12 +154,10 @@ def _retro_without_metrics(rec: dict, kind: str) -> list[str]:
     if rec.get("record") != "retro":
         return []
     have = rec.get("metrics") or {}
-    ids = set()
-    for z in (False, True):
-        try:
-            ids |= {c.id for c in _report.catalogue(kind, is_zip=z)}
-        except Exception:
-            pass
+    try:
+        ids = {c.id for c in _report.catalogue(kind)}
+    except ValueError:
+        ids = set()
     return [c for c in PER_STATE_METRIC_CHECKS if c in ids and c not in have]
 
 
@@ -232,13 +230,13 @@ def previous_record(store, live: Manifest | None, entry: PackEntry, *,
 
 # --- build notes ---------------------------------------------------------------
 
-def notes_for(pack_id: str, kind: str, notes: dict | None, *, is_zip: bool) -> dict:
+def notes_for(pack_id: str, kind: str, notes: dict | None) -> dict:
     """The build notes that apply to one pack. ``notes`` keys are ``CHECK``
     (every pack of this run) or ``<pack id>:CHECK`` (one pack); values are
     what the person who started the run wrote for this edition. A key naming
     no check in the kind's catalogue would leave the warn it meant to explain
     unexplained, so it raises :class:`GateError`, as does an empty note."""
-    known = {c.id for c in _report.catalogue(kind, is_zip=is_zip)}
+    known = {c.id for c in _report.catalogue(kind)}
     out = {}
     for k, text in (notes or {}).items():
         pid, sep, cid = k.rpartition(":")
@@ -325,6 +323,12 @@ def gate_one(store, live: Manifest | None, entry: PackEntry, path: str | Path, *
     so a multi-pack publish uploads nothing unless every pack is accepted."""
     opts = opts or Options()
     path = Path(path)
+    if not packmeta.kind_record(entry.kind).installable:
+        # The device would list the pack and never install it (KIND1). The
+        # record's ``install`` is what pyefis_data.core installs from.
+        raise GateError(f"{entry.id} {entry.cycle}: the device updater cannot install kind "
+                        f"{entry.kind!r} (no install route in packmeta.KIND_RECORDS); "
+                        "add one, and merge it to dev, before publishing the kind")
     if live is not None and any(p.id == entry.id and p.cycle == entry.cycle for p in live.packs):
         raise GateError(f"{entry.id} {entry.cycle} is already in the signed manifest; its "
                         "record is immutable, so publish the rebuild under a new cycle tag")
@@ -332,7 +336,7 @@ def gate_one(store, live: Manifest | None, entry: PackEntry, path: str | Path, *
     if (sha, path.stat().st_size) != (entry.sha256, entry.bytes):
         raise GateError(f"{entry.id} {entry.cycle}: the manifest entry does not match "
                         f"{path.name} (sha256 {sha[:12]}, {path.stat().st_size:,} B)")
-    notes = notes_for(entry.id, entry.kind, opts.notes, is_zip=zipfile.is_zipfile(path))
+    notes = notes_for(entry.id, entry.kind, opts.notes)
     previous, first, how = previous_record(store, live, entry, local=local, log=log)
     log(f"  gate {entry.id} {entry.cycle}: {how}")
     built = {}

@@ -842,7 +842,7 @@ def test_sources_check_looks_at_each_sources_edition_and_sha256(tmp_path):
 
 
 def test_wording_names_what_the_checks_do_not_cover():
-    cat = {c.id: c for c in report.catalogue("navdata", is_zip=False)}
+    cat = {c.id: c for c in report.catalogue("navdata")}
     assert "integrity_check" in cat["SQL-001"].cannot_catch
     acc = cat["ACC-001"].cannot_catch
     assert "Denver" in acc and "Alaska" in acc and "Hawaii" in acc
