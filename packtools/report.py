@@ -40,7 +40,7 @@ from typing import Callable
 
 from . import admin1, arinc424, device_probe, golden, packmeta, terrain_ref
 from .manifest import NOTICE, ORIGINS
-from .packmeta import KINDS
+from .packmeta import KIND_RECORDS, KINDS
 from .regions import load_regions, tile_sw_corner
 from .signing import sha256_file
 
@@ -129,30 +129,18 @@ OSM_STATE_DROP_WARN = 0.10
 OSM_STATE_MIN = 100
 OSM_MEASURE_MIN = {"length_km": 100.0, "area_km2": 10.0}
 
-# Default pedigree label per kind (docs/do200b_applicability.md section 5).
-# Terrain has no default here: make-terrain passes TERRAIN_ORIGIN ("agency").
-ORIGIN_BY_KIND = {
-    "navdata": "federal", "navaids": "federal", "obstacles": "federal",
-    "procedures": "federal", "cifp": "federal", "plates": "federal", "gnss": "federal",
-    "airports": "community", "water": "community", "highways": "community",
-    "rivers": "community", "airspace": "community",
-}
+# Default pedigree label per kind (docs/do200b_applicability.md section 5),
+# from packmeta.KIND_RECORDS. Terrain has no default here: make-terrain
+# passes TERRAIN_ORIGIN ("agency").
+ORIGIN_BY_KIND = {k: r.origin for k, r in KIND_RECORDS.items() if r.origin}
 
-#: Kinds whose catalogue QA has not accepted as a gate (AER-4102). A record
-#: is still written for them, but it says it is ungated and a build record
-#: never clears the publish gate on its own. airspace left on QA's acceptance
-#: of ASP-001..004 (AER-7394, AER-7408); whether airspace-conus publishes is
-#: still sources.py implemented=False, Bill's first-publish step.
-UNGATED = {
-    "rivers": "OSM checks only and no device probe; it needs IDX-001 and an ACC-001 "
-              "probe before it can gate",
-    "cifp": "no content check beyond the common and SQLite ones, and no device probe "
-            "(the CIFP build itself is deferred)",
-    "plates": "a zip pack: only PACK-001..004 and a not-run ACC-001; no content check and "
-              "no device probe",
-    "gnss": "a json pack (RAIM1): only the common checks; no content check and no device "
-            "probe yet, and build-pack --upload refuses the kind (docs/gnss.md)",
-}
+#: Kinds whose catalogue QA has not accepted as a gate (AER-4102), from
+#: packmeta.KIND_RECORDS. A record is still written for them, but it says it
+#: is ungated and a build record never clears the publish gate on its own.
+#: airspace left on QA's acceptance of ASP-001..004 (AER-7394, AER-7408);
+#: whether airspace-conus publishes is still sources.py implemented=False,
+#: Bill's first-publish step.
+UNGATED = {k: r.ungated for k, r in KIND_RECORDS.items() if r.ungated}
 
 _FEDERAL_SQLITE = ("navdata", "navaids", "obstacles", "procedures")
 _OSM = ("water", "highways", "rivers")
@@ -2366,10 +2354,13 @@ def dq_matrix() -> dict[str, dict[str, list[str]]]:
             for kind, checks in all_checks().items()}
 
 
-def catalogue(kind: str, *, is_zip: bool) -> list[Check]:
-    """The checks for one pack kind, in report order."""
+def catalogue(kind: str) -> list[Check]:
+    """The checks for one pack kind, in report order. Its container comes
+    from the kind's record, never from a caller's guess (KIND1: plates was
+    once listed as a zip here, and lost its blocking SQLite checks)."""
+    sqlite = packmeta.kind_record(kind).container == "sqlite"
     checks = list(_COMMON)
-    if not is_zip and kind not in _JSON_KINDS:
+    if sqlite:
         checks += _SQLITE
     if kind in _GUARD_BUILDER:
         checks += _FEDERAL
@@ -2379,7 +2370,7 @@ def catalogue(kind: str, *, is_zip: bool) -> list[Check]:
         checks += _FEDERAL_GEO
     checks += _KIND_CHECKS.get(kind, [])
     checks += _V2_BY_KIND.get(kind, [])
-    if kind in _RTREES and not is_zip:
+    if kind in _RTREES and sqlite:
         checks.append(_RTREE_CHECK)
     if kind in _OSM:
         checks += _OSM_CHECKS
@@ -2388,15 +2379,9 @@ def catalogue(kind: str, *, is_zip: bool) -> list[Check]:
     return checks
 
 
-#: Kinds whose packs are zip archives rather than SQLite files.
-_ZIP_KINDS = ("terrain", "plates")
-#: Kinds whose packs are one JSON document (packmeta.embed_json).
-_JSON_KINDS = ("gnss",)
-
-
 def all_checks() -> dict[str, list[Check]]:
     """Every kind's catalogue, for ``--list-checks``, QA review and the gate."""
-    return {k: catalogue(k, is_zip=k in _ZIP_KINDS) for k in KINDS}
+    return {k: catalogue(k) for k in KINDS}
 
 
 # --- device acceptance probe ------------------------------------------------
@@ -2507,7 +2492,10 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
         meta = packmeta.read(path)
     except Exception as e:
         raise ReportError(f"cannot read pack_meta from {path.name}: {e}") from e
-    is_zip = zipfile.is_zipfile(path)
+    box = packmeta.kind_record(meta.kind).container
+    if packmeta.container(path) != box:
+        raise ReportError(f"{path.name} is a {packmeta.container(path)} file, but a "
+                          f"{meta.kind} pack is a {box} pack")
     src = resolve_pyefis_src(pyefis_src) if probe else None
     refs = dict(builder_refs or {})
     # The pyEfis commit the pack itself says built it (CERT5a) outranks the
@@ -2521,7 +2509,7 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
         sha = _git_head(src)
         if sha:
             refs["pyEfis"] = sha
-    ctx = Ctx(path=path, meta=meta, kind=meta.kind, is_zip=is_zip,
+    ctx = Ctx(path=path, meta=meta, kind=meta.kind, is_zip=box == "zip",
               origin=origin if origin is not None else ORIGIN_BY_KIND.get(meta.kind, ""),
               previous=previous, inputs=Path(inputs) if inputs else None,
               pyefis_src=src, probe=probe, sources=list(sources or []),
@@ -2532,7 +2520,7 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
     notes = notes or {}
     checks = []
     try:
-        for c in catalogue(meta.kind, is_zip=is_zip):
+        for c in catalogue(meta.kind):
             raised, reason = False, ""
             try:
                 status, measured, note, *rest = c.run(ctx)
@@ -2559,7 +2547,7 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
             if note:
                 entry["note"] = note
             checks.append(entry)
-        tables = {} if is_zip else ctx.tables
+        tables = ctx.tables if box == "sqlite" else {}
     finally:
         ctx.close()
     prev_tables = (previous or {}).get("tables") or {}
@@ -2591,12 +2579,13 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
 def previous_from(path: str | Path, **kw) -> dict:
     """The previous edition's record: a ``report.json`` is read as is; a pack
     file is reported on now (without the device probe, which deltas do not
-    need)."""
+    need). A json pack (gnss) is JSON too: it is told from a record by its
+    ``pack_meta`` key."""
     path = Path(path)
-    if not zipfile.is_zipfile(path):
-        head = path.read_bytes()[:16].lstrip()
-        if head.startswith(b"{"):
-            return json.loads(path.read_text(encoding="utf-8"))
+    if packmeta.container(path) == "json":
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if not (isinstance(doc, dict) and "pack_meta" in doc):
+            return doc
     return build_report(path, probe=False, **kw)
 
 
