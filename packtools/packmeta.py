@@ -28,24 +28,135 @@ from pathlib import Path
 #: Bump when the *meaning* of pack_meta fields changes in a breaking way.
 SCHEMA_VERSION = 1
 
-# Recognised pack kinds. "kind" drives which build tool produced the pack and
-# how the Pi installs it; it is open for extension (charts, etc.).
-#
-# "plates" (AER-1610/PA11): FAA d-TPP approach-plate PDFs, one pack per
-# packtools/regions.yaml region (docs/dtpp_plates_spike.md §3) -- NOT yet
-# merged to main and NOT wired into packtools.sources.SOURCES, so it cannot
-# reach the nightly cyclical cron yet. Per the repo rule (CLAUDE.md "Deploy /
-# publish notes"), a new kind must merge to `dev` -- the branch devices
-# actually track -- before its first R2 publish; promoting this kind to
-# `main` and enabling publish is a separate, later step.
-#
-# "gnss" (RAIM1, AER-6755): the GPS almanac and active NANUs from USCG NAVCEN,
-# one small JSON document (packtools/gnss.py, docs/gnss.md). Same rule: it
-# merges to `dev` before its first publish, and the publish gate has no gnss
-# checks yet, so `build-pack --upload` refuses it.
-KINDS = ("navdata", "obstacles", "cifp", "water", "terrain", "highways",
-         "rivers", "airports", "navaids", "airspace", "procedures", "plates",
-         "gnss")
+#: Pack containers (see the module docstring).
+CONTAINERS = ("sqlite", "zip", "json")
+
+
+@dataclass(frozen=True)
+class Kind:
+    """Everything the build side and the device know about one pack kind
+    (KIND1). Before this record the same facts sat in about 24 kind-keyed
+    tables across 11 files, and they disagreed: plates was listed as a zip
+    in two of them though it is SQLite, so its SQLite checks never ran.
+    ``tests/test_kinds.py`` fails if a kind-keyed table names a kind this
+    record does not."""
+    name: str
+    #: The pack file's container. Every reader decides by this, and
+    #: :func:`container` sniffs a file only to check a pack against it.
+    container: str
+    #: Default pedigree label for its test record (PACK-003,
+    #: docs/do200b_applicability.md section 5). "" means no default: the
+    #: builder passes one (terrain passes "agency").
+    origin: str
+    #: (repo, path) of the tool that builds it, for the schema site; None
+    #: for a kind nothing here builds yet.
+    builder: tuple[str, str] | None
+    #: Why the publish gate has no accepted check catalogue for it
+    #: (AER-4102). A record is still written, but it never clears the gate.
+    #: "" means gated.
+    ungated: str = ""
+    #: The currency cadence ``build-pack`` derives a cycle from when none is
+    #: passed ("airac", "dof"); None means pass --cycle.
+    cadence: str | None = None
+    #: Label on the device's Data Status screen; None shows the pack id
+    #: (airports: several providers share the kind).
+    label: str | None = None
+    #: Label on the published report and schema sites.
+    report_label: str | None = None
+    #: Where the device installs it: (subdirectory under the data root,
+    #: the filename pyEfis opens), swapped in by the ``current`` symlink.
+    #: None for a kind installed another way (``tiles``) or not at all.
+    install: tuple[str, str] | None = None
+    #: Unzipped and merged into a shared tile tree instead (terrain).
+    tiles: bool = False
+    #: Several packs of the kind coexist, so the install path nests the
+    #: pack id: <subdir>/<pack id>/current/<filename>.
+    per_provider: bool = False
+    #: Opt-in by region on the device (large, region-grouped), rather than
+    #: tracked by kind.
+    bulk: bool = False
+
+    @property
+    def installable(self) -> bool:
+        """Whether the device updater can install a pack of this kind."""
+        return self.install is not None or self.tiles
+
+
+_OSM_UNGATED = ("OSM checks only and no device probe; it needs IDX-001 and an ACC-001 "
+                "probe before it can gate")
+
+# "plates" (AER-1610/PA11): FAA d-TPP approach plates, one SQLite pack per
+# packtools/regions.yaml region (docs/plates.md). "gnss" (RAIM1, AER-6755):
+# the GPS almanac and active NANUs from USCG NAVCEN, one small JSON document
+# (packtools/gnss.py, docs/gnss.md). Per the repo rule (CLAUDE.md "Deploy /
+# publish notes"), a new kind merges to `dev` -- the branch devices actually
+# track -- before its first R2 publish. The publish gate also refuses a kind
+# whose ``install`` the device lacks (packtools.gate).
+KIND_RECORDS: dict[str, Kind] = {k.name: k for k in (
+    Kind("navdata", "sqlite", "federal", ("pyEfis", "tools/build_airport_db.py"),
+         cadence="airac", label="Airports & Runways", report_label="Airports & runways",
+         install=("navdata", "airports.sqlite")),
+    Kind("obstacles", "sqlite", "federal", ("pyEfis", "tools/build_obstacle_db.py"),
+         cadence="dof", label="Obstacles", report_label="Obstacles",
+         install=("obstacles", "obstacles.sqlite")),
+    # Registered but not built: its indexer is GPL (CLAUDE.md). The catalogue
+    # treats it as SQLite; nothing installs it, so the gate refuses it.
+    Kind("cifp", "sqlite", "federal", None,
+         ungated="no content check beyond the common and SQLite ones, and no device probe "
+                 "(the CIFP build itself is deferred)",
+         cadence="airac", label="Procedures & Waypoints",
+         report_label="Procedures & waypoints"),
+    Kind("water", "sqlite", "community", ("pyEfis", "tools/fetch_geofabrik_water.py"),
+         label="Water", report_label="Water", install=("water", "water.sqlite"), bulk=True),
+    Kind("terrain", "zip", "", ("makerplane-data", "packtools/make_terrain.py"),
+         label="Terrain", report_label="Terrain", tiles=True, bulk=True),
+    Kind("highways", "sqlite", "community", ("pyEfis", "tools/build_highway_db.py"),
+         label="Roads & Highways", report_label="Roads & highways",
+         install=("highways", "highways.sqlite"), bulk=True),
+    Kind("rivers", "sqlite", "community", None, ungated=_OSM_UNGATED,
+         label="Rivers & Waterways", report_label="Rivers",
+         install=("rivers", "rivers.sqlite"), bulk=True),
+    # Supplemental airport providers (Canada/OurAirports, future sources):
+    # airports/<pack id>/current/airports.sqlite, merged by the SVS.
+    Kind("airports", "sqlite", "community", ("makerplane-data", "packtools/ourairports.py"),
+         report_label="Airports (regional)", install=("airports", "airports.sqlite"),
+         per_provider=True),
+    Kind("navaids", "sqlite", "federal", ("pyEfis", "tools/build_navaid_db.py"),
+         label="Navaids & Airways", report_label="Navaids & airways",
+         install=("navaids", "navaids.sqlite")),
+    # Class B/C/D and special-use airspace; pyEfis's moving-map layer reads
+    # airspace/current/airspace.sqlite (AIRSP4).
+    Kind("airspace", "sqlite", "community", ("makerplane-data", "packtools/build/airspace.py"),
+         label="Airspace", report_label="Airspace", install=("airspace", "airspace.sqlite")),
+    Kind("procedures", "sqlite", "federal",
+         ("makerplane-data", "packtools/build/procedures.py"),
+         label="SIDs, STARs & Approaches", report_label="Procedures & airways",
+         install=("procedures", "procedures.sqlite")),
+    # A pilot may opt into several regions, so per-provider too; pyEfis's
+    # plates_path points at the plates/ directory (docs/plates.md).
+    Kind("plates", "sqlite", "federal", ("makerplane-data", "packtools/make_plates.py"),
+         ungated="no content check beyond the common and SQLite ones, and no device probe",
+         label="Approach Plates", report_label="Approach plates",
+         install=("plates", "plates.sqlite"), per_provider=True, bulk=True),
+    # Not sqlite, but installed the same way (one verified file, then the
+    # current symlink flips); fix-gateway reads <root>/gnss/current/gnss.json.
+    Kind("gnss", "json", "federal", ("makerplane-data", "packtools/gnss.py"),
+         ungated="a json pack (RAIM1): only the common checks; no content check and no "
+                 "device probe yet, and build-pack --upload refuses the kind (docs/gnss.md)",
+         label="GPS Almanac & NANUs", report_label="GPS almanac & NANUs",
+         install=("gnss", "gnss.json")),
+)}
+
+#: Recognised pack kinds, in record order.
+KINDS = tuple(KIND_RECORDS)
+
+
+def kind_record(name: str) -> Kind:
+    """The record for ``name``; ValueError for a kind this build does not know."""
+    try:
+        return KIND_RECORDS[name]
+    except KeyError:
+        raise ValueError(f"unknown pack kind {name!r}; expected one of {KINDS}") from None
 
 
 @dataclass
@@ -72,8 +183,7 @@ class PackMeta:
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self):
-        if self.kind not in KINDS:
-            raise ValueError(f"unknown pack kind {self.kind!r}; expected one of {KINDS}")
+        kind_record(self.kind)
 
     def as_dict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if v is not None}
@@ -188,14 +298,23 @@ def read_json(path: str | Path) -> PackMeta:
 
 # --- dispatch -------------------------------------------------------------
 
+def container(path: str | Path) -> str:
+    """The container a pack file actually is, by content: one of
+    :data:`CONTAINERS`. The one sniff; a reader that knows the kind goes by
+    ``kind_record(kind).container`` and uses this to check the file."""
+    if zipfile.is_zipfile(path):
+        return "zip"
+    if is_json_pack(path):
+        return "json"
+    return "sqlite"
+
+
+_READERS = {"sqlite": read_sqlite, "zip": read_zip, "json": read_json}
+
+
 def read(path: str | Path) -> PackMeta:
     """Read pack_meta from any container type, detected by content."""
-    path = Path(path)
-    if zipfile.is_zipfile(path):
-        return read_zip(path)
-    if is_json_pack(path):
-        return read_json(path)
-    return read_sqlite(path)
+    return _READERS[container(path)](Path(path))
 
 
 # --- per-kind on-disk schema detection -------------------------------------
