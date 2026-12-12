@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkAircraftProfilePut } from "../src/aircraft_profile.ts";
+import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 
 // A profile every rule accepts: the c170b template airspeeds plus the O-320
 // engine bands (OILP highAlarm == Max, so equality at the edges is legal).
