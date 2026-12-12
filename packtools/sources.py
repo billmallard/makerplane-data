@@ -21,6 +21,7 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass
 from typing import Callable
+from urllib.parse import quote
 
 from .cycles import Cycle
 
@@ -67,11 +68,19 @@ def dof_url(c: Cycle) -> str:
 def vfr_chart_urls(c: Cycle) -> tuple[str, str]:
     """The whole-edition Sectional and TAC zips for one VFR edition.
 
-    A placeholder for the build: SECT4 narrows this to the per-chart zips
-    (``sectional-files/<Chart>.zip``, ``tac-files/<Chart>_TAC.zip``) that
-    the crop table names, so a region build does not pull ~4 GB."""
+    The builder does not fetch these: ``make_charts`` pulls the per-chart
+    zips (:func:`vfr_chart_zip_url`) that the crop table names, so a region
+    build fetches only its own charts rather than ~4 GB."""
     base = f"https://aeronav.faa.gov/visual/{c.effective:%m-%d-%Y}/All_Files/"
     return (f"{base}Sectional.zip", f"{base}Terminal.zip")
+
+
+def vfr_chart_zip_url(c: Cycle, product: str, zip_stem: str) -> str:
+    """One chart's zip in one VFR edition. ``product`` is ``"sectional"`` or
+    ``"tac"``; ``zip_stem`` is the crop table's ``zip`` (``Denver_TAC``)."""
+    folder = {"sectional": "sectional-files", "tac": "tac-files"}[product]
+    return (f"https://aeronav.faa.gov/visual/{c.effective:%m-%d-%Y}/{folder}/"
+            f"{quote(zip_stem)}.zip")
 
 
 @dataclass(frozen=True)
