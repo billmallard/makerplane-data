@@ -44,3 +44,6 @@ CloudFlare*
 .DS_Store
 Thumbs.db
 .gstack/
+
+# Node test dependencies (tests/inspector: npm ci)
+node_modules/
