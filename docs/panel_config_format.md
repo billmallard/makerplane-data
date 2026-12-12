@@ -119,7 +119,22 @@ if it was entered as a quoted string (`bg_opacity: '5'` in the Code pane, or a
 legacy save) — it is written `bg_opacity: 5`. A blank or non-numeric string on
 such an option is dropped on save, so the device uses the option's default.
 Options typed `string` (e.g. `font_mask: '00000'`) and options the schema doesn't
-declare are written exactly as entered.
+declare are written exactly as entered. An enum whose members are numbers
+(`moving_map` `declutter`) is saved as the member, `declutter: 2`, not `'2'`.
+
+## Options outside the schema are refused on save
+
+The editor will not save a panel with an option value the schema rules out: a
+value that is not in the option's `enum`, or a number below its `min` or above
+its `max`. The save stops, nothing is sent, and the status line names each one,
+with where it is, the value, and what is allowed:
+
+    Not saved: MAP, moving_map: range_nm 900 is not allowed (1 to 500).
+
+The check runs after the numeric coercion above, and inside container tabs too.
+An option or a type the schema does not declare is not checked. The device
+itself still only warns and applies such a value, so a typo in a screen cannot
+blank an instrument in flight; the editor is where it is refused (BRF65).
 
 ## Round-trip + backward compatibility
 
@@ -195,8 +210,10 @@ GET /device/config            Authorization: Bearer <device token>
 ### Aircraft preferences block (#108)
 
 A few aircraft-profile settings must reach the device itself, not just the
-panel. Today that is only the **altimeter setting units** (aircraft settings ->
-Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`).
+panel. Today that is the **altimeter setting units** (aircraft settings ->
+Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`)
+and the **minimum runway** (aircraft settings -> Performance,
+`profile.meta.performance.min_runway_ft`; NRSTRWY1).
 The aircraft profile is per project and the panel per device, so the server
 joins them at pull time: when the project's active profile sets a unit, the
 served YAML gets a top-level block appended after the panel text:
@@ -205,7 +222,12 @@ served YAML gets a top-level block appended after the panel text:
 preferences:
   units:
     Pressure: hPa       # pyEfis unit group -> unit
+  nearest:
+    min_runway_ft: 2500 # whole feet, rounded up from the profile's value
 ```
+
+Each key is present only when the profile sets it; a profile with only a
+minimum runway serves `nearest` alone.
 
 - The stored panel YAML is not changed and the editor never sees this block;
   it is added to the device response only (`src/device_prefs.ts`). The panel
@@ -220,12 +242,17 @@ preferences:
   every unit-switching instrument in that group's unit). Other keys in that file
   are left alone, and the merge is covered by the panel snapshot, so a crashed
   install rolls it back too.
+- `nearest.min_runway_ft` is merged the same way into a top-level `nearest:`
+  mapping there; pyEfis dims a nearest airport whose longest runway is shorter
+  (billmallard/pyEfis#778). It never hides one, and raises no alert.
 - **Unset:** config-pull records which groups it wrote in
   `<config>/.panel_prefs.yaml`. If the profile stops setting a unit (an older
   profile version activated, say), the block is absent and only a group in that
   record is removed, returning pyEfis to its inHg default. A unit set in
   `preferences.yaml.custom` by hand is never touched. A malformed block changes
-  nothing.
+  nothing. `nearest` keeps its own record (`nearest: [min_runway_ft]`) with the
+  same rules, and a malformed `nearest` leaves only itself unchanged: the
+  `units` beside it still apply.
 - `pressure: true` is pyEfis's whole **Pressure** unit group, so `hPa` applies to
   every instrument configured with it, not only the baro box.
 - The editor preview reads the same derived block from

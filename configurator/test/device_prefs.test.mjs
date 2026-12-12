@@ -81,6 +81,63 @@ test("a blob carrying its own top-level preferences: key is served unchanged", a
   assert.equal(s.etag, '"v7"');
 });
 
+// NRSTRWY1 (billmallard/pyEfis#778): the profile's minimum runway rides in the
+// preferences block as nearest.min_runway_ft.
+
+const perf = (performance, meta = {}) => profile({ ...meta, performance });
+
+test("devicePreferences: performance.min_runway_ft -> nearest, alone or with units", () => {
+  assert.deepEqual(devicePreferences(perf({ min_runway_ft: 2500 })),
+                   { nearest: { min_runway_ft: 2500 } });
+  assert.deepEqual(devicePreferences(perf({ min_runway_ft: 2500, glide_ratio: 9 }, { baro_unit: "hPa" })),
+                   { units: { Pressure: "hPa" }, nearest: { min_runway_ft: 2500 } });
+  // Whole feet, rounded up: a 2400 ft runway is still short of 2400.2.
+  assert.deepEqual(devicePreferences(perf({ min_runway_ft: 2400.2 })),
+                   { nearest: { min_runway_ft: 2401 } });
+  assert.deepEqual(devicePreferences(perf({ min_runway_ft: 0.3 })),
+                   { nearest: { min_runway_ft: 1 } });
+});
+
+test("devicePreferences: no or bad min_runway_ft -> no nearest key", () => {
+  for (const p of [perf({}), perf({ glide_ratio: 9 }), perf({ min_runway_ft: 0 }),
+                   perf({ min_runway_ft: -100 }), perf({ min_runway_ft: "2500" }),
+                   perf({ min_runway_ft: null }), perf({ min_runway_ft: true }),
+                   perf({ min_runway_ft: 1e300 }), perf([2500]), perf("2500"),
+                   { meta: { performance: { min_runway_ft: Infinity } } },
+                   { meta: { performance: { min_runway_ft: NaN } } }]) {
+    assert.deepEqual(devicePreferences(p), {}, `input ${JSON.stringify(p)}`);
+  }
+  assert.deepEqual(devicePreferences(perf({ min_runway_ft: -1 }, { baro_unit: "inHg" })),
+                   { units: { Pressure: "inHg" } });
+});
+
+test("min runway only: preferences block carries nearest and no units", async () => {
+  const s = await serveDeviceConfig(PANEL, 7, perf({ min_runway_ft: 2500 }));
+  assert.ok(s.body.startsWith(PANEL));
+  assert.match(s.body, /^preferences:\n  nearest:\n    min_runway_ft: 2500\n/m);
+  assert.deepEqual(yaml.load(s.body).preferences, { nearest: { min_runway_ft: 2500 } });
+  assert.match(s.etag, /^"v7-p[0-9a-f]{12}"$/);
+});
+
+test("units and min runway: both under one preferences block", async () => {
+  const s = await serveDeviceConfig(PANEL, 7, perf({ min_runway_ft: 3200 }, { baro_unit: "hPa" }));
+  assert.deepEqual(yaml.load(s.body).preferences,
+                   { units: { Pressure: "hPa" }, nearest: { min_runway_ft: 3200 } });
+  assert.equal(s.body.match(/^preferences:/gm).length, 1);
+});
+
+test("ETag: a profile with no minimum runway keeps its hash; the runway moves it", async () => {
+  const unitOnly = (await serveDeviceConfig(PANEL, 7, profile({ baro_unit: "hPa" }))).etag;
+  const unset = (await serveDeviceConfig(PANEL, 7, perf({ glide_ratio: 9 }, { baro_unit: "hPa" }))).etag;
+  const a = (await serveDeviceConfig(PANEL, 7, perf({ min_runway_ft: 2500 }, { baro_unit: "hPa" }))).etag;
+  const b = (await serveDeviceConfig(PANEL, 7, perf({ min_runway_ft: 2600 }, { baro_unit: "hPa" }))).etag;
+  assert.equal(unset, unitOnly, "an unset runway must not make a device re-pull");
+  assert.notEqual(a, unitOnly);
+  assert.notEqual(a, b, "a runway change must not 304");
+  assert.equal(a, (await serveDeviceConfig(PANEL, 7,
+    perf({ min_runway_ft: 2499.5 }, { baro_unit: "hPa" }))).etag, "same whole feet, same config");
+});
+
 // P3f / AER-5458: the ownship address rides as a top-level `fixgw:` block.
 
 test("deviceFixgw: N825V -> AB4549; the hex entry wins; blank -> {}", () => {
