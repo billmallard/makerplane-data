@@ -60,7 +60,7 @@ class El {
 }
 function makeDom() {
   const root = new El("body"), byId = {};
-  for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "twinspeeds",
+  for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
                     "ownship-out", "icstations", "icmixer", "intercom-out", "perf-vg-unit",
                     "perf-best_glide_kt", "perf-glide_ratio", "perf-reserve_min",
@@ -83,7 +83,7 @@ function makeDom() {
   };
 }
 
-const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS",
+const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS", "AIRCRAFT_CATEGORIES",
   "N_LETTERS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX",
   "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS"];
 const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress",

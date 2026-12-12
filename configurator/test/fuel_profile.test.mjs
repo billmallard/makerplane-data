@@ -24,7 +24,7 @@ import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
 const pick = (f, name) => { try { return f(SRC, name); } catch { return ""; } };
-const CONSTS = ["BARO_UNITS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX"];
+const CONSTS = ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX"];
 const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues",
   "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "buildIni"];

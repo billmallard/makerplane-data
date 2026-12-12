@@ -18,7 +18,7 @@ const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
 // normalizeProfile also migrates meta.fuel to schema 2 (AER-5271), so its
 // helpers come along.
 const { normalizeProfile } = new Function(
-  ["BARO_UNITS", "FUEL_ROLES", "TANK_CEILING"].map(n => extractConst(SRC, n)).join("\n") + "\n"
+  ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING"].map(n => extractConst(SRC, n)).join("\n") + "\n"
   + ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues"]
       .map(n => extractFunction(SRC, n)).join("\n")
   + "\nreturn { normalizeProfile };")();
@@ -41,7 +41,7 @@ test("hPa survives save -> load and is what the device is served", () => {
   assert.equal(back.meta.baro_unit, "hPa");
   assert.equal(back.meta.speed_unit, "kt");
   assert.equal(back.values["IAS.Vne"], 160);
-  assert.deepEqual(devicePreferences(JSON.stringify(back)), { units: { Pressure: "hPa" } });
+  assert.deepEqual(devicePreferences(JSON.stringify(back)).units, { Pressure: "hPa" });
 });
 
 test("a profile saved before #108 loads as inHg, and its next save is explicit", () => {
@@ -49,7 +49,7 @@ test("a profile saved before #108 loads as inHg, and its next save is explicit",
   const back = roundTrip(old);
   assert.equal(back.meta.baro_unit, "inHg");
   assert.equal(back.meta.speed_unit, "mph", "other meta keys untouched");
-  assert.deepEqual(devicePreferences(JSON.stringify(back)), { units: { Pressure: "inHg" } });
+  assert.deepEqual(devicePreferences(JSON.stringify(back)).units, { Pressure: "inHg" });
 });
 
 test("a junk value loads as inHg rather than reaching the device", () => {

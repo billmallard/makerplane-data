@@ -22,6 +22,11 @@ profile invalid, or gives a field a new meaning, is a new version: a new
 schema file, and the configurator writes the new number. Adding an optional
 field the old schema already allows (an unlisted `meta` key) is not.
 
+`meta.category` (NRSTHELI1, `fixed_wing` or `rotorcraft`) was added within
+version 1. It narrows a key the schema used to leave unchecked, but no
+profile could have held it: the aircraft page never wrote it before, and
+the save now refuses any other value.
+
 The configurator never wrote `schema_version` as required, so a profile
 saved without it is served with `1` (`deviceProfile`,
 `configurator/src/device_prefs.ts`).

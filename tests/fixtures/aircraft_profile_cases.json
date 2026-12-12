@@ -14,6 +14,7 @@
           "baro_unit": "inHg",
           "engine_type": "piston",
           "twin_speeds": false,
+          "category": "fixed_wing",
           "registration": "N825V",
           "icao_address": "",
           "fuel": {
@@ -484,6 +485,7 @@
           "baro_unit": "hPa",
           "engine_type": "piston",
           "twin_speeds": false,
+          "category": "rotorcraft",
           "registration": "N825V",
           "icao_address": "",
           "fuel": {
@@ -637,6 +639,168 @@
           "baro_unit": "mb",
           "engine_type": "piston",
           "twin_speeds": false,
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "unknown aircraft category",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "category": "glider",
+          "registration": "N825V",
+          "icao_address": "",
+          "fuel": {
+            "schema": 2,
+            "tanks": [
+              {
+                "id": "tk_l",
+                "label": "LEFT",
+                "role": "main",
+                "slot": 1,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              },
+              {
+                "id": "tk_r",
+                "label": "RIGHT",
+                "role": "main",
+                "slot": 2,
+                "capacity": 21,
+                "unusable": 1,
+                "feeds": [
+                  {
+                    "to": "engine",
+                    "n": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "intercom": {
+            "stations": 4,
+            "mixer": "icom1"
+          },
+          "performance": {
+            "best_glide_kt": 70,
+            "glide_ratio": 9,
+            "reserve_min": 45,
+            "min_runway_ft": 1800,
+            "descent_fpm": 500
+          }
+        },
+        "values": {
+          "IAS.Vs0": 45,
+          "IAS.Vs": 50,
+          "IAS.Vfe": 87,
+          "IAS.Vno": 122,
+          "IAS.Vne": 139,
+          "IAS.Max": 156,
+          "OILP1.Min": 0,
+          "OILP1.Max": 115,
+          "OILP1.lowAlarm": 25,
+          "OILP1.lowWarn": 55,
+          "OILP1.highWarn": 95,
+          "OILP1.highAlarm": 115,
+          "FUELQ1.Max": 20,
+          "FUELQ2.Max": 20,
+          "FUELQ1.lowWarn": 5,
+          "FUELQ1.lowAlarm": 2.5
+        }
+      }
+    },
+    {
+      "name": "aircraft category in capitals",
+      "kind": "refused",
+      "profile": {
+        "schema_version": 1,
+        "meta": {
+          "engines": 1,
+          "cylinders": 4,
+          "tanks": 2,
+          "speed_unit": "kt",
+          "baro_unit": "inHg",
+          "engine_type": "piston",
+          "twin_speeds": false,
+          "category": "FIXED_WING",
           "registration": "N825V",
           "icao_address": "",
           "fuel": {

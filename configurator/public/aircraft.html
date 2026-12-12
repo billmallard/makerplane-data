@@ -94,6 +94,11 @@
           <option value="inHg">inHg (default)</option>
           <option value="hPa">hPa / mb</option>
         </select></div>
+      <div class="field"><label>Aircraft category</label>
+        <select id="category" title="A fixed-wing aircraft leaves heliports off the display's nearest-airport list">
+          <option value="fixed_wing">Fixed-wing (default)</option>
+          <option value="rotorcraft">Rotorcraft</option>
+        </select></div>
       <div class="field"><label>Twin / turbine speeds</label>
         <select id="twinspeeds"><option value="0">Hide Vmc/V1/V2</option>
           <option value="1">Show Vmc/V1/V2</option></select></div>
@@ -205,7 +210,8 @@ const SPEED_UNIT_LABEL = {kt:"kt", mph:"mph", kph:"km/h"};
 let schema = null;
 let profile = { schema_version: 1,
                 meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
-                        baro_unit:"inHg", engine_type:"piston", twin_speeds:false },
+                        baro_unit:"inHg", category:"fixed_wing", engine_type:"piston",
+                        twin_speeds:false },
                 values: {} };
 let savedVersion = null;
 // The stock-bar label rule (public/fuel_label.js, shared with the Worker and
@@ -216,14 +222,19 @@ let labelFitError = () => null;
 // Altimeter-setting units (#108): delivered to the device as preferences
 // units.Pressure with every config pull, so every screen starts in it.
 const BARO_UNITS = ["inHg", "hPa"];
+// Aircraft category (NRSTHELI1): delivered as preferences aircraft.category;
+// a fixed-wing aircraft leaves heliports off the nearest-airport list.
+const AIRCRAFT_CATEGORIES = ["fixed_wing", "rotorcraft"];
 
 // Fill defaults a profile saved before a setting existed, so it loads as the
-// device default (inHg) and the next save writes the choice explicitly.
+// device default (inHg, fixed-wing) and the next save writes the choice
+// explicitly.
 function normalizeProfile(p) {
   if (!p || typeof p !== "object") p = {};
   if (!p.meta || typeof p.meta !== "object") p.meta = {};
   if (!p.values || typeof p.values !== "object") p.values = {};
   if (!BARO_UNITS.includes(p.meta.baro_unit)) p.meta.baro_unit = "inHg";
+  if (!AIRCRAFT_CATEGORIES.includes(p.meta.category)) p.meta.category = "fixed_wing";
   migrateFuel(p.meta, p.values, newTankId);
   return p;
 }
@@ -710,6 +721,7 @@ function fillCounts() {
   opt("cylinders", 28, profile.meta.cylinders);
   $("speedunit").value = profile.meta.speed_unit;
   $("barounit").value = profile.meta.baro_unit;
+  $("category").value = profile.meta.category;
   $("twinspeeds").value = profile.meta.twin_speeds ? "1" : "0";
   $("registration").value = profile.meta.registration || "";
   $("icaoaddr").value = profile.meta.icao_address || "";
@@ -1123,6 +1135,7 @@ for (const [k] of PERF_FIELDS)
   $("perf-" + k).addEventListener("input", e => { setPerformance(profile.meta, k, e.target.value); validate(); });
 $("speedunit").addEventListener("change", e => { profile.meta.speed_unit = e.target.value; render(); });
 $("barounit").addEventListener("change", e => { profile.meta.baro_unit = e.target.value; });
+$("category").addEventListener("change", e => { profile.meta.category = e.target.value; });
 $("twinspeeds").addEventListener("change", e => { profile.meta.twin_speeds = e.target.value === "1"; render(); });
 // Stored as typed-normalized text; blank removes the key (= not set).
 for (const [id, key, norm] of [["registration", "registration", normalizeRegistration],

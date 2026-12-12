@@ -11,13 +11,17 @@
       "const": 1
     },
     "meta": {
-      "description": "Aircraft settings: units, identity, fuel system, intercom, performance. Keys not listed here are written by the aircraft page (engines, cylinders, tanks, engine_type, twin_speeds, ...) and are not checked on save.",
+      "description": "Aircraft settings: units, category, identity, fuel system, intercom, performance. Keys not listed here are written by the aircraft page (engines, cylinders, tanks, engine_type, twin_speeds, ...) and are not checked on save.",
       "type": "object",
       "properties": {
         "speed_unit": { "enum": ["kt", "mph", "kph"] },
         "baro_unit": {
           "description": "Altimeter-setting unit, delivered to the device as preferences.units.Pressure.",
           "enum": ["inHg", "hPa"]
+        },
+        "category": {
+          "description": "The aircraft category, delivered to the device as preferences.aircraft.category: a fixed_wing aircraft leaves heliports off the nearest-airport list. The aircraft page writes fixed_wing for a profile without one; a profile saved without it delivers no category, and the device lists every facility.",
+          "enum": ["fixed_wing", "rotorcraft"]
         },
         "registration": {
           "description": "Up to 10 letters, digits and hyphens once upper-cased and stripped of whitespace, or empty. One starting with N must also be an assignable US N-number (beyond the schema).",

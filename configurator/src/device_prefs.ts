@@ -12,6 +12,12 @@
 // same block as `nearest: {min_runway_ft: N}`; pyEfis dims a nearest airport
 // whose longest runway is shorter. A display preference, not a FIX key.
 //
+// The profile's aircraft category (NRSTHELI1, billmallard/pyEfis#849) rides
+// there too, as `aircraft: {category: fixed_wing|rotorcraft}`, its own
+// top-level key and never inside `nearest` (config-pull refuses a `nearest`
+// holding anything but min_runway_ft). pyEfis leaves heliports off a
+// fixed-wing aircraft's nearest-airport list.
+//
 // The aircraft's ownship address (P3f, AER-5458) rides the same way, as a
 // top-level `fixgw:` block: config-pull writes its one key into
 // fix-gateway's preferences.yaml.custom, where the stratux traffic writer
@@ -45,6 +51,7 @@ import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
 import { deviceIntercom, type Intercom } from "../public/intercom.js";
 import { injectMainRoles, type MainRoles } from "./device_roles.ts";
 import { DESCRIPTIONS_BLOCK, descriptionsBlock } from "./instrument_descriptions.ts";
+import { AIRCRAFT_CATEGORIES } from "./aircraft_profile.ts";
 
 export const BARO_UNITS = ["inHg", "hPa"] as const;
 export type BaroUnit = (typeof BARO_UNITS)[number];
@@ -52,7 +59,10 @@ export type BaroUnit = (typeof BARO_UNITS)[number];
 export interface DevicePreferences {
   units?: { Pressure?: BaroUnit };
   nearest?: { min_runway_ft: number };
+  aircraft?: { category: AircraftCategory };
 }
+
+export type AircraftCategory = (typeof AIRCRAFT_CATEGORIES)[number];
 
 // The device-relevant subset of an aircraft profile (a JSON string from D1, or
 // an already-parsed object). Never throws: a missing/unparseable profile or an
@@ -67,6 +77,10 @@ export interface DevicePreferences {
 // reaches PyYAML as an int, where a JS float could print as `1e+21`, which
 // YAML 1.1 reads as a string. A value that is not a number above 0, or rounds
 // past a safe integer, is not served.
+//
+// The category is served only when the profile stores one; a profile saved
+// before the field existed serves none (the device keeps its full list) until
+// the aircraft page, which defaults it to fixed_wing, saves it again.
 export function devicePreferences(profile: unknown): DevicePreferences {
   let doc: unknown = profile;
   if (typeof doc === "string") {
@@ -85,6 +99,9 @@ export function devicePreferences(profile: unknown): DevicePreferences {
   if (typeof rwy === "number" && Number.isFinite(rwy) && rwy > 0
       && Number.isSafeInteger(Math.ceil(rwy)))
     out.nearest = { min_runway_ft: Math.ceil(rwy) };
+  const cat = (meta as { category?: unknown }).category;
+  if (typeof cat === "string" && (AIRCRAFT_CATEGORIES as readonly string[]).includes(cat))
+    out.aircraft = { category: cat as AircraftCategory };
   return out;
 }
 
@@ -162,7 +179,7 @@ export function deviceProfile(profile: unknown, version: unknown): DeviceProfile
 }
 
 const isEmpty = (p: DevicePreferences) =>
-  (!p.units || Object.keys(p.units).length === 0) && !p.nearest;
+  (!p.units || Object.keys(p.units).length === 0) && !p.nearest && !p.aircraft;
 
 async function sha256Hex(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -190,7 +207,8 @@ const shortHash = async (text: string) => (await sha256Hex(text)).slice(0, 12);
 //   new ETag (that is the delivery), and each device whose profile holds values
 //   re-pulls once when this ships. `nearest` (NRSTRWY1) is a key after
 //   `units` in the preferences JSON, so a profile with no minimum runway
-//   keeps the hash it had.
+//   keeps the hash it had. `aircraft` (NRSTHELI1) follows `nearest` the
+//   same way: a profile with no category keeps its hash.
 // * `retired` loads the last label of each id the profile no longer has. It
 //   is called only when a reference is unbound.
 // * `refs` is the reference table from the served schema.json
@@ -255,6 +273,8 @@ export async function serveDeviceConfig(
         + Object.entries(prefs.units).map(([g, u]) => `    ${g}: ${u}\n`).join("");
     if (prefs.nearest)
       body += `  nearest:\n    min_runway_ft: ${prefs.nearest.min_runway_ft}\n`;
+    if (prefs.aircraft)
+      body += `  aircraft:\n    category: ${prefs.aircraft.category}\n`;
   }
   if (withFixgw) {
     body += "# fix-gateway settings from the aircraft profile; pyefis-data config-pull\n"
