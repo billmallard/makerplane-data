@@ -413,6 +413,9 @@ profile:
   `PYEFIS_CONFIG_DIR` overrides the directory), the same bytes that were
   hashed. That path is the one to read the profile from on the device. The
   file is UTF-8 JSON; any JSON parser decodes the escapes.
+- **Checking it:** `aircraft_profile.schema.json` is the document's JSON
+  Schema, and `aircraft_profile_schema.md` lists what it checks and what only
+  the configurator does.
 - A served config **without** the block (the project has no active profile)
   removes the file. A malformed block changes nothing and is reported.
 - The file is in the panel snapshot, so a new panel that crashes pyEfis puts
