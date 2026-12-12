@@ -84,12 +84,12 @@ def test_faa_sources_carry_explicit_public_domain_license():
 
 def test_charts_vfr_source_is_held():
     # SECT2 registers the source only: no builder, no kind, no publish.
-    src = sources.SOURCES["charts-vfr"]
+    src = sources.HELD_SOURCES["charts-vfr"]
     assert (src.kind, src.cadence, src.implemented) == ("charts", "vfr", False)
     assert src.license == "LicenseRef-us-public-domain"
-    assert "charts-vfr" not in {s.pack_id for s in sources.cyclical_sources()}
-    from packtools import packmeta
-    assert "charts" not in packmeta.KINDS     # a new kind is Bill's call (SECT6)
+    assert "charts-vfr" not in sources.SOURCES
+    every = {s.pack_id for s in sources.cyclical_sources(include_deferred=True)}
+    assert every.isdisjoint(sources.HELD_SOURCES)
 
 
 def test_vfr_chart_urls_use_the_edition_date():

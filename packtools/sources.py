@@ -183,13 +183,28 @@ SOURCES: dict[str, Source] = {
         license=_FAA_PUBLIC_DOMAIN,
         origin="federal",
     ),
-    # FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md; SECT2
-    # registers it). Held: there is no builder yet (SECT4) and "charts" is not
-    # in packmeta.KINDS -- a new kind and its first publish are Bill's call
-    # (SECT6), and the kind merges to dev before any publish. Cadence "vfr",
-    # not "dof": same 56 days, opposite phase (cycles.vfr_cycle). The builder
-    # will emit one pack per region (charts-<region>); this key names the
-    # source, not a manifest pack id.
+}
+
+
+def cyclical_sources(include_deferred: bool = False) -> list[Source]:
+    return [s for s in SOURCES.values() if s.implemented or include_deferred]
+
+
+# --- held sources whose kind is not recorded yet (SECT2) --------------------
+#
+# Kept out of SOURCES on purpose: every SOURCES kind must be a recorded kind
+# (packmeta.KIND_RECORDS, tests/test_kinds.py), and recording a new kind is
+# Bill's call. A source registered ahead of that decision waits here, where
+# neither cyclical_sources() nor any kind-keyed table can see it. When its
+# kind is recorded, the entry moves into SOURCES (test_kinds fails until it
+# does).
+#
+# FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md). No
+# builder yet (SECT4); "charts" and its first publish are SECT6, and the kind
+# merges to dev before any publish. Cadence "vfr", not "dof": same 56 days,
+# opposite phase (cycles.vfr_cycle). The builder will emit one pack per
+# region (charts-<region>); this key names the source, not a manifest pack id.
+HELD_SOURCES: dict[str, Source] = {
     "charts-vfr": Source(
         pack_id="charts-vfr", kind="charts", cadence="vfr",
         url_for=vfr_chart_urls, builder="vfr-charts",
@@ -199,10 +214,6 @@ SOURCES: dict[str, Source] = {
         implemented=False,
     ),
 }
-
-
-def cyclical_sources(include_deferred: bool = False) -> list[Source]:
-    return [s for s in SOURCES.values() if s.implemented or include_deferred]
 
 
 # --- openAIP airspace (AER-547) -------------------------------------------
