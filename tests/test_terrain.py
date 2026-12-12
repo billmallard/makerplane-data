@@ -4,6 +4,7 @@ through the real Pi updater (download -> verify -> unzip-merge)."""
 
 import datetime as dt
 import json
+import os
 import zipfile
 
 import pytest
@@ -270,6 +271,117 @@ def test_deselecting_terrain_region_removes_its_tiles(tmp_path):
 
     updater(()).update()                                 # deselect all terrain
     assert not tiles.exists()                            # whole tree reclaimed
+
+
+# --- staged install: extract beside the live tree, then swap (BRF63) ---
+
+def _edition_store(tmp_path, tag, edition, fill):
+    """A signed store whose us-west pack carries tiles of ``fill`` bytes, so two
+    editions are told apart by tile content."""
+    src = tmp_path / f"hgt-{tag}"
+    for n in US_WEST_TILES:
+        d = src / _ns(n)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{n}.hgt").write_bytes(fill * 256)
+    store = LocalStore(tmp_path / f"r2-{tag}")
+    packs = make_terrain.make_terrain_packs(
+        src_root=src, out_dir=tmp_path / f"build-{tag}", edition=edition,
+        url_base=f"{ORIGIN}/packs", only_regions=["us-west"], log=lambda *a: None)
+    sk, pub = signing.generate_keypair()
+    make_terrain.update_manifest(store, sk, packs, generated="2026-06-14T00:00:00Z", gate=STANDIN,
+                                 sign=signing.sign, log=lambda *a: None)
+    return store, pub
+
+
+def _tree_snapshot(tiles):
+    return {str(p.relative_to(tiles)): p.read_bytes()
+            for p in sorted(tiles.rglob("*")) if p.is_file()}
+
+
+def test_cancelled_terrain_install_leaves_previous_tree_intact(tmp_path, monkeypatch):
+    """A Cancel (SIGTERM -> UpdateCancelled) part-way through extracting a new
+    edition must leave the previous tiles and .regions.json exactly as they
+    were: no mixed-edition tree, no half-written tile."""
+    from pyefis_data.cli import UpdateCancelled
+    piroot = tmp_path / "pi"
+    tiles = piroot / "terrain" / "tiles"
+    old_store, old_pub = _edition_store(tmp_path, "a", "2024ed", b"\x0a")
+    Updater(Config(base_url=ORIGIN, root=piroot, regions=("us-west",)), old_pub,
+            remote=LocalDirRemote(old_store.root), today=TODAY).update()
+    before = _tree_snapshot(tiles)
+    assert json.loads(before[".regions.json"]) == {"us-west": "2024ed"}
+
+    real_extract = zipfile.ZipFile.extract
+    calls = []
+
+    def cancel_on_second(self, member, path=None, pwd=None):
+        calls.append(member)
+        if len(calls) == 2:
+            raise UpdateCancelled()
+        return real_extract(self, member, path, pwd)
+
+    monkeypatch.setattr(zipfile.ZipFile, "extract", cancel_on_second)
+    new_store, new_pub = _edition_store(tmp_path, "b", "2025ed", b"\x0b")
+    up = Updater(Config(base_url=ORIGIN, root=piroot, regions=("us-west",)), new_pub,
+                 remote=LocalDirRemote(new_store.root), today=TODAY)
+    with pytest.raises(UpdateCancelled):
+        up.update()
+    assert len(calls) == 2                               # cancelled mid-extract, one tile written
+    assert _tree_snapshot(tiles) == before               # old tiles + .regions.json unchanged
+    # no staged build left behind: only the link and the tree it points at
+    assert {p.name for p in (piroot / "terrain").iterdir()} == {"tiles", os.readlink(tiles)}
+
+    monkeypatch.setattr(zipfile.ZipFile, "extract", real_extract)
+    up.update()                                          # an uncancelled retry swaps in whole
+    after = _tree_snapshot(tiles)
+    assert json.loads(after[".regions.json"]) == {"us-west": "2025ed"}
+    assert all(v == b"\x0b" * 256 for k, v in after.items() if k.endswith(".hgt"))
+
+
+def test_terrain_install_keeps_other_regions_and_swaps_atomically(tmp_path):
+    """The staged tree carries forward every tile of the regions it does not
+    replace, and the live path is one symlink flip from old tree to new."""
+    piroot = tmp_path / "pi"
+    tiles = piroot / "terrain" / "tiles"
+    src = make_hgt_tree(tmp_path / "hgt", US_WEST_TILES + ["N35W095"])   # N35W095 -> us-central
+    store = LocalStore(tmp_path / "r2")
+    packs = make_terrain.make_terrain_packs(
+        src_root=src, out_dir=tmp_path / "build", edition="2024ed",
+        url_base=f"{ORIGIN}/packs", only_regions=["us-west", "us-central"],
+        log=lambda *a: None)
+    sk, pub = signing.generate_keypair()
+    make_terrain.update_manifest(store, sk, packs, generated="2026-06-14T00:00:00Z", gate=STANDIN,
+                                 sign=signing.sign, log=lambda *a: None)
+    Updater(Config(base_url=ORIGIN, root=piroot, regions=("us-central",)), pub,
+            remote=LocalDirRemote(store.root), today=TODAY).update()
+    first = os.readlink(tiles)
+    Updater(Config(base_url=ORIGIN, root=piroot, regions=("us-west", "us-central")), pub,
+            remote=LocalDirRemote(store.root), today=TODAY).update()
+    assert tiles.is_symlink() and os.readlink(tiles) != first
+    assert not (piroot / "terrain" / first).exists()     # superseded tree reclaimed
+    assert (tiles / "N35" / "N35W095.hgt").exists()      # carried forward
+    assert (tiles / "N32" / "N32W120.hgt").exists()      # newly installed
+    assert set(json.loads((tiles / ".regions.json").read_text())) == {"us-west", "us-central"}
+
+
+def test_legacy_real_directory_tree_migrates_to_swapped_tree(tmp_path):
+    """A device installed before BRF63 has terrain/tiles as a real directory.
+    The next install carries its tiles and regions into the staged tree and
+    replaces the directory with the swap link."""
+    store, pub, _ = build_store_with_terrain(tmp_path)
+    piroot = tmp_path / "pi"
+    tiles = piroot / "terrain" / "tiles"
+    legacy = tiles / "N40" / "N40W100.hgt"               # a tile from an older install
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"legacy")
+    (tiles / ".regions.json").write_text(json.dumps({"us-central": "2023ed"}))
+    Updater(Config(base_url=ORIGIN, root=piroot, regions=("us-west",)), pub,
+            remote=LocalDirRemote(store.root), today=TODAY).update()
+    assert tiles.is_symlink()
+    assert legacy.read_bytes() == b"legacy"
+    assert json.loads((tiles / ".regions.json").read_text()) == {
+        "us-central": "2023ed", "us-west": "2024ed"}
+    assert {p.name for p in (piroot / "terrain").iterdir()} == {"tiles", os.readlink(tiles)}
 
 
 def _write_wmask(hgt_path, side):

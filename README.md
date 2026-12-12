@@ -1,5 +1,7 @@
 # makerplane-data
 
+> Experimental / Amateur-Built use only. Not certified. This data is provided as-is with no warranty and any use of the data is at your own risk.
+
 A Garmin-style **navigation-data currency system** for [pyEfis](https://github.com/makerplane/pyEfis)
 and other MakerPlane / AeroCommons avionics. Subscribe once, pull over WiFi
 at the hangar (or import from a USB stick), and the EFIS tells you when
