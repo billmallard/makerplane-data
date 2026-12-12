@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import yaml from "js-yaml";
 import { INTERCOM_MAX_STATIONS, deviceIntercom, intercomErrors } from "../public/intercom.js";
-import { aircraftProfileErrors } from "../src/aircraft_profile.ts";
+import { aircraftProfileErrors } from "./support/profile_schema.mjs";
 import { deviceFixgw, serveDeviceConfig } from "../src/device_prefs.ts";
 
 const PANEL = "main:\n  defaultScreen: PFD\nscreens:\n  PFD:\n    instruments: []\n";
