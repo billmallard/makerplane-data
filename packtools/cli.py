@@ -905,15 +905,23 @@ def cmd_report(args) -> int:
 
 def cmd_report_audit(args) -> int:
     """Re-check every live pack this runner can hold against its published
-    record (BRF74); exit 1 on any mismatch or audit error."""
+    record (BRF74), each with the checks of the commit that wrote it unless
+    --current-checks; exit 1 on any mismatch or audit error."""
     from . import audit
     from .fetch import http_get
     log = lambda msg: print(msg, flush=True)
-    a = audit.run(http_get(args.manifest_url),
-                  http_get(args.manifest_url + ".minisig").decode("ascii"),
-                  Path(args.pub).read_text(encoding="ascii"), args.cache,
-                  max_bytes=args.max_bytes, only=args.only.split(",") if args.only else None,
-                  keep=args.keep, log=log, pyefis_src=args.pyefis_src, probe=not args.no_device)
+    pinned = None if args.current_checks else audit.Pinned(args.repo)
+    try:
+        a = audit.run(http_get(args.manifest_url),
+                      http_get(args.manifest_url + ".minisig").decode("ascii"),
+                      Path(args.pub).read_text(encoding="ascii"), args.cache,
+                      max_bytes=args.max_bytes,
+                      only=args.only.split(",") if args.only else None,
+                      keep=args.keep, pinned=pinned, log=log, pyefis_src=args.pyefis_src,
+                      probe=not args.no_device)
+    finally:
+        if pinned is not None:
+            pinned.close()
     for e, why in a.skipped:
         print(f"skipped {e.id} {e.cycle}: {why}")
     if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -1298,6 +1306,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="pyEfis checkout's src/ for device acceptance "
                          "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
     ra.add_argument("--no-device", action="store_true", help="skip device acceptance")
+    ra.add_argument("--current-checks", dest="current_checks", action="store_true",
+                    help="re-run every record with this checkout's checks, not those of the "
+                         "commit that wrote it: would today's gate still accept the pack")
+    ra.add_argument("--repo", default=".", help="git checkout holding the record commits "
+                    "(needs full history; default: .)")
     ra.add_argument("--manifest-url", default=_DEFAULT_URL_BASE.rsplit("/", 1)[0] + "/manifest.json")
     ra.add_argument("--pub", default="keys/minisign.pub")
     ra.set_defaults(func=cmd_report_audit)

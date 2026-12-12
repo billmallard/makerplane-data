@@ -162,3 +162,71 @@ def test_a_previous_edition_gone_from_the_manifest_is_said(tmp_path):
     [r] = s.run(tmp_path).covered
     assert r.previous == "2612 is no longer in the manifest"
     assert "ROW-002" in r.not_here and not r.mismatches
+
+
+# --- pinned to the commit that wrote the record (Bill, AER-7879) ------------
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _head():
+    import subprocess
+    r = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        pytest.skip("not a git checkout")
+    return r.stdout.strip()
+
+
+def _stamp(sha):
+    def edit(rec):
+        rec["built"]["commit"] = sha
+    return edit
+
+
+def _stricter_geo_001(monkeypatch):
+    """This checkout's checks now measure GEO-001 differently: the drift a
+    catalogue change after publication causes."""
+    real = report.build_report
+
+    def build_report(*a, **kw):
+        rec = real(*a, **kw)
+        next(c for c in rec["checks"] if c["id"] == "GEO-001")["measured"] = 99
+        return rec
+    monkeypatch.setattr(report, "build_report", build_report)
+
+
+def test_a_check_tightened_since_the_build_fails_only_with_current_checks(tmp_path, monkeypatch):
+    s = Site(tmp_path)
+    s.add("2613", 10, edit=_stamp(_head()))
+    _stricter_geo_001(monkeypatch)
+    [r] = s.run(tmp_path).failed
+    assert [m.check for m in r.mismatches] == ["GEO-001"]
+    pinned = audit.Pinned(REPO)
+    try:
+        a = s.run(tmp_path, pinned=pinned)
+    finally:
+        pinned.close()
+    [r] = a.covered
+    assert not a.failed and r.reproduced > 0
+    assert r.checks_from == _head()[:12]
+    assert f"| {_head()[:12]} |" in audit.summary_markdown(a)
+
+
+def test_a_record_commit_this_clone_lacks_falls_back_and_says_so(tmp_path):
+    s = Site(tmp_path)
+    s.add("2613", 10, edit=_stamp("f" * 40))
+    pinned = audit.Pinned(REPO)
+    try:
+        [r] = s.run(tmp_path, pinned=pinned).covered
+    finally:
+        pinned.close()
+    assert r.checks_from == "current code (ffffffffffff not in this clone)"
+    assert not r.mismatches
+
+
+def test_a_retro_record_is_pinned_to_the_commit_that_wrote_it():
+    assert audit.record_commit({"built": {"commit": None},
+                                "retro": {"commit": "abc"}}) == "abc"
+    assert audit.record_commit({"built": {"commit": "def"}}) == "def"
+    assert audit.record_commit({"built": {"commit": None}}) is None
