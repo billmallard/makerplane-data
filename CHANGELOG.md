@@ -29,6 +29,14 @@ and the `configurator`. Semver on the Python package; process in
   affected.
 
 ### Device updater (pyefis_data)
+- **`status.json` names the updater's build (BRF15, AER-7891).** A new
+  `updater` block, `{"version": "0.9.0", "build": "commit 769d36522ab5"}`,
+  is written wherever `status.json` is: `status --out`, `update`, and the
+  panel-change refresh. pyEfis shows it on its About screen as
+  `pyefis-data 0.9.0, <build>`. `build` is the `baseline-YYYY-MM-DD` tag at
+  the running commit, else `commit <12 hex>`, plus ` (modified)` when a
+  tracked file differs; it is read from the git checkout first, then from
+  pip's PEP 610 record, and is `null` when neither applies.
 - **One failed download no longer stops `update` (BRF61, AER-7865).** A
   dropped link while pre-staging the next cycle escaped `update()`, so
   `installed.json` was never written (a pack just flipped current went

@@ -183,7 +183,8 @@ with values shortened:
   ],
   "advisories": {"enabled": false},
   "panel_change": {"pending": false, "config_hash": null, "config_version": null,
-                   "changed": null, "trigger": null, "acknowledged": null}
+                   "changed": null, "trigger": null, "acknowledged": null},
+  "updater": {"version": "0.9.0", "build": "baseline-2026-12-03"}
 }
 ```
 
@@ -192,7 +193,19 @@ with values shortened:
 AVAILABLE`, `MISSING`, or the catalog was refused or failed its signature
 (`unverified` then holds the error and the cached catalog's date). When the catalog cannot be
 read at all, `status --json` prints `{"ok": false, "error": "...", "packs":
-[]}`. `panel_change` is described below.
+[]}`, with the `updater` block. `panel_change` is described below.
+
+`updater` names the build of `pyefis-data` that wrote the file; pyEfis shows
+it on its About screen as `pyefis-data 0.9.0, baseline-2026-12-03`, beside
+its own build and fix-gateway's. `version` is the package version. `build`
+takes the form pyEfis and fix-gateway use: the `baseline-YYYY-MM-DD` tag at
+the running commit (the latest cut when there are several), else `commit`
+and the first 12 hex of the commit, with ` (modified)` appended when a
+tracked file differs from it (untracked files do not count). It is read from
+the git checkout `pyefis_data` is loaded from, then from the `direct_url.json`
+pip writes for an install from a git URL (PEP 610), and is `null` when
+neither applies; pyEfis then shows "build unknown". A file without the block
+is still valid ([`pyefis_data/build.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/build.py)).
 
 ## Panel changes and `panel-ack`
 
@@ -212,7 +225,7 @@ recorded and shown on the Data Status screen until a person acknowledges it
   path). Events are `changed` (with `config_version` and `trigger`: `boot` when
   `config-pull` ran with `--wait-online`, else `manual`), `rolled_back` (the
   new panel crashed pyEfis and was withdrawn) and `acknowledged`.
-- **`status.json`:** `config-pull` rewrites the `panel_change` key, keeping the
+- **`status.json`:** `config-pull` rewrites the `panel_change` key (and `updater`), keeping the
   others, after it records a change or a rollback. `pending` is true until the
   installed panel's hash is acknowledged. `status` prints a pending change as a
   `!` line.
