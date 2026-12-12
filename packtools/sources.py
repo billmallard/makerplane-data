@@ -9,6 +9,8 @@ All URLs verified live 2026-06-14:
   * NASR APT CSV   nfdc.faa.gov/webContent/28DaySub/extra/<DD_Mon_YYYY>_APT_CSV.zip
   * CIFP           aeronav.faa.gov/Upload_313-d/cifp/CIFP_<YYMMDD>.zip
   * DOF (daily)    aeronav.faa.gov/Obst_Data/DAILY_DOF_CSV.ZIP
+  * VFR charts     aeronav.faa.gov/visual/<MM-DD-YYYY>/All_Files/{Sectional,Terminal}.zip
+                   (verified live 2026-12-12 for 10-29-2026 and 12-24-2026)
 
 Date formatting is locale-independent on purpose (we format month names
 ourselves) so a CI runner in any locale builds the same URL.
@@ -62,6 +64,16 @@ def dof_url(c: Cycle) -> str:
     return "https://aeronav.faa.gov/Obst_Data/DAILY_DOF_CSV.ZIP"
 
 
+def vfr_chart_urls(c: Cycle) -> tuple[str, str]:
+    """The whole-edition Sectional and TAC zips for one VFR edition.
+
+    A placeholder for the build: SECT4 narrows this to the per-chart zips
+    (``sectional-files/<Chart>.zip``, ``tac-files/<Chart>_TAC.zip``) that
+    the crop table names, so a region build does not pull ~4 GB."""
+    base = f"https://aeronav.faa.gov/visual/{c.effective:%m-%d-%Y}/All_Files/"
+    return (f"{base}Sectional.zip", f"{base}Terminal.zip")
+
+
 @dataclass(frozen=True)
 class Source:
     """A cyclical dataset: how to name its pack, fetch it, and build it.
@@ -71,7 +83,7 @@ class Source:
     input directory before the builder runs."""
     pack_id: str
     kind: str                       # packmeta kind
-    cadence: str                    # 'airac' | 'dof' | 'static' ('static':
+    cadence: str                    # 'airac' | 'dof' | 'vfr' | 'static' ('static':
                                      # non-cyclical, re-issued by edition tag
                                      # like terrain/water -- never fed to
                                      # cycles.current_and_next(), see
@@ -170,6 +182,21 @@ SOURCES: dict[str, Source] = {
         attribution="FAA CIFP (public domain)",
         license=_FAA_PUBLIC_DOMAIN,
         origin="federal",
+    ),
+    # FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md; SECT2
+    # registers it). Held: there is no builder yet (SECT4) and "charts" is not
+    # in packmeta.KINDS -- a new kind and its first publish are Bill's call
+    # (SECT6), and the kind merges to dev before any publish. Cadence "vfr",
+    # not "dof": same 56 days, opposite phase (cycles.vfr_cycle). The builder
+    # will emit one pack per region (charts-<region>); this key names the
+    # source, not a manifest pack id.
+    "charts-vfr": Source(
+        pack_id="charts-vfr", kind="charts", cadence="vfr",
+        url_for=vfr_chart_urls, builder="vfr-charts",
+        attribution="FAA VFR Raster Charts (Sectional, TAC), AeroNav Products",
+        license=_FAA_PUBLIC_DOMAIN,
+        regions=("us-west", "us-central", "us-east", "us-south", "alaska"),
+        implemented=False,
     ),
 }
 
