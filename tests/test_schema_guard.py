@@ -472,6 +472,28 @@ def test_navaids_contract_guards_hpf_holds():
     assert enums["AZIMUTH"] == {"RAD", "CRS", "BRG", "RNAV"}
 
 
+@pytest.mark.parametrize("col", ["MAG_VARN", "MAG_VARN_HEMIS", "MAG_VARN_YEAR"])
+def test_navaids_contract_refuses_nav_base_without_declination(tmp_path, col):
+    """BRF21 (AER-7942): build_navaid_db reads NAV_BASE's MAG_VARN,
+    MAG_VARN_HEMIS and MAG_VARN_YEAR into navaids.declination / declination_year
+    with .get(). If a NASR cycle dropped or renamed one, every VOR would ship
+    with no station declination and pyEfis would refuse every radial-defined
+    waypoint as an old pack, with no alarm at build time."""
+    def navaids_input(sub, drop=()):
+        idir = tmp_path / sub
+        idir.mkdir()
+        for fname, cols in CONTRACTS["navaids"].required_columns.items():
+            _write_csv(idir / fname, sorted(set(cols) - set(drop)), [])
+        return idir
+
+    guard = SchemaGuard()
+    guard._check_headers(CONTRACTS["navaids"], navaids_input("ok"))
+    with pytest.raises(SchemaGuardError) as e:
+        guard._check_headers(CONTRACTS["navaids"], navaids_input("bad", {col}))
+    assert "NAV_BASE.csv" in str(e.value)
+    assert col in str(e.value)
+
+
 def test_navaids_holds_floors_refuse_a_truncated_hpf(tmp_path):
     """HOLDFIX3: a pack whose holds came through a truncated HPF zip must not
     ship. Floors are half the 2613 build (15301 holds, 17597 limit rows)."""
