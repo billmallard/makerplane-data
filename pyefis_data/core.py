@@ -34,6 +34,7 @@ from urllib.parse import urlparse
 
 from packtools import signing
 from packtools.manifest import Manifest, ManifestError, PackEntry
+from packtools.packmeta import KIND_RECORDS
 
 from .config import Config
 
@@ -49,36 +50,19 @@ ROLLBACK = "CATALOG REFUSED"     # an older signed manifest was offered and refu
 UNVERIFIED = "CATALOG UNVERIFIED"  # the offered manifest failed its signature check
 PACK_UNVERIFIED = "PACK UNVERIFIED"  # a downloaded pack failed its sha256; not installed
 
-# kind -> (subdirectory under root, canonical filename pyEfis opens)
+# The device's kind tables, all read off the one per-kind record
+# (packtools.packmeta.KIND_RECORDS, KIND1). A kind with no install route
+# there is listed and never installed, and the publish gate refuses it.
+
+# kind -> (subdirectory under root, canonical filename pyEfis opens). gnss is
+# not sqlite, but installs the same way: one verified file, then the current
+# symlink flips.
 SQLITE_KINDS: dict[str, tuple[str, str]] = {
-    "navdata": ("navdata", "airports.sqlite"),
-    "navaids": ("navaids", "navaids.sqlite"),
-    "obstacles": ("obstacles", "obstacles.sqlite"),
-    "water": ("water", "water.sqlite"),
-    "highways": ("highways", "highways.sqlite"),
-    "rivers": ("rivers", "rivers.sqlite"),
-    # Class B/C/D and special-use airspace (airspace-conus, FAA CIFP). pyEfis's
-    # moving-map layer reads airspace/current/airspace.sqlite (AIRSP4).
-    "airspace": ("airspace", "airspace.sqlite"),
-    # Supplemental airport providers (Canada/OurAirports, future sources). Many
-    # packs share this kind, so each installs under its own pack-id subdir
-    # (airports/<pack_id>/current/airports.sqlite) and the SVS merges them.
-    "airports": ("airports", "airports.sqlite"),
-    "procedures": ("procedures", "procedures.sqlite"),
-    # FAA d-TPP approach plates, one pack per region (plates-us-west, ...). A
-    # pilot may opt into several regions, so this is per-provider too:
-    # plates/<pack_id>/current/plates.sqlite, and pyEfis's plates_path points
-    # at the plates/ directory (docs/plates.md "On the device").
-    "plates": ("plates", "plates.sqlite"),
-    # Not sqlite, but installed the same way (one verified file, then the
-    # current symlink flips): the GPS almanac + NANUs for RAIM prediction
-    # (RAIM1, docs/gnss.md). fix-gateway reads <root>/gnss/current/gnss.json.
-    "gnss": ("gnss", "gnss.json"),
-}
+    k: r.install for k, r in KIND_RECORDS.items() if r.install is not None}
 
 # Kinds where multiple packs coexist, so the install path is keyed by pack id
 # (vs one current symlink per kind).
-PER_PROVIDER_KINDS = frozenset({"airports", "plates"})
+PER_PROVIDER_KINDS = frozenset(k for k, r in KIND_RECORDS.items() if r.per_provider)
 
 
 def _sqlite_subdir(kind: str, pack_id: str) -> tuple[str, str]:
@@ -92,11 +76,11 @@ def _sqlite_subdir(kind: str, pack_id: str) -> tuple[str, str]:
 # Selection policy (what a Pi tracks):
 #   core navdata kinds  -> tracked by default (small, CONUS-wide)
 #   bulk kinds          -> opt-in by region (large, region-grouped)
-BULK_KINDS = ("water", "terrain", "charts", "highways", "rivers", "plates")
+BULK_KINDS = tuple(k for k, r in KIND_RECORDS.items() if r.bulk)
 
 # Zip "tile" packs that are unzipped and merged into a shared tile tree
 # (vs. sqlite packs that are swapped via the current symlink).
-TILE_KINDS = ("terrain",)
+TILE_KINDS = tuple(k for k, r in KIND_RECORDS.items() if r.tiles)
 
 # The national terrain MOSAIC (fast wide-range zoom) is a single whole-extent
 # pack tagged with this synthetic region so it never collides with the real
@@ -104,22 +88,9 @@ TILE_KINDS = ("terrain",)
 # duplicated here to keep the device updater independent of the build side.
 MOSAIC_REGION = "mosaic"
 
-# Human labels for the on-device status screen.
-KIND_LABELS = {
-    "navdata": "Airports & Runways",
-    "navaids": "Navaids & Airways",
-    "obstacles": "Obstacles",
-    "cifp": "Procedures & Waypoints",
-    "procedures": "SIDs, STARs & Approaches",
-    "water": "Water",
-    "terrain": "Terrain",
-    "charts": "Charts",
-    "highways": "Roads & Highways",
-    "rivers": "Rivers & Waterways",
-    "airspace": "Airspace",
-    "plates": "Approach Plates",
-    "gnss": "GPS Almanac & NANUs",
-}
+# Human labels for the on-device status screen; a kind with none shows the
+# pack id.
+KIND_LABELS = {k: r.label for k, r in KIND_RECORDS.items() if r.label}
 
 # status -> display severity. Subtle by design: expired/out-of-window is amber,
 # soon-to-expire/missing is white, healthy is none. The EFIS informs; it never
