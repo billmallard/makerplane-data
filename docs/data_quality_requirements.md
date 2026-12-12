@@ -45,7 +45,7 @@ that kind's catalogue covers.
 | navaids | `GEO-001`, `GEO-002`, `GLD-001` | none | `SQL-001`, `UNQ-001`, `UNQ-002` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `SG-002`, `SG-004` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `SG-001`, `SG-002`, `SG-003` |
 | navdata | `GEO-001`, `GEO-002`, `XS-001`, `GLD-001` | none | `SQL-001`, `UNQ-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `SG-002`, `SG-004` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `SG-001`, `SG-002`, `SG-003` |
 | obstacles | `GEO-001`, `GEO-002`, `XS-002`, `GLD-001` | none | `SQL-001`, `UNQ-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `OBS-001` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
-| plates | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | none | `PACK-001`, `ACC-001` |
+| plates | none | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
 | procedures | `GEO-001`, `GEO-002`, `PROC-MSA-002`, `PROC-MSA-003`, `PROC-MORA-003`, `PROC-GLD-001`, `PROC-DIFF-001` | none | `SQL-001`, `UNQ-001`, `PROC-AWY-001`, `PROC-AWY-002`, `PROC-FAS-002`, `PROC-MORA-002` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `PROC-TBL-001`, `PROC-FIX-001`, `PROC-MSA-001`, `PROC-MSA-004`, `PROC-FAS-001`, `PROC-FAS-003`, `PROC-MORA-001`, `PROC-MORA-004` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `PROC-TBL-001` |
 | rivers | none | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `OSM-001`, `OSM-002`, `OSM-006`, `OSM-005` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `OSM-004` |
 | terrain | `TER-002`, `TER-004`, `TER-005` | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | `TER-006`, `TER-003`, `TER-007`, `TER-008` | `PACK-001`, `ACC-001`, `TER-001` |
@@ -70,7 +70,7 @@ they are carried by the pipeline, not by the record.
 - **Assurance, end to end.** The signed manifest carries each pack's
   sha256, and the device verifies both before it installs
   ([CLAUDE.md](../CLAUDE.md), "Safety contract"). That is why terrain and
-  plates, which have no assurance check of their own, are not unprotected
+  gnss, which have no assurance check of their own, are not unprotected
   on the way to the aircraft. The catalogue's assurance checks look for
   corruption the build itself introduced, before signing.
 - **Resolution.** Nothing, in or out of the catalogue. See the gaps below.
