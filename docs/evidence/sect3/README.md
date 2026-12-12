@@ -74,7 +74,9 @@ cases:
 
 In each sheet, the left image is the whole raster with the dropped part
 dimmed and the crop in red. The eight panels are the four corners and the
-four side midpoints, 80 source pixels square at 3x nearest-neighbour. A
+four side midpoints, 80 source pixels square at 3x nearest-neighbour.
+Magenta marks pixels off the edge of the image. Before that was added they
+rendered as white, and a crop that ran off Kodiak's image read as map. A
 good crop shows map right up to the red line on its inner side. It shows no
 collar paper, neatline, scale bar or legend inside the line. Map content
 may continue past the line where a sheet overlaps its neighbour.

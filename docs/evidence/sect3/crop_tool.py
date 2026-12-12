@@ -343,7 +343,11 @@ def _panel(ds, lut, quad, center, W, Z, label):
     ci, ri = int(round(center[0])), int(round(center[1]))
     a = ds.read(1, window=Window(ci - W, ri - W, 2 * W, 2 * W), boundless=True, fill_value=0)
     ys, xs = np.mgrid[ri - W:ri + W, ci - W:ci + W] + 0.5
-    im = Image.fromarray(_dim_outside(lut[a], quad, xs, ys)).resize((2 * W * Z, 2 * W * Z), Image.NEAREST)
+    rgb = lut[a]
+    # off the image: magenta, never a palette colour that could pass for map
+    off = (xs < 0) | (ys < 0) | (xs > ds.width) | (ys > ds.height)
+    rgb[off] = (255, 0, 255)
+    im = Image.fromarray(_dim_outside(rgb, quad, xs, ys)).resize((2 * W * Z, 2 * W * Z), Image.NEAREST)
     d = ImageDraw.Draw(im)
     q = [((x - (ci - W)) * Z, (y - (ri - W)) * Z) for x, y in quad]
     d.line(q + [q[0]], fill=(255, 0, 0), width=1)
