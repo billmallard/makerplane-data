@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e .[dev,plates]
+      - run: pip install -e .[dev,plates,charts]
       # node runs the pack inspector's JS (site/assets/inspect-core.js), both
       # on its own and against the Python signer in tests/test_inspector.py.
       - uses: actions/setup-node@v4
