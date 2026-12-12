@@ -106,3 +106,12 @@ test("ETag: no category keeps the hash it had; setting or changing one moves it"
   assert.notEqual(fw, before);
   assert.notEqual(fw, rc, "a category change must not 304");
 });
+
+test("the Performance help says the minimum runway reaches the display", () => {
+  const card = SRC.match(/<div class="card" id="performance">([\s\S]*?)<div id="groups">/)[1]
+    .replace(/\s+/g, " ");
+  assert.doesNotMatch(card, /nothing here is sent to the display/);
+  const help = card.match(/data-perf="min_runway_ft">\s*<p class="help">([\s\S]*?)<\/p>/)[1];
+  assert.match(help, /emergency/);
+  assert.match(help, /dimmed on its nearest-airport list/);
+});

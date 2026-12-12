@@ -142,8 +142,9 @@
       engine-out glide, fuel reserve, nearest-runway suitability and top of
       descent. Every field is optional: blank means
       unset, and none has a default. Take each from your POH, or for an
-      experimental amateur-built aircraft from your own flight testing. Saved
-      with the profile only: nothing here is sent to the display yet.</p>
+      experimental amateur-built aircraft from your own flight testing. Only
+      the minimum runway length is sent to the display today; the others are
+      saved with the profile.</p>
     <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
       <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
       <p class="help">The speed for the greatest gliding distance in still air,
@@ -160,9 +161,10 @@
         this field records your number and enforces neither.</p></div>
     <div class="field setting"><label>Minimum runway length (ft)</label>
       <input id="perf-min_runway_ft" type="number" step="any" min="0" data-perf="min_runway_ft">
-      <p class="help">The shortest runway you will plan to use. From the POH
-        takeoff and landing distances, or flight test for an E-AB, with your
-        own margins.</p></div>
+      <p class="help">The shortest runway you would accept in an emergency.
+        From the POH takeoff and landing distances, or flight test for an
+        E-AB, with your own margins. Sent to the display: airports whose
+        longest runway is shorter are dimmed on its nearest-airport list.</p></div>
     <div class="field setting"><label>Descent rate (fpm)</label>
       <input id="perf-descent_fpm" type="number" step="any" min="0" data-perf="descent_fpm">
       <p class="help">Your normal en-route descent rate, in feet per minute.</p></div>
