@@ -321,7 +321,8 @@ here" with the reason, not as a mismatch. It exits 1 on any mismatch.
 
 ```bash
 packtool report-audit [--only id,id] [--max-bytes N] [--cache DIR] [--keep] \
-                      [--summary FILE] [--pyefis-src DIR | --no-device]
+                      [--summary FILE] [--pyefis-src DIR | --no-device] \
+                      [--repo DIR | --current-checks]
 ```
 
 `report-audit` runs `--check` on every pack the signed live manifest lists,
@@ -333,6 +334,20 @@ carries, that edition's published record is supplied as `--previous`, so
 the delta checks reproduce as well; otherwise they print as not reproducible
 here, with the reason in the summary.
 
+**Each record is re-run with the checks that wrote it** (Bill, AER-7879).
+That is `retro.commit` for a retro record and `built.commit` for a build
+record. The audit checks that commit out of `--repo` as a detached worktree
+and runs its `build_report` and `compare` in a separate process. A check
+added or tightened since a record was written therefore does not fail that
+record. The job goes red only when the same code, on the same bytes, no
+longer gives the published number. If a record names no commit, or the
+clone does not have it, the record is re-run with the current code. The
+summary's "Checks from" column says which code ran each record.
+`--current-checks` instead runs every record with this checkout's checks.
+That answers a different question: would today's gate still accept the
+pack? Device acceptance uses whichever pyEfis `--pyefis-src` points at, not
+the one in the record.
+
 Any mismatch, and any pack it could not audit (a report or pack whose hash
 does not match), exits 1, naming the pack, the check and both values.
 What it does not cover is listed as skipped, with the reason: zip and JSON
@@ -340,19 +355,22 @@ kinds (terrain, plates, gnss), any pack over `--max-bytes` (1 GB; today the
 water pack), and any entry with no published record.
 
 `.github/workflows/report-audit.yml` runs it every Monday, and on dispatch
-for a comma list of ids. A scheduled run checks out `main`, the code the
-publish workflows build with, and `pyEfis@dev` for device acceptance; the
-job summary carries the mismatch, covered and skipped tables. It is
+for a comma list of ids. A scheduled run checks out `main` with full
+history, so the commits that wrote the records are available, and
+`pyEfis@dev` for device acceptance. The job summary carries the mismatch, covered and skipped tables. It is
 read-only: it downloads public objects and writes nothing to R2.
 
-A mismatch says the published number and this week's re-run disagree. It
-does not say which is wrong: the pack bytes are fixed by the signed
-`sha256`, so one cause is a catalogue change since the record was written,
-which the record cannot reflect because records are immutable. The first
-run (2026-12-11) found exactly that: both live navaids editions were built
-2026-11-26 and pass `SG-004` in their records, and the row floors for the
-holds tables (AER-6323) landed 2026-12-05, so today's catalogue fails them
-on `holds 0` and `hold_limits 0`. Read the two values before acting.
+A mismatch says the published number and this week's re-run, by the same
+code, disagree: the bytes (fixed by the signed `sha256`), the published
+record, or the environment the checks ran in has changed. Read the two
+values before acting.
+
+Why pinned is the default: the first run (2026-12-11) used the current
+checks. Both live navaids editions were built 2026-11-26 and pass `SG-004`
+in their records. The row floors for the holds tables (AER-6323) landed
+2026-12-05, so the current checks fail those editions on `holds 0` and
+`hold_limits 0`. That is drift in the catalogue, not in the packs, and it
+would have kept the job red until the editions expired.
 
 Every request either command makes sends its own user agent: the CDN
 answers 403 to Python's default `urllib` one (`packtools.fetch.USER_AGENT`).

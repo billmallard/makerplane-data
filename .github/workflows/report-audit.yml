@@ -3,7 +3,8 @@ name: report-audit
 # Weekly reproducibility audit of the published packs (BRF74,
 # docs/pack_report.md "The weekly audit"). Every live pack this runner can
 # hold is downloaded through the signed manifest and its checks re-run
-# against its published report.json, as `packtool report --check` does. A
+# against its published report.json, as `packtool report --check` does, with
+# the checks of the commit that wrote that record (Bill, AER-7879). A
 # published number that does not reproduce fails the job, naming the pack,
 # the check and both values; the job summary lists what was covered and what
 # was skipped, with the reason (terrain and water are too large for a hosted
@@ -36,7 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      # Full history: each record is re-run with the checks of the commit
+      # that wrote it, checked out as a worktree (packtools/audit.py).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
