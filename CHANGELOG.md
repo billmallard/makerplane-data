@@ -28,12 +28,30 @@ and the `configurator`. Semver on the Python package; process in
   `packtools` has signed carries all four lines, so nothing published is
   affected.
 
+### Device updater (pyefis_data)
+- **One failed download no longer stops `update` (BRF61, AER-7865).** A
+  dropped link while pre-staging the next cycle escaped `update()`, so
+  `installed.json` was never written (a pack just flipped current went
+  unrecorded) and the remaining packs were never tried. Transport errors are
+  now handled per pack: on a current-cycle download the row stays `UPDATE
+  AVAILABLE` with `download failed: ...` and `update` exits 2; on a pre-stage
+  it is logged and skipped. `installed.json` is also written when a Cancel
+  unwinds the run. A pack that fails its sha256 is now reported `PACK
+  UNVERIFIED` (amber), not `EXPIRED`.
+
 ### Configurator
 - **Every saved moving map follows the map's control keys (AER-7555):**
   `layer_keys: MAP`, `map_style_key: MAPSTYLE`, `nexrad_key: MAPRADAR` and
   `flight_category_key: MAPMETAR`, beside `range_key: MAPRANGE`. Before this a
   configured map ignored the Tessera MAP page and pyEfis's MAPCTL2 buttons.
   A key the user chose is kept.
+- **The aircraft's minimum runway reaches the device (NRSTRWY1, AER-7839):**
+  a profile that sets `performance.min_runway_ft` serves
+  `preferences: {nearest: {min_runway_ft: N}}`, in whole feet rounded up, and
+  `config-pull` merges it into `preferences.yaml.custom` with the bookkeeping
+  it uses for `units`. pyEfis dims a nearest airport whose longest runway is
+  shorter (billmallard/pyEfis#778). A profile without the field keeps its
+  ETag, so no device re-pulls for this change alone.
 
 ## 0.9.0 — 2026-12-06
 

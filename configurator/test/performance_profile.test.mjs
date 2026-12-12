@@ -133,11 +133,14 @@ test("no field has a default: a new profile carries no performance section", () 
   assert.doesNotMatch(card, /certif|approved|compliant/i);
 });
 
-// ---- delivery: none ----------------------------------------------------------------
-test("nothing in meta.performance reaches the served config", () => {
+// ---- delivery: min_runway_ft only (NRSTRWY1) -----------------------------------------
+test("only min_runway_ft reaches the served config, as preferences.nearest", () => {
   const base = { schema_version: 1, meta: { speed_unit: "kt", baro_unit: "inHg" }, values: SPEEDS };
   const withPerf = clone(base); withPerf.meta.performance = ALL;
-  assert.deepEqual(devicePreferences(withPerf), devicePreferences(base));
+  assert.deepEqual(devicePreferences(withPerf),
+    { ...devicePreferences(base), nearest: { min_runway_ft: ALL.min_runway_ft } });
+  const noRwy = clone(withPerf); delete noRwy.meta.performance.min_runway_ft;
+  assert.deepEqual(devicePreferences(noRwy), devicePreferences(base));
   assert.deepEqual(deviceFixgw(withPerf), deviceFixgw(base));
   assert.equal(buildAircraftIni(withPerf, ["h"]), buildAircraftIni(base, ["h"]));
 });
