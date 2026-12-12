@@ -48,8 +48,8 @@ Global options, before the command: `--config PATH` (default
 | `--allow-rollback` | Accept a signed catalog older than the one the device trusts. Logged to `rollback.log`. Cannot be combined with `--dry-run` |
 | `--software NAME=VERSION` | Record this component's version in an accept (repeatable) |
 
-Exit codes: `0` success; `2` a verification error, an unreadable or refused
-catalog, or a bad argument; `3` the software notice has not been accepted; `130`
+Exit codes: `0` success; `2` a pack that failed its sha256 or could not be
+downloaded, an unreadable or refused catalog, or a bad argument; `3` the software notice has not been accepted; `130`
 the update was cancelled. `config-pull` returns `1` when the panel installed
 but pyEfis could not be restarted, or crashed and was rolled back, and in
 maintenance mode when fix-gateway did not take its new config (see
@@ -60,6 +60,22 @@ maintenance mode when fix-gateway did not take its new config (see
 A `SIGTERM` during `update` (the picker's **Cancel**) stops the transfer,
 deletes the partial downloads in `staging/`, prints `update canceled; current
 data left untouched`, and exits 130. Installed data is not touched.
+A pack that finished and flipped `current` before the cancel is still
+recorded in `installed.json`.
+
+### When one pack fails
+
+Each pack is tried on its own; a failure on one never stops the rest, and
+`installed.json` is written either way. `update` prints one row per pack:
+
+| Row | When |
+|---|---|
+| `PACK UNVERIFIED` (amber) | The download did not match the catalog's sha256. It was deleted, not installed |
+| `UPDATE AVAILABLE`, `download failed: ...` | The download broke off (no network, a full card). Nothing was flipped |
+
+Both leave the pack's current data in place and make `update` exit 2. A failed
+pre-stage of the *next* cycle is only logged (`stage-next skipped`): the live
+cycle is good, and the next run tries again.
 
 ### Progress events
 
