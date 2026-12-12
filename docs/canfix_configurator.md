@@ -142,7 +142,7 @@ has a default:
 | `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug) |
 | `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius) |
 | `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
-| `min_runway_ft` | ft | Shortest runway the pilot will plan to use | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
+| `min_runway_ft` | ft | Shortest runway the pilot would accept in an emergency | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
 | `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
 
 The page's help text names the source: the POH, or flight test for an

@@ -212,8 +212,10 @@ GET /device/config            Authorization: Bearer <device token>
 A few aircraft-profile settings must reach the device itself, not just the
 panel. Today that is the **altimeter setting units** (aircraft settings ->
 Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`)
-and the **minimum runway** (aircraft settings -> Performance,
-`profile.meta.performance.min_runway_ft`; NRSTRWY1).
+the **minimum runway** (aircraft settings -> Performance,
+`profile.meta.performance.min_runway_ft`; NRSTRWY1) and the **aircraft
+category** (aircraft settings -> Configuration, `profile.meta.category`,
+`fixed_wing` default or `rotorcraft`; NRSTHELI1).
 The aircraft profile is per project and the panel per device, so the server
 joins them at pull time: when the project's active profile sets a unit, the
 served YAML gets a top-level block appended after the panel text:
@@ -224,6 +226,8 @@ preferences:
     Pressure: hPa       # pyEfis unit group -> unit
   nearest:
     min_runway_ft: 2500 # whole feet, rounded up from the profile's value
+  aircraft:
+    category: fixed_wing # or rotorcraft
 ```
 
 Each key is present only when the profile sets it; a profile with only a
@@ -245,6 +249,13 @@ minimum runway serves `nearest` alone.
 - `nearest.min_runway_ft` is merged the same way into a top-level `nearest:`
   mapping there; pyEfis dims a nearest airport whose longest runway is shorter
   (billmallard/pyEfis#778). It never hides one, and raises no alert.
+- `aircraft.category` is merged the same way into a top-level `aircraft:`
+  mapping; pyEfis leaves heliports off a `fixed_wing` aircraft's nearest list
+  (billmallard/pyEfis#849). It is its own key, never inside `nearest`, which
+  config-pull refuses whole if it holds anything but `min_runway_ft`. A
+  profile saved before the field stores no category and serves none (the
+  device lists every facility); the aircraft page loads it as `fixed_wing`,
+  so its next save serves that.
 - **Unset:** config-pull records which groups it wrote in
   `<config>/.panel_prefs.yaml`. If the profile stops setting a unit (an older
   profile version activated, say), the block is absent and only a group in that
@@ -252,7 +263,8 @@ minimum runway serves `nearest` alone.
   `preferences.yaml.custom` by hand is never touched. A malformed block changes
   nothing. `nearest` keeps its own record (`nearest: [min_runway_ft]`) with the
   same rules, and a malformed `nearest` leaves only itself unchanged: the
-  `units` beside it still apply.
+  `units` beside it still apply. `aircraft` does the same
+  (`aircraft: [category]`).
 - `pressure: true` is pyEfis's whole **Pressure** unit group, so `hPa` applies to
   every instrument configured with it, not only the baro box.
 - The editor preview reads the same derived block from
