@@ -11,6 +11,8 @@ screens:
 preferences:
   units:
     Pressure: inHg
+  aircraft:
+    category: fixed_wing
 # The aircraft profile document; pyefis-data config-pull writes `json`
 # as aircraft_profile.json beside the panel config.
 profile:

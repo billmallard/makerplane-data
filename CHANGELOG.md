@@ -71,6 +71,20 @@ and the `configurator`. Semver on the Python package; process in
   it uses for `units`. pyEfis dims a nearest airport whose longest runway is
   shorter (billmallard/pyEfis#778). A profile without the field keeps its
   ETag, so no device re-pulls for this change alone.
+- **Aircraft category (NRSTHELI1, AER-7890):** the aircraft page's
+  Configuration card has an aircraft category, `meta.category`, `fixed_wing`
+  (the default) or `rotorcraft`; the save refuses any other value and the
+  profile schema lists it. Every profile serves
+  `preferences: {aircraft: {category: ...}}`, `fixed_wing` when it stores
+  none (Bill, AER-7901), and `config-pull` merges it into
+  `preferences.yaml.custom`'s top-level `aircraft:` with the same bookkeeping.
+  pyEfis leaves heliports off a fixed-wing aircraft's nearest-airport list
+  (billmallard/pyEfis#849). Only a project with no profile serves no
+  category. Every device whose project has a profile re-pulls once when this
+  ships, and from then on lists no heliports unless the profile says
+  rotorcraft. The minimum runway's help text now
+  says it dims shorter fields on that list, and the airports schema guard
+  requires `APT_BASE.SITE_TYPE_CODE`, which the builder now reads.
 
 ## 0.9.0 — 2026-12-06
 
