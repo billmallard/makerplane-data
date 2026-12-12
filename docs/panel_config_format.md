@@ -252,10 +252,12 @@ minimum runway serves `nearest` alone.
 - `aircraft.category` is merged the same way into a top-level `aircraft:`
   mapping; pyEfis leaves heliports off a `fixed_wing` aircraft's nearest list
   (billmallard/pyEfis#849). It is its own key, never inside `nearest`, which
-  config-pull refuses whole if it holds anything but `min_runway_ft`. A
-  profile saved before the field stores no category and serves none (the
-  device lists every facility); the aircraft page loads it as `fixed_wing`,
-  so its next save serves that.
+  config-pull refuses whole if it holds anything but `min_runway_ft`. Every
+  profile serves it: a profile saved before the field (or holding a value the
+  save would refuse) serves `fixed_wing`, as the aircraft page loads it, so
+  every device whose project has a profile re-pulls once when this ships.
+  Only a project with no profile serves no category, and that device lists
+  every facility.
 - **Unset:** config-pull records which groups it wrote in
   `<config>/.panel_prefs.yaml`. If the profile stops setting a unit (an older
   profile version activated, say), the block is absent and only a group in that

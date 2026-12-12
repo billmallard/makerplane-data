@@ -66,12 +66,15 @@ and the `configurator`. Semver on the Python package; process in
 - **Aircraft category (NRSTHELI1, AER-7890):** the aircraft page's
   Configuration card has an aircraft category, `meta.category`, `fixed_wing`
   (the default) or `rotorcraft`; the save refuses any other value and the
-  profile schema lists it. A profile that stores one serves
-  `preferences: {aircraft: {category: ...}}`, and `config-pull` merges it into
+  profile schema lists it. Every profile serves
+  `preferences: {aircraft: {category: ...}}`, `fixed_wing` when it stores
+  none (Bill, AER-7901), and `config-pull` merges it into
   `preferences.yaml.custom`'s top-level `aircraft:` with the same bookkeeping.
   pyEfis leaves heliports off a fixed-wing aircraft's nearest-airport list
-  (billmallard/pyEfis#849). A profile saved before the field serves none, and
-  keeps its ETag, until it is saved again. The minimum runway's help text now
+  (billmallard/pyEfis#849). Only a project with no profile serves no
+  category. Every device whose project has a profile re-pulls once when this
+  ships, and from then on lists no heliports unless the profile says
+  rotorcraft. The minimum runway's help text now
   says it dims shorter fields on that list, and the airports schema guard
   requires `APT_BASE.SITE_TYPE_CODE`, which the builder now reads.
 

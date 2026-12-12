@@ -20,7 +20,7 @@
           "enum": ["inHg", "hPa"]
         },
         "category": {
-          "description": "The aircraft category, delivered to the device as preferences.aircraft.category: a fixed_wing aircraft leaves heliports off the nearest-airport list. The aircraft page writes fixed_wing for a profile without one; a profile saved without it delivers no category, and the device lists every facility.",
+          "description": "The aircraft category, delivered to the device as preferences.aircraft.category: a fixed_wing aircraft leaves heliports off the nearest-airport list. A profile saved without it is delivered as fixed_wing, and the aircraft page loads it as fixed_wing.",
           "enum": ["fixed_wing", "rotorcraft"]
         },
         "registration": {
