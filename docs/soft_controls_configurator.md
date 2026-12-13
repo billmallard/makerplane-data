@@ -175,6 +175,14 @@ code on the device; and the pipeline's ownership-scoping must continue to
 guarantee **one account's config can never land on another's device** (already
 true — device-token-authed, per-user config).
 
+**Superseded on the device (SERVCODE1, 2026-12-13).** The pull is not signed,
+so the account is the whole boundary: anyone who can write a panel in it could
+run code on its displays. `pyefis-data config-pull` now refuses a served config
+that names `evaluate` anywhere (as an action key or string, any case), and one
+whose screen names a `module` other than `pyefis.screens.screenbuilder`. It
+logs the reason and keeps the installed panel. The editor still offers the
+verb; removing it there and in pyEfis is a separate ruling.
+
 ## 5. Two repos move together
 
 Same pipeline as every instrument (umbrella CLAUDE.md):

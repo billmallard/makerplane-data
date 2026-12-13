@@ -531,6 +531,12 @@ a build.
   (the knob's `encoder`/`encoder_button` keys) or a raw `encoder_timeout` -- is
   kept as loaded and written back on save, so it can be added in the Code pane
   and survives later edits. `module` and `title` are always regenerated.
+- **A served config cannot carry code (SERVCODE1).** `config-pull` refuses,
+  before touching anything, a config with a screen whose `module` is not
+  `pyefis.screens.screenbuilder` (the only one the editor writes), or with the
+  `evaluate` action anywhere (pyEfis runs it through `eval`). The installed
+  panel is kept and the reason is logged; see
+  [soft_controls_configurator.md](soft_controls_configurator.md) §4f.
 - **Aircraft limits / V-speeds / gauge bands** are not in the panel config — they
   come from the FIX database / aircraft config (a separate concern, fix-gateway
   side). The panel only describes *which* instruments go *where*.
