@@ -10,7 +10,7 @@ one logical metadata schema:
     is invisible to the renderer.
   * **zip packs** (terrain tiles, later charts, CIFP file-sets): a
     ``pack_meta.json`` member alongside the payload.
-  * **json packs** (gnss): a top-level ``pack_meta`` key in the document.
+  * **json packs** (gnss, magmodel): a top-level ``pack_meta`` key in the document.
 
 The manifest entry for a pack is a superset of pack_meta (it adds url,
 bytes, sha256, regions). pack_meta is the subset that is intrinsic to the
@@ -145,6 +145,16 @@ KIND_RECORDS: dict[str, Kind] = {k.name: k for k in (
                  "device probe yet, and build-pack --upload refuses the kind (docs/gnss.md)",
          label="GPS Almanac & NANUs", report_label="GPS almanac & NANUs",
          install=("gnss", "gnss.json")),
+    # MAGVAR2a (AER-7892): the World Magnetic Model's coefficients, one JSON
+    # document (packtools/magmodel.py, docs/magmodel.md). fix-gateway reads
+    # <root>/magmodel/current/magmodel.json and uses it over its built-in WMM
+    # only when it is newer. Current for the model's five-year life, so the
+    # cycle is the model's name (build-pack derives it), not a cadence.
+    Kind("magmodel", "json", "federal", ("makerplane-data", "packtools/magmodel.py"),
+         ungated="a json pack (MAGVAR2a): only the common checks; no content check and no "
+                 "device probe yet, and build-pack --upload refuses the kind (docs/magmodel.md)",
+         label="Magnetic Model", report_label="Magnetic model",
+         install=("magmodel", "magmodel.json")),
 )}
 
 #: Recognised pack kinds, in record order.

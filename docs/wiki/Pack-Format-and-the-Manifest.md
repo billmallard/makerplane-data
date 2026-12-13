@@ -18,6 +18,9 @@ A pack is one of two containers:
 - **JSON** for `gnss`: one UTF-8 JSON object, the GPS almanac and the active
   NANUs (schema `mp-gnss/1`), written with sorted keys
   ([`packtools/gnss.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/gnss.py)).
+  Also for `magmodel`: the World Magnetic Model's coefficients (schema
+  `mp-magmodel/1`,
+  [`packtools/magmodel.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/magmodel.py)).
 
 Packs are served as `packs/<id>-<cycle>.pack`, whatever the container.
 
@@ -36,7 +39,7 @@ catalog
 |---|---|
 | `id` | Stable pack id, such as `navaids-conus` |
 | `kind` | One of the pack kinds; anything else is refused |
-| `cycle` | AIRAC id (`2612`), obstacle date (`261001`), build date (`261127`, for `gnss`) or edition tag (`2024edr4`) |
+| `cycle` | AIRAC id (`2612`), obstacle date (`261001`), build date (`261127`, for `gnss`), model name (`WMM2025`, for `magmodel`) or edition tag (`2024edr4`) |
 | `effective` | ISO date the data takes effect. Absent for edition packs |
 | `expires` | ISO date it stops being current, exclusive. Absent means it does not expire |
 | `attribution` | The text to show the pilot, such as `FAA NASR (public domain)` |
