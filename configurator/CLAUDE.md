@@ -137,7 +137,9 @@ Vanilla JS, no build step. Key internals:
   id) and stores it in R2 beside the YAML (`v<n>.instruments.json`);
   `GET /api/devices/:id/instruments` brings it back on load, and the served
   config carries it as `instrument_descriptions:` for config-pull to install.
-- Other features in the same file: layers/z-order, screen-size + DPI targeting,
+- Other features in the same file: layers/z-order (a tab_section's children
+  too, and dragging an instrument into or out of a tab, `moveIntoTab`/
+  `moveOutOfTab`), screen-size + DPI targeting,
   ghosted grid + snap, composition guides + smart alignment, element groups
   (drag/scale/ungroup), and the **live two-way YAML code pane** (`syncCode` /
   debounced `applyCode`; canvas↔YAML, focus-guarded so it never clobbers typing).

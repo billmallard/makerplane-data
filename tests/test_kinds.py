@@ -102,6 +102,15 @@ def test_other_kind_fields_name_recorded_kinds():
     assert {KIND_RECORDS[k].container for k in INSPECTOR_KINDS} == {"sqlite"}
 
 
+def test_a_held_source_waits_only_while_its_kind_is_unrecorded():
+    """sources.HELD_SOURCES is where a source waits for its kind to be
+    recorded. Once the kind is in the record the source belongs in SOURCES,
+    where the test above holds it to the record."""
+    from packtools.sources import HELD_SOURCES
+    assert {s.kind for s in HELD_SOURCES.values()}.isdisjoint(KINDS)
+    assert set(HELD_SOURCES).isdisjoint(SOURCES)
+
+
 def test_the_device_installs_exactly_what_the_record_says():
     installable = {k for k, r in KIND_RECORDS.items() if r.installable}
     assert set(core.SQLITE_KINDS) | set(core.TILE_KINDS) == installable

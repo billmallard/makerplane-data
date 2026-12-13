@@ -871,6 +871,100 @@ def test_rollback_restores_previous_min_runway(tmp_path):
     assert not (cd / ".panel_prefs.yaml").exists()
 
 
+# NRSTHELI1 (billmallard/pyEfis#849): the profile's aircraft category rides in
+# the same preferences block as aircraft.category, with the same bookkeeping.
+
+_SERVED_CAT = ("preferences:\n  units:\n    Pressure: hPa\n  nearest:\n    min_runway_ft: 2500\n"
+               "  aircraft:\n    category: fixed_wing\n")
+
+
+def test_served_category_merges_into_custom_and_leaves_the_rest(tmp_path):
+    cd = _config_dir(tmp_path, custom={"style": {"basic": True},
+                                       "aircraft": {"name": "N825V"}})   # by hand
+    summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["aircraft"] == {"name": "N825V", "category": "fixed_wing"}
+    assert custom["nearest"] == {"min_runway_ft": 2500}
+    assert custom["units"] == {"Pressure": "hPa"}
+    assert custom["style"] == {"basic": True}
+    assert summary["aircraft"] == {"category": "fixed_wing"}
+    assert summary["nearest"] == {"min_runway_ft": 2500}
+    assert _read(cd, ".panel_prefs.yaml") == {"units": ["Pressure"], "nearest": ["min_runway_ft"],
+                                              "aircraft": ["category"]}
+
+
+def test_served_category_alone_multi_screen_path(tmp_path):
+    cd = _config_dir(tmp_path)
+    summary = config_pull.install_config(_served("PFD", "EMS",
+        prefs="preferences:\n  aircraft:\n    category: rotorcraft\n"), cd=cd)
+    assert summary["mode"] == "multi"
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["aircraft"] == {"category": "rotorcraft"}
+    assert "units" not in custom and "nearest" not in custom
+    assert summary["units"] == {} and summary["nearest"] == {}
+
+
+def test_category_change_and_unset_remove_only_what_we_wrote(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY",
+        prefs=_SERVED_CAT.replace("fixed_wing", "rotorcraft")), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "rotorcraft"}
+    # The profile stops setting it: our key goes, no empty aircraft: is left,
+    # and the nearest beside it stays.
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert "aircraft" not in custom
+    assert custom["nearest"] == {"min_runway_ft": 2500}
+    assert _read(cd, ".panel_prefs.yaml")["aircraft"] == []
+
+
+def test_absent_block_never_touches_a_hand_set_category(tmp_path):
+    cd = _config_dir(tmp_path, custom={"aircraft": {"category": "rotorcraft"}})
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=None), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "rotorcraft"}
+    assert "aircraft" not in _read(cd, ".panel_prefs.yaml")
+
+
+def test_malformed_aircraft_changes_nothing_and_the_rest_still_applies(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    for bad in ("  aircraft: fixed_wing\n",
+                "  aircraft:\n    category: glider\n",
+                "  aircraft:\n    category: FIXED_WING\n",
+                "  aircraft:\n    category: 1\n",
+                "  aircraft:\n    category:\n",
+                "  aircraft:\n    category: fixed_wing\n    engines: 1\n",
+                "  aircraft:\n  - fixed_wing\n"):
+        prefs = "preferences:\n  nearest:\n    min_runway_ft: 3000\n" + bad
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=prefs), cd=cd)
+        custom = _read(cd, "preferences.yaml.custom")
+        assert custom["aircraft"] == {"category": "fixed_wing"}, bad
+        assert custom["nearest"] == {"min_runway_ft": 3000}, bad
+        assert _read(cd, ".panel_prefs.yaml")["aircraft"] == ["category"], bad
+        assert summary["aircraft"] == {}, bad
+
+
+def test_malformed_block_keeps_a_managed_category(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    for bad in ("preferences: fixed_wing\n", "preferences:\n- aircraft\n"):
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=bad), cd=cd)
+        assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "fixed_wing"}, bad
+        assert summary["aircraft"] == {}, bad
+
+
+def test_rollback_restores_previous_category(tmp_path):
+    cd = _config_dir(tmp_path, custom={"aircraft": {"category": "rotorcraft"}})
+    before = (cd / "preferences.yaml.custom").read_text("utf-8")
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "fixed_wing"}
+    assert config_pull.rollback(cd=cd) == "previous panel"
+    assert (cd / "preferences.yaml.custom").read_text("utf-8") == before
+    assert not (cd / ".panel_prefs.yaml").exists()
+
+
 class _FakeResp:
     def __init__(self, body, headers):
         self._body, self.headers = body, headers

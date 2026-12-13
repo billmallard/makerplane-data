@@ -46,7 +46,10 @@ dims a nearest airport whose longest runway is shorter. It is merged into
 ``preferences.yaml.custom``'s top-level ``nearest:`` mapping and recorded the
 same way, so it is removed when the profile stops setting it, a value
 config-pull did not write is never touched, and a malformed ``nearest`` changes
-nothing (the ``units`` beside it still apply).
+nothing (the ``units`` beside it still apply). The aircraft category rides the
+same way as ``aircraft: {category: fixed_wing|rotorcraft}`` (NRSTHELI1,
+billmallard/pyEfis#849): merged into the top-level ``aircraft:`` mapping, where
+pyEfis leaves heliports off the nearest-airport list of a fixed-wing aircraft.
 
 **fix-gateway settings** (P3f, AER-5458): the served YAML may also carry a
 top-level ``fixgw:`` block, today only ``ownship_address: "<6 hex>"``, the
@@ -189,7 +192,7 @@ _DEFAULT_PYEFIS_CONFIG = "~/makerplane/pyefis/config"
 # by rollback() to restore the last working panel after a failed swap.
 _BACKUP_DIR = ".panel_backup"
 
-# Record of the unit groups (and nearest keys) config-pull last wrote into
+# Record of the unit groups (and nearest and aircraft keys) config-pull last wrote into
 # preferences.yaml.custom (from the served preferences block), so one the
 # profile no longer sets is removed without touching one the user set by hand.
 # Snapshotted with the panel.
@@ -854,6 +857,27 @@ def _served_nearest(prefs):
     return {"min_runway_ft": v}
 
 
+AIRCRAFT_CATEGORIES = ("fixed_wing", "rotorcraft")
+
+
+def _served_aircraft(prefs):
+    """The ``aircraft`` mapping of a served ``preferences:`` block (NRSTHELI1).
+
+    ``{}`` when the block or its ``aircraft`` is absent (the profile sets no
+    category); ``_MALFORMED`` when ``aircraft`` is present but not a mapping
+    holding only ``category`` as one of ``AIRCRAFT_CATEGORIES``. Never raises."""
+    if not isinstance(prefs, dict):
+        return {} if prefs is None else _MALFORMED
+    aircraft = prefs.get("aircraft")
+    if aircraft is None:
+        return {}
+    if not isinstance(aircraft, dict) or set(aircraft) != {"category"}:
+        return _MALFORMED
+    if aircraft["category"] not in AIRCRAFT_CATEGORIES:
+        return _MALFORMED
+    return {"category": aircraft["category"]}
+
+
 def _load_prefs_record(cd: Path, key: str = "units") -> list[str]:
     groups = _load_record(cd).get(key)
     return [g for g in groups if isinstance(g, str)] if isinstance(groups, list) else []
@@ -884,30 +908,30 @@ def _merge_managed(cd: Path, custom: dict, key: str, served: dict) -> None:
         _update_record(cd, key, sorted(served))
 
 
-def _apply_preferences(cd: Path, custom: dict, prefs) -> tuple[dict, dict]:
-    """Merge the served preferences block's ``units`` and ``nearest`` into
-    ``custom`` (the loaded preferences.yaml.custom, written by the caller) and
-    update the record of the keys config-pull manages. Returns the units and
-    the nearest settings now managed (``{}`` for none). A malformed block
-    changes nothing at all; a malformed ``units`` or ``nearest`` leaves only
-    that one alone.
+def _apply_preferences(cd: Path, custom: dict, prefs) -> tuple[dict, dict, dict]:
+    """Merge the served preferences block's ``units``, ``nearest`` and
+    ``aircraft`` into ``custom`` (the loaded preferences.yaml.custom, written
+    by the caller) and update the record of the keys config-pull manages.
+    Returns the units, the nearest settings and the aircraft settings now
+    managed (``{}`` for none). A malformed block changes nothing at all; a
+    malformed ``units``, ``nearest`` or ``aircraft`` leaves only that one alone.
 
-    Only ``units.<group>`` and ``nearest.<key>`` keys are written, and one is
-    only removed if the record says config-pull wrote it -- every other key in
-    the file, and a value the user set by hand, is left alone."""
+    Only ``units.<group>``, ``nearest.<key>`` and ``aircraft.<key>`` keys are
+    written, and one is only removed if the record says config-pull wrote it --
+    every other key in the file, and a value the user set by hand, is left
+    alone."""
     if prefs is not None and not isinstance(prefs, dict):
-        return {}, {}
-    units = _served_units(prefs)
-    if units is _MALFORMED:
-        units = {}
-    else:
-        _merge_managed(cd, custom, "units", units)
-    nearest = _served_nearest(prefs)
-    if nearest is _MALFORMED:
-        nearest = {}
-    else:
-        _merge_managed(cd, custom, "nearest", nearest)
-    return units, nearest
+        return {}, {}, {}
+    managed = []
+    for key, served in (("units", _served_units(prefs)),
+                        ("nearest", _served_nearest(prefs)),
+                        ("aircraft", _served_aircraft(prefs))):
+        if served is _MALFORMED:
+            served = {}
+        else:
+            _merge_managed(cd, custom, key, served)
+        managed.append(served)
+    return tuple(managed)
 
 
 def _served_main_roles(main) -> dict:
@@ -2159,11 +2183,12 @@ def _install_single(cd: Path, screen_def: dict, boot: str, prefs=None,
     _clear_managed_includes(inc, boot)
     inc[f"SCREEN_{boot}"] = "screens/managed.yaml"
     _ensure_boot_loaded(cd, inc, boot)   # boot may be a non-stock name
-    units, nearest = _apply_preferences(cd, custom, prefs)
+    units, nearest, aircraft = _apply_preferences(cd, custom, prefs)
     roles = _apply_main(cd, custom, main)
     _write_custom(cd, custom)
     return {"mode": "single", "boot_screen": boot, "screens": 1,
-            "screen_names": [boot], "units": units, "nearest": nearest, "main": roles}
+            "screen_names": [boot], "units": units, "nearest": nearest,
+            "aircraft": aircraft, "main": roles}
 
 
 _STOCK_SCREEN_LIST = "screens/default_list.yaml"
@@ -2290,11 +2315,12 @@ def _install_multi(cd: Path, screens: dict, default_name: str, boot: str,
         inc["SCREENS_CONFIG"] = "screens/managed_list.yaml"
     # (boot is stock + no additional screens -> keep the stock SCREENS_CONFIG)
 
-    units, nearest = _apply_preferences(cd, custom, prefs)
+    units, nearest, aircraft = _apply_preferences(cd, custom, prefs)
     roles = _apply_main(cd, custom, main)
     _write_custom(cd, custom)
     return {"mode": "multi", "boot_screen": boot, "screens": len(screens),
-            "screen_names": on_names, "units": units, "nearest": nearest, "main": roles}
+            "screen_names": on_names, "units": units, "nearest": nearest,
+            "aircraft": aircraft, "main": roles}
 
 
 # The systemd unit that runs pyEfis. The Raspberry Pi image runs it as a

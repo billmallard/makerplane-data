@@ -57,3 +57,35 @@ change. The row values above are verbatim from the guard's diff (which reads the
 downloaded FAA `APT_CSV_DATA_STRUCTURE.csv`); the guard compares by row *set*, so
 the two new rows' position in this file is cosmetic. Tracking: issue #31. This
 was the guard's production acceptance test — it passed.
+
+## Layout snapshots for sources with no FAA descriptor (BRF66)
+
+FAA DOF and CIFP ship no `*_CSV_DATA_STRUCTURE.csv`, so there is nothing to
+diff. For these the committed snapshot *is* the expected layout, and check 1
+reads the live data against it.
+
+| Snapshot | Source file | Builders | What it pins |
+|---|---|---|---|
+| `DOF_structure.csv` | `DOF.CSV` (`DAILY_DOF_CSV.ZIP`) | obstacles | Column order; the fixed width of every space-padded column (blank: the width varies, as for `LATDEC`); which columns must parse as numbers |
+| `CIFP_structure.csv` | `FAACIFP18` (`CIFP_<YYMMDD>.zip`) | procedures, airspace-cifp | Per record class, every field the builders read: 1-indexed inclusive columns as the ARINC 424 spec numbers them, a format, and whether it may be blank |
+
+DOF is comma-separated, not fixed-width text, but each value is padded to a
+fixed width, so a widened column is visible as a width change. CIFP records
+are 132 characters; a shifted or widened field shows up as values that no
+longer fit their format (a latitude that no longer starts with N or S).
+`CONTINUATION` decides which records are primaries: only primaries (`0`,
+`1`) are checked field by field, and the continuation number itself must be
+well formed on every record. Formats are defined in `schema_guard._FORMATS`.
+`tests/test_schema_guard_records.py` pins every CIFP field position to the
+offset `packtools/arinc424.py` reads, so the two cannot drift apart.
+
+**Source data:** `DOF_structure.csv` from the daily DOF of 2026-12-11
+(662,928 rows, zero violations). `CIFP_structure.csv` from CIFP cycle 2612
+(effective 2026-11-26; 397,409 records, zero violations). The policed values
+(the `enum_columns` / `enum_fields` in `schema_guard.CONTRACTS`) come from the
+same two files.
+
+**Refreshing:** as above, a red run is the acknowledgement gate. For DOF,
+re-derive the widths and number columns from the new `DOF.CSV`. For CIFP, a
+field that moved means `packtools/arinc424.py` moved too: change the parser
+first, then the snapshot, and the offset test keeps them in step.

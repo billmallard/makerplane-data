@@ -98,6 +98,6 @@ test("serveDeviceConfig: the roles change the ETag, a profile block still rides 
   const roles = await serveDeviceConfig(PANEL, 3, profile, undefined, undefined, { nodeID: 2, AuralEnabled: false });
   assert.notEqual(plain.etag, roles.etag);
   const doc = yaml.load(roles.body);
-  assert.deepEqual(doc.preferences, { units: { Pressure: "hPa" } });
+  assert.deepEqual(doc.preferences, { units: { Pressure: "hPa" }, aircraft: { category: "fixed_wing" } });
   assert.equal(doc.main.nodeID, 2);
 });

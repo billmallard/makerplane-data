@@ -75,8 +75,15 @@ test("ETag: moves with a value, not with a save that changes none", async () => 
   assert.equal(a, c, "a save that changes no delivered value must not re-pull");
 });
 
-test("no values: body and ETag exactly as before ACINI1", async () => {
+test("no values: no aircraft_ini, body and ETag as for a profile with no fixgw block", async () => {
   const s = await serveDeviceConfig(PANEL, 3, prof({}));
-  assert.equal(s.body, PANEL);
-  assert.equal(s.etag, '"v3"');
+  // Since NRSTHELI1 every profile serves preferences.aircraft (fixed_wing when
+  // unset), so the body is the panel plus that block alone, and no fixgw:.
+  assert.ok(s.body.startsWith(PANEL));
+  assert.doesNotMatch(s.body, /^fixgw:/m);
+  assert.deepEqual(yaml.load(s.body).preferences, { aircraft: { category: "fixed_wing" } });
+  const buf = await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode(JSON.stringify({ aircraft: { category: "fixed_wing" } })));
+  const h = Array.from(new Uint8Array(buf).slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+  assert.equal(s.etag, `"v3-p${h}"`, "the hash covers the preferences block alone");
 });

@@ -17,6 +17,10 @@ export type ProfileCheck =
 
 export const SPEED_UNITS = ["kt", "mph", "kph"] as const;
 export const BARO_UNITS = ["inHg", "hPa"] as const;
+// The aircraft category (NRSTHELI1): delivered as preferences.aircraft.category
+// (device_prefs.ts); pyEfis leaves heliports off a fixed-wing aircraft's
+// nearest-airport list. public/aircraft.html writes fixed_wing by default.
+export const AIRCRAFT_CATEGORIES = ["fixed_wing", "rotorcraft"] as const;
 
 // Section 6 ordering. Each chain is checked over every pair of values present,
 // not only neighbours, so a blank in the middle (blank = "leave unset", which
@@ -118,6 +122,9 @@ export function aircraftProfileErrors(profile: object): string[] {
     if (meta.baro_unit !== undefined
         && !(BARO_UNITS as readonly unknown[]).includes(meta.baro_unit))
       errs.push(`meta.baro_unit must be one of ${BARO_UNITS.join(", ")}`);
+    if (meta.category !== undefined
+        && !(AIRCRAFT_CATEGORIES as readonly unknown[]).includes(meta.category))
+      errs.push(`meta.category must be one of ${AIRCRAFT_CATEGORIES.join(", ")}`);
     errs.push(...ownshipErrors(meta));
     // Fuel warnings (an unfed engine, a transfer cycle) are the page's to
     // show; only the errors refuse the save.

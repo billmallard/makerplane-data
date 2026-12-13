@@ -198,6 +198,10 @@ def test_update_refreshes_status_doc(tmp_path):
     cli._write_status_json(doc, out)
     import json
     assert json.loads(out.read_text())["packs"][0]["severity"] in ("none", "white", "amber")
+    # BRF15: the updater names its own build for pyEfis's About screen.
+    from pyefis_data import __version__
+    assert json.loads(out.read_text())["updater"]["version"] == __version__
+    assert "build" in doc["updater"]
 
 
 def test_status_missing_then_current(tmp_path):

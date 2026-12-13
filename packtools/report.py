@@ -146,11 +146,12 @@ _FEDERAL_SQLITE = ("navdata", "navaids", "obstacles", "procedures")
 _OSM = ("water", "highways", "rivers")
 
 # Which schema_guard contract speaks for which pack kind. Obstacles (FAA
-# DOF) has no contract, so its SG checks could never run; OBS-001 is its
-# floor instead.
+# DOF), procedures and CIFP airspace have contracts since BRF66, but they run
+# at build time only: these kinds are not mapped here yet, so their reports
+# carry no SG checks, and OBS-001 stays the obstacles floor.
 _GUARD_BUILDER = {"navdata": "airports", "navaids": "navaids"}
 
-#: OBS-001: row floors for kinds with no schema_guard contract, by the
+#: OBS-001: row floors for kinds whose report runs no SG-004, by the
 #: SG-004 convention (50% of an observed build, rounded down to the
 #: hundred). obstacles: 50% of the 657,181 rows in obstacles-conus 261001
 #: (260806 had 652,407).
@@ -2843,6 +2844,19 @@ def compare(published: dict, here: dict) -> tuple[list[Comparison], list[str]]:
             here_s = f"not-run: {h.get('note', '')}"
         rows.append(Comparison(c["id"], outcome, _fmt(c), here_s))
     return rows, problems
+
+
+def recheck(pack_path: str | Path, published: dict,
+            **kw) -> tuple[list[Comparison], list[str]]:
+    """Re-run the catalogue on ``pack_path`` and :func:`compare` it with the
+    ``published`` record. ``kw`` goes to :func:`build_report` (previous,
+    inputs, pyefis_src, probe, ...)."""
+    # Re-run with --origin only if the record says it was passed, so
+    # PACK-003's "how the label was set" reproduces either way.
+    given = any(c["id"] == "PACK-003" and ORIGIN_PASSED in str(c.get("measured"))
+                for c in published.get("checks") or [])
+    here = build_report(pack_path, origin=published.get("origin") if given else None, **kw)
+    return compare(published, here)
 
 
 def auspex_lines(published: dict) -> list[str]:

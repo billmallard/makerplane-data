@@ -182,6 +182,10 @@ shipped files are never modified, and every write is atomic.
 - **Minimum runway:** the block's `nearest: {min_runway_ft: N}`, from the
   profile's Performance section, is merged into `preferences.yaml.custom` the
   same way; pyEfis dims nearest airports with a shorter longest runway.
+- **Aircraft category:** the block's `aircraft: {category: fixed_wing}` (or
+  `rotorcraft`), from the profile's Configuration card, is merged the same
+  way; a fixed-wing aircraft's nearest-airport list leaves heliports off.
+  A profile that never chose one is sent as fixed-wing.
 - **Ownship address:** the `fixgw:` block's address is written as one
   top-level `ownship_address:` line in fix-gateway's
   `~/makerplane/fixgw/config/preferences.yaml.custom` (or `$FIXGW_CONFIG_DIR`).

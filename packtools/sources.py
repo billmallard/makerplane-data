@@ -9,6 +9,8 @@ All URLs verified live 2026-06-14:
   * NASR APT CSV   nfdc.faa.gov/webContent/28DaySub/extra/<DD_Mon_YYYY>_APT_CSV.zip
   * CIFP           aeronav.faa.gov/Upload_313-d/cifp/CIFP_<YYMMDD>.zip
   * DOF (daily)    aeronav.faa.gov/Obst_Data/DAILY_DOF_CSV.ZIP
+  * VFR charts     aeronav.faa.gov/visual/<MM-DD-YYYY>/All_Files/{Sectional,Terminal}.zip
+                   (verified live 2026-12-12 for 10-29-2026 and 12-24-2026)
 
 Date formatting is locale-independent on purpose (we format month names
 ourselves) so a CI runner in any locale builds the same URL.
@@ -19,6 +21,7 @@ from __future__ import annotations
 import datetime as _dt
 from dataclasses import dataclass
 from typing import Callable
+from urllib.parse import quote
 
 from .cycles import Cycle
 
@@ -62,6 +65,24 @@ def dof_url(c: Cycle) -> str:
     return "https://aeronav.faa.gov/Obst_Data/DAILY_DOF_CSV.ZIP"
 
 
+def vfr_chart_urls(c: Cycle) -> tuple[str, str]:
+    """The whole-edition Sectional and TAC zips for one VFR edition.
+
+    The builder does not fetch these: ``make_charts`` pulls the per-chart
+    zips (:func:`vfr_chart_zip_url`) that the crop table names, so a region
+    build fetches only its own charts rather than ~4 GB."""
+    base = f"https://aeronav.faa.gov/visual/{c.effective:%m-%d-%Y}/All_Files/"
+    return (f"{base}Sectional.zip", f"{base}Terminal.zip")
+
+
+def vfr_chart_zip_url(c: Cycle, product: str, zip_stem: str) -> str:
+    """One chart's zip in one VFR edition. ``product`` is ``"sectional"`` or
+    ``"tac"``; ``zip_stem`` is the crop table's ``zip`` (``Denver_TAC``)."""
+    folder = {"sectional": "sectional-files", "tac": "tac-files"}[product]
+    return (f"https://aeronav.faa.gov/visual/{c.effective:%m-%d-%Y}/{folder}/"
+            f"{quote(zip_stem)}.zip")
+
+
 @dataclass(frozen=True)
 class Source:
     """A cyclical dataset: how to name its pack, fetch it, and build it.
@@ -71,7 +92,7 @@ class Source:
     input directory before the builder runs."""
     pack_id: str
     kind: str                       # packmeta kind
-    cadence: str                    # 'airac' | 'dof' | 'static' ('static':
+    cadence: str                    # 'airac' | 'dof' | 'vfr' | 'static' ('static':
                                      # non-cyclical, re-issued by edition tag
                                      # like terrain/water -- never fed to
                                      # cycles.current_and_next(), see
@@ -176,6 +197,32 @@ SOURCES: dict[str, Source] = {
 
 def cyclical_sources(include_deferred: bool = False) -> list[Source]:
     return [s for s in SOURCES.values() if s.implemented or include_deferred]
+
+
+# --- held sources whose kind is not recorded yet (SECT2) --------------------
+#
+# Kept out of SOURCES on purpose: every SOURCES kind must be a recorded kind
+# (packmeta.KIND_RECORDS, tests/test_kinds.py), and recording a new kind is
+# Bill's call. A source registered ahead of that decision waits here, where
+# neither cyclical_sources() nor any kind-keyed table can see it. When its
+# kind is recorded, the entry moves into SOURCES (test_kinds fails until it
+# does).
+#
+# FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md). No
+# builder yet (SECT4); "charts" and its first publish are SECT6, and the kind
+# merges to dev before any publish. Cadence "vfr", not "dof": same 56 days,
+# opposite phase (cycles.vfr_cycle). The builder will emit one pack per
+# region (charts-<region>); this key names the source, not a manifest pack id.
+HELD_SOURCES: dict[str, Source] = {
+    "charts-vfr": Source(
+        pack_id="charts-vfr", kind="charts", cadence="vfr",
+        url_for=vfr_chart_urls, builder="vfr-charts",
+        attribution="FAA VFR Raster Charts (Sectional, TAC), AeroNav Products",
+        license=_FAA_PUBLIC_DOMAIN,
+        regions=("us-west", "us-central", "us-east", "us-south", "alaska"),
+        implemented=False,
+    ),
+}
 
 
 # --- openAIP airspace (AER-547) -------------------------------------------

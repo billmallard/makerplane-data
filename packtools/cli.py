@@ -889,13 +889,7 @@ def cmd_report(args) -> int:
     if args.check:
         published = (_load_against(args.against) if args.against
                      else _published_report_for(pack, args))
-        # Re-run with --origin only if the record says it was passed, so
-        # PACK-003's "how the label was set" reproduces either way.
-        given = any(c["id"] == "PACK-003" and report.ORIGIN_PASSED in str(c.get("measured"))
-                    for c in published.get("checks") or [])
-        here = report.build_report(pack, origin=published.get("origin") if given else None,
-                                   **common)
-        rows, problems = report.compare(published, here)
+        rows, problems = report.recheck(pack, published, **common)
         for r in rows:
             print(f"{r.id:<14} {r.outcome:<22} published {r.published}")
             if r.outcome in ("MISMATCH", "not reproducible here"):
@@ -954,6 +948,36 @@ def cmd_report(args) -> int:
     return 1 if (blockers or errs) else 0
 
 
+def cmd_report_audit(args) -> int:
+    """Re-check every live pack this runner can hold against its published
+    record (BRF74), each with the checks of the commit that wrote it unless
+    --current-checks; exit 1 on any mismatch or audit error."""
+    from . import audit
+    from .fetch import http_get
+    log = lambda msg: print(msg, flush=True)
+    pinned = None if args.current_checks else audit.Pinned(args.repo)
+    try:
+        a = audit.run(http_get(args.manifest_url),
+                      http_get(args.manifest_url + ".minisig").decode("ascii"),
+                      Path(args.pub).read_text(encoding="ascii"), args.cache,
+                      max_bytes=args.max_bytes,
+                      only=args.only.split(",") if args.only else None,
+                      keep=args.keep, pinned=pinned, log=log, pyefis_src=args.pyefis_src,
+                      probe=not args.no_device)
+    finally:
+        if pinned is not None:
+            pinned.close()
+    for e, why in a.skipped:
+        print(f"skipped {e.id} {e.cycle}: {why}")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for line in audit.annotations(a):
+            print(line)
+    audit.write_summary(a, args.summary)
+    print(f"{len(a.covered)} covered, {len(a.failed)} did not reproduce, "
+          f"{len(a.skipped)} skipped")
+    return 1 if a.failed else 0
+
+
 def cmd_diffmap(args) -> int:
     """Write the per-state diff maps (OSM-002/OSM-006) for two records as
     one standalone HTML page: the same figures the report site renders."""
@@ -988,6 +1012,49 @@ def cmd_wmask_diff(args) -> int:
     d = wmask_diff.diff(args.staged, args.against, borders=args.border, jobs=args.jobs)
     print(wmask_diff.render(d, args.max_lost))
     return 1 if d.failures(args.max_lost) else 0
+
+
+def cmd_vfr_crops(args) -> int:
+    """Check an unpacked FAA VFR edition against the crop table (SECT3)."""
+    from . import vfr_crops
+    table = vfr_crops.load(args.table) if args.table else vfr_crops.load()
+    rasters = vfr_crops.scan_edition(args.edition)
+    problems = vfr_crops.check_edition(table, rasters)
+    print(vfr_crops.render(problems, table, len(rasters)))
+    return 1 if problems else 0
+
+
+def cmd_make_charts(args) -> int:
+    """Build per-region VFR chart packs (SECT4). Never publishes: a test
+    build is signed with a throwaway key and uploaded under the test prefix."""
+    from . import make_charts
+
+    if args.upload_test and not args.sign_test:
+        raise SystemExit("--upload-test needs --sign-test")
+    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    cur, nxt = cycles.current_and_next("vfr", today=date)
+    cycle = nxt if args.edition == "next" else cur
+    try:
+        result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
+                                 only_regions=args.region or None, only_charts=args.charts or None,
+                                 jobs=args.jobs, keep_downloads=args.keep_downloads)
+    except make_charts.ChartsBuildError as e:
+        if args.report:
+            Path(args.report).write_text(json.dumps({"problems": e.problems}, indent=1) + "\n")
+        print("make-charts: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
+        return 1
+    if args.report:
+        Path(args.report).write_text(json.dumps(result.report, indent=1) + "\n")
+    print(f"built {len(result.packs)} chart pack(s) under {args.out}/packs (not published)")
+    if args.sign_test:
+        files = make_charts.sign_test_catalog(result.packs, cycle, Path(args.out) / "test-catalog")
+        print(f"signed a test catalog with a throwaway key: {files[0]}")
+        if args.upload_test:
+            from .upload import R2Store
+            tag = f"{cycle.cycle}-partial" if args.charts else cycle.cycle
+            label = "+".join(sorted(p.region for p in result.packs)) or "none"
+            make_charts.upload_test(R2Store.from_env(args.bucket), result.packs, files, tag, label)
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1322,6 +1389,29 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--pub", default="keys/minisign.pub")
     rep.set_defaults(func=cmd_report)
 
+    ra = sub.add_parser("report-audit", help="re-run report --check on every live pack "
+                        "a hosted runner can hold; fail on any mismatch (BRF74)")
+    ra.add_argument("--cache", default="work/audit", help="download dir (packs are deleted "
+                    "after each check unless --keep)")
+    ra.add_argument("--keep", action="store_true", help="keep the downloaded packs")
+    ra.add_argument("--only", help="comma list of pack ids")
+    ra.add_argument("--max-bytes", dest="max_bytes", type=int, default=1_000_000_000,
+                    help="skip packs larger than this (default 1 GB)")
+    ra.add_argument("--summary", help="append the markdown summary here "
+                    "(default: $GITHUB_STEP_SUMMARY when set)")
+    ra.add_argument("--pyefis-src", dest="pyefis_src",
+                    help="pyEfis checkout's src/ for device acceptance "
+                         "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
+    ra.add_argument("--no-device", action="store_true", help="skip device acceptance")
+    ra.add_argument("--current-checks", dest="current_checks", action="store_true",
+                    help="re-run every record with this checkout's checks, not those of the "
+                         "commit that wrote it: would today's gate still accept the pack")
+    ra.add_argument("--repo", default=".", help="git checkout holding the record commits "
+                    "(needs full history; default: .)")
+    ra.add_argument("--manifest-url", default=_DEFAULT_URL_BASE.rsplit("/", 1)[0] + "/manifest.json")
+    ra.add_argument("--pub", default="keys/minisign.pub")
+    ra.set_defaults(func=cmd_report_audit)
+
     dm = sub.add_parser("diffmap", help="per-state diff maps (OSM-002/OSM-006) for two "
                         "records of an OSM pack, as one HTML page")
     dm.add_argument("report", help="this edition's report.json (path or URL)")
@@ -1339,6 +1429,35 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--max-lost", type=int, help="fail if more water posts are lost")
     wd.add_argument("-j", "--jobs", type=int, default=16, help="parallel member reads")
     wd.set_defaults(func=cmd_wmask_diff)
+
+    mc = sub.add_parser("make-charts", help="build per-region FAA VFR chart packs "
+                        "(Sectional + TAC; SECT4; needs the [charts] extra). Never publishes")
+    mc.add_argument("--edition", choices=("current", "next"), default="next",
+                    help="which VFR edition, relative to --date (default: next, the one "
+                         "the FAA posts about 20 days ahead)")
+    mc.add_argument("--date", help="treat this ISO date as today")
+    mc.add_argument("--region", action="append",
+                    help="region key, repeatable (default: the five US regions)")
+    mc.add_argument("--charts", nargs="*",
+                    help="only these sheets (name or file): a smoke build, tagged <cycle>-partial")
+    mc.add_argument("--work", default="work/charts", help="download and scratch dir")
+    mc.add_argument("--out", default="work", help="packs go to OUT/packs")
+    mc.add_argument("-j", "--jobs", type=int, default=0, help="worker processes (0: one per core)")
+    mc.add_argument("--keep-downloads", action="store_true",
+                    help="keep each chart's zip and GeoTIFF after it is tiled")
+    mc.add_argument("--report", help="write the build report (JSON) here")
+    mc.add_argument("--sign-test", action="store_true",
+                    help="sign a test catalog of the packs with a throwaway key")
+    mc.add_argument("--upload-test", action="store_true",
+                    help="upload packs + test catalog under R2 test-fixtures/charts/ (R2_* env)")
+    mc.add_argument("--bucket", default="makerplane-data")
+    mc.set_defaults(func=cmd_make_charts)
+
+    vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
+                        "against the crop table (SECT3; needs rasterio)")
+    vc.add_argument("edition", help="directory holding the edition's unzipped GeoTIFFs")
+    vc.add_argument("--table", help="crop table (default: packtools/data/vfr_crops.yaml)")
+    vc.set_defaults(func=cmd_vfr_crops)
 
     return ap
 

@@ -12,8 +12,9 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractConst, extractFunction } from "./support/extract.mjs";
-import { performanceErrors as serverPerformanceErrors, PERF_FIELDS, checkAircraftProfilePut }
+import { performanceErrors as serverPerformanceErrors, PERF_FIELDS }
   from "../src/aircraft_profile.ts";
+import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 import { devicePreferences, deviceFixgw } from "../src/device_prefs.ts";
 import { buildAircraftIni } from "../public/aircraft_ini.js";
 
