@@ -487,6 +487,70 @@ def test_rejects_non_native_config(tmp_path):
         config_pull.install_config(yaml.safe_dump({"design": {"instruments": []}}), cd=cd)
 
 
+# --- SERVCODE1: a served config cannot carry code ----------------------------
+
+def _install_then_refuse(tmp_path, bad):
+    """Install a good panel, then a bad one: the bad one must raise and leave
+    every file the good one wrote byte-for-byte as it was."""
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(yaml.safe_dump(_doc("PANEL")), cd=cd)
+    before = {p: p.read_bytes() for p in cd.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="refused"):
+        config_pull.install_config(yaml.safe_dump(bad), cd=cd)
+    after = {p: p.read_bytes() for p in cd.rglob("*") if p.is_file()}
+    assert after == before
+    assert _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["title"] == "PANEL"
+
+
+def test_a_screen_naming_a_foreign_module_is_refused(tmp_path):
+    bad = _doc("PANEL", "SECOND")
+    bad["screens"]["SECOND"]["module"] = "antigravity"
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_null_module_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["screens"]["PANEL"]["module"] = None
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_screen_naming_no_module_imports_nothing_and_is_installed(tmp_path):
+    cd = _config_dir(tmp_path)
+    doc = _doc("PANEL")
+    del doc["screens"]["PANEL"]["module"]
+    assert config_pull.install_config(yaml.safe_dump(doc), cd=cd)["screens"] == 1
+
+
+def test_a_button_with_the_evaluate_action_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["screens"]["PANEL"]["instruments"].append(
+        {"type": "button", "row": 0, "column": 0, "options": {"config": {
+            "conditions": [{"when": True, "actions": [
+                {"Evaluate": "__import__('os').system('true')"}]}]}}})
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_binding_with_the_evaluate_action_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["main"]["keybindings"] = [{"key": "X", "action": " EVALUATE ",
+                                   "args": "print(1)"}]
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_evaluate_as_part_of_a_longer_string_is_installed(tmp_path):
+    cd = _config_dir(tmp_path)
+    doc = _doc("PANEL")
+    doc["screens"]["PANEL"]["title"] = "evaluate fuel"
+    config_pull.install_config(yaml.safe_dump(doc), cd=cd)
+    assert _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["title"] == "evaluate fuel"
+
+
+def test_a_yaml_alias_cycle_is_walked_without_recursing_forever(tmp_path):
+    text = yaml.safe_dump(_doc("PANEL")) + "loop: &a [*a]\n"
+    cd = _config_dir(tmp_path)
+    assert config_pull.install_config(text, cd=cd)["screens"] == 1
+
+
 # --- config-pull --wait-online network-race handling -------------------------
 
 def _cp_args(wait_online=0):

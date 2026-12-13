@@ -2119,6 +2119,51 @@ def _clear_managed_includes(inc: dict, boot: str) -> None:
         del inc[k]
 
 
+_SCREEN_MODULE = "pyefis.screens.screenbuilder"
+# pyEfis's HMI action that runs eval() on its argument. Its action names are
+# matched lowercased (hmi/actionclass.py), and a config names one as a dict
+# key (a button's ``actions: [{evaluate: ...}]``) or a string (a binding's
+# ``action: evaluate``, a menu button's action).
+_EVAL_ACTION = "evaluate"
+
+
+def _finds_evaluate(node, seen: set | None = None) -> bool:
+    """True if ``evaluate`` appears anywhere in ``node`` as a mapping key or a
+    string, ignoring case and surrounding space. ``seen`` stops a YAML alias
+    cycle."""
+    seen = set() if seen is None else seen
+    if isinstance(node, str):
+        return node.strip().lower() == _EVAL_ACTION
+    if not isinstance(node, (dict, list)) or id(node) in seen:
+        return False
+    seen.add(id(node))
+    if isinstance(node, dict):
+        return any(_finds_evaluate(k, seen) or _finds_evaluate(v, seen)
+                   for k, v in node.items())
+    return any(_finds_evaluate(v, seen) for v in node)
+
+
+def _code_in_config(doc: dict) -> str | None:
+    """Why a served config is refused for carrying code, or None (SERVCODE1).
+
+    A screen's ``module`` is imported by name in the display process, and
+    the ``evaluate`` action is eval() there; the pull is not signed, so a
+    panel written in the account could run code on the display. The editor
+    only ever writes the screenbuilder module and never ``evaluate``. A
+    screen with no ``module`` imports nothing (pyEfis fails on the missing
+    key, and the pull rolls back), so it is left to that path."""
+    for name, screen in doc["screens"].items():
+        if not isinstance(screen, dict) or "module" not in screen:
+            continue
+        module = screen["module"]
+        if module != _SCREEN_MODULE:
+            return (f"screen {name!r} names module {module!r}; only "
+                    f"{_SCREEN_MODULE} is installed")
+    if _finds_evaluate(doc):
+        return "config uses the 'evaluate' action, which runs Python on the display"
+    return None
+
+
 def install_config(yaml_text: str, cd: Path | None = None,
                    fcd: Path | None = None, scope: str | None = None,
                    maintenance: bool = False) -> dict:
@@ -2131,7 +2176,9 @@ def install_config(yaml_text: str, cd: Path | None = None,
     ``aircraft_ini`` from _apply_aircraft_ini and ``variables`` from
     hand_back_variables). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
-    caller can tell the user to re-save.
+    caller can tell the user to re-save, or if it carries code (a foreign
+    screen module or the ``evaluate`` action, _code_in_config); either way
+    nothing on the device has been changed.
     """
     import yaml
     cd = cd or config_dir()
@@ -2140,6 +2187,9 @@ def install_config(yaml_text: str, cd: Path | None = None,
     if not isinstance(doc, dict) or not isinstance(doc.get("screens"), dict) or not doc["screens"]:
         raise ValueError("config is not native pyEfis form (no 'screens:' block) -- "
                          "re-save the panel in the editor")
+    refused = _code_in_config(doc)
+    if refused:                         # before the snapshot: nothing is touched
+        raise ValueError(f"refused: {refused}")
     screens = doc["screens"]
     prefs = doc.get("preferences")
     default_name = (doc.get("main") or {}).get("defaultScreen")
