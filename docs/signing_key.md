@@ -88,10 +88,15 @@ it, and `pyefis-data status` shows a `CATALOG UNVERIFIED` row; `verify` exits
 non-zero (`tests/test_packsig1.py`).
 
 The catalog writers (publish, retract, backfill, the cyclical run, the
-advisories feed) read the live catalog against the same set, plus the signing
-secret's own key, before they edit it. So the first write signed with next
-accepts the catalog current signed, and a catalog signed by any other key is
-still refused.
+advisories feed) read the live catalog against the same set before they edit
+it. So the first write signed with next accepts the catalog current signed, and
+a catalog signed by any other key is still refused. A writer whose signing
+secret is not in the set refuses to start, even on an empty bucket, because
+every device would refuse what it signs: a misconfigured `MINISIGN_SECRET_KEY`
+stops the run instead of publishing an unusable catalog
+(`tests/test_sigkey1.py`). This is why next ships in a device release before
+anything signs with it. Only the tests can override the check, to sign with
+throwaway keys.
 
 | Slot | Key id | Public key file | State |
 |---|---|---|---|
