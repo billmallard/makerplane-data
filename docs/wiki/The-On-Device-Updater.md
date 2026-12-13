@@ -105,7 +105,7 @@ setting explained is at
 |---|---|---|
 | `base_url` | `https://navdata.aerocommons.org` | Where the catalog and packs come from |
 | `root` | `~/makerplane-data` | The data root, where packs are installed |
-| `track_kinds` | `[navdata, navaids, obstacles, cifp, procedures, gnss]` | Kinds tracked automatically, every pack of the kind |
+| `track_kinds` | `[navdata, navaids, obstacles, cifp, procedures, gnss, airspace, magmodel]` | Kinds tracked automatically, every pack of the kind |
 | `regions` | `[]` | Regions to track for the large kinds: terrain, water, roads, plates |
 | `packs` | `[]` | Extra pack ids to track, such as `airports-canada` |
 | `stage_next` | `true` | Download the next cycle before it takes effect |
@@ -117,8 +117,8 @@ setting explained is at
 
 A pack is tracked when its id is in `packs`, or its kind is in `track_kinds`,
 or it is a large kind whose regions overlap `regions`. When any terrain region
-is tracked, the coarse `terrain-mosaic` pack is tracked too. `cifp` and `gnss`
-are in the default list but are not published, so they install nothing.
+is tracked, the coarse `terrain-mosaic` pack is tracked too. `cifp`, `gnss` and
+`magmodel` are in the default list but are not published, so they install nothing.
 
 `update --only` replaces the selection: it writes `packs:` with exactly the
 ids given and empties `track_kinds` and `regions`. This is what the on-screen

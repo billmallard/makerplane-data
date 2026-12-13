@@ -12,7 +12,7 @@ def test_defaults_when_no_file(tmp_path):
     # Selection is kind-driven now: core navdata tracked, no explicit packs,
     # no bulk regions opted in.
     assert set(cfg.track_kinds) == {"navdata", "navaids", "obstacles", "cifp", "procedures", "gnss",
-                                   "airspace"}
+                                   "airspace", "magmodel"}
     assert cfg.packs == ()
     assert cfg.regions == ()
     assert cfg.manifest_url.endswith("/manifest.json")

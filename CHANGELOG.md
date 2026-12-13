@@ -7,6 +7,16 @@ and the `configurator`. Semver on the Python package; process in
 ## Unreleased
 
 ### Packs (packtools)
+- **A `magmodel` pack kind (MAGVAR2a, AER-7892).** `packtool make-magmodel`
+  turns NCEI's WMM coefficient zip into an `mp-magmodel/1` JSON document: the
+  `.COF` verbatim, its sha256, the model's name, epoch and validity, and every
+  NCEI test value as a check. It refuses a zip whose `.COF` header, file names
+  and epoch disagree, or whose model misses any test value by more than 0.006
+  deg. `build-pack --kind magmodel` takes the cycle (the model's name) and the
+  currency window (epoch to `valid_until`) from the document, and refuses
+  `--upload`. The device tracks the kind by default and installs it at
+  `<root>/magmodel/current/magmodel.json`, where fix-gateway reads it. Built,
+  not published ([docs/magmodel.md](docs/magmodel.md)).
 - **One record per pack kind (KIND1, BRF62, AER-7866).** `packmeta.KIND_RECORDS`
   holds each kind's container, labels, builder, default origin, gate status,
   cadence and device install route; the report catalogue, schema site,

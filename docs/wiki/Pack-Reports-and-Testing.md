@@ -76,7 +76,7 @@ that state.
 | Airspace | `airspace` | `ASP-001` every geometry is a closed, simple polygon; `ASP-002` no sector's floor above its ceiling; `ASP-003` one row per controlled and restrictive sector in the CIFP file the pack was built from; `ASP-004` every stored ring lies within tolerance of the vertices the CIFP publishes, Class B/C/D vertices sit inside the US envelope, and each Class B/C/D airspace contains its airport's reference point from the NASR airports pack (`--airports`) |
 | Cross-source | several | `GLD-001` golden facts; `XS-001` airport elevations and `XS-002` obstacle bases against terrain (shown for review, never blocking) |
 
-Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `gnss`) can be
+Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `gnss`, `magmodel`) can be
 given a record, but it never clears the gate.
 
 pyEfis has no airspace reader yet, so on an `airspace` pack `ACC-001` is

@@ -103,12 +103,14 @@ def cmd_build_pack(args) -> int:
     if not src.exists():
         raise SystemExit(f"source not found: {src}")
 
-    if args.kind == "gnss" and args.upload:
+    if args.kind in ("gnss", "magmodel") and args.upload:
         # The publish gate's checks are sqlite/zip ones, and its previous-
-        # edition reader takes any JSON file for a test record: a gnss pack
-        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755).
-        raise SystemExit("build-pack --upload: the publish gate has no gnss checks yet; "
-                         "a gnss pack can be built and signed locally, not published")
+        # edition reader takes any JSON file for a test record: a json pack
+        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755;
+        # MAGVAR2a, AER-7892).
+        raise SystemExit(f"build-pack --upload: the publish gate has no {args.kind} checks "
+                         f"yet; a {args.kind} pack can be built and signed locally, not "
+                         "published")
 
     # Resolve the cycle + currency window. An explicit --cycle is enough
     # (non-cyclical kinds like water/terrain/highways have no effective/expires);
@@ -124,6 +126,14 @@ def cmd_build_pack(args) -> int:
         cycle = date.strftime("%y%m%d")
         effective = date.isoformat()
         expires = (date + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat()
+    elif args.kind == "magmodel":
+        # Current for the model's whole life: the cycle is the model's name,
+        # effective at its epoch, expiring at valid_until (docs/magmodel.md).
+        from . import magmodel
+        try:
+            cycle, effective, expires = magmodel.currency(json.loads(src.read_text("utf-8")))
+        except (ValueError, KeyError, TypeError) as e:
+            raise SystemExit(f"build-pack: {src} is not an mp-magmodel/1 document: {e!r}")
     else:
         cadence = packmeta.kind_record(args.kind).cadence
         if cadence is None:
@@ -138,6 +148,11 @@ def cmd_build_pack(args) -> int:
         args.attribution = args.attribution or gnss.ATTRIBUTION
         args.license = args.license or gnss.LICENSE
         args.license_url = args.license_url or gnss.LICENSE_URL
+    elif args.kind == "magmodel":
+        from . import magmodel
+        args.attribution = args.attribution or magmodel.ATTRIBUTION
+        args.license = args.license or magmodel.LICENSE
+        args.license_url = args.license_url or magmodel.LICENSE_URL
 
     # The pyEfis commit the source was built from goes into pack_meta as well
     # as the test record (CERT5a): the pack names its builder on its own.
@@ -572,6 +587,37 @@ def cmd_make_gnss(args) -> int:
     return 0
 
 
+def cmd_make_magmodel(args) -> int:
+    """Read NCEI's WMM coefficient zip (a local copy, or fetched) and write the
+    magmodel payload. ``build-pack <out> --kind magmodel`` then packs and
+    signs it."""
+    from . import magmodel
+    url = args.url or magmodel.COF_ZIP_URL
+    if args.zip:
+        data = Path(args.zip).read_bytes()
+        retrieved = args.retrieved
+        if not retrieved:
+            raise SystemExit("make-magmodel --zip: pass --retrieved, the time the zip was "
+                             "downloaded from --url")
+    else:
+        import urllib.request
+        req = urllib.request.Request(url, headers={"User-Agent": magmodel.USER_AGENT})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+        retrieved = args.retrieved or _dt.datetime.now(_dt.timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+    try:
+        doc = magmodel.build(data, url=url, retrieved=retrieved)
+    except magmodel.MagmodelError as e:
+        print(f"make-magmodel: refused: {e}", file=sys.stderr)
+        return 2
+    out = magmodel.write(doc, args.out)
+    cycle, effective, expires = magmodel.currency(doc)
+    print(f"wrote {out}: {doc['version']} (epoch {doc['epoch']}, valid {effective} to "
+          f"{expires}), {len(doc['checks'])} NCEI test values reproduced")
+    return 0
+
+
 def cmd_make_terrain(args) -> int:
     from . import make_terrain
     compress = not args.no_compress
@@ -968,6 +1014,49 @@ def cmd_wmask_diff(args) -> int:
     return 1 if d.failures(args.max_lost) else 0
 
 
+def cmd_vfr_crops(args) -> int:
+    """Check an unpacked FAA VFR edition against the crop table (SECT3)."""
+    from . import vfr_crops
+    table = vfr_crops.load(args.table) if args.table else vfr_crops.load()
+    rasters = vfr_crops.scan_edition(args.edition)
+    problems = vfr_crops.check_edition(table, rasters)
+    print(vfr_crops.render(problems, table, len(rasters)))
+    return 1 if problems else 0
+
+
+def cmd_make_charts(args) -> int:
+    """Build per-region VFR chart packs (SECT4). Never publishes: a test
+    build is signed with a throwaway key and uploaded under the test prefix."""
+    from . import make_charts
+
+    if args.upload_test and not args.sign_test:
+        raise SystemExit("--upload-test needs --sign-test")
+    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    cur, nxt = cycles.current_and_next("vfr", today=date)
+    cycle = nxt if args.edition == "next" else cur
+    try:
+        result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
+                                 only_regions=args.region or None, only_charts=args.charts or None,
+                                 jobs=args.jobs, keep_downloads=args.keep_downloads)
+    except make_charts.ChartsBuildError as e:
+        if args.report:
+            Path(args.report).write_text(json.dumps({"problems": e.problems}, indent=1) + "\n")
+        print("make-charts: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
+        return 1
+    if args.report:
+        Path(args.report).write_text(json.dumps(result.report, indent=1) + "\n")
+    print(f"built {len(result.packs)} chart pack(s) under {args.out}/packs (not published)")
+    if args.sign_test:
+        files = make_charts.sign_test_catalog(result.packs, cycle, Path(args.out) / "test-catalog")
+        print(f"signed a test catalog with a throwaway key: {files[0]}")
+        if args.upload_test:
+            from .upload import R2Store
+            tag = f"{cycle.cycle}-partial" if args.charts else cycle.cycle
+            label = "+".join(sorted(p.region for p in result.packs)) or "none"
+            make_charts.upload_test(R2Store.from_env(args.bucket), result.packs, files, tag, label)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="packtool")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1168,6 +1257,15 @@ def build_parser() -> argparse.ArgumentParser:
                     "(a fixture build passes the recording time; default: --now)")
     gn.set_defaults(func=cmd_make_gnss)
 
+    mg = sub.add_parser("make-magmodel", help="turn NCEI's WMM coefficient zip into the "
+                        "magmodel payload (pack it with build-pack --kind magmodel)")
+    mg.add_argument("--out", default="work/magmodel/magmodel.json")
+    mg.add_argument("--zip", help="a downloaded copy of the zip, instead of fetching --url")
+    mg.add_argument("--url", default=None, help="the zip's NCEI URL (default: WMM2025's)")
+    mg.add_argument("--retrieved", help="ISO-8601 UTC time the zip was downloaded "
+                    "(required with --zip; default: now)")
+    mg.set_defaults(func=cmd_make_magmodel)
+
     t = sub.add_parser("make-terrain", help="build terrain packs from an HGT tile tree")
     t.add_argument("source", help="root of the HGT tile tree (e.g. .../glo30hgt)")
     t.add_argument("--edition", required=True, help="edition tag, e.g. 2024ed")
@@ -1331,6 +1429,35 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--max-lost", type=int, help="fail if more water posts are lost")
     wd.add_argument("-j", "--jobs", type=int, default=16, help="parallel member reads")
     wd.set_defaults(func=cmd_wmask_diff)
+
+    mc = sub.add_parser("make-charts", help="build per-region FAA VFR chart packs "
+                        "(Sectional + TAC; SECT4; needs the [charts] extra). Never publishes")
+    mc.add_argument("--edition", choices=("current", "next"), default="next",
+                    help="which VFR edition, relative to --date (default: next, the one "
+                         "the FAA posts about 20 days ahead)")
+    mc.add_argument("--date", help="treat this ISO date as today")
+    mc.add_argument("--region", action="append",
+                    help="region key, repeatable (default: the five US regions)")
+    mc.add_argument("--charts", nargs="*",
+                    help="only these sheets (name or file): a smoke build, tagged <cycle>-partial")
+    mc.add_argument("--work", default="work/charts", help="download and scratch dir")
+    mc.add_argument("--out", default="work", help="packs go to OUT/packs")
+    mc.add_argument("-j", "--jobs", type=int, default=0, help="worker processes (0: one per core)")
+    mc.add_argument("--keep-downloads", action="store_true",
+                    help="keep each chart's zip and GeoTIFF after it is tiled")
+    mc.add_argument("--report", help="write the build report (JSON) here")
+    mc.add_argument("--sign-test", action="store_true",
+                    help="sign a test catalog of the packs with a throwaway key")
+    mc.add_argument("--upload-test", action="store_true",
+                    help="upload packs + test catalog under R2 test-fixtures/charts/ (R2_* env)")
+    mc.add_argument("--bucket", default="makerplane-data")
+    mc.set_defaults(func=cmd_make_charts)
+
+    vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
+                        "against the crop table (SECT3; needs rasterio)")
+    vc.add_argument("edition", help="directory holding the edition's unzipped GeoTIFFs")
+    vc.add_argument("--table", help="crop table (default: packtools/data/vfr_crops.yaml)")
+    vc.set_defaults(func=cmd_vfr_crops)
 
     return ap
 

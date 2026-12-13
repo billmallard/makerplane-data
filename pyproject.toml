@@ -39,6 +39,15 @@ tools = [
 plates = [
     "pypdf>=4.0",
 ]
+# VFR chart builder (SECT4, packtools/make_charts.py): rasterio reads the FAA
+# GeoTIFFs (and checks our Lambert against PROJ), Pillow encodes the PNG
+# tiles. Build host only; nothing GDAL-shaped reaches the device. Approved
+# by Bill 2026-12-10 (AER-7684); licences in docs/vfr_sectional_spike.md §6.
+charts = [
+    "rasterio>=1.4",
+    "numpy>=1.24",
+    "Pillow>=10.0",
+]
 dev = [
     "pytest>=7.0",
     # tests/test_impact.py writes and reads the synthetic roads fixture (TV9).

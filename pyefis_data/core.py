@@ -54,8 +54,8 @@ PACK_UNVERIFIED = "PACK UNVERIFIED"  # a downloaded pack failed its sha256; not 
 # (packtools.packmeta.KIND_RECORDS, KIND1). A kind with no install route
 # there is listed and never installed, and the publish gate refuses it.
 
-# kind -> (subdirectory under root, canonical filename pyEfis opens). gnss is
-# not sqlite, but installs the same way: one verified file, then the current
+# kind -> (subdirectory under root, canonical filename pyEfis opens). gnss and
+# magmodel are not sqlite, but installs the same way: one verified file, then the current
 # symlink flips.
 SQLITE_KINDS: dict[str, tuple[str, str]] = {
     k: r.install for k, r in KIND_RECORDS.items() if r.install is not None}
