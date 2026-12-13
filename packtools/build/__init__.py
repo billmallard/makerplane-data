@@ -99,13 +99,6 @@ def build_navaids(input_dir: Path, out_path: Path) -> Path:
     return out_path
 
 
-def _build_cifp(input_dir: Path, out_path: Path) -> Path:
-    raise BuildError(
-        "CIFP pack building is deferred: its indexer is GPL (pyAvTools). "
-        "Build CIFP via faa-cifp-data's tooling, or reimplement the index. "
-        "See packtools/sources.py.")
-
-
 def build_highways(input_dir: Path, out_path: Path, *, overwrite: bool = True) -> Path:
     """input_dir holds one subdirectory per state, each with its extracted
     ``gis_osm_roads_free_1.shp`` (packtools.make_roads lays it out this way) --
@@ -148,7 +141,6 @@ BUILDERS: dict[str, Builder] = {
     "airports": build_airports,
     "obstacles": build_obstacles,
     "navaids": build_navaids,
-    "cifp": _build_cifp,
     "airspace": build_airspace,
     "airspace-cifp": build_airspace_cifp,
     "procedures": build_procedures,
