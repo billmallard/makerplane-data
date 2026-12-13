@@ -22,7 +22,7 @@ from packtools.publish import publish
 from packtools.upload import LocalStore
 from tests.gatefake import STANDIN
 from tests.test_gate import GEN, _pack, quiet
-from tests.test_packsig1 import _feed
+from tests.test_packsig1 import NEWER, _device, _feed
 
 
 @pytest.fixture
@@ -85,3 +85,17 @@ def test_the_trusted_secret_still_publishes(tmp_path, trusted):
     signing.verify(store.get_bytes("manifest.json"),
                    store.get_bytes("manifest.json.minisig").decode(), good)
 
+
+def _non_ascii_sig(remote_dir, _sk, _out_sk):
+    sig = remote_dir / "manifest.json.minisig"
+    sig.write_bytes(sig.read_bytes().replace(b"\n", b"\xff\n", 1))
+
+
+def test_a_non_ascii_signature_is_unverified_not_offline(tmp_path):
+    keys = tuple(signing.generate_keypair() for _ in range(3))
+    up, _pub, _dir, cached = _device(tmp_path, keys, _non_ascii_sig)
+    rows = up.status()
+    assert rows[0].pack_id == "catalog"
+    assert rows[0].status == "CATALOG UNVERIFIED"
+    assert up.unverified["cached"] == NEWER["generated"]
+    assert (tmp_path / "pi" / "manifest.json").read_bytes() == cached
