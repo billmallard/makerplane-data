@@ -441,12 +441,16 @@ class Updater:
         return cb
 
     # --- manifest fetch + verify ---
-    def _verify(self, raw: bytes, sig: str) -> str:
+    def _verify(self, raw: bytes, sig: str | bytes) -> str:
         """``signing.verify`` with every failure as ``VerificationError``: it
         raises ``ValueError`` (malformed, untrusted key) or PyNaCl's
         ``BadSignatureError``, and a caller that catches only one of them
-        must never read the other as "offline" (PACKSIG1)."""
+        must never read the other as "offline" (PACKSIG1). A fetched
+        signature is decoded here too: a non-ASCII byte is a bad signature,
+        not a dropped connection (SIGKEY1)."""
         try:
+            if isinstance(sig, bytes):
+                sig = sig.decode("ascii")
             return signing.verify(raw, sig, self.public_key)
         except Exception as e:
             raise VerificationError(f"manifest signature: {str(e) or type(e).__name__}") from e
@@ -482,7 +486,7 @@ class Updater:
         self.unverified = None
         try:
             raw = remote.get_bytes(self.config.manifest_url)
-            sig = remote.get_bytes(self.config.sig_url).decode("ascii")
+            sig = remote.get_bytes(self.config.sig_url)
             try:
                 self._verify(raw, sig)                   # before trust/cache
             except VerificationError as e:
@@ -502,7 +506,7 @@ class Updater:
                 self._record_rollback(m.generated, cached_gen, remote)
             self.config.root.mkdir(parents=True, exist_ok=True)
             cache.write_bytes(raw)
-            cache_sig.write_text(sig, encoding="ascii")
+            cache_sig.write_bytes(sig)                    # verified, so ASCII
             return m
         except (VerificationError, ManifestError):
             raise

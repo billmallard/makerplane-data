@@ -107,7 +107,8 @@ def load_signed(store, secret: signing.SecretKey) -> tuple[Manifest | None, dict
     """The live manifest, verified against the trusted key set
     (:func:`signing.build_trusted_keys`) before anything is decided from it. Returns ``(manifest, raw object)``,
     or ``(None, {"packs": []})`` when nothing has been published yet. A
-    manifest with a missing or bad signature raises :class:`GateError`."""
+    manifest with a missing or bad signature, or a secret whose key is not
+    in the set (SIGKEY1), raises :class:`GateError`."""
     live, obj, _etag = load_signed_etag(store, secret)
     return live, obj
 
@@ -116,6 +117,10 @@ def load_signed_etag(store, secret: signing.SecretKey) -> tuple[Manifest | None,
     """:func:`load_signed` plus the ETag the manifest was read at (``None``
     when there is none yet): the version a write of the edited manifest must
     still find live (``packtools.publish.commit``, MANIFEST1)."""
+    try:
+        trusted = signing.build_trusted_keys(secret)   # before anything is read (SIGKEY1)
+    except ValueError as e:
+        raise GateError(str(e)) from None
     if hasattr(store, "get_bytes_etag"):
         raw, etag = store.get_bytes_etag(MANIFEST_KEY)
     else:  # a read-only store (cli._PublicStore): nothing it reads is written back
@@ -128,7 +133,7 @@ def load_signed_etag(store, secret: signing.SecretKey) -> tuple[Manifest | None,
     try:
         # The trusted set, not the secret's own key: after a cutover to the
         # next key the live catalog is still signed by current (PACKSIG1).
-        signing.verify(raw, sig.decode("ascii"), signing.build_trusted_keys(secret))
+        signing.verify(raw, sig.decode("ascii"), trusted)
     except Exception as e:
         raise GateError(f"{MANIFEST_KEY} does not verify against the trusted keys: {e}") from None
     return Manifest.from_bytes(raw), json.loads(raw), etag
