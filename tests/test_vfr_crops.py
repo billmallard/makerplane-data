@@ -62,6 +62,16 @@ def test_lambert_matches_gdal(file, lat, lon, x, y, col, row):
 
 # --- the table --------------------------------------------------------------
 
+def test_lambert_inverse_round_trips(table):
+    """pixel -> lat/lon -> pixel, on every sheet: the inverse make_charts uses
+    to find a TAC crop's footprint."""
+    for crop in table.crops.values():
+        r = crop.raster
+        for col, row in [(0, 0), (r.width, r.height), (r.width / 3, r.height / 2)]:
+            c, rr = r.latlon_to_pixel(*r.pixel_to_latlon(col, row))
+            assert abs(c - col) < 1e-6 and abs(rr - row) < 1e-6, crop.file
+
+
 def test_table_covers_every_sheet_once(table):
     """52 Sectionals (53 FAA zips less the Western Aleutian pair), the 34 TAC
     sheets, and a reason for every other GeoTIFF the FAA ships."""

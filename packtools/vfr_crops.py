@@ -65,34 +65,62 @@ class Lcc:
     x_0: float = 0.0
     y_0: float = 0.0
 
-    def forward(self, lat: float, lon: float) -> tuple[float, float]:
-        """Project geodetic ``(lat, lon)`` on GRS80 to ``(x, y)`` metres.
-
-        Snyder, *Map Projections: A Working Manual* (USGS PP 1395), eqs.
-        15-1 to 15-10 and 14-15, the ellipsoidal form PROJ also uses.
-        """
+    def constants(self) -> tuple[float, float, float, float]:
+        """``(e, n, a*F, rho0)``: the eccentricity and the cone constants
+        that :meth:`forward` and :meth:`inverse` share (Snyder eqs. 15-1
+        to 15-3, 14-15). ``make_charts`` uses them for its array warp."""
         a, f = _GRS80_A, _GRS80_F
         e = math.sqrt(f * (2 - f))
 
         def m(phi):
             return math.cos(phi) / math.sqrt(1 - (e * math.sin(phi)) ** 2)
 
-        def t(phi):
-            s = e * math.sin(phi)
-            return math.tan(math.pi / 4 - phi / 2) / ((1 - s) / (1 + s)) ** (e / 2)
-
         p0, p1, p2 = (math.radians(v) for v in (self.lat_0, self.lat_1, self.lat_2))
         if abs(p1 - p2) < 1e-12:
             n = math.sin(p1)
         else:
-            n = (math.log(m(p1)) - math.log(m(p2))) / (math.log(t(p1)) - math.log(t(p2)))
-        big_f = m(p1) / (n * t(p1) ** n)
-        rho0 = a * big_f * t(p0) ** n
-        rho = a * big_f * t(math.radians(lat)) ** n
+            n = ((math.log(m(p1)) - math.log(m(p2)))
+                 / (math.log(_t(p1, e)) - math.log(_t(p2, e))))
+        af = a * m(p1) / (n * _t(p1, e) ** n)
+        return e, n, af, af * _t(p0, e) ** n
+
+    def forward(self, lat: float, lon: float) -> tuple[float, float]:
+        """Project geodetic ``(lat, lon)`` on GRS80 to ``(x, y)`` metres.
+
+        Snyder, *Map Projections: A Working Manual* (USGS PP 1395), eqs.
+        15-1 to 15-10 and 14-15, the ellipsoidal form PROJ also uses.
+        """
+        e, n, af, rho0 = self.constants()
+        rho = af * _t(math.radians(lat), e) ** n
         dlon = (lon - self.lon_0 + 180.0) % 360.0 - 180.0
         theta = n * math.radians(dlon)
         return (self.x_0 + rho * math.sin(theta),
                 self.y_0 + rho0 - rho * math.cos(theta))
+
+    def inverse(self, x: float, y: float) -> tuple[float, float]:
+        """Projected ``(x, y)`` metres back to geodetic ``(lat, lon)``.
+
+        Snyder eqs. 14-15/16 and 15-9 to 15-11; latitude by the usual
+        fixed-point iteration on 7-9, to well under a millimetre."""
+        e, n, af, rho0 = self.constants()
+        dx, dy = x - self.x_0, rho0 - (y - self.y_0)
+        rho = math.copysign(math.hypot(dx, dy), n)
+        theta = math.atan2(dx, dy) if n > 0 else math.atan2(-dx, -dy)
+        tt = (rho / af) ** (1 / n)
+        phi = math.pi / 2 - 2 * math.atan(tt)
+        for _ in range(20):
+            s = e * math.sin(phi)
+            nxt = math.pi / 2 - 2 * math.atan(tt * ((1 - s) / (1 + s)) ** (e / 2))
+            done = abs(nxt - phi) < 1e-14
+            phi = nxt
+            if done:
+                break
+        return math.degrees(phi), math.degrees(theta / n) + self.lon_0
+
+
+def _t(phi: float, e: float) -> float:
+    s = e * math.sin(phi)
+    return math.tan(math.pi / 4 - phi / 2) / ((1 - s) / (1 + s)) ** (e / 2)
 
 
 @dataclass(frozen=True)
@@ -113,6 +141,10 @@ class RasterInfo:
 
     def latlon_to_pixel(self, lat: float, lon: float) -> tuple[float, float]:
         return self.to_pixel(*self.lcc.forward(lat, lon))
+
+    def pixel_to_latlon(self, col: float, row: float) -> tuple[float, float]:
+        t0, t1, t2, t3, t4, t5 = self.transform
+        return self.lcc.inverse(t0 + col * t1 + row * t2, t3 + col * t4 + row * t5)
 
     def same_as(self, other: "RasterInfo") -> bool:
         """Same size, same georeferencing (within float noise)."""

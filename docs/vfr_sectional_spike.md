@@ -322,6 +322,13 @@ row and its expiry cue need no new code.
 
 ### 3.3 Build, signing, manifest
 
+> **Built (2026-12-12, SECT4).** `packtools/make_charts.py` and `charts.yml`
+> implement this section, and `docs/charts.md` records what they measured.
+> One change from the plan: a tile where two charts meet cannot always be
+> PNG-8. Each chart has its own palette, and neighbours share few entries.
+> Such a tile is written as a lossless RGBA PNG instead, and the build
+> counts them.
+
 - **Builder:** `packtools/make_charts.py` (a `make-charts` CLI, like
   `make-plates`). For each chart: fetch the zip, crop with the table, warp
   every k=2 or k=3 tile by nearest palette index, then box-average the

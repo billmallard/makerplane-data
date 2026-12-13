@@ -1,0 +1,29 @@
+{
+ "pack": "charts-us-central-261224.pack",
+ "overview_bbox_s_w_n_e": [
+  25,
+  -104,
+  49,
+  -90
+ ],
+ "native_tile": "sec/k2/N37W104/0_0.png",
+ "tac_tile": "tac/k3/N33W099/0_7.png",
+ "seam_tile": "sec/k2/N28W097/0_0.png",
+ "members": 7681,
+ "sec/k0": {
+  "png8": 315,
+  "rgba": 0
+ },
+ "sec/k1": {
+  "png8": 1250,
+  "rgba": 0
+ },
+ "sec/k2": {
+  "png8": 4749,
+  "rgba": 249
+ },
+ "tac/k3": {
+  "png8": 1116,
+  "rgba": 0
+ }
+}
