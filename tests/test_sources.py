@@ -56,12 +56,20 @@ def test_current_cycle_url_exists_pattern():
     assert sources.dof_url(dof).endswith("DAILY_DOF_CSV.ZIP")
 
 
-def test_implemented_sources_exclude_cifp():
+def test_implemented_sources_include_the_faa_cyclicals():
     impl = {s.pack_id for s in sources.cyclical_sources()}
     assert "airports-conus" in impl and "obstacles-conus" in impl
     assert "navaids-conus" in impl
-    assert "cifp-conus" not in impl                       # deferred (GPL indexer)
-    assert "cifp-conus" in {s.pack_id for s in sources.cyclical_sources(include_deferred=True)}
+
+
+def test_no_source_names_the_retired_cifp_builder():
+    """The deferred cifp-conus source and its stub builder went with
+    faa-cifp-data (AER-8028); every source's builder key must resolve."""
+    from packtools.build import BUILDERS
+    every = sources.cyclical_sources(include_deferred=True)
+    assert "cifp-conus" not in {s.pack_id for s in every}
+    assert "cifp" not in BUILDERS
+    assert [s.pack_id for s in every if s.builder not in BUILDERS] == []
 
 
 def test_source_license_fields_default_empty():
@@ -74,7 +82,7 @@ def test_source_license_fields_default_empty():
 
 
 def test_faa_sources_carry_explicit_public_domain_license():
-    for pack_id in ("airports-conus", "obstacles-conus", "navaids-conus", "cifp-conus"):
+    for pack_id in ("airports-conus", "obstacles-conus", "navaids-conus", "procedures-conus"):
         src = sources.SOURCES[pack_id]
         assert src.license == "LicenseRef-us-public-domain"
         # No copyright attaches to a US Government work, so there is no

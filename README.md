@@ -225,9 +225,9 @@ and USB import are all unit-tested (108 tests total).
 
 ## Deferred / interim
 
-- **CIFP packs.** Registered as a source but build deferred — its indexer is
-  GPL (pyAvTools) and this repo is MIT. Build via faa-cifp-data's tooling or
-  reimplement the index.
+- **CIFP spatial-index packs (`cifp` kind).** Not built: the pyAvTools
+  indexer is GPL. CIFP content reaches devices through the `procedures` and
+  `airspace` packs, from the permissive `packtools/arinc424.py` reader.
 - **Tool sharing.** Still the interim `pip install pyEfis from git` shim
   (`PYEFIS_TOOLS_DIR`); the standalone `pyefis-tools` package is a later refactor.
 

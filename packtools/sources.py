@@ -107,7 +107,7 @@ class Source:
     regions: tuple[str, ...] = ("conus",)
     # zip member to feed the builder, or "" if the archive is the input dir
     archive_member: str = ""
-    implemented: bool = True        # CIFP is registered but deferred (see below)
+    implemented: bool = True        # False: registered but held, not built daily
     # The publish gate's origin label (report.ORIGINS). "" lets the report
     # default it by kind, which is wrong when one kind has sources of two
     # pedigrees: airspace is openAIP (community) or FAA CIFP (federal).
@@ -140,23 +140,12 @@ SOURCES: dict[str, Source] = {
         attribution="FAA NASR (public domain)",
         license=_FAA_PUBLIC_DOMAIN,
     ),
-    # CIFP is a real source but its indexer lives in pyAvTools (GPL-2.0); we
-    # do not vendor GPL into this Apache-2.0 component. Building CIFP packs is deferred
-    # to a focused step (call faa-cifp-data's tooling at build time, or
-    # reimplement the index). Registered so the orchestrator can see it.
-    "cifp-conus": Source(
-        pack_id="cifp-conus", kind="cifp", cadence="airac",
-        url_for=cifp_url, builder="cifp",
-        attribution="FAA CIFP (public domain)",
-        license=_FAA_PUBLIC_DOMAIN,
-        implemented=False,
-    ),
-    # A different pack kind from cifp-conus above, not a replacement for it
-    # -- "cifp" names the pyAvTools spatial-index shape VirtualVfr consumes
-    # (airports/runways/navaids only, no procedures); "procedures" is
+    # Not the "cifp" pack kind: that names the pyAvTools spatial-index shape
+    # VirtualVfr consumed (airports/runways/navaids only, no procedures), and
+    # nothing builds it (its deferred cifp-conus source and stub builder were
+    # retired with faa-cifp-data, AER-8028). "procedures" is
     # SIDs/STARs/approaches/airways from a permissive parser written for
-    # this repo (packtools/arinc424.py, AER-1600/PA1). Same source file as
-    # cifp-conus (same cifp_url) since both read the same CIFP zip.
+    # this repo (packtools/arinc424.py, AER-1600/PA1).
     #
     # implemented=True (AER-1702) -- published, but not yet verified. The
     # original gate here asked for a human to spot-check a built pack's

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A permissive ARINC 424-18 (CIFP) fixed-width record reader.
 
-Retires the ``_build_cifp`` deferral (packtools/build/__init__.py): that
+Retired the ``_build_cifp`` deferral (packtools/build/__init__.py): that
 deferral existed because the only procedure-capable indexer in reach was
 pyAvTools's ``CIFPObjects.py``, which is GPL-2.0 -- and it does not parse
 procedures at all, only airports/runways/navaids. This module is an
