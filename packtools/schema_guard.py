@@ -259,7 +259,10 @@ def _is_number(v: str) -> bool:
 #   feeding airports.icao_id, the name the readers show -- PANC, not KANC --
 #   FPA4/AER-6548, pyEfis#583; APT_BASE SITE_TYPE_CODE added 2026-12-12 when it
 #   began feeding airports.site_type, which leaves heliports off a fixed-wing
-#   aircraft's nearest list -- NRSTHELI1/AER-7890, pyEfis#849).
+#   aircraft's nearest list -- NRSTHELI1/AER-7890, pyEfis#849; NAV_BASE
+#   MAG_VARN / MAG_VARN_HEMIS / MAG_VARN_YEAR added 2026-12-12 when
+#   build_navaid_db began feeding navaids.declination -- BRF21/AER-7942,
+#   pyEfis#851).
 # floors: 50% of the 2607 build, derived 2026-07-05 from the inputs under
 #   work/localwork/. Airports: 19436 / 23208 / 23731. Navaids: 1629 / 70031 /
 #   17307. Navaids holds / hold_limits: 50% of the 2613 build on pyEfis dev
@@ -296,9 +299,15 @@ CONTRACTS: dict[str, Contract | RecordContract] = {
             # the holds join keys: (NAV_ID, NAV_TYPE) alone repeats across
             # states for 33 NDBs in 2611 (docs/hpf_holds.md, Joins). FIX_BASE's
             # STATE_CODE / COUNTRY_CODE become fixes.state / country (AER-6550).
+            # MAG_VARN / MAG_VARN_HEMIS / MAG_VARN_YEAR become navaids.declination
+            # / declination_year, the station declination pyEfis turns a VOR
+            # radial into a true bearing with (BRF21, AER-7926, pyEfis#851). The
+            # builder reads them with .get(), so without this a renamed column
+            # would ship every VOR with no declination and no alarm (AER-7942).
             "NAV_BASE.csv": frozenset({
                 "NAV_ID", "NAV_TYPE", "NAME", "FREQ", "ELEV",
-                "LAT_DECIMAL", "LONG_DECIMAL", "STATE_CODE", "COUNTRY_CODE"}),
+                "LAT_DECIMAL", "LONG_DECIMAL", "STATE_CODE", "COUNTRY_CODE",
+                "MAG_VARN", "MAG_VARN_HEMIS", "MAG_VARN_YEAR"}),
             "FIX_BASE.csv": frozenset({
                 "FIX_ID", "FIX_USE_CODE", "LAT_DECIMAL", "LONG_DECIMAL",
                 "ICAO_REGION_CODE", "STATE_CODE", "COUNTRY_CODE"}),
