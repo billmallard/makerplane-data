@@ -32,6 +32,7 @@ GitHub Actions, or on a workstation.
 | On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner. Plates, with `packtool make-plates`, which has no workflow yet |
 | [`site.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/site.yml) | Nightly at 11:20 UTC, and on a push to `main` | The website: static pages, report pages, format pages, and the nightly status overlay |
 | [`impact.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/impact.yml) | On a pull request that touches a builder | Nothing published; posts a data-impact comment (below) |
+| [`report-audit.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/report-audit.yml) | Mondays at 10:41 UTC, or by hand | Nothing published; re-checks every live pack against its test record ([[Pack Reports and Testing]]) |
 | [`manifest-admin.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/manifest-admin.yml) | By hand | Retracting an edition, or filling licence fields on old entries |
 | [`advisories.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/advisories.yml) | By hand, from `main` only | Signs and publishes the safety advisory feed |
 
