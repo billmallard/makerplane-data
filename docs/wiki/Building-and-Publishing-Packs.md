@@ -83,7 +83,10 @@ checks each FAA download before anything is built from it:
 1. **Structure.** The download's own structure file matches the committed
    snapshot in
    [`packtools/schemas/`](https://github.com/billmallard/makerplane-data/tree/dev/packtools/schemas).
-   Any added, removed, renamed, retyped or widened column fails.
+   Any added, removed, renamed, retyped or widened column fails. The DOF and
+   CIFP files ship no structure file, so for them the data itself is read
+   against a committed layout (`DOF_structure.csv`, `CIFP_structure.csv`): a
+   moved, widened or wrongly formatted field fails.
 2. **Required headers.** Every column the builder reads is present.
 3. **Vocabulary.** Policed columns hold only known values. For example, an
    airway designation must be one of `AT`, `BF`, `G`, `J`, `PA`, `PR`, `R`,
@@ -91,12 +94,14 @@ checks each FAA download before anything is built from it:
 4. **Output floors.** The built pack has no empty table, and each table has at
    least its minimum row count.
 
-The guard covers the airports and navaids builds. When it fires, that source
+The guard covers every source the daily build builds: airports, navaids,
+obstacles, procedures and airspace. When it fires, that source
 publishes nothing until a person reviews the change (usually against the FAA's
 notice), refreshes the snapshot, and fixes the builder if needed. The refresh is
 the acknowledgement: a format change becomes a reviewed event, not a silent
 one. The same four layers appear in every airports and navaids test record as
-checks `SG-001` to `SG-004`.
+checks `SG-001` to `SG-004`. For obstacles, procedures and airspace the guard
+runs at build time only, and their test records carry no `SG` checks.
 
 ## The publish gate
 
