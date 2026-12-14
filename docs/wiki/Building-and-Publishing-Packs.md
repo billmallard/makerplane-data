@@ -265,6 +265,12 @@ A throwaway keypair for local testing:
 packtool genkey --out keys        # commit the .pub only, never the secret
 ```
 
+A throwaway key can sign a pack locally, but it cannot write the catalog or
+the advisory feed. Every writer first checks that its signing key is in the
+device's trusted set, `PUBLIC_KEYS` in `packtools/signing.py`, and refuses to
+start when it is not (`signing key <id> is not in the device's trusted set`),
+because every device would refuse what it signs.
+
 Every write of the catalog re-signs it and stores `manifest.json` only if it
 has not changed since it was read, then writes the signature.
 
