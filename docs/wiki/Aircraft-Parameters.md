@@ -57,12 +57,15 @@ to FIX-Gateway appears on the form without a change here.
 | Cylinders per engine | 1 to 28 |
 | Airspeed entry unit | knots (default), mph, km/h |
 | Altimeter setting units | inHg (default), hPa / mb |
+| Aircraft category | Fixed-wing (default), Rotorcraft |
 | Twin / turbine speeds | Hide or show Vmc, V1 and V2 |
 
 Values are stored in the FIX database's own units. The airspeed entry unit only
 converts what you type (1 kt = 1.15078 mph = 1.852 km/h), so a POH in mph can be
-entered as printed. The altimeter unit is also sent to the aircraft's displays
-(below).
+entered as printed. The altimeter unit and the aircraft category are also sent
+to the aircraft's displays (below); a fixed-wing display leaves heliports off
+its nearest-airport list. A profile saved before the category existed loads as
+fixed-wing.
 
 ### The groups
 
@@ -153,6 +156,26 @@ turns on FIX-Gateway's `audio` plugin with that mixer and sets its headset
 station count. Removing the section turns the plugin off again; see
 [[Pairing and Config Delivery]].
 
+### Performance
+
+The **Performance** card holds five numbers for in-flight features. Every
+field is optional: blank means unset, and none has a default. Take each from
+the POH, or from flight testing for an experimental amateur-built aircraft.
+They are saved as `meta.performance` in the profile
+([`configurator/src/aircraft_profile.ts`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/src/aircraft_profile.ts)).
+
+| Field | Key | Unit |
+|---|---|---|
+| Best-glide speed, clean | `best_glide_kt` | Entered in the airspeed entry unit, stored in knots |
+| Glide ratio, clean | `glide_ratio` | N, for N:1 |
+| Reserve | `reserve_min` | Minutes of fuel you plan to land with |
+| Minimum runway length | `min_runway_ft` | Feet |
+| Descent rate | `descent_fpm` | Feet per minute |
+
+Only the minimum runway length reaches the display today: pyEfis dims
+nearest airports whose longest runway is shorter. The others are saved with
+the profile.
+
 ## Checks
 
 The form marks problems as you type. Errors show as `Fix before saving: …` and
@@ -167,6 +190,10 @@ Saving checks the whole profile again on the server:
 - **Every other gauge:** `Min ≤ lowAlarm ≤ lowWarn ≤ highWarn ≤ highAlarm ≤ Max`.
 - **Units:** the speed unit is `kt`, `mph` or `kph`; the altimeter unit `inHg` or
   `hPa`.
+- **Category:** `fixed_wing` or `rotorcraft`.
+- **Performance:** each field set is a number above 0, no other field is
+  present, and the best-glide speed is at least Vs and at most Vno, where
+  those are set.
 - **Values:** every value is a number.
 - **Ownship:** the rules above.
 - **Intercom:** stations a whole number from 1 to 8, and the mixer one of
@@ -235,10 +262,11 @@ count is set to the profile's cylinders per engine, up or down, so the engine
 screens draw one bar per cylinder; an older FIX-Gateway only has it raised,
 and the pull says so. See [[Pairing and Config Delivery]].
 
-Four more things ride the same pull outside the file: the **altimeter
-setting unit**, which every screen starts in; the **ownship address**; the
-**intercom**; and the **label and slot of each tank** a panel gauge is bound
-to. See
+More rides the same pull outside the file: the **altimeter setting unit**,
+which every screen starts in; the **aircraft category**; the **minimum runway
+length**; the **ownship address**; the **intercom**; the **label and slot of
+each tank** a panel gauge is bound to; and the whole profile, written on the
+display as `aircraft_profile.json`. See
 [[Pairing and Config Delivery]].
 
 ## Further reading
