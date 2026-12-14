@@ -69,6 +69,7 @@ These kinds are defined but not published, or not yet installed on the device:
 | `cifp` | Deferred. The raw CIFP indexer is GPL-licensed and these tools are permissively licensed. The `procedures` pack is built from the same FAA file instead. |
 | `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
 | `rivers` | Reserved. There is no builder. |
+| `charts` | Not yet a recorded kind. `packtool make-charts` builds FAA VFR Sectional and TAC tile packs, `charts-<region>`, for testing only. Nothing publishes them and the updater does not install them; see [[Building and Publishing Packs]]. |
 | `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. `packtool make-gnss` builds it by hand. `build-pack --upload` refuses the kind, because the publish gate has no checks for it yet. The updater tracks it by default and installs it once one is published. |
 | `magmodel` | The World Magnetic Model's coefficients from NOAA NCEI, one JSON file. fix-gateway uses it for magnetic variation when it is newer than the model built into fix-gateway. `packtool make-magmodel` builds it by hand; `build-pack --upload` refuses the kind. The updater tracks it by default and installs it once one is published. |
 

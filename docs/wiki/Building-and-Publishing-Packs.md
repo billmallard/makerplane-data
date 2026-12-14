@@ -30,6 +30,7 @@ GitHub Actions, or on a workstation.
 | [`roads.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/roads.yml) | By hand | `highways-conus`, from Geofabrik state extracts. `publish: false` builds and reports without publishing |
 | [`water.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/water.yml) | By hand | Water packs. Small scopes build on the runner; the full `water-na` is a staged publish (below) |
 | On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner. Plates, with `packtool make-plates`, which has no workflow yet |
+| [`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml) | By hand | Nothing published; test builds of the VFR chart packs, one job per region (below) |
 | [`site.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/site.yml) | Nightly at 11:20 UTC, and on a push to `main` | The website: static pages, report pages, format pages, and the nightly status overlay |
 | [`impact.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/impact.yml) | On a pull request that touches a builder | Nothing published; posts a data-impact comment (below) |
 | [`report-audit.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/report-audit.yml) | Mondays at 10:41 UTC, or by hand | Nothing published; re-checks every live pack against its test record ([[Pack Reports and Testing]]) |
@@ -175,7 +176,8 @@ fails. It covers `highways`, `procedures` and `airspace` today.
 ## Building one pack by hand
 
 `packtool build-pack` turns a built SQLite file or zip into a pack: it embeds
-`pack_meta`, and with `--upload` it publishes through the gate.
+`pack_meta`, and with `--upload` it publishes through the gate. It refuses a
+file whose container (SQLite, zip or JSON) is not the one the kind uses.
 
 ```bash
 packtool build-pack water.sqlite --id water-conus --kind water --cycle 2026q4r1 \
@@ -237,6 +239,39 @@ its `valid_until`) from the document. It refuses `--upload` for this kind too:
 packtool make-magmodel --out work/magmodel/magmodel.json
 packtool build-pack work/magmodel/magmodel.json --id magmodel-wmm --kind magmodel --sec keys/minisign.sec
 ```
+
+### VFR chart packs (not published)
+
+`packtool make-charts` turns one FAA VFR raster edition, the Sectionals and
+TACs, into one zip pack per region, `charts-<region>`, of 640 x 640 PNG tiles
+([`packtools/make_charts.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_charts.py),
+[`docs/charts.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/charts.md)).
+It needs the `[charts]` extra. **It never publishes:** `charts` is not yet a
+recorded pack kind, so nothing reaches the catalog and no device installs it.
+
+```bash
+pip install -e .[charts]
+packtool make-charts --region us-central
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--edition current\|next` | `next` | Which 56-day VFR edition. The FAA posts the next one about 20 days ahead. The cycle is its effective date as `YYMMDD` |
+| `--region R` | the five US regions | Repeatable |
+| `--charts NAME ...` | every chart the region touches | A smoke build of a few sheets, tagged `<cycle>-partial` |
+| `--work DIR`, `--out DIR` | `work/charts`, `work` | Scratch, and where packs go (`OUT/packs`) |
+| `-j N` | `0`, one per core | Worker processes |
+| `--keep-downloads` | off | Keep each chart's zip and GeoTIFF |
+| `--report FILE` | none | Write the build report |
+| `--sign-test`, `--upload-test` | off | Sign a test catalog with a throwaway key; upload it with the packs to a test location in the store, never the catalog |
+
+A chart that fails a build check (its crop, its projection, the tile count, or
+its palette) fails the build, and no pack is written. `packtool vfr-crops DIR`
+checks an unpacked edition's GeoTIFFs against the crop table
+(`packtools/data/vfr_crops.yaml`; it needs rasterio).
+[`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml)
+runs `make-charts` by hand, one job per region, with the same test-only
+signing.
 
 ### Staged publish for very large builds
 
