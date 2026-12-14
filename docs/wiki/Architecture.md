@@ -70,7 +70,8 @@ What follows from that:
   A key added to the set ahead of a rotation lets a device accept catalogs
   signed by the new key with no update. The signature names its key, and a catalog signed
   by any key outside the set is refused. The catalog writers read the live
-  catalog against the same set, so a rotation does not lock them out. How keys
+  catalog against the same set, so a rotation does not lock them out, and a
+  writer whose own signing key is not in the set refuses to run. How keys
   are rotated or revoked:
   [`docs/signing_key.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/signing_key.md).
 - **The device checks the bytes it downloaded.** It never re-serializes the

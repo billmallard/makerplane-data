@@ -79,10 +79,10 @@ that state.
 Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `gnss`, `magmodel`) can be
 given a record, but it never clears the gate.
 
-pyEfis has no airspace reader yet, so on an `airspace` pack `ACC-001` is
-recorded as not run with an exemption, never as a pass. The exemption ends on
-its own once a device probe for airspace exists; from then on a missing probe
-blocks again.
+On an `airspace` pack, `ACC-001` opens the pack with pyEfis's own airspace
+reader and asks for Class B sectors near five US metro areas
+([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
+An airspace pack the reader cannot open fails like any other kind.
 
 ## Re-run a report yourself
 
@@ -108,6 +108,34 @@ Some checks need more than the pack. Comparing with the previous edition needs
 that edition (`--previous OLD.pack`). The schema guard needs the FAA files the
 build read. The device probe needs a pyEfis checkout (`--pyefis-src`).
 
+### The weekly audit
+
+`packtool report-audit` runs the same `--check` on every pack the signed
+catalog lists, both editions of each id
+([`packtools/audit.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/audit.py)).
+It checks the catalog signature once, then for each pack checks the record
+against `report_sha256` and the download against `sha256`, re-runs the
+checks, and deletes the download. When the record's previous edition is
+still in the catalog, its record is used, so the comparison checks reproduce
+too.
+
+Each record is re-run with the checks of the commit that wrote it (its
+`built` or `retro` commit), so a check added since then does not fail an old
+record. `--current-checks` runs today's checks instead, to ask whether
+today's gate would still accept the pack. A record whose commit the clone
+does not have is re-run with the current code, and the summary says so.
+
+It skips, and lists with the reason, kinds that are not SQLite (terrain,
+`gnss`, `magmodel`), any pack over `--max-bytes` (default 1 GB, which today
+leaves out water), and any entry with no published record. It exits 1 on any
+mismatch, or on a record or pack whose hash does not match. Other options:
+`--only ID,ID`, `--cache DIR` (default `work/audit`), `--keep`, `--summary
+FILE`, `--pyefis-src DIR` or `--no-device`, `--repo DIR`.
+
+[`report-audit.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/report-audit.yml)
+runs it every Monday at 10:41 UTC, and by hand for a list of pack ids. It
+only reads public files and writes nothing to the store.
+
 ### Which code built a pack
 
 Packs built on GitHub-hosted runners carry a Sigstore build-provenance
@@ -120,7 +148,7 @@ gh attestation verify highways-conus-2026q3r1.pack \
   --deny-self-hosted-runners
 ```
 
-The workflow is `cyclical.yml` for airports, navaids, obstacles and procedures,
+The workflow is `cyclical.yml` for airports, navaids, obstacles, procedures and airspace,
 `roads.yml` for roads and `water.yml` for water built on the runner. Terrain
 and other packs built on a workstation have no attestation. For those, the
 signed catalog and the test record are what you can check. An attestation says

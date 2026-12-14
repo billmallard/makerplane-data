@@ -122,7 +122,10 @@ kinds can therefore be added without breaking older devices.
 ([`packtools/signing.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/signing.py)).
 The public key is
 [`keys/minisign.pub`](https://github.com/billmallard/makerplane-data/blob/dev/keys/minisign.pub).
-Verify with the stock tool:
+The file must have all four lines (untrusted comment, signature, trusted
+comment, global signature); one without the trusted comment or the global
+signature is refused, as stock `minisign` refuses it. Verify with the stock
+tool:
 
 ```bash
 curl -O https://navdata.aerocommons.org/manifest.json

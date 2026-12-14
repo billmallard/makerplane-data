@@ -161,8 +161,15 @@ side, and **Default tab** chooses the tab shown first.
 
 With the tab section selected, an instrument dropped inside it goes into the
 active tab. Select a nested instrument to edit it; **‹ Back to** returns to the
-container and **Remove from tab** takes it out. A tab section cannot be placed
-inside another.
+container, **Move out of tab** puts it back on the screen, and **Remove from
+tab** deletes it. A tab section cannot be placed inside another.
+
+An instrument already on the screen can be dragged onto a tab section: the
+showing tab is outlined, and on release the instrument moves into that tab
+where it sits on the glass. Dragging a tab's instrument past the tab's edge
+puts it back on the screen. The **Layers** list shows each tab section's tabs
+with their instruments under them; clicking one shows its tab and selects
+it, and the layer buttons then reorder it within its tab.
 
 ### Buttons and bound controls
 
@@ -178,7 +185,10 @@ to bottom; when one matches, its actions run and checking stops, unless
   ladder (`step value: MAPRANGE, 1`).
 - **Every moving map follows `MAPRANGE`**, its range in nautical miles, so
   the panel's RANGE keys and an external knob reach it without a binding. Two
-  maps on one screen zoom together.
+  maps on one screen zoom together. It also follows the other map keys: its
+  layers (`layer_keys: MAP`, so `MAPAIRPORTS` and the rest), its style
+  (`MAPSTYLE`), radar (`MAPRADAR`) and METAR dots (`MAPMETAR`). A key you set
+  on the map is kept.
 - **Conditions (advanced)** gives the full form: each **When** card compares
   FIX values (is true, is false, =, ≠, <, ≤, >, ≥, contains), joined with AND
   or OR, and runs actions: set a FIX value, change screen, change appearance,
@@ -289,7 +299,11 @@ text as it was when that version was saved. pyEfis ignores comments.
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
-as numbers. The service checks only the description files of any described
+as numbers. The editor refuses to save an option value pyEfis's schema rules
+out, a value outside the option's list or a number outside its range, on a
+screen or in a tab, and names each one:
+`Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
+device would only warn and use such a value. The service checks only the description files of any described
 instruments (below), not the panel itself; the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
@@ -305,7 +319,8 @@ These have live previews: the attitude indicator, moving map, synthetic
 vision, airspeed, altimeter and heading tapes, the trend tapes, the HSI, the
 airspeed, altimeter and VSI dials, the turn coordinator, the PFD VSI, the wind
 display, the airspeed box, the autopilot panel (`autopilot_panel`),
-the autopilot mode annunciator (`ap_annunciator`), the annunciator lamps
+the autopilot mode annunciator (`ap_annunciator`), the COM and NAV radios
+(`com_radio`, `nav_radio`), the annunciator lamps
 (`annunciator`), the crew alerting window and marker (`cas_window`,
 `cas_marker`, with sample alerts), the button, the arc and bar
 gauges, the DATA flag, and the text instruments. A tab section draws its active tab. Anything else shows its

@@ -7,7 +7,7 @@ program on the aircraft that keeps what they deliver current:
 | Part | What it does | Code |
 |---|---|---|
 | **The configurator**, [pyefis.aerocommons.org](https://pyefis.aerocommons.org) | Design the panel (screens, instruments, tab sections, controls) and the aircraft parameters (V-speeds, gauge bands, engine and fuel limits). A paired device pulls its panel from here. | [`configurator/`](https://github.com/billmallard/makerplane-data/tree/dev/configurator) |
-| **The navdata service**, [navdata.aerocommons.org](https://navdata.aerocommons.org) | Serves signed reference-data packs: airports, navaids, procedures, obstacles, terrain, water and roads. Every pack has a public test report. | [`packtools/`](https://github.com/billmallard/makerplane-data/tree/dev/packtools), [`site/`](https://github.com/billmallard/makerplane-data/tree/dev/site) |
+| **The navdata service**, [navdata.aerocommons.org](https://navdata.aerocommons.org) | Serves signed reference-data packs: airports, navaids, procedures, obstacles, airspace, terrain, water and roads. Every pack has a public test report. | [`packtools/`](https://github.com/billmallard/makerplane-data/tree/dev/packtools), [`site/`](https://github.com/billmallard/makerplane-data/tree/dev/site) |
 | **The on-device updater**, `pyefis-data` | Verifies and installs packs, pairs the device with the configurator, and pulls its panel. | [`pyefis_data/`](https://github.com/billmallard/makerplane-data/tree/dev/pyefis_data) |
 
 None of this carries live flight data. Airspeed, attitude and engine values

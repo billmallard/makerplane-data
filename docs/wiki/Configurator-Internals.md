@@ -119,8 +119,9 @@ There are three deployments, each with its own database and KV namespace:
 | qa | `qa` | its own hostname, in `wrangler.jsonc` |
 | dev | `dev` | its own hostname, in `wrangler.jsonc` |
 
-A push to one of those branches that touches `configurator/` deploys that
-environment and applies its database migrations
+A push to one of those branches that touches `configurator/` applies that
+environment's database migrations, then deploys it. A failed migration stops
+the job before the deploy, so the live Worker is left as it was
 ([`.github/workflows/deploy-configurator.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/deploy-configurator.yml)).
 The three share one storage bucket and are kept apart by prefix: saved panels
 under `configs-dev/` and `configs-qa/` outside prod, editor assets under
