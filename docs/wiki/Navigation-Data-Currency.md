@@ -135,8 +135,14 @@ its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 | `magmodel` | `magmodel/current/magmodel.json` |
 | `terrain` | `terrain/tiles/`, one tree shared by every region |
 
-`current` is a symlink to the folder for the installed cycle. Selection,
-commands and status are on [[The On-Device Updater]].
+`current` is a symlink to the folder for the installed cycle. `terrain/tiles`
+is a symlink too: each terrain install builds a new merged tree beside the
+live one, with hard links to the tiles it keeps, and then swaps the link, so
+a cancelled or failed install leaves the live tiles untouched. To install
+terrain, the data root must be on a filesystem that supports hard links;
+there is no copy fallback
+([`pyefis_data/core.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/core.py)).
+Selection, commands and status are on [[The On-Device Updater]].
 
 ## The currency flag
 
