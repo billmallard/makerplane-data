@@ -149,8 +149,8 @@ an `https` source
 
 Check `ACC-001` opens the pack with pyEfis's own reader, in a separate process
 with a pyEfis checkout on its path, and runs a fixed set of lookups for the
-kind: five US metro areas, a few navaids and airways, known water bodies, or a
-terrain tile. A pack that the device's reader cannot open fails here, before it
+kind: five US metro areas (for airspace, the Class B sectors there), a few
+navaids and airways, known water bodies, or a terrain tile. A pack that the device's reader cannot open fails here, before it
 is published
 ([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
 

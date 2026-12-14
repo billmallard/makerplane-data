@@ -167,6 +167,10 @@ shipped files are never modified, and every write is atomic.
   touch-only panel can reach them all.
 - **Synthetic vision:** each synthetic-vision instrument gets the paths to the
   installed terrain, water and road data.
+- **Moving maps:** each `moving_map`, on a screen or on a tab page, that names
+  no `airspace_db_path` gets
+  `/data/makerplane-data/airspace/current/airspace.sqlite`, so its airspace
+  layer draws the installed pack. A path you set is kept.
 - **Older pyEfis:** before writing, `config-pull` checks the pyEfis the
   `pyefis` service runs. If that pyEfis still builds the legacy Virtual VFR
   overlay for a `virtual_vfr` instrument (always, on the oldest versions, or

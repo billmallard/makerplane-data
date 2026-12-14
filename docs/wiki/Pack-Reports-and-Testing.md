@@ -79,10 +79,10 @@ that state.
 Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `gnss`, `magmodel`) can be
 given a record, but it never clears the gate.
 
-pyEfis has no airspace reader yet, so on an `airspace` pack `ACC-001` is
-recorded as not run with an exemption, never as a pass. The exemption ends on
-its own once a device probe for airspace exists; from then on a missing probe
-blocks again.
+On an `airspace` pack, `ACC-001` opens the pack with pyEfis's own airspace
+reader and asks for Class B sectors near five US metro areas
+([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
+An airspace pack the reader cannot open fails like any other kind.
 
 ## Re-run a report yourself
 
@@ -120,7 +120,7 @@ gh attestation verify highways-conus-2026q3r1.pack \
   --deny-self-hosted-runners
 ```
 
-The workflow is `cyclical.yml` for airports, navaids, obstacles and procedures,
+The workflow is `cyclical.yml` for airports, navaids, obstacles, procedures and airspace,
 `roads.yml` for roads and `water.yml` for water built on the runner. Terrain
 and other packs built on a workstation have no attestation. For those, the
 signed catalog and the test record are what you can check. An attestation says
