@@ -7,10 +7,13 @@
 // panel dimmer" control (driven by selectOption, so the wiring is exercised).
 // Then the inspector, and the saved design, to show the dimmer is not saved.
 // No Worker runs: /api/* is answered here and /assets/editor/* is proxied to
-// ASSET_ORIGIN (default the dev site).
+// ASSET_ORIGIN (default the dev site), except schema.json when SCHEMA names a
+// local one: the control only shows where the schema has svs_follow_dimmer,
+// so until pyEfis SVSNIGHT1 is served, pass the branch's own schema
+// (PYTHONPATH=src python -m pyefis.editor.schema > schema.json).
 //
 //   PW=/path/to/node_modules/playwright-core CHROME=/path/to/chrome-headless-shell \
-//     node tools/renders/AER-8191/editor_capture.mjs OUTDIR
+//     [SCHEMA=schema.json] node tools/renders/AER-8191/editor_capture.mjs OUTDIR
 
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve, extname } from "node:path";
@@ -45,6 +48,9 @@ async function open(opts) {
     if (p === "/api/me") return route.fulfill({ json: { id: 1, email: "capture@local" } });
     if (p === "/api/devices/1/config") return route.fulfill({ body: current, contentType: "text/yaml" });
     if (p.startsWith("/api/")) return route.fulfill({ status: 404, body: "" });
+    if (process.env.SCHEMA && p.endsWith("/schema.json")) {
+      return route.fulfill({ body: readFileSync(process.env.SCHEMA), contentType: "application/json" });
+    }
     if (p.startsWith("/assets/")) {
       const r = await fetch(`${ASSET_ORIGIN}${p}?capture=${Date.now()}`);
       return route.fulfill({ status: r.status, body: Buffer.from(await r.arrayBuffer()),
@@ -73,7 +79,10 @@ for (const pal of ["day", "night"]) {
   if (pal === "night") {
     await page.evaluate(() => { state.selected = 0; renderCanvas(); renderProps(); });
     await page.waitForTimeout(300);
-    const sel = page.locator("#props .field", { hasText: "Preview at panel dimmer" }).locator("select");
+    const fields = page.locator("#props .field", { hasText: "Preview at panel dimmer" });
+    console.log(`dimmer control present: ${await fields.count()}`);
+    if (!(await fields.count())) { await page.close(); continue; }
+    const sel = fields.locator("select");
     console.log(`control options ${JSON.stringify(await sel.evaluate((s) => [...s.options].map((o) => o.value)))}`);
     await sel.selectOption("50");
     await page.waitForTimeout(300);

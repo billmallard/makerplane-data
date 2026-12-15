@@ -37,9 +37,14 @@ Twin renders (node-canvas, the real SVS block out of editor.html) and the sheets
 `PATCHES` holds `coastal.json` ... `final.json` from
 `https://pyefis-dev.aerocommons.org/assets/editor/svs/`.
 
-Real editor:
+Real editor. The dimmer control shows only where the served schema has
+`svs_follow_dimmer`, which the dev site's does not until pyEfis SVSNIGHT1 is
+served, so the captures here used the branch's own schema
+(`PYTHONPATH=src python -m pyefis.editor.schema` at pyEfis `5e371a3d`).
+Against the served dev schema the same script reports
+`dimmer control present: 0`.
 
-    PW=.../playwright-core CHROME=.../chrome-headless-shell \
+    PW=.../playwright-core CHROME=.../chrome-headless-shell SCHEMA=schema.json \
       node tools/renders/AER-8191/editor_capture.mjs OUT
 
 Day unchanged: the base editor (`git show origin/dev:configurator/public/editor.html`)

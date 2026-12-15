@@ -190,7 +190,8 @@ the GL shader in `src/pyefis/instruments/ai/svs_gl.py`):
   HAZE x sky. The sky gradient and the below-horizon backdrop are multiplied
   per channel by sky. The runway fill and markings take the gain. The DIM level is a
   preview control (`state.svsPreviewDim`, "Preview at panel dimmer", never
-  saved), honoured only while `svs_follow_dimmer` is on. Day at DIM 100 is
+  saved), shown only where the served schema has `svs_follow_dimmer` and
+  honoured only while that option is on. Day at DIM 100 is
   the earlier preview byte for byte. `test/svs_night_twin.test.mjs` pins it
   against the same oracle fixture.
 - Safe gradient (clearance shading only): `mix(SAFE_LOW(128,117,56), SAFE, clearance-green/2500)`.

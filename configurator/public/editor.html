@@ -4488,7 +4488,9 @@ function renderProps() {
   }
   if (meta.described) p.appendChild(describedPreviewControl());
   if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
-  if (inst.type === "virtual_vfr") p.appendChild(svsDimPreviewControl());
+  // only where the served pyEfis schema has the option (SVSNIGHT1): an older
+  // device does not follow the dimmer, so its preview must not either
+  if (inst.type === "virtual_vfr" && "svs_follow_dimmer" in opts) p.appendChild(svsDimPreviewControl());
   if (knobCapable(inst)) { renderKnobInstrument(p, inst); renderKnobEditOptions(p, inst); }
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
