@@ -190,6 +190,11 @@ class PackMeta:
     # out of the header) for a pack built by no pyEfis code, or one published
     # before the field existed. A reader that does not know it ignores it.
     pyefis_commit: str | None = None
+    # ocean_tiles (GLIDE-OCEAN, AER-8183): terrain only. The tile names inside
+    # the pack's region that Copernicus publishes no GLO-30 tile for, so a
+    # device can tell "ocean, 0 m" from "no data" (docs/terrain.md). Additive
+    # like pyefis_commit; None for other kinds and for editions built before it.
+    ocean_tiles: list[str] | None = None
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self):
