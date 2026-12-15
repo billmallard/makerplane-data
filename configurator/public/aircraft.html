@@ -620,27 +620,26 @@ function ownshipStatus(meta) {
 // ---- templates (STARTING POINTS -- verify against the POH) ----------------
 // Engine templates fill engine/cylinder groups only; c170b is a full example
 // (numbers from fix-gateway's init_data/airplanes/cessna/c170b.ini heritage).
+// CHTMAX1 is not listed: it follows the CHT1 values (CYLPROF1), so a later
+// CHT edit moves it too.
 const TEMPLATES = {
   o320: { label:"Lycoming O-320", counts:{cylinders:4}, values:{
     "TACH1.Min":0,"TACH1.Max":3500,"TACH1.highWarn":2600,"TACH1.highAlarm":2700,
     "OILP1.Min":0,"OILP1.Max":115,"OILP1.lowAlarm":25,"OILP1.lowWarn":55,"OILP1.highWarn":95,"OILP1.highAlarm":115,
     "OILT1.Min":0,"OILT1.Max":130,"OILT1.lowWarn":60,"OILT1.highWarn":110,"OILT1.highAlarm":118,
     "CHT1.Min":0,"CHT1.Max":300,"CHT1.highWarn":232,"CHT1.highAlarm":260,
-    "CHTMAX1.highWarn":232,"CHTMAX1.highAlarm":260,
     "FUELF1.Min":0,"FUELF1.Max":20 } },
   o360: { label:"Lycoming O-360", counts:{cylinders:4}, values:{
     "TACH1.Min":0,"TACH1.Max":3500,"TACH1.highWarn":2600,"TACH1.highAlarm":2700,
     "OILP1.Min":0,"OILP1.Max":115,"OILP1.lowAlarm":25,"OILP1.lowWarn":55,"OILP1.highWarn":95,"OILP1.highAlarm":115,
     "OILT1.Min":0,"OILT1.Max":130,"OILT1.lowWarn":60,"OILT1.highWarn":110,"OILT1.highAlarm":118,
     "CHT1.Min":0,"CHT1.Max":300,"CHT1.highWarn":232,"CHT1.highAlarm":260,
-    "CHTMAX1.highWarn":232,"CHTMAX1.highAlarm":260,
     "FUELF1.Min":0,"FUELF1.Max":22 } },
   o470: { label:"Continental O-470", counts:{cylinders:6}, values:{
     "TACH1.Min":0,"TACH1.Max":3200,"TACH1.highWarn":2500,"TACH1.highAlarm":2600,
     "OILP1.Min":0,"OILP1.Max":100,"OILP1.lowAlarm":10,"OILP1.lowWarn":30,"OILP1.highWarn":60,"OILP1.highAlarm":100,
     "OILT1.Min":0,"OILT1.Max":130,"OILT1.lowWarn":60,"OILT1.highWarn":107,"OILT1.highAlarm":116,
     "CHT1.Min":0,"CHT1.Max":300,"CHT1.highWarn":210,"CHT1.highAlarm":238,
-    "CHTMAX1.highWarn":210,"CHTMAX1.highAlarm":238,
     "FUELF1.Min":0,"FUELF1.Max":25 } },
   c170b: { label:"Cessna 170B", counts:{cylinders:6, tanks:2}, values:{
     "IAS.Vs0":45,"IAS.Vs":50,"IAS.Vfe":87,"IAS.Vno":122,"IAS.Vne":139,"IAS.Max":156,
@@ -693,7 +692,51 @@ function setEntry(fk, raw, gid) {
     const n = Number(raw);
     if (isFinite(n)) profile.values[fk] = toNative(n, gid);
   }
-  validate(); if (gid === "speeds") drawArc();
+  validate(); followHints(); if (gid === "speeds") drawArc();
+}
+
+// ---- cylinders (CYLPROF1, makerplane-data #393) ------------------------------
+// The group edits one shared band set per engine ("CHT1.x", every cylinder)
+// and the hottest-cylinder key fix-gateway computes from them (CHTMAX1). A
+// hottest-cylinder aux left blank is written from the every-cylinder value
+// (aircraft_ini.js withHottest), so its blank fields show that value. Each
+// shared key is followed by its hottest key: the schema's if it has one,
+// else the shared key's own entry renamed (EGTMAXe, which fix-gateway's
+// database has but its schema export does not list yet).
+function groupKeys(g) {
+  if (g.repeat !== "engine_cylinder") return g.keys;
+  const byKey = new Map(g.keys.map(k => [k.key, k])), out = [], used = new Set();
+  for (const k of g.keys) {
+    const m = /^(.+)ec$/.exec(k.key);
+    if (!m) continue;
+    const hot = byKey.get(m[1] + "MAXe")
+      || { ...k, key: m[1] + "MAXe", aux_meta: {} };
+    out.push({ ...k, every: m[1] }, { ...hot, hottest: m[1] });
+    used.add(k.key); used.add(hot.key);
+  }
+  return out.concat(g.keys.filter(k => !used.has(k.key)));
+}
+
+// The subhead and the line under it for a cylinder-group instance, or null.
+function cylinderHead(k, inst) {
+  const e = inst.match(/\d+$/)?.[0], n = profile.meta.cylinders, u = k.units ? ` \u2014 ${k.units}` : "";
+  if (k.every) return [`${k.every}, every cylinder (engine ${e})${u}`,
+    n > 1 ? `These values apply to each of cylinders 1 to ${n} (${inst}1 to ${inst}${n}).`
+          : `These values apply to cylinder 1 (${inst}1).`];
+  if (k.hottest) return [`Hottest cylinder (${inst})${u}`,
+    `fix-gateway computes ${inst} as the hottest of engine ${e}'s cylinders; a gauge bound `
+    + `to it uses these limits. A blank field is the same as every cylinder; enter a value `
+    + `to override it.`];
+  return null;
+}
+
+// A blank hottest-cylinder field shows the every-cylinder value it follows.
+function followHints() {
+  document.querySelectorAll("input[data-follows]").forEach(inp => {
+    const v = profile.values[inp.dataset.follows];
+    inp.placeholder = v != null ? fmt(toDisplay(v, inp.dataset.gid)) + " (same)" : "";
+    inp.title = "Blank: same as every cylinder" + (v != null ? ` (${fmt(v)})` : ", which is unset");
+  });
 }
 
 function settingField(fk, m, gid, units, whole) {
@@ -744,14 +787,17 @@ function render() {
     if (g.id === "aoa")
       card.innerHTML += `<p class="sub">Placeholder — values firm up with the AOA/OnSpeed integration.</p>`;
     if (g.id === "fuel") card.append(...fuelEditor());
-    for (const k of g.keys) {
+    for (const k of groupKeys(g)) {
       for (const inst of instances(k.key, g.repeat)) {
         const sh = document.createElement("div"); sh.className = "subhead";
         const tank = g.repeat === "tank" && profile.meta.fuel.tanks.find(t => "FUELQ" + t.slot === inst);
-        sh.textContent = (tank ? `${inst} — ${tank.label}`
+        const cyl = cylinderHead(k, inst);
+        sh.textContent = cyl ? cyl[0] : (tank ? `${inst} — ${tank.label}`
           : `${inst} — ${k.label.replace(/%e|%c|%t/g, s => inst.match(/\d+/) || "")}`)
           + (k.units ? ` (${k.units}${isSpeed(g.id) ? ", entered as " + profile.meta.speed_unit : ""})` : "");
         card.appendChild(sh);
+        if (cyl) { const p = document.createElement("p"); p.className = "sub"; p.textContent = cyl[1];
+                   card.appendChild(p); }
         const grid = document.createElement("div"); grid.className = "grid";
         // A tank's Min/Max are written from its capacity and unusable fuel.
         const auxList = isSpeed(g.id)
@@ -766,6 +812,7 @@ function render() {
           const lab = document.createElement("label"); lab.textContent = aux;
           const inp = document.createElement("input");
           inp.type = "number"; inp.step = "any"; inp.dataset.fk = fk; inp.dataset.gid = g.id;
+          if (k.hottest) inp.dataset.follows = inst.replace("MAX", "") + "." + aux;
           const v = profile.values[fk];
           if (v != null) inp.value = fmt(toDisplay(v, g.id));
           inp.addEventListener("input", () => setEntry(fk, inp.value, g.id));
@@ -782,7 +829,7 @@ function render() {
     }
     root.appendChild(card);
   }
-  validate(); drawArc();
+  validate(); followHints(); drawArc();
 }
 
 // The Fuel card's tank list: label, role, slot, feeds, capacity, unusable, and
@@ -903,9 +950,12 @@ function validate() {
   // Values are in native units, as stored; the unit conversion is monotonic.
   hard.push(...chainErrors(V, "IAS", AIRSPEED_CHAIN, mark),
             ...chainErrors(V, "IAS", VFE_CHAIN, mark));
-  const insts = new Set(Object.keys(V).map(k => k.split(".")[0]));
+  // Bands as aircraft.ini carries them: a blank hottest-cylinder aux follows
+  // the every-cylinder value (CYLPROF1), so an override is ordered against it.
+  const B = withHottest(V);
+  const insts = new Set(Object.keys(B).map(k => k.split(".")[0]));
   for (const i of insts)
-    if (i !== "IAS") hard.push(...chainErrors(V, i, BAND_CHAIN, mark));
+    if (i !== "IAS") hard.push(...chainErrors(B, i, BAND_CHAIN, mark));
   // aux_meta settings: outside [min, max] is a hard error. Compared at the
   // displayed precision, so the converted bound itself (115.08 mph) passes.
   let vgnd = null;
@@ -984,7 +1034,7 @@ function drawArc() {
 // The compiler is /aircraft_ini.js, the one GET /device/config runs (ACINI1),
 // loaded at boot. Its comments are '#': fix-gateway reads any other line
 // holding an '=' as a key.
-let buildAircraftIni = null;
+let buildAircraftIni = null, withHottest = v => v;
 
 function buildIni() {
   return buildAircraftIni(profile, [
@@ -1011,7 +1061,7 @@ function importIni(text) {
 // ---- boot / io ------------------------------------------------------------------
 async function boot() {
   try { ({ labelFitError } = await import("/fuel_label.js")); } catch (_) { /* server still checks */ }
-  try { ({ buildAircraftIni } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
+  try { ({ buildAircraftIni, withHottest } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
