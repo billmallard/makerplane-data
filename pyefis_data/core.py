@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
@@ -379,6 +380,22 @@ def _write_json_atomic(path: Path, obj) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(obj, indent=2, sort_keys=True))
     os.replace(tmp, path)
+
+
+_TILE_NAME = re.compile(r"[NS]\d{2}[EW]\d{3}")
+
+
+def _ocean_paths(raw, tiles) -> list[str] | None:
+    """A terrain pack's pack_meta ``ocean_tiles`` as tile-tree paths
+    (``N59/N59W140.hgt``, the form ``.region_tiles.json`` uses), less any tile
+    the pack carries. None -- no ocean claim -- for a pack without the field
+    (an edition built before it) or with any malformed name: an absent tile
+    then reads as unknown, never as 0 m."""
+    if not isinstance(raw, list) or not all(
+            isinstance(n, str) and _TILE_NAME.fullmatch(n) for n in raw):
+        return None
+    carried = set(tiles or [])
+    return sorted({f"{n[:3]}/{n}.hgt" for n in raw} - carried)
 
 
 def _entry_notice(entry: PackEntry | None) -> str:
@@ -792,6 +809,10 @@ class Updater:
             new.mkdir()
             tiles = []
             with zipfile.ZipFile(part) as z:
+                try:
+                    ocean = json.loads(z.read("pack_meta.json")).get("ocean_tiles")
+                except Exception:
+                    ocean = None
                 for member in z.namelist():
                     if member.endswith("/") or member == "pack_meta.json":
                         continue
@@ -799,7 +820,8 @@ class Updater:
                     tiles.append(member)
             if live.is_dir():
                 self._link_tree(live, new)
-            self._record_terrain_region(entry, tiles, src=live, dst=new)
+            self._record_terrain_region(entry, tiles, src=live, dst=new,
+                                        ocean=_ocean_paths(ocean, tiles))
             self._swap_terrain_tree(terrain, new)
         except BaseException:
             # Keep whichever tree ``tiles`` points at and drop the rest: before
@@ -816,7 +838,7 @@ class Updater:
         (rewritten fresh, never through a shared inode). No copy fallback: a
         filesystem without hard links fails the install cleanly rather than
         silently duplicating a tree that runs to tens of gigabytes."""
-        skip = {".regions.json", ".region_tiles.json"}
+        skip = {".regions.json", ".region_tiles.json", ".region_ocean.json"}
         for dirpath, _dirs, files in os.walk(src):
             rel = Path(dirpath).relative_to(src)
             for name in files:
@@ -871,14 +893,19 @@ class Updater:
                 shutil.rmtree(p, ignore_errors=True)
 
     def _record_terrain_region(self, entry: PackEntry, tiles=None,
-                               src: Path | None = None, dst: Path | None = None) -> None:
+                               src: Path | None = None, dst: Path | None = None,
+                               ocean: list[str] | None = None) -> None:
         """Track which terrain regions/edition are merged into the tile tree
         (``.regions.json``: region -> edition) and, separately, which tile files
         each region contributed (``.region_tiles.json``: region -> [paths]) so a
         deselected region's exclusive tiles can be removed later. The two files
         are kept separate so ``.regions.json`` stays the simple region->edition
-        contract other code reads. Reads the records from ``src`` and writes
-        them to ``dst`` (both default to the live tree)."""
+        contract other code reads. ``.region_ocean.json`` (region -> [paths])
+        holds the tiles the region's build found Copernicus publishes none for:
+        open ocean, 0 m (docs/terrain.md). A pack with no ocean list leaves its
+        regions out of it, so a stale list from an earlier edition never
+        outlives that edition. Reads the records from ``src`` and writes them
+        to ``dst`` (both default to the live tree)."""
         base = self.config.root / "terrain" / "tiles"
         src = src or base
         dst = dst or base
@@ -890,11 +917,20 @@ class Updater:
             tmap = json.loads((src / ".region_tiles.json").read_text())
         except Exception:
             tmap = {}
+        try:
+            omap = json.loads((src / ".region_ocean.json").read_text())
+        except Exception:
+            omap = {}
         for region in (entry.regions or [entry.id]):
             regs[region] = entry.cycle
             tmap[region] = sorted(tiles or [])
+            if ocean is None:
+                omap.pop(region, None)
+            else:
+                omap[region] = list(ocean)
         _write_json_atomic(dst / ".regions.json", regs)
         _write_json_atomic(dst / ".region_tiles.json", tmap)
+        _write_json_atomic(dst / ".region_ocean.json", omap)
 
     # --- removal (reconcile installed -> tracked selection) ---
     def remove_pack(self, pid: str, kind: str, m: Manifest | None = None) -> None:
@@ -922,6 +958,7 @@ class Updater:
         if not base.is_dir():
             return
         regf, tilef = base / ".regions.json", base / ".region_tiles.json"
+        oceanf = base / ".region_ocean.json"
         try:
             regs = json.loads(regf.read_text())
         except Exception:
@@ -930,6 +967,10 @@ class Updater:
             tmap = json.loads(tilef.read_text())
         except Exception:
             tmap = {}
+        try:
+            omap = json.loads(oceanf.read_text())
+        except Exception:
+            omap = {}
         removing = set(regions)
         remaining = [r for r in regs if r not in removing]
         if not remaining:                       # nothing left -> reclaim everything
@@ -951,8 +992,10 @@ class Updater:
         for r in removing:
             regs.pop(r, None)
             tmap.pop(r, None)
+            omap.pop(r, None)
         _write_json_atomic(regf, regs)
         _write_json_atomic(tilef, tmap)
+        _write_json_atomic(oceanf, omap)
         self._prune_empty_dirs(base)
 
     @staticmethod
