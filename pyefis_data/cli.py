@@ -723,7 +723,9 @@ def _report_intercom(ic: dict) -> None:
 def _restart_fixgw_checked(config_pull) -> bool:
     """Maintenance mode: restart fix-gateway and check it stays up. If it does
     not, put its previous files back and restart it on those. False when
-    fix-gateway did not take the new config."""
+    fix-gateway did not take the new config; the caller then leaves pyEfis
+    alone (PULLORD1): pyEfis subscribes to fix-gateway's keys when it starts,
+    so one started against the old gateway shows every new key as failed."""
     res = config_pull.restart_fixgw_and_verify()
     if res == config_pull.RESTART_OK:
         print("restarted fix-gateway -- it is up")
@@ -733,17 +735,41 @@ def _restart_fixgw_checked(config_pull) -> bool:
               "its new config", file=sys.stderr)
         return True
     if res == config_pull.RESTART_FAILED:
-        print("could not restart fix-gateway; restart it to apply its new "
-              "config", file=sys.stderr)
+        print("could not restart fix-gateway, so pyEfis was not restarted either: "
+              "it would start against the old gateway and show any new keys as "
+              "failed. The new config is staged; restart fix-gateway, then pyEfis, "
+              "to apply it (a system fixgw.service needs the polkit rule in "
+              "pyefis_data/systemd/)", file=sys.stderr)
         return False
     print("fix-gateway did not stay up on its new config; putting its previous "
           "files back", file=sys.stderr)
     if config_pull.rollback_fixgw():
         again = config_pull.restart_fixgw_and_verify()
         print("fix-gateway is up on its previous config" if again == config_pull.RESTART_OK
-              else "fix-gateway is still not up -- check `systemctl --user status fixgw`",
+              else "fix-gateway is still not up -- check `systemctl status fixgw` "
+                   "(or `systemctl --user status fixgw`)",
               file=sys.stderr)
+    print("pyEfis was not restarted: fix-gateway refused the new config, and pyEfis "
+          "would show its new keys as failed", file=sys.stderr)
     return False
+
+
+def _restart_pyefis_after_fixgw(config_pull, scope) -> int:
+    """An up-to-date pull that restarted fix-gateway on new files: restart
+    pyEfis after it, so it subscribes to any keys the gateway now has
+    (PULLORD1). The panel did not change, so there is nothing to roll back."""
+    outcome = config_pull.restart_and_verify(scope=scope)
+    if outcome == config_pull.RESTART_OK:
+        print("restarted pyEfis -- panel is up")
+        return 0
+    if outcome == config_pull.RESTART_FAILED:
+        print("could not restart pyEfis automatically (its systemd service was "
+              "unreachable); restart it to pick up fix-gateway's new keys",
+              file=sys.stderr)
+    else:
+        print("pyEfis did not come back up cleanly after the fix-gateway restart; "
+              "check its log", file=sys.stderr)
+    return 1
 
 
 def _report_hand_back(res: dict) -> None:
@@ -755,11 +781,13 @@ def _report_hand_back(res: dict) -> None:
         print(f"fix-gateway variables.yaml: left edited ({res['skipped']})", file=sys.stderr)
 
 
-def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
+def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool,
+                      scope: str | None = None) -> int:
     """On a pull that changed nothing: install an intercom change and an
     aircraft.ini an earlier pull staged, and hand an edited variables.yaml
-    back to fix-gateway (AER-7525), if this is maintenance mode. 0 unless
-    fix-gateway refused one."""
+    back to fix-gateway (AER-7525), if this is maintenance mode, then restart
+    fix-gateway and pyEfis after it. 0 unless fix-gateway refused one or a
+    restart failed."""
     staged = config_pull.pending_intercom()
     if config_pull.pending_ini() is None and staged is None \
             and not (maintenance and config_pull.variables_to_hand_back()):
@@ -781,9 +809,12 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
     if not (ini.get("changed") or ic.get("changed") or back.get("changed")):
         return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
     if no_restart:
-        print("(skipped fix-gateway restart; --no-restart) restart it to apply its new config")
+        print("(skipped fix-gateway restart; --no-restart) restart it, then pyEfis, "
+              "to apply its new config")
         return 0
-    return 0 if _restart_fixgw_checked(config_pull) else 1
+    if not _restart_fixgw_checked(config_pull):
+        return 1
+    return _restart_pyefis_after_fixgw(config_pull, scope)
 
 
 def cmd_config_pull(args) -> int:
@@ -827,7 +858,8 @@ def cmd_config_pull(args) -> int:
         return 2
     if status == "up-to-date":
         print(f"panel config up to date (v{version})")
-        return _pending_ini_step(config_pull, maintenance, args.no_restart)
+        return _pending_ini_step(config_pull, maintenance, args.no_restart,
+                                 cfg.pyefis_unit_scope)
     if status == "none":
         print("no panel config published for this device yet")
         return 0
@@ -923,11 +955,16 @@ def cmd_config_pull(args) -> int:
         if fixgw_due:
             print("(skipped fix-gateway restart too; restart it to apply its new config)")
         return 0
-    fixgw_ok = _restart_fixgw_checked(config_pull) if fixgw_due else True
+    # fix-gateway first, and pyEfis only once it is up on its new config
+    # (PULLORD1): pyEfis started against the old gateway shows new keys failed.
+    if fixgw_due and not _restart_fixgw_checked(config_pull):
+        print(f"installed panel config v{version}; pyEfis keeps the panel it is "
+              f"showing until it is restarted", file=sys.stderr)
+        return 1
     outcome = config_pull.restart_and_verify(scope=cfg.pyefis_unit_scope)
     if outcome == config_pull.RESTART_OK:
         print("restarted pyEfis -- panel is up")
-        return 0 if fixgw_ok else 1
+        return 0
     if outcome == config_pull.RESTART_FAILED:
         # The panel installed fine; only the restart *mechanism* failed (e.g.
         # pyEfis runs in a systemd scope we couldn't reach). Do NOT roll back a
