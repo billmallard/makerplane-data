@@ -52,7 +52,7 @@ the stored design (`{screen{w,h,inches}, layout{rows:110,columns:200}, instrumen
   - **Element groups** (`type:"group"`) → expanded to their child instruments at
     absolute grid positions (same math as the editor's Ungroup).
   - **`virtual_vfr`** → inject the device-side `svs:` block (enabled + data paths
-    under `/data/makerplane-data/...`); the editor's `preview_scene` is dropped
+    under the updater's data root, `data.yaml` `root:`); the editor's `preview_scene` is dropped
     (editor-only).
   - `preview_scene` and any other editor-only keys are stripped.
 - a `main` override — `screenWidth`/`screenHeight` from the device (or design
