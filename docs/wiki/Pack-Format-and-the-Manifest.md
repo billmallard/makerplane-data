@@ -46,6 +46,7 @@ catalog
 | `license` | A short tag: an SPDX id such as `ODbL-1.0`, or a `LicenseRef-` name |
 | `license_url` | Link to the licence text, where there is one |
 | `pyefis_commit` | The pyEfis commit whose build tools produced the pack, for kinds built by pyEfis tools |
+| `ocean_tiles` | Terrain only: the tiles inside the region that Copernicus publishes none for (open ocean, 0 m). The device records them in `terrain/tiles/.region_ocean.json` ([docs/terrain.md](https://github.com/billmallard/makerplane-data/blob/dev/docs/terrain.md)) |
 | `schema_version` | The version of the pack's format |
 
 A reader ignores keys it does not know. `schema_version` is 1 for most kinds.

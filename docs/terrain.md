@@ -82,6 +82,15 @@ pyramid simply produces native-only packs.
 Manifest entry: `kind: terrain`, `regions: [<region>]`, `tiles_bbox`,
 `effective/expires: null` (non-cyclical), plus the usual sha256/bytes/url.
 
+`pack_meta.json` carries `ocean_tiles` (GLIDE-OCEAN, AER-8183): the names of
+the 1-degree cells inside the region's bbox that Copernicus publishes no GLO-30
+tile for, less any tile the pack carries. GLO-30 leaves open ocean out rather
+than ship it as 0 m tiles. The list comes from the committed Copernicus tile
+list (`packtools/data/glo30_tiles.txt`), never from the HGT tree, so a tile the
+tree is missing (a source gap, which TER-007 warns about) is not called ocean.
+The builder leaves the field out when that list's `# regions:` header does not
+cover the region's bbox, and editions built before the field have none.
+
 ## Water mask — baked-in water, no runtime rasterization (MP10b)
 
 The moving-map/SVS water overlay used to rasterize `water.sqlite` polygons at
@@ -329,6 +338,32 @@ terrain — the `us-*` regions cover it.)
    `<root>/terrain/tiles/` (regions union into one tree;
    `terrain/tiles/.regions.json` records what's installed). USB import works
    the same way (`pyefis-data import <dir>`).
+
+   Beside the tiles, three records are installed. Each is rewritten atomically
+   with the tree it describes:
+   - `.regions.json`: region -> edition. This is the plain contract other
+     code reads.
+   - `.region_tiles.json`: region -> the tile files that region contributed.
+     The updater uses it to remove a deselected region's tiles.
+   - `.region_ocean.json`: region -> the native tile paths (`N35/N35W125.hgt`,
+     the same form as `.region_tiles.json`) that the region's build found to
+     be open ocean. Installing a region writes its entry from the pack's
+     `ocean_tiles`, and a new edition replaces it. An edition without the
+     field drops the entry, so a stale list never outlives its edition.
+     Removing the region removes the entry.
+
+   **Reading it (GLIDE3's sampler is the first reader).** For a native tile
+   path:
+   1. If the file exists, use it.
+   2. Otherwise, if the path is in any region's `.region_ocean.json` list, it
+      is ocean: height 0 m.
+   3. Otherwise it is **unknown**, never 0 m. This covers a tile outside every
+      installed region, a region whose pack carried no list, and a tile
+      Copernicus publishes that the pack lacks.
+
+   The list covers native (L0) tiles only; the `.mip/` levels are not listed.
+   A missing or unreadable `.region_ocean.json` means "no ocean claim", so
+   every absent tile is unknown.
 
 3. **Point the SVS at it** — in the `virtual_vfr`/SVS instrument options:
    ```yaml
