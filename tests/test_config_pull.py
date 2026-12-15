@@ -5,12 +5,15 @@ Exercises the pure-Python install/rollback logic against a fake pyEfis config
 dir (no Qt, no Pi). The restart/verify helpers are systemd-bound and tested on
 the device, not here.
 """
+import argparse
 import textwrap
+from pathlib import Path
 
 import pytest
 import yaml
 
-from pyefis_data import config_pull
+from pyefis_data import cli, config_pull
+from pyefis_data.config import write_config
 
 
 @pytest.fixture(autouse=True)
@@ -245,7 +248,7 @@ def test_prep_screen_points_moving_maps_at_the_airspace_pack():
         ]},
         {"type": "altimeter_tape", "options": {}},
     ]}
-    out = config_pull._prep_screen(screen)
+    out = config_pull._prep_screen(screen, data_root=Path("/data/makerplane-data"))
     i = out["instruments"]
     assert i[0]["options"] == {"navaid_db_path": "n.sqlite", "airspace_db_path": _AIRSPACE}
     assert i[1]["options"] == {"airspace_db_path": _AIRSPACE}
@@ -255,6 +258,62 @@ def test_prep_screen_points_moving_maps_at_the_airspace_pack():
     assert i[4]["options"] == {}
     assert screen["instruments"][1] == {"type": "moving_map"}       # input not mutated
     assert screen["instruments"][3]["tabs"][0]["instruments"][0]["options"] == {}
+
+
+# --- the injected pack paths follow the updater's data root (#390) ------------
+
+_PACK_PATHS = ("tile_path", "nasr_db_path", "airport_provider_dir", "dof_db_path",
+               "water_db_path", "highway_db_path")
+
+
+def _pulled_paths(tmp_path, monkeypatch, data_yaml: dict) -> dict:
+    """Run `pyefis-data config-pull` on a panel with a virtual_vfr and a
+    moving_map, with data.yaml as given; return the injected pack paths."""
+    cd = _config_dir(tmp_path)
+    data = tmp_path / "data.yaml"
+    write_config(data, {"device_token": "t", **data_yaml})
+    doc = _doc("PANEL", vfr_on="PANEL")
+    doc["screens"]["PANEL"]["instruments"].append(
+        {"type": "moving_map", "row": 0, "column": 0, "span": {"rows": 10, "columns": 10}})
+    monkeypatch.setattr(config_pull, "config_dir", lambda: cd)
+    monkeypatch.setattr(config_pull, "fetch_config",
+                        lambda cfg: ("updated", 5, yaml.safe_dump(doc), '"v5"'))
+    args = argparse.Namespace(config=str(data), configurator_url=None,
+                              no_restart=True, wait_online=0)
+    assert cli.cmd_config_pull(args) == 0
+    insts = _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["instruments"]
+    svs = next(i for i in insts if i["type"] == "virtual_vfr")["options"]["svs"]
+    amap = next(i for i in insts if i["type"] == "moving_map")["options"]
+    return {**{k: svs[k] for k in _PACK_PATHS},
+            "airspace_db_path": amap["airspace_db_path"]}
+
+
+def test_config_pull_builds_pack_paths_from_the_configured_root(tmp_path, monkeypatch):
+    """A device whose data.yaml sets `root:` gets synthetic-vision and airspace
+    paths under that root, where the updater installed the packs, not under a
+    fixed /data/makerplane-data that may not exist (makerplane-data#390)."""
+    root = tmp_path / "packs"
+    got = _pulled_paths(tmp_path, monkeypatch, {"root": str(root)})
+    assert got == {
+        "tile_path": str(root / "terrain/tiles"),
+        "nasr_db_path": str(root / "navdata/current/airports.sqlite"),
+        "airport_provider_dir": str(root / "airports"),
+        "dof_db_path": str(root / "obstacles/current/obstacles.sqlite"),
+        "water_db_path": str(root / "water/current/water.sqlite"),
+        "highway_db_path": str(root / "highways/current/highways.sqlite"),
+        "airspace_db_path": str(root / "airspace/current/airspace.sqlite"),
+    }
+
+
+def test_config_pull_without_a_root_uses_the_updater_default(tmp_path, monkeypatch):
+    """No `root:` in data.yaml: the paths sit under ~/makerplane-data, the
+    updater's default root, the same place `pyefis-data update` installs."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    got = _pulled_paths(tmp_path, monkeypatch, {})
+    home = tmp_path / "home" / "makerplane-data"
+    assert got["tile_path"] == str(home / "terrain/tiles")
+    assert got["airspace_db_path"] == str(home / "airspace/current/airspace.sqlite")
+    assert all(v.startswith(str(home) + "/") for v in got.values()), got
 
 
 def _pin_pyefis(monkeypatch, pkg):
