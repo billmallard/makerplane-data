@@ -64,7 +64,7 @@ test("an option inside a tab is refused with the tab named", async () => {
   const e = editor([at("tab_section", {}, { tabs })]);
   await e.save();
   assert.equal(e.calls.fetch.length, 0);
-  assert.match(e.calls.status.at(-1), /MAP > Map, moving_map: declutter 7 is not allowed \(one of 0, 1, 2, 3\)/);
+  assert.match(e.calls.status.at(-1), /MAP > Map, moving_map: declutter 7 is not allowed \(one of 0, 1, 2, 3, 4\)/);
 });
 
 test("values the schema allows save, and a numeric enum picked from the select saves as its number", async () => {
