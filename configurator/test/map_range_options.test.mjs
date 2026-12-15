@@ -38,6 +38,17 @@ const DCLTR5 = {
   rivers_max_nm: ["layer_rivers", 60],
 };
 
+// Range options pyEfis added after DCLTR5, same shape: option -> [its layer
+// switch, its default]. airports_far_max_nm is DCLTR7 (AER-7160); the
+// airspace three are AIRSP4 (AER-7590).
+const LATER = {
+  airports_far_max_nm: ["layer_airports", 250],
+  airspace_max_nm: ["layer_airspace", 160],
+  airspace_d_max_nm: ["layer_airspace", 80],
+  airspace_label_max_nm: ["layer_airspace", 40],
+};
+const RANGES = { ...DCLTR5, ...LATER };
+
 const src = editorSource();
 const FNS = ["layerGroupedOptions", "roundTrip", "setOpt", "refWrites", "optionField",
   "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
@@ -67,8 +78,8 @@ function editor() {
 // The panel's option order and indentation, as renderProps lays it out.
 const panel = (options) => editor().api.layerGroupedOptions(Object.keys(options));
 
-test("the dev schema's moving map exposes every DCLTR5 range option", () => {
-  for (const [name, [, dflt]] of Object.entries(DCLTR5)) {
+test("the dev schema's moving map exposes every range option", () => {
+  for (const [name, [, dflt]] of Object.entries(RANGES)) {
     const spec = MAP[name];
     assert.ok(spec, `${name} missing from the dev schema`);
     assert.equal(spec.type, "number", name);
@@ -81,14 +92,14 @@ test("the dev schema's moving map exposes every DCLTR5 range option", () => {
 test("each range option sits under its layer switch, indented", () => {
   const order = panel(MAP);
   const names = order.map(([n]) => n);
-  for (const [name, [sw]] of Object.entries(DCLTR5)) {
+  for (const [name, [sw]] of Object.entries(RANGES)) {
     const i = names.indexOf(name), s = names.indexOf(sw);
     assert.ok(s >= 0 && i > s, `${name} after ${sw}`);
     // Nothing but the same layer's range options between the switch and it.
-    for (const [n, sub] of order.slice(s + 1, i)) assert.ok(sub && DCLTR5[n]?.[0] === sw, `${n} between ${sw} and ${name}`);
+    for (const [n, sub] of order.slice(s + 1, i)) assert.ok(sub && RANGES[n]?.[0] === sw, `${n} between ${sw} and ${name}`);
     assert.equal(order[i][1], true, `${name} indented`);
   }
-  // The switches themselves, and everything else DCLTR5 did not add, are not indented.
+  // The switches themselves, and everything else RANGES did not add, are not indented.
   for (const [n, sub] of order) if (sub) assert.match(n, /_max_nm$/, n);
   assert.deepEqual(names.slice().sort(), Object.keys(MAP).sort(), "every option still shown, once");
 });
@@ -96,13 +107,13 @@ test("each range option sits under its layer switch, indented", () => {
 test("a range option the schema declares elsewhere still groups with its switch", () => {
   // The options in an order pyEfis did not use: the range options last.
   const shuffled = Object.fromEntries([
-    ...Object.entries(MAP).filter(([n]) => !DCLTR5[n]),
-    ...Object.entries(MAP).filter(([n]) => DCLTR5[n]).reverse(),
+    ...Object.entries(MAP).filter(([n]) => !RANGES[n]),
+    ...Object.entries(MAP).filter(([n]) => RANGES[n]).reverse(),
   ]);
   const names = panel(shuffled).map(([n]) => n);
-  for (const [name, [sw]] of Object.entries(DCLTR5)) {
+  for (const [name, [sw]] of Object.entries(RANGES)) {
     const i = names.indexOf(name), s = names.indexOf(sw);
-    assert.ok(i > s && names.slice(s + 1, i).every((n) => DCLTR5[n]?.[0] === sw), `${name} under ${sw}`);
+    assert.ok(i > s && names.slice(s + 1, i).every((n) => RANGES[n]?.[0] === sw), `${name} under ${sw}`);
   }
 });
 
