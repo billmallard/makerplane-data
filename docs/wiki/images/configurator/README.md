@@ -26,6 +26,7 @@ mode (`/aircraft?demo=1`), with the Cessna 170B template loaded.
 | `aircraft_top.png` | The header, Configuration and Ownship identity cards, before a template | `aircraft.png`, 0, 0, 1440, 485 |
 | `aircraft_speeds.png` | The Airspeeds group from the C170B template, with the arc preview | `aircraft_speeds.png`, 248, 60, 1192, 462 |
 | `aircraft_error.png` | The same with Vno set to 40: the speed-order error | `aircraft_error.png`, 240, 55, 1200, 500 |
+| `aircraft_cylinders.png` | The Cylinders group, 4 cylinders, CHT and EGT set, hottest-cylinder fields following (2026-12-15, AER-8138) | `docs/images/aer-8138/2-after.png` (its own script and README), halved to 1x |
 
 For the HSI picture, the script sets `course_color: nav.course`,
 `heading_bug_enabled: true` and `heading_bug_color: "#33ccff"` on the HSI so the

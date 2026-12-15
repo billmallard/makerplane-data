@@ -72,9 +72,22 @@ fixed-wing.
 The groups come from the schema: **Airspeeds** (`IAS`), **Engine** per engine
 (tach, manifold pressure, oil pressure and temperature, fuel flow and
 pressure), **Cylinders** per engine (CHT and EGT bands, set once and applied
-to every cylinder), **Fuel tanks**, **Electrical** (volts, amps), **Air /
+to every cylinder, and the hottest-cylinder keys described below), **Fuel tanks**, **Electrical** (volts, amps), **Air /
 environment** (OAT, CAT) and **AOA**, which is a placeholder until the AOA
 integration settles its values. The only engine type today is piston.
+
+The Cylinders group has two sections per engine for each of CHT and EGT.
+**CHT, every cylinder (engine 1)** is one band set that applies to each of
+cylinders 1 to the profile's count. **Hottest cylinder (CHTMAX1)** sets the
+limits of the key FIX-Gateway computes as the hottest of those cylinders; a
+gauge bound to it uses them. A blank hottest-cylinder field takes the
+every-cylinder value, and shows it greyed out as "(same)". Type a value to
+override that one limit; clear it to follow again. The page and the save
+check the order of the limits as they will be written, so an override that
+lands above the alarm it sits beside blocks Save. EGTMAX1 gets the same
+section even where the schema does not list it.
+
+![The Cylinders group on 4 cylinders: CHT and EGT every-cylinder sections, each followed by its hottest-cylinder section showing the followed values](images/configurator/aircraft_cylinders.png)
 
 ![The Airspeeds group filled from the Cessna 170B template, with the arc preview: Vs0 45, Vs 50, Vfe 87, Vno 122, Vne 139](images/configurator/aircraft_speeds.png)
 
@@ -246,7 +259,8 @@ A paired display installs the same file itself (below). By hand: copy it to
 last under `initialization files` in FIX-Gateway's `default.yaml`.
 FIX-Gateway loads init files in order, later ones overriding earlier ones, so
 the profile overrides the shipped defaults without changing them. Cylinder
-bands are written out for every cylinder (`CHT11`, `CHT12`, ...).
+bands are written out for every cylinder (`CHT11`, `CHT12`, ...), and to
+`CHTMAX1`/`EGTMAX1` for each limit the profile does not set there itself.
 
 **With config-pull.** The profile's values ride every paired display's pull
 as `aircraft.ini` (without the dated header). The boot pull only stages it.
