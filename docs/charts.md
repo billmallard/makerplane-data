@@ -53,7 +53,10 @@ are assigned to regions by their SW corner (`regions.regions_for_tile`), as
 terrain tiles are. A cell in two overlapping regions is in both packs.
 
 Native tiles take the source palette index nearest each pixel centre, inside
-the crop quad only. Each is lossless. Most are PNG-8 carrying exactly the
+the crop quad only and outside the sheet's masks. A mask covers an inset, a
+legend panel or an elevation-tint box printed inside the neatline
+(docs/vfr_crops.md, SECT3b). Masked pixels are transparent, so where a TAC is
+masked the display shows the Sectional tile beneath it. Each is lossless. Most are PNG-8 carrying exactly the
 colours they use. Two kinds of tile cannot be PNG-8, and are written as
 lossless RGBA PNG instead:
 
@@ -83,9 +86,9 @@ so the report lists every problem, and no pack is written.
 
 | Check | What fails it |
 |---|---|
-| **Crop** (SECT3, `vfr_crops.check_sheet`) | the crop no longer lies inside the raster, or the raster's size or georeferencing differs from the one the crop was reviewed on |
+| **Crop** (SECT3, `vfr_crops.check_sheet`) | the crop no longer lies inside the raster, the raster's size or georeferencing differs from the one the crop was reviewed on, or a mask falls outside its crop (SECT3b) |
 | **Projection** | our Lambert (`vfr_crops.Lcc`, used by the array warp) and PROJ's (rasterio) disagree by more than 0.01 source px at a crop corner |
-| **Tile-count floor** | a native tile wholly inside the crop is missing or has a transparent pixel. "Wholly inside" is geometry alone: the tile's whole border lies 2 px inside every crop edge and the raster, decided before any pixel is read. A raster that reads blank, or a warp that lands in the wrong place, fails it |
+| **Tile-count floor** | a native tile wholly inside the crop is missing or has a transparent pixel. "Wholly inside" is geometry alone: the tile's whole border lies 2 px inside every crop edge and the raster, and its pixel extent stays 2 px clear of every mask, decided before any pixel is read. A raster that reads blank, or a warp that lands in the wrong place, fails it |
 | **Palette** | a native tile, decoded from the bytes that ship, has a colour outside the palettes of the charts that drew it. Each edition re-colours entries (brief §1.4), so the allowed set is read from each chart's own GeoTIFF, never a fixed list |
 
 The registration check, NASR airports against the chart's own, is SECT5,

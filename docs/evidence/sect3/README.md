@@ -30,7 +30,8 @@ done
 
 T=docs/evidence/sect3/crop_tool.py
 python $T build  ed1224 --out docs/evidence/sect3/crops_2026-12-24.json
-python $T yaml   ed1224 docs/evidence/sect3/crops_2026-12-24.json --out packtools/data/vfr_crops.yaml
+python $T yaml   ed1224 docs/evidence/sect3/crops_2026-12-24.json --out packtools/data/vfr_crops.yaml \
+    --masks docs/evidence/sect3b/masks_2026-12-24.json      # SECT3b, docs/evidence/sect3b/
 python $T review ed1224 docs/evidence/sect3/crops_2026-12-24.json --out docs/evidence/sect3/review
 python $T audit  ed1224 docs/evidence/sect3/crops_2026-12-24.json --out docs/evidence/sect3/audit_2026-12-24.json
 

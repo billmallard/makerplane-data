@@ -6,7 +6,8 @@
 GeoTIFF is cut, so that the chart tiles built from it (SECT4) carry the map
 and nothing else. `packtools/vfr_crops.py` loads it and checks every new
 edition against it. This page says how the table was built, what the check
-catches, and what the table does not yet handle.
+catches, how the insets inside the neatline are masked (SECT3b), and what
+the table does not yet handle.
 
 Everything here was measured on 2026-12-12 against both editions on the
 FAA server, **2026-10-29** and **2026-12-24**. The tooling and its outputs
@@ -103,8 +104,8 @@ All 86 crops were read by eye on 2026-12-12. Eighty-four were read on
 working renders of crops that the committed ones match to within 0.06 px.
 Kodiak and Chicago changed after that, and their committed sheets were read
 again. In each sheet the crop sits on or just inside the neatline, with no
-collar, scale bar or legend inside it. The insets listed below are the
-exception: they are printed inside the neatline.
+collar, scale bar or legend inside it. The insets are the exception: they
+are printed inside the neatline, and are masked (below).
 
 **The eye missed two defects, and tooling caught both.** On Kodiak the crop
 ran 4.6 px past the top of the image, and the review sheet's out-of-image
@@ -136,7 +137,9 @@ GDAL values. The check fails an edition when:
   raster;
 - a sheet in the table is missing from the edition, or has lost its
   georeferencing;
-- the edition carries a GeoTIFF the table neither crops nor excludes.
+- the edition carries a GeoTIFF the table neither crops nor excludes;
+- a mask falls outside its crop or its raster, or its crop line crosses one
+  of its sides (see the masks section).
 
 From a build host with the edition unzipped:
 
@@ -149,40 +152,104 @@ SECT4's builder calls `check_edition` before it cuts any tile.
 **To re-review after a failure:** re-run `crop_tool.py build`, `review` and
 `audit` on the new edition (commands in `docs/evidence/sect3/README.md`).
 Then read every changed sheet's review image, regenerate the YAML, and open
-a PR with both.
+a PR with both. Masks are pixels on the reviewed raster, so a re-cut sheet's
+masks need re-measuring too (`docs/evidence/sect3b/README.md`).
+
+## Masks: insets printed inside the neatline (SECT3b)
+
+Some sheets carry a larger-scale inset, a legend panel or an elevation-tint
+box inside the neatline. A crop cannot remove them. Tiled as they stand,
+each would show a patch at the wrong scale and in the wrong place under
+ownship. Each sheet's `masks` list in the table names a pixel rectangle over
+each one.
+
+**SECT4 treats masked pixels as transparent.** `make_charts` leaves them out
+of every tile, as it does the pixels outside the crop. A masked TAC pixel
+therefore falls through to the Sectional beneath it, which shows the same
+ground at its own scale. A masked Sectional pixel has no chart beneath it in
+the pack. Masks were measured on 2026-12-15 against the 2026-12-24 edition.
+The rasters are unchanged in 2026-10-29, so the masks hold for both.
+
+| | Sheets | Masks |
+|---|---:|---:|
+| Sectional | 12 | 19 |
+| TAC | 23 | 30 |
+
+- **Sectional insets:** Dutch Harbor (Pribilof Islands, Dutch Harbor),
+  Jacksonville (the north-east inset, Tampa), Juneau (Seward Glacier,
+  Juneau, Juneau HDTA), Ketchikan, Kodiak, Los Angeles (the city inset and
+  the legend column), New Orleans, Nome (Provideniya), Washington (Norfolk).
+- **Sectional elevation-tint boxes:** Bethel, Ketchikan, Los Angeles, San
+  Francisco, Seward.
+- **TAC elevation-tint boxes:** Atlanta, Baltimore-Washington, Boston,
+  Charlotte, Cincinnati, Cleveland, Colorado Springs, Dallas-Ft Worth,
+  Denver, Kansas City, Las Vegas, Los Angeles, Memphis, Miami, New Orleans,
+  Orlando, Philadelphia, Phoenix, Pittsburgh, Portland, Puerto Rico-VI, St
+  Louis, Tampa. It is the same box on every one: a small framed tint scale
+  against the west side, or the east side on New Orleans and Orlando.
+- **TAC insets:** Miami (Florida Keys, an L-shape, so two rectangles) and
+  Puerto Rico-VI (Isla Mona, and the three route insets along the north
+  side, one of them L-shaped).
+
+**How they were found.** Every cropped sheet (52 Sectionals, 34 TACs) was
+read by eye on a whole-sheet overview. Each candidate then went to a
+detector, `docs/evidence/sect3b/mask_tool.py detect`. It finds a printed
+frame (four long straight dark runs meeting at corners) or the white panel
+an inset sits on, near the rough box. Where neither fitted, the edge was
+measured by eye on a zoomed render. `masks_raw.json` records each inset's
+measured outer edge and how it was found. `mask_tool.py finish` turns the
+edges into the rectangles: 4 px outward on every side. A side within 40 px
+of the crop line is run out to 2 px past it, so no strip of the inset is
+left between them.
+
+The tint boxes on 12 of these TACs had been flagged by a white-frame
+detector in SECT3 and were not checked then. All 12 are tint boxes. Seven
+more TACs and five Sectionals carry the same box, and SECT3 had not listed
+them. Three earlier candidates are not insets: the Chicago Sectional's
+Milwaukee inset and the Green Bay box lie outside their crops, and the
+Chicago TAC's box is a map label. Caution notes, route notes and other
+printed text inside the neatline are not masked. They are part of the chart,
+and they carry no ground at a wrong scale.
+
+A mask is a rectangle. Where an inset's outline is not one, as on the New
+Orleans Sectional, the mask covers a little chart beside it. It never leaves
+part of an inset showing.
+
+**The review sheets** are in `docs/evidence/sect3b/review/`, one per masked
+sheet. They follow the same layout as SECT3's: the whole sheet with the
+crop in red and the masks shaded magenta, then each mask's four corners and
+four side midpoints at 3x. All 49 masks were read by eye on them on
+2026-12-15. A good mask holds the whole frame inside its magenta line, and
+only chart outside it.
+
+**The check.** `check_sheet`, so `check_edition` and `packtool vfr-crops`,
+and `load` itself, fail a mask that:
+
+- lies partly outside the raster;
+- falls outside its crop: its centre is not inside the crop quad;
+- has a side that its crop line crosses. Each crop side is compared with the
+  mask side facing it. Both ends of that mask side must lie inside the crop
+  side, or both beyond it. Crop sides slant and mask sides do not, so a
+  mask that stops short of a slanted crop line leaves a sliver of the inset
+  in view.
+
+The last rule is shown to fail in `tests/test_vfr_crops.py`, on the Los
+Angeles legend mask pulled in to the crop line. On the real table it would
+flag only 1 of the 28 masks that reach the crop line, had they been padded
+without being run past it. Most of those frames already sit on or outside
+the crop line.
 
 ## What the table does not handle yet
 
 These were found during the review. They are outside this table's job of
 saying where each sheet's map ends.
 
-1. **Insets printed inside the neatline.** Several sheets carry a
-   larger-scale inset, a legend panel or an elevation-tint bar inside the
-   map area. If it is tiled as it stands, a pilot sees a patch at the wrong
-   scale and in the wrong place. Found so far:
-   - **Sectionals, seen on the review sheets:** Dutch Harbor (2),
-     Jacksonville (2), Juneau (3), Ketchikan, Kodiak, Los Angeles (a legend
-     column and a city inset), New Orleans, Nome, Washington.
-   - **TACs, seen on the review sheets:** the Florida Keys inset on Miami,
-     the legend boxes on Puerto Rico-VI, and the elevation-tint box at the
-     map's edge on Denver and Atlanta.
-   - **TACs, found by a white-frame detector:** a box of the same size
-     (about 180 x 400 px) at the west or east edge of Charlotte, Cincinnati,
-     Cleveland, Dallas-Ft Worth, Kansas City, Las Vegas, Los Angeles,
-     Memphis, New Orleans, Philadelphia, Pittsburgh and St Louis. It is
-     probably the same tint box, but these were not each checked by eye.
-
-   The detector found only 3 of the 9 Sectionals' insets, so the list is
-   not complete. Each inset needs a pixel rectangle placed and reviewed by
-   eye, in a `masks` list per sheet that SECT4 leaves transparent. A masked
-   TAC then shows the Sectional beneath it. This is proposed as backlog row
-   SECT3b.
-2. **A stitching gap in the Denver Sectional.** The FAA joined the sheet's
+1. **A stitching gap in the Denver Sectional.** The FAA joined the sheet's
    two printed halves with a white band about 36 px tall along about
    37.8 N, east of about 105.5 W. It is inside the neatline and present
    in both editions. Only a fill can hide it, so it belongs to SECT4 if
    anywhere.
-3. **The Hawaiian Islands sheet is rotated** about 34 degrees on the raster.
+2. **The Hawaiian Islands sheet is rotated** about 34 degrees on the raster.
    Its crop is correct, but it lies in no `regions.yaml` region
    (`docs/regions_alaska_hawaii_gap.md`), so no pack can carry it until that
    gap closes.

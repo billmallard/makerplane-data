@@ -8,6 +8,9 @@
 // `map_style_key`, `nexrad_key` and `flight_category_key` lights the head's
 // lamps but ignores every press. A key the user chose is kept.
 //
+// AER-8194: the same for the map page's ORIENT and ND keys, MAPORIENT and
+// MAPNDMODE (MAPORIENT1, TESSND1), through `orientation_key` and `nd_mode_key`.
+//
 // Runs the REAL functions out of editor.html (test/support/extract.mjs).
 
 import { test } from "node:test";
@@ -19,7 +22,8 @@ const body = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrum
   .map((f) => extractFunction(src, f)).join("\n\n");
 
 const MAP_KEYS = { layer_keys: "MAP", map_style_key: "MAPSTYLE",
-  nexrad_key: "MAPRADAR", flight_category_key: "MAPMETAR" };
+  nexrad_key: "MAPRADAR", flight_category_key: "MAPMETAR",
+  orientation_key: "MAPORIENT", nd_mode_key: "MAPNDMODE" };
 
 function save(instruments) {
   const state = {
@@ -39,15 +43,17 @@ function save(instruments) {
 const at = { row: 0, column: 0, span: { rows: 50, columns: 50 } };
 const map = (options = {}) => ({ type: "moving_map", ...at, options });
 
-test("a moving map is written following the map's layer, style, radar and METAR keys", () => {
+test("a moving map is written following the map's layer, style, radar, METAR, orientation and ND keys", () => {
   const [out] = save([map()]);
   assert.deepEqual(out.options, { range_key: "MAPRANGE", ...MAP_KEYS });
 });
 
 test("keys cleared to empty still follow the map keys", () => {
-  const [out] = save([map({ layer_keys: "", nexrad_key: "" })]);
+  const [out] = save([map({ layer_keys: "", nexrad_key: "", orientation_key: "", nd_mode_key: "" })]);
   assert.equal(out.options.layer_keys, "MAP");
   assert.equal(out.options.nexrad_key, "MAPRADAR");
+  assert.equal(out.options.orientation_key, "MAPORIENT");
+  assert.equal(out.options.nd_mode_key, "MAPNDMODE");
 });
 
 test("keys the user chose are kept", () => {
@@ -55,6 +61,19 @@ test("keys the user chose are kept", () => {
   assert.equal(out.options.layer_keys, "MAP2");
   assert.equal(out.options.map_style_key, "MAP2STYLE");
   assert.equal(out.options.flight_category_key, "MAPMETAR");
+  const [out2] = save([map({ orientation_key: "MAP2ORIENT", nd_mode_key: "MAP2NDMODE" })]);
+  assert.equal(out2.options.orientation_key, "MAP2ORIENT");
+  assert.equal(out2.options.nd_mode_key, "MAP2NDMODE");
+});
+
+test("the map's own orientation and ND mode are written beside the keys", () => {
+  // pyEfis seeds MAPORIENT and MAPNDMODE from them while the keys sit at their
+  // initial, so a map configured north up or ND arc boots that way.
+  const [out] = save([map({ orientation: "north_up", nd_mode: "expanded" })]);
+  assert.equal(out.options.orientation, "north_up");
+  assert.equal(out.options.nd_mode, "expanded");
+  assert.equal(out.options.orientation_key, "MAPORIENT");
+  assert.equal(out.options.nd_mode_key, "MAPNDMODE");
 });
 
 test("a moving map inside a tab section follows the map keys", () => {

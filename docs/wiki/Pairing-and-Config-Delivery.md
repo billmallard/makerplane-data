@@ -183,11 +183,13 @@ shipped files are never modified, and every write is atomic.
   (`buttons/managed-next-<name>.yaml`) that moves to the next panel screen, so a
   touch-only panel can reach them all.
 - **Synthetic vision:** each synthetic-vision instrument gets the paths to the
-  installed terrain, water and road data.
+  installed terrain, water and road data, under the updater's data root
+  (`~/makerplane-data` unless `data.yaml` sets `root:`;
+  `/data/makerplane-data` on the bench Pi).
 - **Moving maps:** each `moving_map`, on a screen or on a tab page, that names
-  no `airspace_db_path` gets
-  `/data/makerplane-data/airspace/current/airspace.sqlite`, so its airspace
-  layer draws the installed pack. A path you set is kept.
+  no `airspace_db_path` gets `airspace/current/airspace.sqlite` under the same
+  data root, so its airspace layer draws the installed pack. A path you set is
+  kept.
 - **Older pyEfis:** before writing, `config-pull` checks the pyEfis the
   `pyefis` service runs. If that pyEfis still builds the legacy Virtual VFR
   overlay for a `virtual_vfr` instrument (always, on the oldest versions, or

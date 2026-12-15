@@ -15,11 +15,19 @@ sheet's map is:
 - **TAC**: a pixel quad, measured on the raster. TAC neatlines are not on
   round graticule lines and the specification publishes no corners.
 
+A sheet may also carry **masks** (SECT3b): pixel rectangles over an inset,
+a legend panel or an elevation-tint box printed inside the neatline. A crop
+cannot remove them, and tiled as they stand they would show a patch at the
+wrong scale in the wrong place. SECT4 (``make_charts``) leaves every masked
+pixel transparent, so a masked TAC shows the Sectional beneath it.
+
 Both kinds carry the raster they were reviewed on: its size, its affine
 transform and its Lambert parameters. :func:`check_edition` runs on every
 edition and fails a sheet when
 
 - its crop no longer lies inside its raster;
+- a mask falls outside its crop or its raster, or its crop line cuts across
+  the mask's side and so leaves a sliver of the inset (:func:`mask_problems`);
 - its raster's size or georeferencing differs from the one the crop was
   reviewed against (the FAA re-cut the sheet, so the review is stale and
   a pixel quad may now point at the wrong pixels);
@@ -157,6 +165,23 @@ class RasterInfo:
 
 
 @dataclass(frozen=True)
+class Mask:
+    """A pixel rectangle on the reviewed raster that SECT4 leaves transparent.
+    Pixel-edge coordinates: it covers columns ``col0 <= c < col1`` and rows
+    ``row0 <= r < row1``."""
+    name: str
+    col0: int
+    row0: int
+    col1: int
+    row1: int
+
+    def corners(self) -> list[tuple[int, int]]:
+        """In :data:`CORNERS` order."""
+        return [(self.col0, self.row0), (self.col1, self.row0),
+                (self.col1, self.row1), (self.col0, self.row1)]
+
+
+@dataclass(frozen=True)
 class Crop:
     """One sheet's crop. ``corners`` are ``(lat, lon)`` for a Sectional and
     ``(col, row)`` pixels for a TAC, keyed by :data:`CORNERS`."""
@@ -167,6 +192,7 @@ class Crop:
     corners: dict
     raster: RasterInfo    # the raster the crop was reviewed against
     note: str = ""
+    masks: tuple[Mask, ...] = ()
 
     def pixel_quad(self, raster: RasterInfo) -> list[tuple[float, float]]:
         """The crop's corners in ``raster``'s pixels, in :data:`CORNERS` order."""
@@ -220,6 +246,32 @@ def _corners(d: Mapping, keys: tuple[str, str], where: str) -> dict:
     return out
 
 
+def _masks(items, where: str) -> tuple[Mask, ...]:
+    if items is None:
+        return ()
+    if not isinstance(items, list):
+        raise ValueError(f"{where}.masks: must be a list")
+    out, names = [], set()
+    for i, d in enumerate(items):
+        w = f"{where}.masks[{i}]"
+        try:
+            m = Mask(name=str(d["name"]).strip(),
+                     **{k: d[k] for k in ("col0", "row0", "col1", "row1")})
+        except (KeyError, TypeError):
+            raise ValueError(f"{w}: needs name, col0, row0, col1 and row1") from None
+        if not all(type(v) is int for v in (m.col0, m.row0, m.col1, m.row1)):
+            raise ValueError(f"{w}: col0, row0, col1 and row1 must be whole pixels")
+        if not m.name:
+            raise ValueError(f"{w}: the name is empty")
+        if m.name in names:
+            raise ValueError(f"{w}: {m.name!r} listed twice")
+        if not (m.col0 < m.col1 and m.row0 < m.row1):
+            raise ValueError(f"{w} ({m.name}): needs col0 < col1 and row0 < row1")
+        names.add(m.name)
+        out.append(m)
+    return tuple(out)
+
+
 def load(path: str | os.PathLike = DATA) -> CropTable:
     """Read and validate the crop table. Raises ``ValueError`` on any defect."""
     with open(path, encoding="utf-8") as fh:
@@ -233,7 +285,8 @@ def load(path: str | os.PathLike = DATA) -> CropTable:
             try:
                 crop = Crop(name=name, product=product, file=d["file"], zip=d["zip"],
                             corners=_corners(d["corners"], keys, where),
-                            raster=_raster(d["raster"], where), note=d.get("note", ""))
+                            raster=_raster(d["raster"], where), note=d.get("note", ""),
+                            masks=_masks(d.get("masks"), where))
             except KeyError as e:
                 raise ValueError(f"{where}: missing {e}") from None
             if crop.file in table.crops:
@@ -250,7 +303,8 @@ def load(path: str | os.PathLike = DATA) -> CropTable:
             raise ValueError(f"excluded {ex.file}: listed twice")
         table.excluded[ex.file] = ex
     for crop in table.crops.values():
-        problems = _shape_problems(crop.pixel_quad(crop.raster))
+        problems = (_shape_problems(crop.pixel_quad(crop.raster))
+                    or mask_problems(crop, crop.raster))
         if problems:
             raise ValueError(f"{crop.product}.{crop.name}: {problems[0]}")
     return table
@@ -276,6 +330,47 @@ def _shape_problems(quad: list[tuple[float, float]]) -> list[str]:
     return []
 
 
+def _side_distance(a, b, p) -> float:
+    """Signed distance from ``p`` to the line ``a -> b``, positive on the
+    inside of a crop whose corners run clockwise on the page."""
+    (ax, ay), (bx, by) = a, b
+    return ((bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)) / math.hypot(bx - ax, by - ay)
+
+
+def mask_problems(crop: Crop, raster: RasterInfo) -> list[str]:
+    """Problems with ``crop``'s masks on ``raster``; ``[]`` is a pass.
+
+    A mask must lie inside the raster, and its centre inside the crop: a
+    mask that falls outside its crop points at the wrong pixels. Each crop
+    side is then compared with the mask side that faces it (north with
+    ``row0``, east with ``col1``, south with ``row1``, west with ``col0``).
+    Both ends of that mask side must lie inside the crop side, or both
+    beyond it. An inset that reaches the neatline has its mask run past the
+    crop line; where the line crosses the mask's side instead, the strip
+    between them shows the inset (crop sides slant, mask sides do not).
+    """
+    problems = []
+    quad = crop.pixel_quad(raster)
+    for m in crop.masks:
+        tag = f"{crop.file}: mask {m.name!r} [{m.col0}, {m.row0}, {m.col1}, {m.row1}]"
+        if not (0 <= m.col0 and m.col1 <= raster.width and 0 <= m.row0 and m.row1 <= raster.height):
+            problems.append(f"{tag} is outside the {raster.width}x{raster.height} raster")
+            continue
+        centre = ((m.col0 + m.col1) / 2, (m.row0 + m.row1) / 2)
+        if any(_side_distance(quad[i], quad[(i + 1) % 4], centre) < 0 for i in range(4)):
+            problems.append(f"{tag} falls outside its crop")
+            continue
+        corners = m.corners()
+        for i, side in enumerate(("north", "east", "south", "west")):
+            ends = (corners[i], corners[(i + 1) % 4])     # the mask side facing this crop side
+            inside = [_side_distance(quad[i], quad[(i + 1) % 4], p) >= 0 for p in ends]
+            if inside[0] != inside[1]:
+                problems.append(f"{tag}: the crop's {side} side crosses the mask's {side} side, "
+                                f"leaving a sliver of the inset; run the mask past the crop "
+                                f"line or pull it inside")
+    return problems
+
+
 def check_sheet(crop: Crop, raster: RasterInfo) -> list[str]:
     """Problems with ``crop`` against this edition's ``raster``; ``[]`` is a pass.
 
@@ -295,6 +390,7 @@ def check_sheet(crop: Crop, raster: RasterInfo) -> list[str]:
             problems.append(
                 f"{crop.file}: {c} corner at pixel ({col:.1f}, {row:.1f}) is outside the "
                 f"{raster.width}x{raster.height} raster")
+    problems += mask_problems(crop, raster)
     return problems
 
 
@@ -352,8 +448,9 @@ def scan_edition(root: str | os.PathLike) -> dict[str, RasterInfo | None]:
 
 def render(problems: Iterable[str], table: CropTable, n_rasters: int) -> str:
     problems = list(problems)
+    masks = sum(len(c.masks) for c in table.crops.values())
     head = (f"vfr crops: {len(table.of('sectional'))} sectional, {len(table.of('tac'))} TAC, "
-            f"{len(table.excluded)} excluded; {n_rasters} GeoTIFFs in the edition")
+            f"{len(table.excluded)} excluded, {masks} masks; {n_rasters} GeoTIFFs in the edition")
     if not problems:
-        return head + "\nOK: every crop lies inside its reviewed raster"
+        return head + "\nOK: every crop lies inside its reviewed raster, every mask inside its crop"
     return "\n".join([head, f"FAIL: {len(problems)} problem(s)"] + [f"  {p}" for p in problems])

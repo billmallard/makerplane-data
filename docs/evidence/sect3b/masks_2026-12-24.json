@@ -1,0 +1,967 @@
+{
+ "edition": "2026-12-24",
+ "masks": {
+  "sec:Bethel": [
+   {
+    "name": "tint box",
+    "rect": [
+     1196,
+     11245,
+     1348,
+     11730
+    ],
+    "edge": [
+     1200,
+     11249,
+     1344,
+     11726
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": []
+   }
+  ],
+  "sec:Dutch Harbor": [
+   {
+    "name": "Pribilof Islands inset",
+    "rect": [
+     5045,
+     348,
+     7431,
+     4044
+    ],
+    "edge": [
+     5049,
+     352,
+     7427,
+     4040
+    ],
+    "how": "printed frame, found by the frame detector",
+    "run_past_crop": []
+   },
+   {
+    "name": "Dutch Harbor inset",
+    "rect": [
+     10189,
+     328,
+     13655,
+     3545
+    ],
+    "edge": [
+     10193,
+     332,
+     13651,
+     3541
+    ],
+    "how": "printed frame, found by the frame detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:Jacksonville": [
+   {
+    "name": "NE inset",
+    "rect": [
+     13614,
+     45,
+     16543,
+     3477
+    ],
+    "edge": [
+     13618,
+     53,
+     16540,
+     3473
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "east",
+     "north"
+    ]
+   },
+   {
+    "name": "Tampa inset",
+    "rect": [
+     2246,
+     7804,
+     4652,
+     10642
+    ],
+    "edge": [
+     2250,
+     7808,
+     4648,
+     10638
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:Juneau": [
+   {
+    "name": "Seward Glacier inset",
+    "rect": [
+     1460,
+     2706,
+     4446,
+     3956
+    ],
+    "edge": [
+     1596,
+     2710,
+     4442,
+     3952
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   },
+   {
+    "name": "Juneau inset",
+    "rect": [
+     1618,
+     4020,
+     4225,
+     5857
+    ],
+    "edge": [
+     1622,
+     4024,
+     4221,
+     5853
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   },
+   {
+    "name": "Juneau HDTA inset",
+    "rect": [
+     1338,
+     6404,
+     6375,
+     10799
+    ],
+    "edge": [
+     1342,
+     6408,
+     6371,
+     10795
+    ],
+    "how": "printed frame, found by the frame detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:Ketchikan": [
+   {
+    "name": "Ketchikan inset",
+    "rect": [
+     4652,
+     917,
+     7221,
+     4420
+    ],
+    "edge": [
+     4656,
+     921,
+     7217,
+     4416
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   },
+   {
+    "name": "tint box",
+    "rect": [
+     2487,
+     3506,
+     2700,
+     4343
+    ],
+    "edge": [
+     2491,
+     3510,
+     2696,
+     4339
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:Kodiak": [
+   {
+    "name": "Kodiak inset",
+    "rect": [
+     13780,
+     8498,
+     16484,
+     10948
+    ],
+    "edge": [
+     13784,
+     8502,
+     16480,
+     10945
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "south"
+    ]
+   }
+  ],
+  "sec:Los Angeles": [
+   {
+    "name": "Los Angeles inset",
+    "rect": [
+     393,
+     8153,
+     4618,
+     12094
+    ],
+    "edge": [
+     130,
+     8157,
+     4614,
+     12206
+    ],
+    "how": "printed frame, found by the frame detector",
+    "run_past_crop": [
+     "west",
+     "south"
+    ]
+   },
+   {
+    "name": "legend column",
+    "rect": [
+     609,
+     1367,
+     1605,
+     6256
+    ],
+    "edge": [
+     400,
+     1370,
+     1601,
+     6252
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "west",
+     "north"
+    ]
+   },
+   {
+    "name": "tint box",
+    "rect": [
+     1582,
+     3278,
+     1767,
+     4271
+    ],
+    "edge": [
+     1586,
+     3282,
+     1763,
+     4267
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:New Orleans": [
+   {
+    "name": "inset",
+    "rect": [
+     10909,
+     6857,
+     13525,
+     10077
+    ],
+    "edge": [
+     10913,
+     6861,
+     13521,
+     10073
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:Nome": [
+   {
+    "name": "Provideniya inset",
+    "rect": [
+     2140,
+     102,
+     4243,
+     3015
+    ],
+    "edge": [
+     2144,
+     106,
+     4239,
+     3011
+    ],
+    "how": "printed frame, found by the frame detector",
+    "run_past_crop": []
+   }
+  ],
+  "sec:San Francisco": [
+   {
+    "name": "tint box",
+    "rect": [
+     1561,
+     8205,
+     1855,
+     9174
+    ],
+    "edge": [
+     1639,
+     8209,
+     1851,
+     9170
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "sec:Seward": [
+   {
+    "name": "tint box",
+    "rect": [
+     1624,
+     4561,
+     1902,
+     5575
+    ],
+    "edge": [
+     1628,
+     4565,
+     1898,
+     5571
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "sec:Washington": [
+   {
+    "name": "Norfolk inset",
+    "rect": [
+     14044,
+     6491,
+     16510,
+     9090
+    ],
+    "edge": [
+     14048,
+     6495,
+     16507,
+     9086
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "east"
+    ]
+   }
+  ],
+  "tac:Atlanta": [
+   {
+    "name": "tint box",
+    "rect": [
+     1546,
+     3929,
+     1732,
+     4426
+    ],
+    "edge": [
+     1548,
+     3933,
+     1728,
+     4422
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Baltimore-Washington": [
+   {
+    "name": "tint box",
+    "rect": [
+     1611,
+     7576,
+     1829,
+     8225
+    ],
+    "edge": [
+     1613,
+     7580,
+     1825,
+     8221
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Boston": [
+   {
+    "name": "tint box",
+    "rect": [
+     1613,
+     2311,
+     1783,
+     2796
+    ],
+    "edge": [
+     1615,
+     2315,
+     1779,
+     2792
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Charlotte": [
+   {
+    "name": "tint box",
+    "rect": [
+     1560,
+     5209,
+     1733,
+     5734
+    ],
+    "edge": [
+     1559,
+     5213,
+     1729,
+     5730
+    ],
+    "how": "printed frame, found by the frame detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Cincinnati": [
+   {
+    "name": "tint box",
+    "rect": [
+     1547,
+     4968,
+     1733,
+     5387
+    ],
+    "edge": [
+     1549,
+     4972,
+     1729,
+     5383
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Cleveland": [
+   {
+    "name": "tint box",
+    "rect": [
+     1669,
+     2182,
+     1841,
+     2560
+    ],
+    "edge": [
+     1679,
+     2186,
+     1837,
+     2556
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Colorado Springs": [
+   {
+    "name": "tint box",
+    "rect": [
+     3147,
+     3029,
+     3354,
+     3766
+    ],
+    "edge": [
+     3149,
+     3033,
+     3350,
+     3762
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Dallas-Ft Worth": [
+   {
+    "name": "tint box",
+    "rect": [
+     1606,
+     3193,
+     1802,
+     3582
+    ],
+    "edge": [
+     1626,
+     3197,
+     1798,
+     3578
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Denver": [
+   {
+    "name": "tint box",
+    "rect": [
+     1542,
+     2729,
+     1738,
+     3472
+    ],
+    "edge": [
+     1545,
+     2733,
+     1734,
+     3468
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Kansas City": [
+   {
+    "name": "tint box",
+    "rect": [
+     1650,
+     3796,
+     1823,
+     4184
+    ],
+    "edge": [
+     1654,
+     3800,
+     1819,
+     4180
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "tac:Las Vegas": [
+   {
+    "name": "tint box",
+    "rect": [
+     3099,
+     4453,
+     3281,
+     5399
+    ],
+    "edge": [
+     3101,
+     4457,
+     3277,
+     5395
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Los Angeles": [
+   {
+    "name": "tint box",
+    "rect": [
+     4814,
+     3885,
+     5015,
+     4894
+    ],
+    "edge": [
+     4818,
+     3889,
+     5011,
+     4890
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "tac:Memphis": [
+   {
+    "name": "tint box",
+    "rect": [
+     1672,
+     2291,
+     1855,
+     2568
+    ],
+    "edge": [
+     1674,
+     2295,
+     1851,
+     2564
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Miami": [
+   {
+    "name": "tint box",
+    "rect": [
+     1573,
+     3630,
+     1819,
+     3913
+    ],
+    "edge": [
+     1576,
+     3634,
+     1815,
+     3909
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   },
+   {
+    "name": "Florida Keys inset",
+    "rect": [
+     6358,
+     7329,
+     10412,
+     8806
+    ],
+    "edge": [
+     6362,
+     7333,
+     10408,
+     8802
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": []
+   },
+   {
+    "name": "Florida Keys inset, north part",
+    "rect": [
+     7284,
+     6939,
+     10412,
+     7344
+    ],
+    "edge": [
+     7288,
+     6943,
+     10408,
+     7340
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": []
+   }
+  ],
+  "tac:New Orleans": [
+   {
+    "name": "tint box",
+    "rect": [
+     8773,
+     3765,
+     8965,
+     4051
+    ],
+    "edge": [
+     8777,
+     3769,
+     8963,
+     4047
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "east"
+    ]
+   }
+  ],
+  "tac:Orlando": [
+   {
+    "name": "tint box",
+    "rect": [
+     11400,
+     6203,
+     11655,
+     6599
+    ],
+    "edge": [
+     11404,
+     6207,
+     11651,
+     6595
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ],
+  "tac:Philadelphia": [
+   {
+    "name": "tint box",
+    "rect": [
+     1732,
+     3631,
+     1919,
+     4062
+    ],
+    "edge": [
+     1734,
+     3635,
+     1915,
+     4058
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Phoenix": [
+   {
+    "name": "tint box",
+    "rect": [
+     3054,
+     1356,
+     3336,
+     2242
+    ],
+    "edge": [
+     3057,
+     1360,
+     3332,
+     2238
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Pittsburgh": [
+   {
+    "name": "tint box",
+    "rect": [
+     1618,
+     1935,
+     1842,
+     2466
+    ],
+    "edge": [
+     1620,
+     1939,
+     1838,
+     2462
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Portland": [
+   {
+    "name": "tint box",
+    "rect": [
+     1844,
+     6056,
+     2011,
+     6677
+    ],
+    "edge": [
+     1853,
+     6060,
+     2007,
+     6673
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Puerto Rico-VI": [
+   {
+    "name": "tint box",
+    "rect": [
+     1621,
+     353,
+     1867,
+     1023
+    ],
+    "edge": [
+     1625,
+     357,
+     1863,
+     1019
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": []
+   },
+   {
+    "name": "Isla Mona inset",
+    "rect": [
+     1580,
+     3181,
+     2506,
+     4132
+    ],
+    "edge": [
+     1584,
+     3185,
+     2502,
+     4128
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   },
+   {
+    "name": "Low Offshore Routes inset",
+    "rect": [
+     10374,
+     66,
+     12259,
+     1522
+    ],
+    "edge": [
+     10378,
+     105,
+     12255,
+     1518
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "north"
+    ]
+   },
+   {
+    "name": "Kemmo Route inset",
+    "rect": [
+     12438,
+     66,
+     14113,
+     1342
+    ],
+    "edge": [
+     12442,
+     105,
+     14109,
+     1338
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": [
+     "north"
+    ]
+   },
+   {
+    "name": "Sunny and Eccho Routes inset",
+    "rect": [
+     14171,
+     281,
+     15854,
+     1104
+    ],
+    "edge": [
+     14175,
+     285,
+     15850,
+     1100
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": []
+   },
+   {
+    "name": "Sunny and Eccho Routes inset, south part",
+    "rect": [
+     14996,
+     1086,
+     15854,
+     1362
+    ],
+    "edge": [
+     15000,
+     1090,
+     15850,
+     1358
+    ],
+    "how": "measured by eye on a zoomed render",
+    "run_past_crop": []
+   }
+  ],
+  "tac:St Louis": [
+   {
+    "name": "tint box",
+    "rect": [
+     1558,
+     2060,
+     1752,
+     2468
+    ],
+    "edge": [
+     1560,
+     2064,
+     1748,
+     2464
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": [
+     "west"
+    ]
+   }
+  ],
+  "tac:Tampa": [
+   {
+    "name": "tint box",
+    "rect": [
+     1581,
+     5595,
+     1838,
+     5990
+    ],
+    "edge": [
+     1585,
+     5599,
+     1834,
+     5986
+    ],
+    "how": "white panel, found by the panel detector",
+    "run_past_crop": []
+   }
+  ]
+ }
+}
