@@ -151,8 +151,8 @@ def test_the_floor_fails_a_chart_whose_interior_comes_out_holed(tmp_path, monkey
     real = mc.warp_tile
     victim = sorted(mc.interior_tiles(crop, mc.candidate_tiles(crop)))[0]
 
-    def holed(index, rr, quad, key):
-        got = real(index, rr, quad, key)
+    def holed(index, rr, quad, key, masks=()):
+        got = real(index, rr, quad, key, masks)
         if key == victim:
             got[1][5, 5] = False
         return got
@@ -160,6 +160,36 @@ def test_the_floor_fails_a_chart_whose_interior_comes_out_holed(tmp_path, monkey
     monkeypatch.setattr(mc, "warp_tile", holed)
     ct = mc.tile_chart(crop, band, r, lut, tmp_path)
     assert len(ct.problems) == 1 and "1 not fully covered" in ct.problems[0]
+
+
+def test_masked_pixels_are_transparent_and_leave_the_floor(tmp_path):
+    """SECT3b: a mask's source pixels come out transparent, every other crop
+    pixel keeps its colour, and a tile the mask reaches is not counted in the
+    floor, so the build still passes."""
+    r, band, lut = raster(), index_band(), palette(0)
+    plain = crop_on(r)
+    m = vfr_crops.Mask("inset", 300, 300, 520, 610)
+    masked = dataclasses.replace(plain, masks=(m,))
+    keys = mc.candidate_tiles(plain)
+    floor_plain, floor_masked = mc.interior_tiles(plain, keys), mc.interior_tiles(masked, keys)
+    assert floor_masked < floor_plain                  # the mask takes tiles out of the floor
+    ct = mc.tile_chart(masked, band, r, lut, tmp_path)
+    assert ct.problems == []
+    hidden = shown = 0
+    quad = plain.pixel_quad(r)
+    for key, path in ct.tiles.items():
+        rgb24, alpha = mc.decode_png(path.read_bytes())
+        cols, rows = mc.tile_pixels(r, key)
+        c, rr = np.floor(cols), np.floor(rows)
+        in_mask = (c >= m.col0) & (c < m.col1) & (rr >= m.row0) & (rr < m.row1)
+        in_crop = mc.edge_distance(quad, cols, rows) >= 0
+        assert not alpha[in_mask].any(), key
+        assert alpha[in_crop & ~in_mask].all(), key
+        hidden += int((in_mask & in_crop).sum())
+        shown += int(alpha.sum())
+    assert hidden > 1000 and shown > 0
+    assert any(not mc.decode_png(ct.tiles[k].read_bytes())[1].all()
+               for k in floor_plain - floor_masked)
 
 
 def test_the_floor_fails_a_chart_that_reads_nothing(tmp_path, monkeypatch):
