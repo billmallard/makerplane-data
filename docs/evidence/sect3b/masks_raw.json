@@ -1,0 +1,565 @@
+{
+ "edition": "2026-12-24",
+ "masks": {
+  "sec:Bethel": [
+   {
+    "name": "tint box",
+    "edge": [
+     1200,
+     11249,
+     1344,
+     11726
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "sec:Dutch Harbor": [
+   {
+    "name": "Pribilof Islands inset",
+    "edge": [
+     5049,
+     352,
+     7427,
+     4040
+    ],
+    "how": "printed frame, found by the frame detector"
+   },
+   {
+    "name": "Dutch Harbor inset",
+    "edge": [
+     10193,
+     332,
+     13651,
+     3541
+    ],
+    "how": "printed frame, found by the frame detector"
+   }
+  ],
+  "sec:Jacksonville": [
+   {
+    "name": "NE inset",
+    "edge": [
+     13618,
+     53,
+     16540,
+     3473
+    ],
+    "how": "white panel, found by the panel detector"
+   },
+   {
+    "name": "Tampa inset",
+    "edge": [
+     2250,
+     7808,
+     4648,
+     10638
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:Juneau": [
+   {
+    "name": "Seward Glacier inset",
+    "edge": [
+     1596,
+     2710,
+     4442,
+     3952
+    ],
+    "how": "white panel, found by the panel detector"
+   },
+   {
+    "name": "Juneau inset",
+    "edge": [
+     1622,
+     4024,
+     4221,
+     5853
+    ],
+    "how": "white panel, found by the panel detector"
+   },
+   {
+    "name": "Juneau HDTA inset",
+    "edge": [
+     1342,
+     6408,
+     6371,
+     10795
+    ],
+    "how": "printed frame, found by the frame detector"
+   }
+  ],
+  "sec:Ketchikan": [
+   {
+    "name": "Ketchikan inset",
+    "edge": [
+     4656,
+     921,
+     7217,
+     4416
+    ],
+    "how": "white panel, found by the panel detector"
+   },
+   {
+    "name": "tint box",
+    "edge": [
+     2491,
+     3510,
+     2696,
+     4339
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:Kodiak": [
+   {
+    "name": "Kodiak inset",
+    "edge": [
+     13784,
+     8502,
+     16480,
+     10945
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:Los Angeles": [
+   {
+    "name": "Los Angeles inset",
+    "edge": [
+     130,
+     8157,
+     4614,
+     12206
+    ],
+    "how": "printed frame, found by the frame detector"
+   },
+   {
+    "name": "legend column",
+    "edge": [
+     400,
+     1370,
+     1601,
+     6252
+    ],
+    "how": "measured by eye on a zoomed render"
+   },
+   {
+    "name": "tint box",
+    "edge": [
+     1586,
+     3282,
+     1763,
+     4267
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:New Orleans": [
+   {
+    "name": "inset",
+    "edge": [
+     10913,
+     6861,
+     13521,
+     10073
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:Nome": [
+   {
+    "name": "Provideniya inset",
+    "edge": [
+     2144,
+     106,
+     4239,
+     3011
+    ],
+    "how": "printed frame, found by the frame detector"
+   }
+  ],
+  "sec:San Francisco": [
+   {
+    "name": "tint box",
+    "edge": [
+     1639,
+     8209,
+     1851,
+     9170
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:Seward": [
+   {
+    "name": "tint box",
+    "edge": [
+     1628,
+     4565,
+     1898,
+     5571
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "sec:Washington": [
+   {
+    "name": "Norfolk inset",
+    "edge": [
+     14048,
+     6495,
+     16507,
+     9086
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Atlanta": [
+   {
+    "name": "tint box",
+    "edge": [
+     1548,
+     3933,
+     1728,
+     4422
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Baltimore-Washington": [
+   {
+    "name": "tint box",
+    "edge": [
+     1613,
+     7580,
+     1825,
+     8221
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Boston": [
+   {
+    "name": "tint box",
+    "edge": [
+     1615,
+     2315,
+     1779,
+     2792
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Charlotte": [
+   {
+    "name": "tint box",
+    "edge": [
+     1559,
+     5213,
+     1729,
+     5730
+    ],
+    "how": "printed frame, found by the frame detector"
+   }
+  ],
+  "tac:Cincinnati": [
+   {
+    "name": "tint box",
+    "edge": [
+     1549,
+     4972,
+     1729,
+     5383
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Cleveland": [
+   {
+    "name": "tint box",
+    "edge": [
+     1679,
+     2186,
+     1837,
+     2556
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Colorado Springs": [
+   {
+    "name": "tint box",
+    "edge": [
+     3149,
+     3033,
+     3350,
+     3762
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Dallas-Ft Worth": [
+   {
+    "name": "tint box",
+    "edge": [
+     1626,
+     3197,
+     1798,
+     3578
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "tac:Denver": [
+   {
+    "name": "tint box",
+    "edge": [
+     1545,
+     2733,
+     1734,
+     3468
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Kansas City": [
+   {
+    "name": "tint box",
+    "edge": [
+     1654,
+     3800,
+     1819,
+     4180
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Las Vegas": [
+   {
+    "name": "tint box",
+    "edge": [
+     3101,
+     4457,
+     3277,
+     5395
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "tac:Los Angeles": [
+   {
+    "name": "tint box",
+    "edge": [
+     4818,
+     3889,
+     5011,
+     4890
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Memphis": [
+   {
+    "name": "tint box",
+    "edge": [
+     1674,
+     2295,
+     1851,
+     2564
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Miami": [
+   {
+    "name": "tint box",
+    "edge": [
+     1576,
+     3634,
+     1815,
+     3909
+    ],
+    "how": "white panel, found by the panel detector"
+   },
+   {
+    "name": "Florida Keys inset",
+    "edge": [
+     6362,
+     7333,
+     10408,
+     8802
+    ],
+    "how": "measured by eye on a zoomed render"
+   },
+   {
+    "name": "Florida Keys inset, north part",
+    "edge": [
+     7288,
+     6943,
+     10408,
+     7340
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "tac:New Orleans": [
+   {
+    "name": "tint box",
+    "edge": [
+     8777,
+     3769,
+     8963,
+     4047
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "tac:Orlando": [
+   {
+    "name": "tint box",
+    "edge": [
+     11404,
+     6207,
+     11651,
+     6595
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Philadelphia": [
+   {
+    "name": "tint box",
+    "edge": [
+     1734,
+     3635,
+     1915,
+     4058
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Phoenix": [
+   {
+    "name": "tint box",
+    "edge": [
+     3057,
+     1360,
+     3332,
+     2238
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Pittsburgh": [
+   {
+    "name": "tint box",
+    "edge": [
+     1620,
+     1939,
+     1838,
+     2462
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Portland": [
+   {
+    "name": "tint box",
+    "edge": [
+     1853,
+     6060,
+     2007,
+     6673
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "tac:Puerto Rico-VI": [
+   {
+    "name": "tint box",
+    "edge": [
+     1625,
+     357,
+     1863,
+     1019
+    ],
+    "how": "measured by eye on a zoomed render"
+   },
+   {
+    "name": "Isla Mona inset",
+    "edge": [
+     1584,
+     3185,
+     2502,
+     4128
+    ],
+    "how": "white panel, found by the panel detector"
+   },
+   {
+    "name": "Low Offshore Routes inset",
+    "edge": [
+     10378,
+     105,
+     12255,
+     1518
+    ],
+    "how": "measured by eye on a zoomed render"
+   },
+   {
+    "name": "Kemmo Route inset",
+    "edge": [
+     12442,
+     105,
+     14109,
+     1338
+    ],
+    "how": "measured by eye on a zoomed render"
+   },
+   {
+    "name": "Sunny and Eccho Routes inset",
+    "edge": [
+     14175,
+     285,
+     15850,
+     1100
+    ],
+    "how": "measured by eye on a zoomed render"
+   },
+   {
+    "name": "Sunny and Eccho Routes inset, south part",
+    "edge": [
+     15000,
+     1090,
+     15850,
+     1358
+    ],
+    "how": "measured by eye on a zoomed render"
+   }
+  ],
+  "tac:St Louis": [
+   {
+    "name": "tint box",
+    "edge": [
+     1560,
+     2064,
+     1748,
+     2464
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ],
+  "tac:Tampa": [
+   {
+    "name": "tint box",
+    "edge": [
+     1585,
+     5599,
+     1834,
+     5986
+    ],
+    "how": "white panel, found by the panel detector"
+   }
+  ]
+ }
+}

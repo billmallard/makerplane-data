@@ -431,7 +431,7 @@ def audit_one(args):
 # yaml
 
 
-def to_yaml(edition: Path, crops: dict) -> str:
+def to_yaml(edition: Path, crops: dict, masks: dict | None = None) -> str:
     from packtools.vfr_crops import raster_info   # the same reader the check uses
     iac2 = json.loads(IAC2.read_text())["charts"]
     excl = json.loads(EXCLUSIONS.read_text())
@@ -453,6 +453,10 @@ def to_yaml(edition: Path, crops: dict) -> str:
          "# raster: the GeoTIFF the crop was reviewed on. A different size or",
          "#   georeferencing fails the per-edition check until someone re-reviews.",
          "# edges: how each side was placed, for the reviewer.",
+         "# masks: pixel rectangles (pixel-edge col0, row0, col1, row1 on the raster",
+         "#   below) over an inset, legend panel or tint box printed inside the",
+         "#   neatline; SECT4 leaves them transparent. Placed and reviewed in",
+         "#   docs/evidence/sect3b/ (SECT3b).",
          "",
          "version: 1",
          "reviewed_editions: [2026-10-29, 2026-12-24]"]
@@ -491,6 +495,12 @@ def to_yaml(edition: Path, crops: dict) -> str:
                         base += "; then 2 px inside the image, which the FAA cut short"
                     txt = base
                 L.append(f"      {s.lower()}: {json.dumps(txt)}")
+            if masks and masks.get(key):
+                L.append("    masks:")
+                for m in masks[key]:
+                    c0, r0, c1, r1 = m["rect"]
+                    L.append(f"      - {{name: {json.dumps(m['name'])}, col0: {c0}, row0: {r0}, "
+                             f"col1: {c1}, row1: {r1}}}")
             t, p = r.transform, r.lcc
             L += ["    raster:", f"      width: {r.width}", f"      height: {r.height}",
                   f"      transform: [{', '.join(repr(float(v)) for v in t)}]",
@@ -517,6 +527,9 @@ def main(argv=None):
         p.add_argument("-j", "--jobs", type=int, default=3)
         p.add_argument("--only", nargs="*", help="sheet keys, e.g. sec:Denver tac:Denver")
         p.add_argument("--edition-label", default="2026-12-24")
+        if name == "yaml":
+            p.add_argument("--masks", type=Path,
+                           help="docs/evidence/sect3b/masks_<edition>.json (SECT3b)")
     a = ap.parse_args(argv)
     excl = {e["file"] for e in json.loads(EXCLUSIONS.read_text())}
     keys = a.only or sheets(a.edition, excl)
@@ -530,7 +543,8 @@ def main(argv=None):
     crops = json.loads(a.crops.read_text())
     if a.cmd == "yaml":
         sys.path.insert(0, str(HERE.parents[2]))
-        a.out.write_text(to_yaml(a.edition, crops))
+        masks = json.loads(a.masks.read_text())["masks"] if a.masks else None
+        a.out.write_text(to_yaml(a.edition, crops, masks))
         return 0
     if a.cmd == "review":
         a.out.mkdir(parents=True, exist_ok=True)
