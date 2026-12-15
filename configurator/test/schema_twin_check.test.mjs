@@ -28,8 +28,9 @@ const fresh = () => JSON.parse(RAW);
 // records the schema entry pyEfis builds (AER-7531). nav_radio is twinned
 // ahead of the fixture the same way (pyEfis #771 adds the type, AER-7862),
 // its entry from the nav_radio oracle's fixture, so it too notes as
-// undeclared.
-const AHEAD = ["com_radio", "nav_radio"];
+// undeclared. fuel_load is listed placeholder-only ahead of the fixture
+// (pyEfis #896 adds the type, AER-8199), so it notes as undeclared too.
+const AHEAD = ["com_radio", "nav_radio", "fuel_load"];
 const COM_RADIO = JSON.parse(readFileSync(new URL("./fixtures/com_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const NAV_RADIO = JSON.parse(readFileSync(new URL("./fixtures/nav_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
@@ -96,7 +97,7 @@ test("com_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   let s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !n.startsWith("nav_radio:")) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(nav_radio|fuel_load):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
@@ -111,7 +112,7 @@ test("nav_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   let s = fresh();
   s.instruments.nav_radio = structuredClone(NAV_RADIO);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !n.startsWith("com_radio:")) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|fuel_load):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   assert.ok(!PLACEHOLDER_ONLY.includes("nav_radio"));
   s = fresh();
@@ -154,6 +155,14 @@ test("the twin dispatch covers every type but the placeholder-only list", () => 
   const twins = twinTypes(SRC, { instruments: I });
   assert.deepEqual(Object.keys(I).filter((t) => !twins.has(t)).sort(),
     PLACEHOLDER_ONLY.filter((t) => I[t]).sort());
+});
+
+test("fuel_load is placeholder-only: a schema declaring it with no twin passes", () => {
+  const s = fresh();
+  s.instruments.fuel_load = { label: "Fuel Load", options: {} };
+  assert.deepEqual(checkSchemaTwins(s, SRC).errors, []);
+  delete s.instruments.fuel_load;
+  assert.ok(checkSchemaTwins(s, SRC).notes.includes("fuel_load: on PLACEHOLDER_ONLY, but the schema no longer declares it"));
 });
 
 test("weather_page is placeholder-only: a schema declaring it with no twin passes", () => {
