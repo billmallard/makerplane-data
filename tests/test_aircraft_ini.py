@@ -1063,18 +1063,21 @@ def test_an_up_to_date_maintenance_pull_hands_variables_back(tanks, overrides, t
     restarts = []
     monkeypatch.setattr(config_pull, "restart_fixgw_and_verify",
                         lambda: restarts.append(_custom_vars(fcd)) or config_pull.RESTART_OK)
+    monkeypatch.setattr(config_pull, "restart_and_verify",
+                        lambda **kw: restarts.append("pyefis") or config_pull.RESTART_OK)
     monkeypatch.setattr(config_pull, "fetch_config", lambda cfg: ("up-to-date", 5, None, None))
     args = lambda m: argparse.Namespace(config=str(data), configurator_url=None,
                                         no_restart=False, wait_online=0, maintenance=m)
     assert cli.cmd_config_pull(args(False)) == 0
     assert restarts == [] and _mtime(fcd) != config_pull._FIXGW_UNEDITED
     assert cli.cmd_config_pull(args(True)) == 0
-    assert restarts == [{"c": 4}]                                 # restarted on the new files
+    # Restarted on the new files, then pyEfis after it (PULLORD1).
+    assert restarts == [{"c": 4}, "pyefis"]
     assert (fcd / "database" / "variables.yaml").read_text() == _VARS
     assert _mtime(fcd) == config_pull._FIXGW_UNEDITED
     assert "c: 4 kept in preferences.yaml.custom" in capsys.readouterr().out
     assert cli.cmd_config_pull(args(True)) == 0
-    assert len(restarts) == 1                                     # nothing left to do
+    assert len(restarts) == 2                                     # nothing left to do
 
 
 def test_a_served_config_with_no_ini_hands_variables_back_in_maintenance(tanks, overrides):
