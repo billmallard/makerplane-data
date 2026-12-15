@@ -69,11 +69,25 @@ and the `configurator`. Semver on the Python package; process in
   UNVERIFIED` (amber), not `EXPIRED`.
 
 ### Configurator
+- **The SVS preview draws the night scene palette and the panel dimmer
+  (SVSNIGHT1, AER-8191).** `renderSVS()` follows pyEfis
+  `terrain_shading.scene_light()`: `svs_scene_palette: night` darkens the
+  sky, the terrain base, water and runways by the device's gain, light and
+  sky factors, and hazes them toward the night haze. Hazard bands keep
+  their day colours in every palette and at every dimmer level. A new
+  inspector control, "Preview at panel dimmer" (100/75/50/25/0 %, not
+  saved), previews the dimmer while `svs_follow_dimmer` is on. Day at full
+  brightness renders byte for byte as before.
 - **Every saved moving map follows the map's control keys (AER-7555):**
   `layer_keys: MAP`, `map_style_key: MAPSTYLE`, `nexrad_key: MAPRADAR` and
   `flight_category_key: MAPMETAR`, beside `range_key: MAPRANGE`. Before this a
   configured map ignored the Tessera MAP page and pyEfis's MAPCTL2 buttons.
   A key the user chose is kept.
+- **Every saved moving map follows the map's ORIENT and ND keys (AER-8194):**
+  `orientation_key: MAPORIENT` and `nd_mode_key: MAPNDMODE`, so the Tessera MAP
+  page's ORIENT and ND keys reach a configured map. pyEfis seeds a key still at
+  its initial (track up, ND off) from the map's own `orientation` and
+  `nd_mode`, so a map configured north up or ND arc boots as before.
 - **The aircraft's minimum runway reaches the device (NRSTRWY1, AER-7839):**
   a profile that sets `performance.min_runway_ft` serves
   `preferences: {nearest: {min_runway_ft: N}}`, in whole feet rounded up, and
