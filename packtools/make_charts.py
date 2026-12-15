@@ -10,7 +10,9 @@ in four steps per edition:
    (``vfr_crops.check_sheet``: the crop lies inside the raster, and the raster
    is the one the crop was reviewed on). Then every tile of the chart's native
    level is filled by nearest sampling of the palette index, keeping only
-   pixels inside the crop quad. A tile is 640 x 640 px spanning 2^-k degrees,
+   pixels inside the crop quad and outside the sheet's masks (SECT3b: an
+   inset, legend panel or tint box printed inside the neatline). A masked
+   pixel is transparent, so a masked TAC shows the Sectional beneath it. A tile is 640 x 640 px spanning 2^-k degrees,
    south-west corner on a multiple of 2^-k, so every tile nests in one terrain
    1-degree cell. Sectionals are native at k=2, TACs at k=3.
 3. **Assemble.** Tiles from two charts that meet at a seam are composited
@@ -36,8 +38,8 @@ is written:
 - the SECT3 crop check (above);
 - our projection agrees with PROJ's to :data:`PROJ_TOL_PX`;
 - **tile-count floor**: every native tile that lies wholly inside the crop
-  (by geometry alone, before any pixel is read) is produced and is fully
-  opaque. A raster that reads blank, or a warp that lands in the wrong place,
+  and clear of its masks (by geometry alone, before any pixel is read) is
+  produced and is fully opaque. A raster that reads blank, or a warp that lands in the wrong place,
   leaves interior tiles missing or holed;
 - **palette**: every native tile, decoded from the bytes that ship, uses only
   colours from the palettes of the charts that drew it. Each chart and each
@@ -209,14 +211,17 @@ def edge_distance(quad, cols, rows):
     return out
 
 
-def warp_tile(index: np.ndarray, raster: RasterInfo, quad, key: TileKey):
+def warp_tile(index: np.ndarray, raster: RasterInfo, quad, key: TileKey, masks=()):
     """``(idx, mask)`` for one tile: the source palette index nearest each
-    pixel centre, and which pixels lie inside the crop. ``None`` if none do."""
+    pixel centre, and which pixels lie inside the crop and outside every one
+    of ``masks`` (``vfr_crops.Mask``). ``None`` if none do."""
     cols, rows = tile_pixels(raster, key)
     c = np.floor(cols).astype(np.int64)
     r = np.floor(rows).astype(np.int64)
     mask = ((c >= 0) & (c < raster.width) & (r >= 0) & (r < raster.height)
             & (edge_distance(quad, cols, rows) >= 0))
+    for m in masks:
+        mask &= ~((c >= m.col0) & (c < m.col1) & (r >= m.row0) & (r < m.row1))
     if not mask.any():
         return None
     idx = np.zeros((TILE, TILE), np.uint8)
@@ -250,7 +255,8 @@ def candidate_tiles(crop: Crop) -> list[TileKey]:
 
 def interior_tiles(crop: Crop, keys: list[TileKey]) -> set[TileKey]:
     """The tile-count floor: tiles whose whole border lies at least
-    :data:`INTERIOR_MARGIN_PX` inside the crop and the raster. Geometry only."""
+    :data:`INTERIOR_MARGIN_PX` inside the crop and the raster, and whose
+    pixel extent stays that far clear of every mask. Geometry only."""
     raster = crop.raster
     quad = crop.pixel_quad(raster)
     m = INTERIOR_MARGIN_PX
@@ -263,7 +269,10 @@ def interior_tiles(crop: Crop, keys: list[TileKey]) -> set[TileKey]:
         cols = np.concatenate([we[0].ravel(), sn[0].ravel()])
         rows = np.concatenate([we[1].ravel(), sn[1].ravel()])
         if (edge_distance(quad, cols, rows).min() >= m and cols.min() >= m and rows.min() >= m
-                and cols.max() <= raster.width - m and rows.max() <= raster.height - m):
+                and cols.max() <= raster.width - m and rows.max() <= raster.height - m
+                and not any(cols.max() > k.col0 - m and cols.min() < k.col1 + m
+                            and rows.max() > k.row0 - m and rows.min() < k.row1 + m
+                            for k in crop.masks)):
             out.add(key)
     return out
 
@@ -382,7 +391,7 @@ _W: dict = {}
 
 
 def _tile_job(key: TileKey):
-    got = warp_tile(_W["index"], _W["raster"], _W["quad"], key)
+    got = warp_tile(_W["index"], _W["raster"], _W["quad"], key, _W["masks"])
     if got is None:
         return key, None, 0, False
     idx, mask = got
@@ -424,7 +433,8 @@ def tile_chart(crop: Crop, index: np.ndarray, raster: RasterInfo, palette: np.nd
     keys = [k for k in candidate_tiles(crop) if keep_cell is None or keep_cell(k.cell)]
     floor = interior_tiles(crop, keys)
     ct.floor = len(floor)
-    _W.update(index=index, raster=raster, quad=crop.pixel_quad(raster), lut=palette, out=str(out))
+    _W.update(index=index, raster=raster, quad=crop.pixel_quad(raster), masks=crop.masks,
+              lut=palette, out=str(out))
     try:
         if jobs > 1:
             with _pool(jobs) as pool:
