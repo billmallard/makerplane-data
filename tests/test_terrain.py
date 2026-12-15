@@ -310,6 +310,7 @@ def test_cancelled_terrain_install_leaves_previous_tree_intact(tmp_path, monkeyp
             remote=LocalDirRemote(old_store.root), today=TODAY).update()
     before = _tree_snapshot(tiles)
     assert json.loads(before[".regions.json"]) == {"us-west": "2024ed"}
+    assert ".region_ocean.json" in before               # GLIDE-OCEAN record, held below too
 
     real_extract = zipfile.ZipFile.extract
     calls = []
