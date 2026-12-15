@@ -274,28 +274,37 @@ _DESC_TYPE = re.compile(r"user\.[a-z0-9_]+")
 # docs/panel_config_format.md, "The aircraft profile document".
 _PROFILE_REL = "aircraft_profile.json"
 
-# Standard on-device SVS data layout (the makerplane-data updater installs here).
-# Injected into a virtual_vfr instrument so it renders terrain, mirroring the
-# stock includes/ahrs/svs.yaml block. A device with a usable GPU + this data
-# shows synthetic vision; without, SVS self-disables to sky/ground + an
-# "SVS UNAVAIL" flag (never fatal). Needs pyEfis #71's AI redraw guard.
-_SVS_OPTS = {
-    "enabled": True,
-    "range_nm": 30,
-    "tile_path": "/data/makerplane-data/terrain/tiles",
-    "nasr_db_path": "/data/makerplane-data/navdata/current/airports.sqlite",
-    "airport_provider_dir": "/data/makerplane-data/airports",
-    "dof_db_path": "/data/makerplane-data/obstacles/current/obstacles.sqlite",
-    "water_db_path": "/data/makerplane-data/water/current/water.sqlite",
-    "highway_db_path": "/data/makerplane-data/highways/current/highways.sqlite",
-    "water_max_vertices": 1024,
+# Where the makerplane-data updater installs each pack, relative to its data
+# root (data.yaml `root:`, default ~/makerplane-data; /data/makerplane-data on
+# the standard image). Injected into a virtual_vfr instrument so it renders
+# terrain, mirroring the stock includes/ahrs/svs.yaml block. A device with a
+# usable GPU + this data shows synthetic vision; without, SVS self-disables to
+# sky/ground + an "SVS UNAVAIL" flag (never fatal). Needs pyEfis #71's AI redraw
+# guard. The paths are built from the same root the updater installed under, so
+# a device with any `root:` gets paths that exist (makerplane-data#390).
+_SVS_PATHS = {
+    "tile_path": "terrain/tiles",
+    "nasr_db_path": "navdata/current/airports.sqlite",
+    "airport_provider_dir": "airports",
+    "dof_db_path": "obstacles/current/obstacles.sqlite",
+    "water_db_path": "water/current/water.sqlite",
+    "highway_db_path": "highways/current/highways.sqlite",
 }
 
-# The airspace pack's on-device path (the updater installs the airspace kind
-# here, AER-7599). Injected into a moving_map that names none: pyEfis's
-# airspace layer is on by default but draws nothing without a path (AIRSP4),
-# and a builder has no reason to know where the device keeps the pack.
-_MAP_AIRSPACE_DB = "/data/makerplane-data/airspace/current/airspace.sqlite"
+# The airspace pack's on-device path under the data root (the updater installs
+# the airspace kind here, AER-7599). Injected into a moving_map that names none:
+# pyEfis's airspace layer is on by default but draws nothing without a path
+# (AIRSP4), and a builder has no reason to know where the device keeps the pack.
+_MAP_AIRSPACE_DB = "airspace/current/airspace.sqlite"
+
+
+def _svs_opts(data_root: Path) -> dict:
+    """The svs options block for a virtual_vfr, pointing at ``data_root``."""
+    opts = {"enabled": True, "range_nm": 30}
+    opts.update({k: str(Path(data_root) / v) for k, v in _SVS_PATHS.items()})
+    opts["water_max_vertices"] = 1024
+    return opts
+
 
 # Touchscreen-button fixids are TSBTN<node><suffix>, PRE-REGISTERED in the FIX
 # database from the template key `TSBTNns` over n=1..NODES, s=1..TS_BUTTONS (the
@@ -516,7 +525,8 @@ def legacy_overlay(cd: Path, scope: str | None = None) -> str:
     return _overlay_mode(_pyefis_package_dir(scope)) or LEGACY_ALWAYS
 
 
-def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
+def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE,
+                 data_root: Path | None = None) -> dict:
     """Inject the device-side bits the editor can't know into one screen:
 
     * a ``virtual_vfr`` gets an ``svs`` options block (terrain/airport/water data
@@ -529,8 +539,11 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
     * a ``moving_map``, top level or in a ``tab_section`` page, gets the
       airspace pack's ``airspace_db_path`` unless it names one (_prep_maps).
 
-    An include a screen already lists is left alone. Returns a new screen dict
-    (the input is not mutated)."""
+    The data paths are built under ``data_root``, the updater's data root
+    (default: the updater's default root). An include a screen already lists
+    is left alone. Returns a new screen dict (the input is not mutated)."""
+    from .config import _default_root
+    root = Path(data_root) if data_root is not None else _default_root()
     screen_def = dict(screen_def)
     needs_db = False
     insts = []
@@ -538,12 +551,12 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
         if isinstance(inst, dict) and inst.get("type") == "virtual_vfr":
             inst = dict(inst)
             opts = dict(inst.get("options") or {})
-            opts.setdefault("svs", dict(_SVS_OPTS))   # keep an explicit svs if present
+            opts.setdefault("svs", _svs_opts(root))   # keep an explicit svs if present
             inst["options"] = opts
             if legacy == LEGACY_ALWAYS or (
                     legacy == LEGACY_SVS_SKIP and not _svs_enabled(opts)):
                 needs_db = True
-        insts.append(_prep_maps(inst))
+        insts.append(_prep_maps(inst, root))
     screen_def["instruments"] = insts
     if needs_db:
         inc = list(screen_def.get("include") or [])
@@ -553,22 +566,22 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE) -> dict:
     return screen_def
 
 
-def _prep_maps(inst):
-    """Give a ``moving_map`` the airspace pack path when it names none, also
-    inside a ``tab_section``'s pages. Returns a new dict when it changes one;
-    an explicit path is kept."""
+def _prep_maps(inst, data_root: Path):
+    """Give a ``moving_map`` the airspace pack path under ``data_root`` when it
+    names none, also inside a ``tab_section``'s pages. Returns a new dict when
+    it changes one; an explicit path is kept."""
     if not isinstance(inst, dict):
         return inst
     if inst.get("type") == "moving_map":
         opts = dict(inst.get("options") or {})
         if not opts.get("airspace_db_path"):
-            opts["airspace_db_path"] = _MAP_AIRSPACE_DB
+            opts["airspace_db_path"] = str(Path(data_root) / _MAP_AIRSPACE_DB)
         return {**inst, "options": opts}
     if inst.get("type") == "tab_section" and isinstance(inst.get("tabs"), list):
         tabs = []
         for tab in inst["tabs"]:
             if isinstance(tab, dict) and isinstance(tab.get("instruments"), list):
-                tab = {**tab, "instruments": [_prep_maps(i) for i in tab["instruments"]]}
+                tab = {**tab, "instruments": [_prep_maps(i, data_root) for i in tab["instruments"]]}
             tabs.append(tab)
         return {**inst, "tabs": tabs}
     return inst
@@ -2166,8 +2179,11 @@ def _code_in_config(doc: dict) -> str | None:
 
 def install_config(yaml_text: str, cd: Path | None = None,
                    fcd: Path | None = None, scope: str | None = None,
-                   maintenance: bool = False) -> dict:
+                   maintenance: bool = False, data_root: Path | None = None) -> dict:
     """Install a pulled native config ({main, screens}) as the managed panel.
+
+    ``data_root`` is the updater's data root (data.yaml ``root:``); the pack
+    paths injected into the panel are built under it (_prep_screen).
 
     ``maintenance`` (the aircraft is on the ground and a person said so)
     lets a served aircraft.ini and headset station count be installed;
@@ -2201,9 +2217,11 @@ def install_config(yaml_text: str, cd: Path | None = None,
     _snapshot(cd, fcd)                  # capture the working state for rollback
     main = doc.get("main")
     if len(screens) == 1:
-        summary = _install_single(cd, screens[default_name], boot, prefs, legacy, main)
+        summary = _install_single(cd, screens[default_name], boot, prefs, legacy, main,
+                                  data_root)
     else:
-        summary = _install_multi(cd, screens, default_name, boot, prefs, legacy, main)
+        summary = _install_multi(cd, screens, default_name, boot, prefs, legacy, main,
+                                 data_root)
     summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["profile"] = _apply_profile(cd, doc.get("profile"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
@@ -2220,12 +2238,13 @@ def install_config(yaml_text: str, cd: Path | None = None,
 
 
 def _install_single(cd: Path, screen_def: dict, boot: str, prefs=None,
-                    legacy: str = LEGACY_NONE, main=None) -> dict:
+                    legacy: str = LEGACY_NONE, main=None,
+                    data_root: Path | None = None) -> dict:
     """Original proven path: one managed screen named after the device's
     defaultScreen, activated by overriding only that screen's include while
     KEEPING the device's stock screen list."""
     import yaml
-    screen_def = _prep_screen(screen_def, legacy)
+    screen_def = _prep_screen(screen_def, legacy, data_root)
     _atomic_write(cd / "screens" / "managed.yaml",
                   yaml.safe_dump({boot: screen_def}, sort_keys=False))
     custom = _load_custom(cd)
@@ -2293,7 +2312,8 @@ def _ensure_boot_loaded(cd: Path, inc: dict, boot: str) -> None:
 
 
 def _install_multi(cd: Path, screens: dict, default_name: str, boot: str,
-                   prefs=None, legacy: str = LEGACY_NONE, main=None) -> dict:
+                   prefs=None, legacy: str = LEGACY_NONE, main=None,
+                   data_root: Path | None = None) -> dict:
     """Multi-screen path (#72). The hard constraint: a SHORT screen list + the
     SVS GL widget segfaults the eglfs ``QOpenGLCompositor`` (a real eglfs bug that
     correlates with screen count, independent of pyEfis #274). So we KEEP the full
@@ -2337,7 +2357,7 @@ def _install_multi(cd: Path, screens: dict, default_name: str, boot: str,
         btn_cfg = f"buttons/managed-next-{on_name}.yaml"
         _atomic_write(cd / btn_cfg, _switch_button_cfg(suffix, nxt))
 
-        sdef = _prep_screen(screens[n], legacy)
+        sdef = _prep_screen(screens[n], legacy, data_root)
         sdef["instruments"] = list(sdef.get("instruments") or []) + [_switch_button(btn_cfg)]
         fname = f"managed_{on_name}.yaml"
         _atomic_write(cd / "screens" / fname,

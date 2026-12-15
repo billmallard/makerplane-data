@@ -513,7 +513,7 @@ a build.
   `options.svs` block points at the on-device terrain/airport/water data. The
   editor doesn't know a given Pi's data layout, so it does **not** emit those
   paths; the device's `config-pull` injects the `svs:` block (enabled + paths
-  under `/data/makerplane-data/...`) at install time, keeping any explicit `svs`
+  under the updater's data root, `data.yaml` `root:`) at install time, keeping any explicit `svs`
   the panel already carries. Flat `svs_*` editor options override that block
   key by key, as pyEfis resolves them.
 - **Legacy Virtual VFR (CIFP) is removed.** pyEfis #457 (VVFR1) deleted the
