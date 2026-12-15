@@ -74,6 +74,11 @@ and the `configurator`. Semver on the Python package; process in
   `flight_category_key: MAPMETAR`, beside `range_key: MAPRANGE`. Before this a
   configured map ignored the Tessera MAP page and pyEfis's MAPCTL2 buttons.
   A key the user chose is kept.
+- **Every saved moving map follows the map's ORIENT and ND keys (AER-8194):**
+  `orientation_key: MAPORIENT` and `nd_mode_key: MAPNDMODE`, so the Tessera MAP
+  page's ORIENT and ND keys reach a configured map. pyEfis seeds a key still at
+  its initial (track up, ND off) from the map's own `orientation` and
+  `nd_mode`, so a map configured north up or ND arc boots as before.
 - **The aircraft's minimum runway reaches the device (NRSTRWY1, AER-7839):**
   a profile that sets `performance.min_runway_ft` serves
   `preferences: {nearest: {min_runway_ft: N}}`, in whole feet rounded up, and

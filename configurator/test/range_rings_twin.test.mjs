@@ -133,9 +133,10 @@ test("range-ring options round-trip through save and reload with their types", (
   const yaml = jsyaml.dump(api.toPyefisDoc(), { lineWidth: 100, noRefs: true });
   const saved = jsyaml.load(yaml).screens.MAP.instruments[0].options;
   // every saved map also follows MAPRANGE (MAPNM1, test/map_range_key.test.mjs)
-  // and the map control keys (AER-7555, test/map_layer_keys.test.mjs)
+  // and the map control keys (AER-7555, AER-8194, test/map_layer_keys.test.mjs)
   const want = { ...opts, range_key: "MAPRANGE", layer_keys: "MAP", map_style_key: "MAPSTYLE",
-    nexrad_key: "MAPRADAR", flight_category_key: "MAPMETAR" };
+    nexrad_key: "MAPRADAR", flight_category_key: "MAPMETAR",
+    orientation_key: "MAPORIENT", nd_mode_key: "MAPNDMODE" };
   assert.deepEqual(saved, want);
   // and they reload into the editor unchanged
   const back = api.fromStoredDoc(jsyaml.load(yaml)).screens[0].instruments[0].options;
