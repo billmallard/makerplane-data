@@ -27,7 +27,7 @@ from pathlib import Path
 from . import packmeta
 from .manifest import Manifest, PackEntry
 from .packmeta import PackMeta
-from .regions import Region, load_regions, regions_for_tile, tile_sw_corner
+from .regions import Region, load_regions, ocean_tiles, regions_for_tile, tile_sw_corner
 from .sources import COPERNICUS_DEM_LICENSE, COPERNICUS_DEM_LICENSE_URL
 
 DEFAULT_ATTRIBUTION = "Copernicus GLO-30 (redistribution permitted)"
@@ -164,8 +164,13 @@ def region_source_bytes(tiles: list[tuple[str, Path]]) -> int:
 def build_region_pack(region: str, tiles: list[tuple[str, Path]], *,
                       out_dir: Path, edition: str, url_base: str,
                       attribution: str = DEFAULT_ATTRIBUTION,
-                      compress: bool = True) -> TerrainPack:
+                      compress: bool = True,
+                      ocean: list[str] | None = None) -> TerrainPack:
     """Zip one region's HGT tiles into a signed-able pack with pack_meta.
+
+    ``ocean`` is the region's Copernicus ocean cells (:func:`ocean_tiles`),
+    carried in pack_meta so the device can record them; a tile the pack
+    carries is never listed, whatever the list says.
 
     The pack is written under a ``.part`` name and renamed into place only
     once it is complete, so a ``.pack`` file in ``out_dir/packs`` is always a
@@ -182,8 +187,12 @@ def build_region_pack(region: str, tiles: list[tuple[str, Path]], *,
             for src, arcname in _region_members(tiles):
                 z.write(src, arcname)
 
+        if ocean is not None:
+            carried = {n for n, _ in tiles}
+            ocean = sorted(set(ocean) - carried)
         meta = PackMeta(id=pack_id, kind="terrain", cycle=edition, attribution=attribution,
-                        license=COPERNICUS_DEM_LICENSE, license_url=COPERNICUS_DEM_LICENSE_URL)
+                        license=COPERNICUS_DEM_LICENSE, license_url=COPERNICUS_DEM_LICENSE_URL,
+                        ocean_tiles=ocean)
         packmeta.embed_zip(part, meta)   # adds pack_meta.json into the zip
         part.replace(pack_path)
     finally:
@@ -328,6 +337,12 @@ def make_terrain_packs(*, src_root: str | Path, out_dir: str | Path,
 
     kwargs = dict(out_dir=out_dir, edition=edition, url_base=url_base,
                   attribution=attribution, compress=compress)
+    ocean: dict[str, list[str] | None] = {}
+    for rkey in by_region:
+        ocean[rkey] = ocean_tiles(regions[rkey])
+        if ocean[rkey] is None:
+            log(f"  {rkey}: the GLO-30 tile list does not cover this bbox; "
+                "the pack carries no ocean tile list")
     packs: dict[str, TerrainPack] = {}
     failed: dict[str, BaseException] = {}
 
@@ -345,7 +360,7 @@ def make_terrain_packs(*, src_root: str | Path, out_dir: str | Path,
     if jobs == 1 or len(by_region) == 1:
         for region, tile_list in sorted(by_region.items()):
             try:
-                tp = build_region_pack(region, tile_list, **kwargs)
+                tp = build_region_pack(region, tile_list, ocean=ocean[region], **kwargs)
             except Exception as e:  # noqa: BLE001 -- reported below, others go on
                 log(f"!! {region}: build failed: {type(e).__name__}: {e}")
                 failed[region] = e
@@ -357,7 +372,7 @@ def make_terrain_packs(*, src_root: str | Path, out_dir: str | Path,
         log(f"building {len(order)} region packs, {jobs} at a time: "
             + ", ".join(f"{r} ({sizes[r] / 1e9:.2f} GB stored)" for r in order))
         with ProcessPoolExecutor(max_workers=jobs) as pool:
-            futures = {pool.submit(build_region_pack, r, by_region[r], **kwargs): r
+            futures = {pool.submit(build_region_pack, r, by_region[r], ocean=ocean[r], **kwargs): r
                        for r in order}
             for fut in as_completed(futures):
                 region = futures[fut]
