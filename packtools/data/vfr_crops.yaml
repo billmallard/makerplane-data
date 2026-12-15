@@ -16,6 +16,10 @@
 # raster: the GeoTIFF the crop was reviewed on. A different size or
 #   georeferencing fails the per-edition check until someone re-reviews.
 # edges: how each side was placed, for the reviewer.
+# masks: pixel rectangles (pixel-edge col0, row0, col1, row1 on the raster
+#   below) over an inset, legend panel or tint box printed inside the
+#   neatline; SECT4 leaves them transparent. Placed and reviewed in
+#   docs/evidence/sect3b/ (SECT3b).
 
 version: 1
 reviewed_editions: [2026-10-29, 2026-12-24]
@@ -108,6 +112,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1196, row0: 11245, col1: 1348, row1: 11730}
     raster:
       width: 16666
       height: 12244
@@ -407,6 +413,9 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "Pribilof Islands inset", col0: 5045, row0: 348, col1: 7431, row1: 4044}
+      - {name: "Dutch Harbor inset", col0: 10189, row0: 328, col1: 13655, row1: 3545}
     raster:
       width: 16600
       height: 12331
@@ -591,6 +600,9 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "NE inset", col0: 13614, row0: 45, col1: 16543, row1: 3477}
+      - {name: "Tampa inset", col0: 2246, row0: 7804, col1: 4652, row1: 10642}
     raster:
       width: 16617
       height: 12412
@@ -614,6 +626,10 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "Seward Glacier inset", col0: 1460, row0: 2706, col1: 4446, row1: 3956}
+      - {name: "Juneau inset", col0: 1618, row0: 4020, col1: 4225, row1: 5857}
+      - {name: "Juneau HDTA inset", col0: 1338, row0: 6404, col1: 6375, row1: 10799}
     raster:
       width: 16574
       height: 12333
@@ -660,6 +676,9 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "Ketchikan inset", col0: 4652, row0: 917, col1: 7221, row1: 4420}
+      - {name: "tint box", col0: 2487, row0: 3506, col1: 2700, row1: 4343}
     raster:
       width: 16539
       height: 12247
@@ -706,6 +725,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "Kodiak inset", col0: 13780, row0: 8498, col1: 16484, row1: 10948}
     raster:
       width: 16612
       height: 12282
@@ -775,6 +796,10 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "3 px inside the IAC 2 line"
+    masks:
+      - {name: "Los Angeles inset", col0: 393, row0: 8153, col1: 4618, row1: 12094}
+      - {name: "legend column", col0: 609, row0: 1367, col1: 1605, row1: 6256}
+      - {name: "tint box", col0: 1582, row0: 3278, col1: 1767, row1: 4271}
     raster:
       width: 16645
       height: 12349
@@ -890,6 +915,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "inset", col0: 10909, row0: 6857, col1: 13525, row1: 10077}
     raster:
       width: 16617
       height: 12347
@@ -936,6 +963,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "Provideniya inset", col0: 2140, row0: 102, col1: 4243, row1: 3015}
     raster:
       width: 16626
       height: 12250
@@ -1074,6 +1103,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1561, row0: 8205, col1: 1855, row1: 9174}
     raster:
       width: 16658
       height: 12340
@@ -1120,6 +1151,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "set by eye: above the mileage scale printed over the Gulf of Alaska inside the neatline (ocean ends at row 6099 at col 6000 and 6087 at col 17700), 3 px clear"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1624, row0: 4561, col1: 1902, row1: 5575}
     raster:
       width: 17886
       height: 6253
@@ -1189,6 +1222,8 @@ sectional:
       e: "3 px inside the IAC 2 line"
       s: "3 px inside the IAC 2 line"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "Norfolk inset", col0: 14044, row0: 6491, col1: 16510, row1: 9090}
     raster:
       width: 16708
       height: 12341
@@ -1250,6 +1285,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1546, row0: 3929, col1: 1732, row1: 4426}
     raster:
       width: 9035
       height: 7641
@@ -1268,6 +1305,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1611, row0: 7576, col1: 1829, row1: 8225}
     raster:
       width: 12077
       height: 8829
@@ -1286,6 +1325,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1613, row0: 2311, col1: 1783, row1: 2796}
     raster:
       width: 12478
       height: 8969
@@ -1304,6 +1345,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1560, row0: 5209, col1: 1733, row1: 5734}
     raster:
       width: 9019
       height: 7544
@@ -1340,6 +1383,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1547, row0: 4968, col1: 1733, row1: 5387}
     raster:
       width: 9019
       height: 8784
@@ -1358,6 +1403,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1669, row0: 2182, col1: 1841, row1: 2560}
     raster:
       width: 9605
       height: 6234
@@ -1376,6 +1423,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 3147, row0: 3029, col1: 3354, row1: 3766}
     raster:
       width: 11710
       height: 8603
@@ -1394,6 +1443,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1606, row0: 3193, col1: 1802, row1: 3582}
     raster:
       width: 12011
       height: 8738
@@ -1412,6 +1463,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1542, row0: 2729, col1: 1738, row1: 3472}
     raster:
       width: 9027
       height: 8704
@@ -1484,6 +1537,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1650, row0: 3796, col1: 1823, row1: 4184}
     raster:
       width: 11054
       height: 7662
@@ -1502,6 +1557,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 3099, row0: 4453, col1: 3281, row1: 5399}
     raster:
       width: 10565
       height: 6251
@@ -1520,6 +1577,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 4814, row0: 3885, col1: 5015, row1: 4894}
     raster:
       width: 16501
       height: 6040
@@ -1538,6 +1597,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1672, row0: 2291, col1: 1855, row1: 2568}
     raster:
       width: 11132
       height: 7597
@@ -1556,6 +1617,10 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1573, row0: 3630, col1: 1819, row1: 3913}
+      - {name: "Florida Keys inset", col0: 6358, row0: 7329, col1: 10412, row1: 8806}
+      - {name: "Florida Keys inset, north part", col0: 7284, row0: 6939, col1: 10412, row1: 7344}
     raster:
       width: 10552
       height: 8984
@@ -1592,6 +1657,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 8773, row0: 3765, col1: 8965, row1: 4051}
     raster:
       width: 10513
       height: 6098
@@ -1628,6 +1695,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 11400, row0: 6203, col1: 11655, row1: 6599}
     raster:
       width: 11839
       height: 7806
@@ -1646,6 +1715,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1732, row0: 3631, col1: 1919, row1: 4062}
     raster:
       width: 10203
       height: 8515
@@ -1664,6 +1735,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 3054, row0: 1356, col1: 3336, row1: 2242}
     raster:
       width: 10518
       height: 7548
@@ -1682,6 +1755,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1618, row0: 1935, col1: 1842, row1: 2466}
     raster:
       width: 9554
       height: 6136
@@ -1700,6 +1775,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1844, row0: 6056, col1: 2011, row1: 6677}
     raster:
       width: 6056
       height: 7626
@@ -1718,6 +1795,13 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1621, row0: 353, col1: 1867, row1: 1023}
+      - {name: "Isla Mona inset", col0: 1580, row0: 3181, col1: 2506, row1: 4132}
+      - {name: "Low Offshore Routes inset", col0: 10374, row0: 66, col1: 12259, row1: 1522}
+      - {name: "Kemmo Route inset", col0: 12438, row0: 66, col1: 14113, row1: 1342}
+      - {name: "Sunny and Eccho Routes inset", col0: 14171, row0: 281, col1: 15854, row1: 1104}
+      - {name: "Sunny and Eccho Routes inset, south part", col0: 14996, row0: 1086, col1: 15854, row1: 1362}
     raster:
       width: 17871
       height: 6195
@@ -1808,6 +1892,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1558, row0: 2060, col1: 1752, row1: 2468}
     raster:
       width: 9141
       height: 6329
@@ -1826,6 +1912,8 @@ tac:
       e: "printed neatline, 2 px inside"
       s: "printed neatline, 2 px inside"
       w: "printed neatline, 2 px inside"
+    masks:
+      - {name: "tint box", col0: 1581, row0: 5595, col1: 1838, row1: 5990}
     raster:
       width: 8995
       height: 7747

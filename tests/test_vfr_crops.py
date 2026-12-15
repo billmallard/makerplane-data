@@ -184,6 +184,88 @@ def test_lost_georeferencing_fails(table):
         "Denver TAC.tif: has no georeferencing in this edition"]
 
 
+# --- masks (SECT3b) ----------------------------------------------------------
+
+def test_masks_cover_the_insets_the_review_found(table):
+    """Every sheet docs/vfr_crops.md names as carrying an inset, a legend
+    panel or a tint box inside its neatline has masks."""
+    masked = {(c.product, c.name) for c in table.crops.values() if c.masks}
+    sectionals = {"Bethel", "Dutch Harbor", "Jacksonville", "Juneau", "Ketchikan", "Kodiak",
+                  "Los Angeles", "New Orleans", "Nome", "San Francisco", "Seward", "Washington"}
+    tacs = {"Atlanta", "Baltimore-Washington", "Boston", "Charlotte", "Cincinnati", "Cleveland",
+            "Colorado Springs", "Dallas-Ft Worth", "Denver", "Kansas City", "Las Vegas",
+            "Los Angeles", "Memphis", "Miami", "New Orleans", "Orlando", "Philadelphia",
+            "Phoenix", "Pittsburgh", "Portland", "Puerto Rico-VI", "St Louis", "Tampa"}
+    assert masked == {("sectional", n) for n in sectionals} | {("tac", n) for n in tacs}
+    assert sum(len(c.masks) for c in table.crops.values()) == 49
+
+
+def _with_mask(crop, col0, row0, col1, row1, name="test"):
+    return dataclasses.replace(crop, masks=crop.masks + (
+        vfr_crops.Mask(name, col0, row0, col1, row1),))
+
+
+def test_a_mask_outside_its_crop_fails_the_edition(table):
+    """Denver TAC's crop starts at column 1548; a mask in the collar west of
+    it points at the wrong pixels."""
+    crop = table.crops["Denver TAC.tif"]
+    bad = dataclasses.replace(table, crops={**table.crops,
+                                            crop.file: _with_mask(crop, 200, 3000, 900, 3500)})
+    problems = vfr_crops.check_edition(bad, _edition("2026-12-24"))
+    assert problems == ["Denver TAC.tif: mask 'test' [200, 3000, 900, 3500] falls outside its crop"]
+
+
+def test_a_mask_outside_its_raster_fails(table):
+    crop = table.crops["Denver TAC.tif"]
+    r = crop.raster
+    problems = vfr_crops.check_sheet(_with_mask(crop, 5000, 4000, r.width + 10, 4200), r)
+    assert any("outside the" in p and "mask 'test'" in p for p in problems)
+
+
+def test_a_mask_side_the_crop_line_crosses_fails(table):
+    """Los Angeles' west crop side slants by about 390 px over the sheet. Its
+    legend-column mask runs past that line; pulled in to where the line
+    crosses the mask's west side, the strip between them shows the legend."""
+    crop = table.crops["Los Angeles SEC.tif"]
+    legend = next(m for m in crop.masks if m.name == "legend column")
+    nw, _, _, sw = crop.pixel_quad(crop.raster)
+    mid = (legend.row0 + legend.row1) / 2
+    x = round(sw[0] + (mid - sw[1]) * (nw[0] - sw[0]) / (nw[1] - sw[1]))
+    moved = dataclasses.replace(crop, masks=tuple(
+        dataclasses.replace(m, col0=x) if m is legend else m for m in crop.masks))
+    problems = vfr_crops.check_sheet(moved, crop.raster)
+    assert len(problems) == 1 and "crosses the mask's west side" in problems[0]
+    assert vfr_crops.check_sheet(crop, crop.raster) == []
+
+
+def test_load_refuses_a_mask_outside_its_crop(tmp_path):
+    doc = _doc()
+    doc["tac"]["Denver"]["masks"].append(
+        {"name": "stray", "col0": 200, "row0": 3000, "col1": 900, "row1": 3500})
+    with pytest.raises(ValueError, match="falls outside its crop"):
+        vfr_crops.load(_write(tmp_path, doc))
+
+
+@pytest.mark.parametrize("change,match", [
+    ({"col1": 1}, "col0 < col1"),
+    ({"row0": 2729.5}, "whole pixels"),
+    ({"name": "  "}, "name is empty"),
+])
+def test_load_refuses_a_malformed_mask(tmp_path, change, match):
+    doc = _doc()
+    doc["tac"]["Denver"]["masks"][0].update(change)
+    with pytest.raises(ValueError, match=match):
+        vfr_crops.load(_write(tmp_path, doc))
+
+
+def test_load_refuses_a_mask_named_twice(tmp_path):
+    doc = _doc()
+    masks = doc["tac"]["Miami"]["masks"]
+    masks[1]["name"] = masks[0]["name"]
+    with pytest.raises(ValueError, match="listed twice"):
+        vfr_crops.load(_write(tmp_path, doc))
+
+
 # --- loading refuses a bad table --------------------------------------------
 
 def _write(tmp_path, doc):
@@ -232,7 +314,8 @@ def test_cli_passes_a_good_edition_and_fails_a_bad_one(monkeypatch, capsys):
     rasters = _edition("2026-12-24")
     monkeypatch.setattr(vfr_crops, "scan_edition", lambda root: dict(rasters))
     assert cli.main(["vfr-crops", "ed1224"]) == 0
-    assert "OK: every crop lies inside" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "49 masks" in out and "OK: every crop lies inside" in out
     del rasters["Denver SEC.tif"]
     assert cli.main(["vfr-crops", "ed1224"]) == 1
     assert "Denver SEC.tif: in the crop table but not in this edition" in capsys.readouterr().out
