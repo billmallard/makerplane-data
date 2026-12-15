@@ -880,7 +880,8 @@ def cmd_config_pull(args) -> int:
     old_etag = cfg.config_etag
     try:
         summary = config_pull.install_config(text, scope=cfg.pyefis_unit_scope,
-                                             maintenance=maintenance)
+                                             maintenance=maintenance,
+                                             data_root=cfg.root)
     except ValueError as e:
         print(f"config install skipped: {e}", file=sys.stderr)
         return 2
