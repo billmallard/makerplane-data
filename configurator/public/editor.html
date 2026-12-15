@@ -459,6 +459,7 @@ const state = {
   described: {},
   describedPreview: "live",
   hsiBrgPreview: "boot",
+  svsPreviewDim: 100,   // panel dimmer (FIX key DIM) the SVS preview is drawn at; not saved
   describedRefusal: "",
   screen: { width: 1280, height: 800, inches: 10.1 },  // device physical display (shared by all screens)
   // A device can hold several screens (PFD / EMS / RADIO ...) the pilot switches
@@ -1288,6 +1289,22 @@ function hsiBrgPreviewControl() {
   return pv;
 }
 
+// SVSNIGHT1: preview the SVS at a panel dimmer level. The device reads the
+// level off FIX key DIM (svs_follow_dimmer); the editor has no DIM, so this
+// picks one for the canvas only.
+const SVS_DIM_PREVIEW_LEVELS = [100, 75, 50, 25, 0];
+function svsDimPreviewControl() {
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview at panel dimmer" }));
+  const ps = document.createElement("select");
+  for (const v of SVS_DIM_PREVIEW_LEVELS) ps.appendChild(Object.assign(document.createElement("option"), { value: String(v), textContent: `${v}%` }));
+  ps.value = String(state.svsPreviewDim);
+  ps.title = "Canvas preview only; not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM).";
+  ps.addEventListener("change", () => { state.svsPreviewDim = Number(ps.value); renderCanvas(); });
+  pv.appendChild(ps);
+  return pv;
+}
+
 // Horizontal situation indicator -- faithful to the pyEfis HSI widget: a
 // rotating compass card (ticks + labels), a small selected-course pointer
 // (course_color, driven by COURSE), fixed yellow lubber index marks, the
@@ -1927,7 +1944,38 @@ const SVS_HYPSO_STOPS = [   // elevation ft, r, g, b
 ];
 const SVS_BAND = { NONE: 0, CAUTION: 1, WARNING: 2, CONFLICT: 3 };
 const SVS_HAZARD_LIGHT_FLOOR = 0.7;
-const SVS_LIGHT = { ambient: 0.35, diffuse: 0.65, sun: [-1, 1, 2] };   // svs_gl AMBIENT/DIFFUSE/sun_dir
+const SVS_LIGHT = { ambient: 0.35, diffuse: 0.65, sun: [-1, 1, 2] };   // DAY_AMBIENT/DAY_DIFFUSE, svs_gl sun_dir
+// SVSNIGHT1 (pyEfis terrain_shading.SCENE_PALETTES / scene_light): the light
+// the scene is drawn in, `svs_scene_palette: day | night`, scaled by the
+// panel dimmer (FIX key DIM; the editor previews a level, it is never saved).
+// gain scales every non-alert colour, ambient/diffuse light non-alert terrain,
+// sky multiplies the AI sky and the haze. Alert terrain (a hazard band on
+// land) keeps the day light, gain 1 and the day haze. Day at DIM 100 is the
+// scene from before, byte for byte.
+const SVS_SCENE_PALETTES = {
+  day:   { gain: 1.0,  ambient: 0.35, diffuse: 0.65, sky: [1.0, 1.0, 1.0] },
+  night: { gain: 0.55, ambient: 0.28, diffuse: 0.42, sky: [0.16, 0.18, 0.28] },
+};
+const SVS_DIM_FLOOR = 0.2;
+// terrain_shading.scene_palette: anything unknown is day.
+function _svsScenePalette(v) { const s = String(v == null ? "" : v).toLowerCase(); return s in SVS_SCENE_PALETTES ? s : "day"; }
+// terrain_shading.dim_gain: null (no DIM, or not following it) is full brightness.
+function _svsDimGain(dim) {
+  if (dim == null) return 1.0;
+  const d = Math.min(Math.max(Number(dim), 0), 100);
+  return SVS_DIM_FLOOR + (1.0 - SVS_DIM_FLOOR) * d / 100.0;
+}
+// terrain_shading.scene_light. haze is the twin's day haze (SVS_HAZE_RGB, 0..255) x sky.
+function _svsSceneLight(palette, dim) {
+  const pal = SVS_SCENE_PALETTES[_svsScenePalette(palette)];
+  const g = _svsDimGain(dim);
+  const sky = pal.sky.map(s => s * g);
+  return { gain: pal.gain * g, ambient: pal.ambient, diffuse: pal.diffuse, sky,
+           haze: SVS_HAZE_RGB.map((h, i) => h * sky[i]) };
+}
+// An "rgb(...)" colour times the sky factor, per channel (the device's
+// multiply-blend sky pass over the AI's gradient).
+function _svsSkyMul(rgb, sky) { return `rgb(${rgb.map((v, i) => Math.round(v * sky[i])).join(",")})`; }
 function _svsNum(v, d) { const x = Number(v); return (v == null || v === "" || !isFinite(x)) ? d : x; }
 function _svsBool(v, d) { if (v == null || v === "") return d; return v === true || v === "true" || v === 1 || v === "1"; }
 // terrain_shading.shading_mode: anything unknown is relief.
@@ -1960,16 +2008,17 @@ function _svsBand(clr, elev, gate, greenFt, yellowFt) {
   if (clr < greenFt) return SVS_BAND.CAUTION;
   return SVS_BAND.NONE;
 }
-// svs_gl vertex lighting, AMBIENT + DIFFUSE * max(0, n . sun), with the
+// svs_gl vertex lighting, ambient + diffuse * max(0, n . sun), with the
 // normal from the cell's corner elevations (m; nw, ne, se, sw) over its
 // east/north size (m) -- the same finite difference the vertex shader takes.
-function _svsLight(nw, ne, se, sw, wM, hM) {
+// The day light unless a scene light's ambient/diffuse is passed.
+function _svsLight(nw, ne, se, sw, wM, hM, light = SVS_LIGHT) {
   const dE = ((ne - nw) + (se - sw)) / 2 / Math.max(wM, 1);
   const dN = ((nw - sw) + (ne - se)) / 2 / Math.max(hM, 1);
   const mag = Math.sqrt(dE * dE + dN * dN + 1);
   const [sx, sy, sz] = SVS_LIGHT.sun, sl = Math.hypot(sx, sy, sz);
   const diff = Math.max(0, Math.min(1, (-dE * sx - dN * sy + sz) / mag / sl));
-  return SVS_LIGHT.ambient + SVS_LIGHT.diffuse * diff;
+  return light.ambient + light.diffuse * diff;
 }
 // hazard_light(): a painted band is never lit below the floor.
 function _svsHazardLight(band, lit) { return band > SVS_BAND.NONE ? Math.max(lit, SVS_HAZARD_LIGHT_FLOOR) : lit; }
@@ -1980,7 +2029,9 @@ function _svsNoise(x, y) {   // smooth value noise on the SRTM sample lattice
   const a = _svsHash(i, j), b = _svsHash(i + 1, j), c = _svsHash(i, j + 1), d = _svsHash(i + 1, j + 1);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
-function renderSVS(canvas, patch, o) {
+// *dim* is the panel dimmer level the preview is drawn at (0..100), or null
+// for full brightness (the device with no DIM key, or svs_follow_dimmer off).
+function renderSVS(canvas, patch, o, dim = null) {
   const meta = patch.meta, cam = meta.cam;
   const W = canvas.width, H = canvas.height;
   const ctx = canvas.getContext("2d");
@@ -2006,13 +2057,18 @@ function renderSVS(canvas, patch, o) {
   // near_airport and field elevation are resolved at export time; the gate
   // height is terrain_shading.AIRPORT_GATE_AGL_FT (no editor option).
   const gateFt = _svsGate(meta.near_airport, meta.field_elev_ft, 400);
-  // sky (the AI scene gradient) + hazy far-field backdrop below the horizon
+  const scene = _svsSceneLight(o.svs_scene_palette, dim);
+  // sky (the AI scene gradient) + hazy far-field backdrop below the horizon,
+  // both times the scene's sky factor (the device's sky pass multiplies
+  // everything beneath the SVS)
   const sky = ctx.createLinearGradient(0, 0, 0, Math.max(horizonY, 1));
-  sky.addColorStop(0, "#1f6fd0"); sky.addColorStop(1, "#57a0e8");
+  sky.addColorStop(0, _svsSkyMul([0x1f, 0x6f, 0xd0], scene.sky));
+  sky.addColorStop(1, _svsSkyMul([0x57, 0xa0, 0xe8], scene.sky));
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, Math.max(horizonY, 0));
   const bg = ctx.createLinearGradient(0, horizonY, 0, H);
-  bg.addColorStop(0, "rgb(166,196,230)"); bg.addColorStop(0.3, "rgb(130,158,182)");
-  bg.addColorStop(1, "rgb(90,120,145)");
+  bg.addColorStop(0, _svsSkyMul([166, 196, 230], scene.sky));
+  bg.addColorStop(0.3, _svsSkyMul([130, 158, 182], scene.sky));
+  bg.addColorStop(1, _svsSkyMul([90, 120, 145], scene.sky));
   ctx.fillStyle = bg; ctx.fillRect(0, horizonY, W, H - horizonY);
 
   const hRad = cam.head * Math.PI / 180;
@@ -2072,10 +2128,14 @@ function renderSVS(canvas, patch, o) {
     // 3D slant distance (the GL fogs by v_dist, not ground distance)
     const dSl = Math.hypot(d, altM - elevFt * 0.3048);
     let c;
+    // svs_gl is_alert(): a painted hazard band on land. Alert cells keep the
+    // day light and haze; every other cell takes the scene's.
+    let alert = false;
     if (water) c = pal[4].slice();
     else {
       const clear = altFt - elevFt;              // svs_gl fragment shader
       const band = _svsBand(clear, elevFt, gateFt, greenFt, yellowFt);
+      alert = band > SVS_BAND.NONE;
       if (band === SVS_BAND.CONFLICT) c = pal[3].slice();
       else if (band === SVS_BAND.WARNING) c = pal[2].slice();
       else if (band === SVS_BAND.CAUTION) c = pal[1].slice();
@@ -2105,9 +2165,20 @@ function renderSVS(canvas, patch, o) {
         c = c.map(v => v * (1 + (nse - 0.5) * texAmp * 0.8 * fade));
       }
     }
+    if (!alert) {
+      // The scene light: colour gain x (scene light / day light) on top of
+      // the day shading above, so the clearance mode's own slope tone and the
+      // unlit water keep their day look and take the device's night/dimmer
+      // ratio. Exactly 1 for day at full brightness.
+      const lc = [el(raw[0]), el(raw[1]), el(raw[2]), el(raw[3]),
+                  tier.dlon * mPerLon, tier.dlat * mPerLat];
+      const k = scene.gain * (_svsLight(...lc, scene) / _svsLight(...lc));
+      c = c.map(v => v * k);
+    }
     if (hazeOn) {                                // svs_gl: 1 - exp(-d/haze_eff)
       const hf = 1 - Math.exp(-(dSl / 1852) / hazeEff);
-      c = c.map((v, i) => lerp(v, SVS_HAZE_RGB[i], hf));
+      const hz = alert ? SVS_HAZE_RGB : scene.haze;
+      c = c.map((v, i) => lerp(v, hz[i], hf));
     }
     // feather the far range boundary into the backdrop (the GL polar fan's
     // arc edge hides under haze; a hard quantised edge would staircase)
@@ -2146,7 +2217,9 @@ function renderSVS(canvas, patch, o) {
     const cLat = (aLat + bLat) / 2, cLon2 = (aLon + bLon) / 2;
     const rd = Math.hypot((cLat - cam.lat) * mPerLat, (cLon2 - cam.lon) * mPerLon);
     const rFog = hazeOn ? (1 - Math.exp(-(rd / 1852) / hazeEff)) * 0.4 : 0;
-    const rc = [0x3d, 0x3d, 0x40].map((v, i) => lerp(v, SVS_HAZE_RGB[i], rFog) | 0);
+    // runway fill and markings take the scene gain and haze (svs_gl _scene_rgba)
+    const rc = [0x3d, 0x3d, 0x40].map((v, i) => lerp(v * scene.gain, scene.haze[i], rFog) | 0);
+    const mk = Math.round(255 * scene.gain);
     ctx.fillStyle = `rgb(${rc[0]},${rc[1]},${rc[2]})`;
     ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]);
     for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]);
@@ -2157,10 +2230,10 @@ function renderSVS(canvas, patch, o) {
              - Math.min(q[0][1], q[1][1], q[2][1], q[3][1]);
     if (qh < H * 0.012) continue;
     const mAlpha = Math.max(0.15, 0.9 - rFog * 1.6);
-    ctx.strokeStyle = `rgba(255,255,255,${(mAlpha * 0.9).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${mk},${mk},${mk},${(mAlpha * 0.9).toFixed(2)})`;
     ctx.lineWidth = Math.max(1, H / 700); ctx.stroke();
     // centreline dashes + threshold bars
-    ctx.strokeStyle = `rgba(255,255,255,${mAlpha.toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${mk},${mk},${mk},${mAlpha.toFixed(2)})`;
     ctx.setLineDash([H / 90, H / 90]);
     const pa = proj(...at(0.03, 0), elM), pb = proj(...at(0.97, 0), elM);
     if (pa && pb) { ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke(); }
@@ -2995,7 +3068,9 @@ function buildVirtualVfr(inst) {
     cv.style.inset = "0";
     cv.style.width = "100%";
     cv.style.height = "100%";
-    renderSVS(cv, patch.data, o);
+    // The panel dimmer level is a preview setting (state.svsPreviewDim, never
+    // saved); with svs_follow_dimmer off the device ignores DIM.
+    renderSVS(cv, patch.data, o, _svsBool(o.svs_follow_dimmer, true) ? state.svsPreviewDim : null);
     wrap.appendChild(cv);
   } else {
     // Fallback while the patch loads (or if it failed): the captured clean
@@ -4413,6 +4488,7 @@ function renderProps() {
   }
   if (meta.described) p.appendChild(describedPreviewControl());
   if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
+  if (inst.type === "virtual_vfr") p.appendChild(svsDimPreviewControl());
   if (knobCapable(inst)) { renderKnobInstrument(p, inst); renderKnobEditOptions(p, inst); }
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
