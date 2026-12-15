@@ -69,6 +69,15 @@ and the `configurator`. Semver on the Python package; process in
   UNVERIFIED` (amber), not `EXPIRED`.
 
 ### Configurator
+- **The SVS preview draws the night scene palette and the panel dimmer
+  (SVSNIGHT1, AER-8191).** `renderSVS()` follows pyEfis
+  `terrain_shading.scene_light()`: `svs_scene_palette: night` darkens the
+  sky, the terrain base, water and runways by the device's gain, light and
+  sky factors, and hazes them toward the night haze. Hazard bands keep
+  their day colours in every palette and at every dimmer level. A new
+  inspector control, "Preview at panel dimmer" (100/75/50/25/0 %, not
+  saved), previews the dimmer while `svs_follow_dimmer` is on. Day at full
+  brightness renders byte for byte as before.
 - **Every saved moving map follows the map's control keys (AER-7555):**
   `layer_keys: MAP`, `map_style_key: MAPSTYLE`, `nexrad_key: MAPRADAR` and
   `flight_category_key: MAPMETAR`, beside `range_key: MAPRANGE`. Before this a

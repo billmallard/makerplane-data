@@ -181,6 +181,19 @@ the GL shader in `src/pyefis/instruments/ai/svs_gl.py`):
   byte. `test/svs_shading_twin.test.mjs` pins all of it against
   `test/fixtures/svs_shading_pyefis.json` from `tools/svs_shading_oracle.py`;
   regenerate the fixture when terrain_shading.py moves.
+- `svs_scene_palette` (`day` default | `night`) and the panel dimmer
+  (SVSNIGHT1, pyEfis #870, AER-8191): `_svsSceneLight` ports
+  `terrain_shading.scene_light()` (SCENE_PALETTES gain/ambient/diffuse/sky,
+  DIM_FLOOR 0.2). Alert cells (a band on land) keep the day light and day
+  haze. Every other cell (base, safe band, water) is multiplied by
+  gain x (scene light / day light) on top of its day colour and hazes toward
+  HAZE x sky. The sky gradient and the below-horizon backdrop are multiplied
+  per channel by sky. The runway fill and markings take the gain. The DIM level is a
+  preview control (`state.svsPreviewDim`, "Preview at panel dimmer", never
+  saved), shown only where the served schema has `svs_follow_dimmer` and
+  honoured only while that option is on. Day at DIM 100 is
+  the earlier preview byte for byte. `test/svs_night_twin.test.mjs` pins it
+  against the same oracle fixture.
 - Safe gradient (clearance shading only): `mix(SAFE_LOW(128,117,56), SAFE, clearance-green/2500)`.
 - Haze: `1 - exp(-d/haze_eff)` toward HAZE (166,196,230), where `haze_eff =
   min(max(haze_nm, 0.9*1.22*sqrt(alt_ft)), 200)` NM and `d` is **3D slant**
