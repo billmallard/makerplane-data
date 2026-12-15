@@ -8,6 +8,7 @@
 import { ownshipErrors } from "./ownship.ts";
 import { fuelCheck } from "./fuel_profile.ts";
 import { intercomErrors } from "../public/intercom.js";
+import { withHottest } from "../public/aircraft_ini.js";
 
 export const MAX_PROFILE_BYTES = 256 * 1024;
 
@@ -145,9 +146,12 @@ export function aircraftProfileErrors(profile: object): string[] {
 
   errs.push(...chainErrors(values, "IAS", AIRSPEED_CHAIN));
   errs.push(...chainErrors(values, "IAS", VFE_CHAIN));
-  const insts = new Set(Object.keys(values).map(k => k.split(".")[0]));
+  // Bands as aircraft.ini carries them: a hottest-cylinder aux left blank
+  // follows the every-cylinder value, so an override is ordered against it.
+  const bands = withHottest(values);
+  const insts = new Set(Object.keys(bands).map(k => k.split(".")[0]));
   for (const inst of insts)
-    if (inst !== "IAS") errs.push(...chainErrors(values, inst, BAND_CHAIN));
+    if (inst !== "IAS") errs.push(...chainErrors(bands, inst, BAND_CHAIN));
   return errs;
 }
 
