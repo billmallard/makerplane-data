@@ -1392,6 +1392,60 @@ def test_cli_restarts_fixgw_on_change_and_rolls_it_back_on_a_crash(tmp_path, mon
     assert _read(cd, ".panel_prefs.yaml")["fixgw_ownship_address"] == "AB4549"
 
 
+def _ordered_pull(tmp_path, monkeypatch, fixgw_outcomes):
+    """A maintenance pull that changes the ownship address, recording the
+    order of the restarts it makes (PULLORD1)."""
+    import argparse
+    from pyefis_data import cli
+    from pyefis_data.config import write_config
+    cd, fcd = _config_dir(tmp_path), _fixgw_dir(tmp_path)
+    monkeypatch.setenv("FIXGW_CONFIG_DIR", str(fcd))
+    data = tmp_path / "data.yaml"
+    write_config(data, {"device_token": "t", "config_version": 4})
+    monkeypatch.setattr(config_pull, "config_dir", lambda: cd)
+    monkeypatch.setattr(config_pull, "fetch_config", lambda cfg: (
+        "updated", 5, _served("PFD_AI_ONLY", prefs=_SERVED_N825V), '"v5-p1"'))
+    monkeypatch.setattr(cli, "_record_panel_change", lambda write: None)
+    order = []
+    monkeypatch.setattr(config_pull, "restart_fixgw_and_verify",
+                        lambda: order.append("fixgw") or fixgw_outcomes.pop(0))
+    monkeypatch.setattr(config_pull, "restart_fixgw", lambda: order.append("fixgw") or True)
+    monkeypatch.setattr(config_pull, "restart_pyefis",
+                        lambda **kw: order.append("pyefis") or True)
+    monkeypatch.setattr(config_pull, "restart_and_verify",
+                        lambda **kw: order.append("pyefis") or config_pull.RESTART_OK)
+    args = argparse.Namespace(config=str(data), configurator_url=None,
+                              no_restart=False, wait_online=0, maintenance=True)
+    return cli.cmd_config_pull(args), order
+
+
+def test_a_good_fixgw_restart_comes_before_the_pyefis_restart(tmp_path, monkeypatch, capsys):
+    rc, order = _ordered_pull(tmp_path, monkeypatch, [config_pull.RESTART_OK])
+    assert rc == 0
+    assert order == ["fixgw", "pyefis"]
+    out = capsys.readouterr().out
+    assert out.index("restarted fix-gateway -- it is up") < out.index("restarted pyEfis")
+
+
+def test_a_failed_fixgw_restart_leaves_pyefis_alone(tmp_path, monkeypatch, capsys):
+    # The Beelink, 2026-12-14: systemd refused the restart of a system
+    # fixgw.service. pyEfis restarted anyway and showed CHT15/16 failed.
+    rc, order = _ordered_pull(tmp_path, monkeypatch, [config_pull.RESTART_FAILED])
+    assert rc == 1
+    assert order == ["fixgw"]
+    err = capsys.readouterr().err
+    assert "pyEfis was not restarted" in err
+    assert "restart fix-gateway, then pyEfis" in err
+
+
+def test_a_crashed_fixgw_restart_leaves_pyefis_alone(tmp_path, monkeypatch, capsys):
+    rc, order = _ordered_pull(tmp_path, monkeypatch,
+                              [config_pull.RESTART_CRASHED, config_pull.RESTART_OK])
+    assert rc == 1
+    assert order == ["fixgw", "fixgw"]                # rolled back, never pyEfis
+    assert "pyEfis was not restarted" in capsys.readouterr().err
+
+
 def test_restart_fixgw_finds_the_loaded_unit(monkeypatch):
     import subprocess as sp
     seen = []
