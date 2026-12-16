@@ -108,6 +108,14 @@ agree with it, and that is installation work outside this repo.
 
 `FUELQT` stays derived and display-only (guardrail). It is the sum of the
 profile's tanks (row F7), and no tank and no reference can name it as a tank.
+Its limits are the profile's, though (FUELT1, makerplane-data #408): when
+every tank has a capacity, `aircraft.ini` carries `FUELQT.Min = 0` and
+`FUELQT.Max` = the sum of the capacities (contents, not usable fuel: Bill,
+2026-12-15, 84 for two 42 gal tanks). The Fuel card's Total row holds
+`FUELQT.lowWarn`/`lowAlarm`; a blank one is written as the sum of the tanks'
+values. The check refuses a stored `FUELQT.Max` that is not the sum. Without
+these lines fix-gateway keeps its stock `default.ini` total (Max 42, a
+2 x 21 gal aircraft). One tank without a capacity and no total is written.
 
 **Migrating a saved profile** (schema 1 to 2, on load, in the browser):
 entry `t-1` becomes `{id: new, label: "Tank t", slot: t, role, feeds}`.
