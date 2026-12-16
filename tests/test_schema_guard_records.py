@@ -246,6 +246,22 @@ def test_cifp_unknown_airspace_class_fails_layer_3(tmp_path):
     assert _layers(PROCEDURES, idir) == [(1, True), (2, True), (3, True)]
 
 
+@pytest.mark.parametrize("via", ["HE", "H", "CE", "GE", "LE", "RE"])
+def test_cifp_boundary_via_ends_the_builder_draws_pass(tmp_path, via):
+    # Cycle 2613's R-5302B closes its ring on a rhumb line ("HE"), a value
+    # cycle 2612 did not carry; the builder draws any of its vias with or
+    # without the end flag, so the guard accepts every such pair (AER-8245).
+    idir = _cifp(tmp_path, extra=[_record("UR", **{"BOUNDARY VIA": via})])
+    assert _layers(AIRSPACE, idir) == [(1, True), (2, True), (3, True)]
+
+
+def test_cifp_boundary_via_the_builder_cannot_draw_fails_layer_3(tmp_path):
+    # "A" (arc by edge) is ARINC's, but _ring has no branch for it.
+    idir = _cifp(tmp_path, extra=[_record("UR", **{"BOUNDARY VIA": "AE"})])
+    assert _layers(AIRSPACE, idir) == [(1, True), (2, True), (3, False)]
+    assert "UR BOUNDARY VIA has unknown value(s) ['AE']" in _message(AIRSPACE, idir, 3)
+
+
 def test_cifp_continuation_records_are_not_read_as_primaries(tmp_path):
     # A UR "C" continuation carries the controlling agency where the primary
     # has its limits and name; the guard must not police it as a primary.
