@@ -93,6 +93,7 @@ active aircraft profile and its devices
     intercom:
       stations: 4                # headset stations, 1 to 8
       mixer: none                # none, icom1 or xplane
+      aux_duck_db: 12            # optional: AUX (music) duck, 10 to 15 dB
     aircraft_ini_sha256: "8f2bc3d6..."
     aircraft_ini: |
       # aircraft.ini -- compiled by the pyEfis configurator ...
@@ -247,7 +248,10 @@ shipped files are never modified, and every write is atomic.
   writes three marked lines into fix-gateway's `preferences.yaml.custom`:
   `variables: h` (the headset stations, 1 to 8; fix-gateway applies it over
   `database/variables.yaml`), `enabled: AUDIO: true` (load the `audio`
-  plugin) and `audio_mixer` (`none`, `icom1` or `xplane`). fix-gateway has
+  plugin) and `audio_mixer` (`none`, `icom1` or `xplane`), and a fourth,
+  `audio_aux_duck`, when the section sets `aux_duck_db` (how far the AUX
+  music input drops under radio traffic, 10 to 15 dB; without it nothing is
+  written and fix-gateway's default, 12 dB, holds). fix-gateway has
   the per-station audio keys (`AUD1RX` and the rest) only up to `h`.
   `variables.yaml` itself is never edited, because fix-gateway stops
   updating a shipped file once it has been edited; an `h:` line an earlier
