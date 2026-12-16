@@ -4,9 +4,29 @@ Notable changes to the `makerplane-data` packages (`packtools`, `pyefis_data`)
 and the `configurator`. Semver on the Python package; process in
 [docs/release_process.md](docs/release_process.md).
 
-## Unreleased
+## 0.10.0 — 2026-12-16
+
+Promotes the `dev` work since 0.9.0 (52 PRs). It exists to put #330 on
+`main` before cycle 2614 builds: airspace's ACC-001 exemption ends, so the
+nightly opens each airspace pack with pyEfis's reader before it publishes
+(AIRSP4b, AER-7612). It also carries the device's airspace and `magmodel`
+install routes (`magmodel` is built, not published), the VFR chart builder
+and its dispatched `charts.yml` (throwaway key, never the manifest), a
+catalog writer that refuses a signing key devices do not trust (SIGKEY1),
+and config-pull changes: a served config that carries code is refused
+(SERVCODE1), and pyEfis restarts only once fix-gateway is up (PULLORD1).
+No D1 migrations; `site/` gains the inspector's range reads.
 
 ### Packs (packtools)
+- **Airspace's ACC-001 opens the pack with pyEfis's reader; its exemption is
+  gone (AIRSP4b, AER-7612, #330).** pyEfis now has an airspace reader
+  (`pyefis.instruments.map.airspace_db`, pyEfis#772), so the device probe
+  opens each airspace pack with it and must find Class B sectors near the
+  five US probe points. The no-reader exemption from 0.9.0 (AER-7394) is
+  removed, not lapsed: a record written under it no longer clears the gate.
+  The probe imports the reader without the map package's Qt widget, and
+  `cyclical.yml` installs numpy, which the reader needs; without it the
+  nightly would refuse every airspace build.
 - **A `magmodel` pack kind (MAGVAR2a, AER-7892).** `packtool make-magmodel`
   turns NCEI's WMM coefficient zip into an `mp-magmodel/1` JSON document: the
   `.COF` verbatim, its sha256, the model's name, epoch and validity, and every
@@ -48,8 +68,100 @@ and the `configurator`. Semver on the Python package; process in
   comment of such a file was returned without being checked. Every file
   `packtools` has signed carries all four lines, so nothing published is
   affected.
+- **A catalog writer refuses a signing secret no device trusts (SIGKEY1,
+  AER-8018, #388).** PACKSIG1 let the writers read the live catalog under
+  `PUBLIC_KEYS` plus the secret's own key, so a misconfigured
+  `MINISIGN_SECRET_KEY` passed the gate and would publish a catalog every
+  device refuses. `build_trusted_keys` now refuses a secret whose key is not
+  in `PUBLIC_KEYS`; the publish gate and the advisories writer call it before
+  reading the store, so an empty bucket is refused too.
+- **Input contracts for FAA DOF and CIFP (BRF66, AER-7869, #375).** Obstacles,
+  procedures and CIFP airspace were checked only after build; `schema_guard`
+  now runs layers 1-3 on them before build, as for airports and navaids.
+  Neither source ships a structure descriptor, so layer 1 reads the data
+  against committed layouts: `schemas/DOF_structure.csv` (column order,
+  widths, numeric columns, `LIGHTING` included) and
+  `schemas/CIFP_structure.csv` (each field the builders read, per ARINC 424
+  record class). Both pass against the live 2026-12-11 DOF and CIFP 2612. The
+  publish report still runs no SG checks for these kinds.
+- **The CIFP airspace guard accepts every boundary via the builder draws
+  (AER-8245, #409).** BRF66's set was cycle 2612's values, so CIFP 2613's one
+  `HE` record (R-5302B, a ring closed on a rhumb line) refused the whole
+  `airspace-conus` build. The set is now each via `_ring` draws (`C`, `G`,
+  `H`, `L`, `R`), with or without the `E` end flag. `AE` still refuses. The
+  2612 and 2613 packs rebuild byte-identical to the live ones.
+- **The navaids schema guard requires the station declination columns
+  (AER-7942, #383).** `NAV_BASE`'s `MAG_VARN`, `MAG_VARN_HEMIS` and
+  `MAG_VARN_YEAR` are now required. pyEfis (#851, BRF21) reads them with
+  `.get()`, so a NASR cycle that dropped one would ship every VOR without a
+  declination and pyEfis would refuse every radial-defined waypoint, with
+  nothing failing at build time.
+- **Terrain packs list their ocean cells (AER-8183, #405).** `pack_meta`
+  gains `ocean_tiles`: the 1-degree cells in the region's bbox that the
+  committed GLO-30 tile list does not publish. It is read from the tile
+  list, not the HGT tree, so a source gap is never called ocean, and is left
+  out when the list's header does not cover the bbox. Additive; readers that
+  do not know it ignore it. The device updater records each region's list in
+  `.region_ocean.json`, written in the staged tree beside `.regions.json` and
+  swapped with the tiles; a failed install leaves it unchanged and
+  `.regions.json` keeps its shape.
+- **A weekly re-check of every live pack (BRF74, AER-7872, #372).**
+  `packtool report-audit` verifies the signed manifest, then per pack fetches
+  `report.json` and the pack against their sha256s, re-runs the checks and
+  deletes the download; a mismatch names the pack, the check and both values.
+  Each record is re-run with the checks of the commit that wrote it (Bill's
+  ruling, AER-7879), so the job goes red only on new drift; `--current-checks`
+  uses today's. Packs over 1 GB and entries with no record are listed as
+  skipped, as are zip and JSON kinds. `report-audit.yml` runs it Mondays and
+  on dispatch, read-only ([docs/pack_report.md](docs/pack_report.md)).
+- **The deferred `cifp-conus` source and its stub builder are retired (BRF64,
+  AER-8028, #389).** The builder only raised and the source was never built;
+  CIFP reaches devices through the procedures and airspace packs built by
+  `packtools/arinc424.py`. The `cifp` kind stays registered: devices still
+  track it by default and the publish gate refuses it.
+- **FAA VFR chart editions, crop table and inset masks (SECT2, SECT3,
+  SECT3b, AER-7928, AER-7929, AER-8185, #382, #384, #404).** `vfr_cycle()`
+  dates the Sectional/TAC editions (56 days apart like DOF, on the opposite
+  phase; id YYMMDD). The `charts-vfr` source is registered but held outside
+  `SOURCES` until the `charts` kind is recorded (SECT6). `vfr_crops.yaml`
+  crops 52 Sectionals and 34 TACs, excludes the other 28 GeoTIFFs with
+  reasons, and masks 49 insets, legend panels and tint boxes printed inside
+  the neatline on 12 Sectionals and 23 TACs. `packtool vfr-crops` fails a crop
+  or mask outside its raster, a sheet whose size or georeferencing moved
+  since review, a missing sheet and an unknown new one. Both live editions
+  pass ([docs/vfr_crops.md](docs/vfr_crops.md)).
+- **`packtool make-charts` builds VFR chart packs per region; nothing is
+  published (SECT1, SECT4, AER-7676, AER-7955, #337, #354, #386, #404).** It
+  fetches each chart's zip, checks it against the crop table, warps it onto
+  the terrain 1-degree cell grid as lossless tiles (Sectional k=2 with k=1
+  and k=0 averaged from it, TAC k=3), and zips one pack per region with
+  `pack_meta.json` and `charts_index.json`. Build checks: the crop check, a
+  tile-count floor and a palette check; masked pixels are transparent and
+  outside the floor. The `charts` kind is not recorded, so the dispatched
+  `charts.yml` signs with a throwaway key and uploads only under R2
+  `test-fixtures/charts/`, never the manifest. Adds the `[charts]` extra
+  (rasterio, numpy, Pillow). A us-central build of 2026-12-24: 843.9 MB, 943 s
+  on 8 cores ([docs/charts.md](docs/charts.md)). The SECT1 brief, and Bill's
+  2026-12-10 ruling that ownship may be drawn on FAA VFR rasters, are in
+  [docs/vfr_sectional_spike.md](docs/vfr_sectional_spike.md).
+- **The pack inspector reads water and highways packs by range (BRF75,
+  AER-7873, #374).** `site/inspect.html` opens them with SQLite's WebAssembly
+  build (sqlite-wasm 3.55.0-build1, pinned by SRI) in a worker, over 64 KB
+  HTTP Range pieces, instead of fetching the whole file. In place of the
+  whole-file sha256, each read must be a 206 for exactly the bytes asked,
+  pinned to the first ETag, the total size must be the signed size, and the
+  SQLite header and `pack_meta` must agree with the signed entry; the page
+  says what is not checked ([docs/pack_inspector.md](docs/pack_inspector.md)).
 
 ### Device updater (pyefis_data)
+- **The device installs the airspace pack (AIRSP4, AER-7599, #329).**
+  `airspace` had no install route, so the updater listed `airspace-conus` and
+  never installed it. It now installs at
+  `<root>/airspace/current/airspace.sqlite`, labelled Airspace, and is in
+  `DEFAULT_TRACK_KINDS`, so a device on the default selection downloads it on
+  its next `update`. `config-pull` sets `airspace_db_path` on every
+  moving_map that names none, top level or on a tab page; pyEfis's airspace
+  layer draws nothing without it.
 - **`status.json` names the updater's build (BRF15, AER-7891).** A new
   `updater` block, `{"version": "0.9.0", "build": "commit 769d36522ab5"}`,
   is written wherever `status.json` is: `status --out`, `update`, and the
@@ -67,6 +179,62 @@ and the `configurator`. Semver on the Python package; process in
   it is logged and skipped. `installed.json` is also written when a Cancel
   unwinds the run. A pack that fails its sha256 is now reported `PACK
   UNVERIFIED` (amber), not `EXPIRED`.
+- **A terrain install is built beside the live tree and swapped in (BRF63,
+  AER-7867, #377).** It unzipped straight into `terrain/tiles/`, so a Cancel
+  or a failed extract left a mixed-edition tree with `.regions.json` still
+  naming the old edition. It now extracts into a sibling `.tiles.<token>`
+  tree, hard-links in every live tile the pack does not replace, writes the
+  region records there, and flips `terrain/tiles` (now a relative symlink)
+  with one `os.replace`. Any failure before the flip discards the staged
+  tree. An existing real-directory tree is carried into the first staged
+  build and moved aside, with recovery if a crash lands between the renames.
+- **A non-ASCII catalog signature is unverified, not offline (SIGKEY1,
+  AER-8018, #388).** The fetched `.minisig` was decoded before verification,
+  so a non-ASCII byte raised into the offline fallback. It now reads CATALOG
+  UNVERIFIED like any other bad signature.
+- **`config-pull` builds the pack paths it injects from the data root
+  (AER-8184, #399).** It wrote fixed `/data/makerplane-data/...` paths into a
+  virtual_vfr's svs block and a moving_map's `airspace_db_path`, while the
+  updater installs under `data.yaml` `root:` (default `~/makerplane-data`); a
+  device with any other root got SVS UNAVAIL and an empty airspace layer. The
+  CLI now passes the configured root. A device with
+  `root: /data/makerplane-data`, as the bench Pi has, sees no change.
+  Fixes #390.
+- **`config-pull` refuses a served config that carries code (SERVCODE1,
+  AER-8017, #387).** Before the snapshot, so nothing on the device changes, it
+  refuses a screen whose module is not `pyefis.screens.screenbuilder` (pyEfis
+  imports it by name) and the `evaluate` action anywhere in the config
+  (pyEfis `eval()`s its argument). Actions are matched as pyEfis matches
+  them, lowercased, as a mapping key or a string. A screen with no module
+  imports nothing and keeps its current path.
+- **In maintenance mode pyEfis restarts only after fix-gateway is up
+  (PULLORD1, AER-8139, #396).** pyEfis subscribes to the gateway's keys when
+  it starts, so one started against the old gateway shows every new key
+  failed (on the Beelink, a 4-to-6 cylinder change left CHT15/16 and
+  EGT15/16 greyed). A failed or crashed gateway restart now stops the pull
+  before pyEfis, says the config is staged and what to restart in which
+  order, and exits 1. The up-to-date path that installs a staged
+  `aircraft.ini` or intercom change now restarts pyEfis after the gateway;
+  it never did. A polkit rule, `systemd/50-makerplane-fixgw.rules`, lets the
+  `makerplane-fixgw` group restart a system-unit fix-gateway.
+- **`config-pull` installs the aircraft profile as `aircraft_profile.json`
+  (WEB5, AER-7734, #359).** It checks the served `profile:` block (sha256, a
+  JSON object, matching `schema_version`), writes it atomically beside the
+  panel config (`~/makerplane/pyefis/config/aircraft_profile.json` by
+  default), removes it when the served config has none, and keeps it in the
+  panel snapshot so a crashed install restores or removes it. A malformed
+  block changes nothing and is reported. pyEfis does not read the file yet;
+  nothing fix-gateway reads changes.
+- **`config-pull` sets the tank and cylinder counts as fix-gateway preference
+  overrides (AER-7525, #323).** It edited fix-gateway's shipped
+  `variables.yaml` for `t` and `c`, which stopped fix-gateway's updater
+  refreshing that file. On a fix-gateway with the `variables:` override
+  (fix-gateway#408, probed on the device) they now go in
+  `preferences.yaml.custom` as marked lines, as `h` already did. A `variables.yaml` that differs from
+  `.dist` only in those lines is handed back: its counts move into the
+  preferences and the shipped copy is restored with fix-gateway's unedited
+  mark, also on a maintenance pull that finds the panel up to date. An older
+  fix-gateway keeps the edit. Rollback keeps `variables.yaml`'s mtime.
 
 ### Configurator
 - **The SVS preview draws the night scene palette and the panel dimmer
@@ -109,6 +277,80 @@ and the `configurator`. Semver on the Python package; process in
   rotorcraft. The minimum runway's help text now
   says it dims shorter fields on that list, and the airports schema guard
   requires `APT_BASE.SITE_TYPE_CODE`, which the builder now reads.
+- **The active aircraft profile is served to the device whole (WEB5,
+  AER-7734, #359, #365).** `GET /device/config` appends a top-level
+  `profile:` block: the profile's JSON document (ASCII-escaped, so it reads
+  back byte for byte), its `schema_version`, the profile version and the
+  document's sha256. The ETag covers the document's hash, not the version, so
+  a no-op save stays a 304. `docs/aircraft_profile.schema.json` describes the
+  document in JSON Schema 2020-12, and 56 shared cases hold the save check and
+  the schema to the same answers; `docs/aircraft_profile_schema.md` lists the
+  cross-field rules only the configurator checks. Fixes #334.
+- **A Performance section on the aircraft page (PERF1, AER-7736, #358).**
+  Best-glide speed, clean glide ratio, reserve minutes, minimum runway length
+  and descent rate, stored as `meta.performance`; every field optional, none
+  defaulted. The save refuses a non-number, a value not above 0, an unknown
+  field, or a best glide outside [Vs, Vno]. Of these, only the minimum runway
+  reaches the served config (NRSTRWY1, above).
+- **Hottest-cylinder limits follow the every-cylinder ones (CYLPROF1,
+  AER-8138, #395).** fix-gateway's `CHTMAX1`/`EGTMAX1` fell back to the stock
+  `default.ini` or had no limits when the profile left them unset. The
+  generated `aircraft.ini` now writes each aux of `CHT1.x`/`EGT1.x` to
+  `CHTMAXe`/`EGTMAXe` as well, unless the profile sets that aux itself, and
+  the save's band-order check runs on the same values. The Cylinders card
+  reads "CHT, every cylinder (engine 1)" and "Hottest cylinder (CHTMAX1)",
+  whose blank fields show the value they follow. Refs #393.
+- **The save refuses an option outside its schema's enum or range (BRF65,
+  AER-7868, #369).** `save()` walks the document after coercion, into
+  container tabs, and stops with a named refusal for each such option;
+  nothing is sent. The device keeps its warn-and-apply behaviour. A numeric
+  enum picked from a dropdown (moving_map `declutter`) was saved as a string
+  such as `"2"`; it is now saved as the number.
+- **Instruments move into and out of a tab (BRF73, AER-7871, #370).** The
+  layers panel lists each tab's children under its tab_section and reorders
+  them within their tab. An instrument dropped on a tab's content goes into
+  that tab, and a tab child dragged past its tab's edge goes back onto the
+  screen; either way it keeps its rect on the glass, re-counted in the
+  target grid's cells.
+- **Knob edit options per instrument type (AER-7681, #336).** Under an
+  instrument's Knob section, a Knob edit form shows the simple encoder
+  options its type's schema declares (`encoder_set_key`,
+  `encoder_multiplier`, `encoder_set_real_time`, `encoder_revert`,
+  `encoder_num_require_confirm`). They save in `inst.options` as before and
+  leave the generic Options list for that type; the digit-mask family stays
+  there until Phase C.
+- **Live twins for `com_radio` and `nav_radio`, and tab-page instruments at
+  their device size (TESS6d, NAVR3, NAVR4, AER-7531, AER-7775, AER-7862,
+  #324, #325, #326, #364, #371).** The editor draws pyEfis's COM and NAV
+  radios from a port of their layout and paint, checked call for call
+  against oracles dumped from pyEfis; both come off `PLACEHOLDER_ONLY`, where
+  #364 had parked `nav_radio`. `radio_id` saves as a number and
+  `channel_spacing` as the string the device reads. A device-px twin on a tab
+  page (com_radio, autopilot_panel, moving_map, ...) was sized as a share of
+  the whole screen and drawn letterboxed; it is now sized against the page's
+  device box, the container less Qt's tab bar.
+- **`fuel_load` is placeholder-only in the twin check (FUELC4, AER-8199,
+  #406):** a touch control that opens a panel, like `flight_plan`
+  (pyEfis#896); the editor draws its palette thumbnail.
+- **The dev schema fixture follows pyEfis#881 (UNITLBL1, AER-8144, #397):**
+  the renamed unit-switch options, declutter's fifth level and the moving
+  map's four new range options. Tests only; the twin check reports nothing
+  against it.
+- **D1 migrations run before the Worker deploy (CFGDEPLOY1, AER-7677,
+  #335).** `deploy-configurator.yml` deployed and then migrated, so the 0.8.0
+  prod Worker served about 2 s against the old schema. Migration is now its
+  own step, and a failed one stops the deploy. Migrations are additive only;
+  a contracting change ships in two releases
+  ([docs/environments.md](docs/environments.md)).
+
+### Docs
+- **A hangar write path brief (WEB3, AER-7735, #357):** maintenance mode,
+  write auth, offline packs and config, local profile edit and sync. No code.
+- **The README opens with the manifest's experimental-use notice (BRF72,
+  AER-7870, #378),** verbatim from `packtools.manifest.NOTICE`; a test fails
+  if the two drift. Fixes #350.
+- **The Audio module in the TESS8 catalogue, locked (AUD2, AER-7468,
+  #313).** No code.
 
 ## 0.9.0 — 2026-12-06
 
