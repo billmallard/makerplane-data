@@ -82,6 +82,15 @@ pyramid simply produces native-only packs.
 Manifest entry: `kind: terrain`, `regions: [<region>]`, `tiles_bbox`,
 `effective/expires: null` (non-cyclical), plus the usual sha256/bytes/url.
 
+`pack_meta.json` carries `ocean_tiles` (GLIDE-OCEAN, AER-8183): the names of
+the 1-degree cells inside the region's bbox that Copernicus publishes no GLO-30
+tile for, less any tile the pack carries. GLO-30 leaves open ocean out rather
+than ship it as 0 m tiles. The list comes from the committed Copernicus tile
+list (`packtools/data/glo30_tiles.txt`), never from the HGT tree, so a tile the
+tree is missing (a source gap, which TER-007 warns about) is not called ocean.
+The builder leaves the field out when that list's `# regions:` header does not
+cover the region's bbox, and editions built before the field have none.
+
 ## Water mask — baked-in water, no runtime rasterization (MP10b)
 
 The moving-map/SVS water overlay used to rasterize `water.sqlite` polygons at
@@ -168,11 +177,13 @@ python /path/to/pyEfis/tools/build_terrain_mips.py /path/to/glo30hgt   # -j N to
 python /path/to/pyEfis/tools/build_terrain_mosaic.py /path/to/glo30hgt --levels 4 5 6
 
 # 3. Build + upload region packs (native + pyramid), then the national mosaic
-#    pack. One region shown; repeat per region, or loop:
+#    pack. The regions build -j at a time (default: one per core, bounded by
+#    scratch space); each pack is gated and uploaded on its own, one manifest
+#    write per pack, as it finishes:
 R2_ENDPOINT=https://<acct>.r2.cloudflarestorage.com \
 R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
 packtool make-terrain /path/to/glo30hgt \
-    --edition 2024ed --only us-west \
+    --edition 2024ed --only us-west us-central us-east \
     --url-base https://navdata.aerocommons.org/packs \
     --upload --bucket makerplane-data --sec keys/minisign.sec
 # ... then once, the whole-extent mosaic pack (all regions share it):
@@ -189,16 +200,23 @@ the same steps for a workstation.
 **Which host.** Stage runs and publishes run on **build01** (Proxmox VM 103,
 `10.110.10.40`), which NFS-mounts the NAS tile tree at the QNAP's own path and
 runs the same compose file from `/opt/terrain/cloud`. It builds a pack about
-2.2x faster than the QNAP, and a full publish took 4 h 32 min there. The QNAP's
+2.2x faster than the QNAP, and a full publish took 4 h 32 min there with serial
+packs. With parallel region packs (TERRPAR1) a full stage run took 189.5 min
+against about 297 min serial (`packtools/cloud/README.md`, § Parallel region
+packs on build01). The QNAP's
 Container Station is the fallback. The two hosts must run the same image, each
 keeps its own `.env`, and only one terrain or retro job may run across **both**
 hosts at a time, because the cloud lock does not cross hosts. The mount, the
 image sync, `.env` and the cross-host check are in `packtools/cloud/README.md`,
 § Build hosts.
 
-Each run builds the region pack, uploads it to R2, and **upserts** the
-terrain entry into the existing manifest (preserving navdata), re-signing.
-Run region-by-region for resilience (each commits independently).
+Each region pack is built, then gated, uploaded to R2 and **upserted**
+into the existing manifest (preserving navdata), re-signing: one manifest
+write per pack, so each region commits independently. The builds run in
+parallel (`-j`, TERRPAR1); the gate and the writes take one pack at a time,
+because each manifest write is a read-modify-write (MANIFEST1). A region that
+fails to build or is refused does not stop the others, and a re-run skips the
+regions already published at that edition.
 
 Notes:
 - Packs now ship **DEFLATE-compressed** by default (~50 % smaller on R2 and the
@@ -320,6 +338,32 @@ terrain — the `us-*` regions cover it.)
    `<root>/terrain/tiles/` (regions union into one tree;
    `terrain/tiles/.regions.json` records what's installed). USB import works
    the same way (`pyefis-data import <dir>`).
+
+   Beside the tiles, three records are installed. Each is rewritten atomically
+   with the tree it describes:
+   - `.regions.json`: region -> edition. This is the plain contract other
+     code reads.
+   - `.region_tiles.json`: region -> the tile files that region contributed.
+     The updater uses it to remove a deselected region's tiles.
+   - `.region_ocean.json`: region -> the native tile paths (`N35/N35W125.hgt`,
+     the same form as `.region_tiles.json`) that the region's build found to
+     be open ocean. Installing a region writes its entry from the pack's
+     `ocean_tiles`, and a new edition replaces it. An edition without the
+     field drops the entry, so a stale list never outlives its edition.
+     Removing the region removes the entry.
+
+   **Reading it (GLIDE3's sampler is the first reader).** For a native tile
+   path:
+   1. If the file exists, use it.
+   2. Otherwise, if the path is in any region's `.region_ocean.json` list, it
+      is ocean: height 0 m.
+   3. Otherwise it is **unknown**, never 0 m. This covers a tile outside every
+      installed region, a region whose pack carried no list, and a tile
+      Copernicus publishes that the pack lacks.
+
+   The list covers native (L0) tiles only; the `.mip/` levels are not listed.
+   A missing or unreadable `.region_ocean.json` means "no ocean claim", so
+   every absent tile is unknown.
 
 3. **Point the SVS at it** — in the `virtual_vfr`/SVS instrument options:
    ```yaml

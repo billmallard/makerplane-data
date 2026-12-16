@@ -164,12 +164,11 @@ record it judges (R1). Editing `blocking`, dropping a check or changing
   `OSM-001`, `ROW-003` and `TER-006`, given only when the caller passes
   `--first-edition`; and `mosaic-pack` on `TER-002`, only for the pack whose
   `pack_meta.id` is `terrain-mosaic` (R2). A regional terrain pack with no
-  native tiles fails `TER-002`. `ACC-001` declares `no-reader`, only for a
-  kind in `report.NO_READER_KINDS` (airspace) while no probe for it is
-  registered in `report._PROBE_KINDS` (AER-7394). The gate checks both
-  against the record's kind, not the record's word. Once a probe is
-  registered the exemption lapses. For every other kind a missing or
-  unloadable pyEfis reader always blocks, and so does `--no-device` for any kind;
+  native tiles fails `TER-002`. `ACC-001` declares no exemption: a missing
+  or unloadable pyEfis reader always blocks, and so does `--no-device`. (It
+  declared `no-reader` for airspace until pyEfis had an airspace reader,
+  AER-7394; AIRSP4b, AER-7612, removed it, so a record written under it no
+  longer clears the gate);
 - in a `build` record, a kind that is ungated.
 
 A `retro` or `rejected` record never clears the gate.
@@ -318,6 +317,61 @@ previous edition for a delta, the upstream CSVs for `schema_guard` layers
 1-3, a pyEfis checkout for device acceptance) prints as "not reproducible
 here" with the reason, not as a mismatch. It exits 1 on any mismatch.
 
+### The weekly audit (BRF74)
+
+```bash
+packtool report-audit [--only id,id] [--max-bytes N] [--cache DIR] [--keep] \
+                      [--summary FILE] [--pyefis-src DIR | --no-device] \
+                      [--repo DIR | --current-checks]
+```
+
+`report-audit` runs `--check` on every pack the signed live manifest lists,
+both editions of each id. It verifies the manifest signature once, then for
+each pack fetches `report.json` (checked against `report_sha256`), downloads
+the pack (checked against `sha256`), re-runs the checks and deletes the
+download. When the record's `previous` is an edition the manifest still
+carries, that edition's published record is supplied as `--previous`, so
+the delta checks reproduce as well; otherwise they print as not reproducible
+here, with the reason in the summary.
+
+**Each record is re-run with the checks that wrote it** (Bill, AER-7879).
+That is `retro.commit` for a retro record and `built.commit` for a build
+record. The audit checks that commit out of `--repo` as a detached worktree
+and runs its `build_report` and `compare` in a separate process. A check
+added or tightened since a record was written therefore does not fail that
+record. The job goes red only when the same code, on the same bytes, no
+longer gives the published number. If a record names no commit, or the
+clone does not have it, the record is re-run with the current code. The
+summary's "Checks from" column says which code ran each record.
+`--current-checks` instead runs every record with this checkout's checks.
+That answers a different question: would today's gate still accept the
+pack? Device acceptance uses whichever pyEfis `--pyefis-src` points at, not
+the one in the record.
+
+Any mismatch, and any pack it could not audit (a report or pack whose hash
+does not match), exits 1, naming the pack, the check and both values.
+What it does not cover is listed as skipped, with the reason: kinds whose
+container is not SQLite in the kind record (terrain, gnss), any pack over `--max-bytes` (1 GB; today the
+water pack), and any entry with no published record.
+
+`.github/workflows/report-audit.yml` runs it every Monday, and on dispatch
+for a comma list of ids. A scheduled run checks out `main` with full
+history, so the commits that wrote the records are available, and
+`pyEfis@dev` for device acceptance. The job summary carries the mismatch, covered and skipped tables. It is
+read-only: it downloads public objects and writes nothing to R2.
+
+A mismatch says the published number and this week's re-run, by the same
+code, disagree: the bytes (fixed by the signed `sha256`), the published
+record, or the environment the checks ran in has changed. Read the two
+values before acting.
+
+Why pinned is the default: the first run (2026-12-11) used the current
+checks. Both live navaids editions were built 2026-11-26 and pass `SG-004`
+in their records. The row floors for the holds tables (AER-6323) landed
+2026-12-05, so the current checks fail those editions on `holds 0` and
+`hold_limits 0`. That is drift in the catalogue, not in the packs, and it
+would have kept the job red until the editions expired.
+
 Every request either command makes sends its own user agent: the CDN
 answers 403 to Python's default `urllib` one (`packtools.fetch.USER_AGENT`).
 
@@ -325,8 +379,11 @@ answers 403 to Python's default `urllib` one (`packtools.fetch.USER_AGENT`).
 
 pyEfis's own reader opens the pack and answers a fixed set of queries for
 the kind: airports near five US cities, ident lookups, airway legs, road
-and water features near fixed points, one terrain tile or mosaic level
-(`packtools/device_probe.py`). The probe runs in its own process against
+and water features near fixed points, Class B airspace near the same five
+cities, one terrain tile or mosaic level (`packtools/device_probe.py`).
+The airspace reader sits in pyEfis's map package, whose `__init__` is the
+map widget and imports PyQt6; the probe imports the reader module without
+running that `__init__`, so the build host needs numpy but not Qt. The probe runs in its own process against
 a separate pyEfis checkout (`--pyefis-src`, `PYEFIS_SRC_DIR`, or the
 `src/` beside `PYEFIS_TOOLS_DIR`), the same way the builders run
 `pyEfis/tools`; no pyEfis code is in this repo. If no checkout is available,
@@ -358,7 +415,7 @@ Which checks apply:
 | Every kind | `PACK-001..004` identity, attribution and license, origin, sources; `ACC-001` device acceptance |
 | SQLite packs | `SQL-001` quick_check; `ROW-001` no empty table (water declares `waterway_lines` empty by design); `ROW-002` row counts against the previous edition; `ROW-003` no table of the previous edition gone, unless `schema_version` changed |
 | navdata, navaids | `SG-001..004`, the four `schema_guard` layers, persisted |
-| obstacles | `OBS-001` row floor (no `schema_guard` contract exists for FAA DOF) |
+| obstacles | `OBS-001` row floor (the FAA DOF `schema_guard` contract runs at build time only; the report does not run `SG-001..004` for obstacles yet) |
 | navdata, airports, navaids, obstacles, procedures | `GEO-001` valid coordinates; `UNQ-001` unique identifiers |
 | FAA kinds | `GEO-002` points outside the US coverage envelope against the previous edition |
 | navaids | `UNQ-002` identifiers the FAA reuses, against the previous edition |
@@ -426,9 +483,8 @@ Two smaller findings, for the same follow-on:
   all 16 such rows are surface-to-surface holes (`zero_height`). A sector
   with an equal non-zero floor and ceiling has no source convention that
   explains it, so `ASP-002` could fail it.
-- `ACC-001` has a declared `no-reader` exemption for airspace (above).
-  It is `not-run` on the record, with the `exempt` field giving the
-  reason, and it ends when a pyEfis airspace probe is registered.
+- `ACC-001` runs pyEfis's airspace reader (above). Its declared
+  `no-reader` exemption ended with AIRSP4b (AER-7612).
 
 When `ASP-004` lands and QA accepts it, `airspace` leaves `UNGATED`.
 (It has: QA accepted `ASP-004` on AER-7408, below.)

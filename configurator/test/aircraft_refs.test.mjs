@@ -83,8 +83,12 @@ test("a new gauge type with a tank option resolves its tank with no edit here", 
   const r = await serveDeviceConfig(text, 5, profile(THREE), undefined, refs);
   assert.deepEqual(served(r.body)[0].options, { dbkey: "FUELQ2", name: "R MAIN" });
   assert.notEqual(r.etag, '"v5"');
-  // ...where the fallback table would have left it unresolved.
-  assert.equal((await serveDeviceConfig(text, 5, profile(THREE))).body, text);
+  // ...where the fallback table would have left it unresolved: the panel text
+  // reaches the device unchanged, followed only by the preferences block
+  // every profile carries since NRSTHELI1.
+  const fallback = (await serveDeviceConfig(text, 5, profile(THREE))).body;
+  assert.ok(fallback.startsWith(text));
+  assert.deepEqual(served(fallback)[0].options, served(text)[0].options);
 });
 
 test("refsFromSchema skips what it cannot resolve and reports a clashing option", () => {
@@ -251,9 +255,14 @@ test("an orphan's last label is in the ETag; the history loads only for an orpha
   assert.deepEqual(served(a.body)[0].options, { name: "L TIP", unbound: true });
 });
 
-test("no reference: the body and ETag are exactly what the device was served before F3", async () => {
+test("no reference: the body and ETag are what a profile with no tanks serves", async () => {
   const text = panel([bar({ dbkey: "FUELQ1", name: "Tank 1" })]);
-  assert.deepEqual(await serveDeviceConfig(text, 7, profile(THREE)), { body: text, etag: '"v7"' });
+  // No binding, so neither the body nor the ETag depends on the tanks: the
+  // panel text plus the preferences block (the category, NRSTHELI1) alone.
+  const r = await serveDeviceConfig(text, 7, profile(THREE));
+  assert.ok(r.body.startsWith(text));
+  assert.deepEqual(r, await serveDeviceConfig(text, 7, JSON.stringify({ meta: {} })));
+  assert.equal((await serveDeviceConfig(text, 7, null)).body, text);
   const withBaro = await serveDeviceConfig(text, 7, profile(THREE, { baro_unit: "hPa" }));
   assert.equal(withBaro.etag, (await serveDeviceConfig(text, 7, JSON.stringify({ meta: { baro_unit: "hPa" } }))).etag);
 });
@@ -261,7 +270,7 @@ test("no reference: the body and ETag are exactly what the device was served bef
 test("references and the preferences block ride together", async () => {
   const r = await serveDeviceConfig(TEXT, 4, profile(THREE, { baro_unit: "hPa" }));
   const doc = yaml.load(r.body);
-  assert.deepEqual(doc.preferences, { units: { Pressure: "hPa" } });
+  assert.deepEqual(doc.preferences, { units: { Pressure: "hPa" }, aircraft: { category: "fixed_wing" } });
   assert.equal(doc.screens.EMS.instruments[0].options.dbkey, "FUELQ3");
 });
 

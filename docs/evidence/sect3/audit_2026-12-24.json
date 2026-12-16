@@ -1,0 +1,1894 @@
+{
+ "sec:Albuquerque": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Anchorage": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 12
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 5
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Atlanta": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Bethel": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Billings": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Brownsville": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Cape Lisburne": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Charlotte": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Cheyenne": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Chicago": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Cincinnati": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Cold Bay": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Dallas-Ft Worth": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 2
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Dawson": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Denver": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Detroit": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Dutch Harbor": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:El Paso": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Fairbanks": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Great Falls": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Green Bay": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Halifax": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Hawaiian Islands": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Houston": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Jacksonville": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Juneau": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 3
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 2
+  }
+ },
+ "sec:Kansas City": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Ketchikan": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 2
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Klamath Falls": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Kodiak": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  }
+ },
+ "sec:Lake Huron": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Las Vegas": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Los Angeles": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 19
+  }
+ },
+ "sec:McGrath": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Memphis": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Miami": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Montreal": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:New Orleans": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:New York": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Nome": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Omaha": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Phoenix": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Point Barrow": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Salt Lake City": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:San Antonio": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:San Francisco": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Seattle": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Seward": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:St Louis": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Twin Cities": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Washington": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 1
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "sec:Wichita": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Anchorage": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Atlanta": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Baltimore-Washington": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Boston": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Charlotte": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Chicago": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Cincinnati": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Cleveland": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Colorado Springs": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 1,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Dallas-Ft Worth": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Denver": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Detroit": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Fairbanks": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Houston": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Kansas City": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Las Vegas": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Los Angeles": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Memphis": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Miami": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Minneapolis-St Paul": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:New Orleans": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 1,
+   "paper_in": 0
+  }
+ },
+ "tac:New York": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Orlando": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Philadelphia": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Phoenix": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Pittsburgh": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Portland": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Puerto Rico-VI": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Salt Lake City": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:San Diego": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:San Francisco": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Seattle": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:St Louis": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ },
+ "tac:Tampa": {
+  "E": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "N": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "S": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  },
+  "W": {
+   "n": 81,
+   "on_rule": 0,
+   "paper_in": 0
+  }
+ }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "inspector-tests",
+  "private": true,
+  "description": "Node tests of site/assets/inspect-*.js. The engine version is the one site/assets/inspect-range.js pins.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1"
+  }
+}

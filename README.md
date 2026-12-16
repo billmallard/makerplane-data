@@ -1,5 +1,7 @@
 # makerplane-data
 
+> Experimental / Amateur-Built use only. Not certified. This data is provided as-is with no warranty and any use of the data is at your own risk.
+
 A Garmin-style **navigation-data currency system** for [pyEfis](https://github.com/makerplane/pyEfis)
 and other MakerPlane / AeroCommons avionics. Subscribe once, pull over WiFi
 at the hangar (or import from a USB stick), and the EFIS tells you when
@@ -14,7 +16,7 @@ flight-data bus; that contract lives in `canfix.json` / FIX-Gateway.
 > website with an on-device pack picker, and the in-EFIS DATA flag, all proven
 > end-to-end against live FAA/OSM data and the production origin
 > (**`navdata.aerocommons.org`**, Cloudflare R2, zero egress). Current release:
-> **0.9.0**. CIFP packs remain deferred (GPL indexer). See
+> **0.10.0**. CIFP packs remain deferred (GPL indexer). See
 > [docs/data_manager_implementation.md](docs/data_manager_implementation.md)
 > for the full phase plan (A–G).
 
@@ -223,9 +225,9 @@ and USB import are all unit-tested (108 tests total).
 
 ## Deferred / interim
 
-- **CIFP packs.** Registered as a source but build deferred — its indexer is
-  GPL (pyAvTools) and this repo is MIT. Build via faa-cifp-data's tooling or
-  reimplement the index.
+- **CIFP spatial-index packs (`cifp` kind).** Not built: the pyAvTools
+  indexer is GPL. CIFP content reaches devices through the `procedures` and
+  `airspace` packs, from the permissive `packtools/arinc424.py` reader.
 - **Tool sharing.** Still the interim `pip install pyEfis from git` shim
   (`PYEFIS_TOOLS_DIR`); the standalone `pyefis-tools` package is a later refactor.
 

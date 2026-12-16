@@ -13,7 +13,6 @@ tested against the real reporter in tests/test_gate.py.
 
 from __future__ import annotations
 
-import zipfile
 from pathlib import Path
 
 from packtools import packmeta, report
@@ -28,7 +27,7 @@ def standin_reporter(path, *, record="build", previous=None, origin=None, source
     meta = packmeta.read(path)
     checks = [{"id": c.id, "title": c.title, "status": "pass", "blocking": c.blocking,
                "measured": "stand-in", "expected": c.expected, "cannot_catch": c.cannot_catch}
-              for c in report.catalogue(meta.kind, is_zip=zipfile.is_zipfile(path))]
+              for c in report.catalogue(meta.kind)]
     for c in checks:
         if (notes or {}).get(c["id"]):
             c["note"] = notes[c["id"]]

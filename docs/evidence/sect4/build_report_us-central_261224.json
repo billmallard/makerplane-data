@@ -1,0 +1,326 @@
+{
+ "edition": "2026-12-24",
+ "cycle": "261224",
+ "charts": {
+  "Albuquerque SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 153,
+   "floor": 120,
+   "covered_px": 58235952,
+   "seconds": 8.8
+  },
+  "Billings SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 277,
+   "floor": 242,
+   "covered_px": 104846306,
+   "seconds": 12.5
+  },
+  "Brownsville SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 338,
+   "floor": 288,
+   "covered_px": 134414343,
+   "seconds": 20.8
+  },
+  "Cheyenne SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 254,
+   "floor": 209,
+   "covered_px": 94365286,
+   "seconds": 16.0
+  },
+  "Chicago SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 210,
+   "floor": 170,
+   "covered_px": 82520056,
+   "seconds": 10.8
+  },
+  "Dallas-Ft Worth SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 507,
+   "floor": 417,
+   "covered_px": 196103835,
+   "seconds": 22.5
+  },
+  "Denver SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 22,
+   "floor": 0,
+   "covered_px": 4517610,
+   "seconds": 1.9
+  },
+  "El Paso SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 107,
+   "floor": 77,
+   "covered_px": 40326498,
+   "seconds": 7.6
+  },
+  "Green Bay SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 216,
+   "floor": 176,
+   "covered_px": 84960395,
+   "seconds": 10.2
+  },
+  "Houston SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 447,
+   "floor": 362,
+   "covered_px": 178170872,
+   "seconds": 18.2
+  },
+  "Kansas City SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 489,
+   "floor": 416,
+   "covered_px": 192962969,
+   "seconds": 22.3
+  },
+  "Memphis SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 354,
+   "floor": 297,
+   "covered_px": 137867807,
+   "seconds": 17.9
+  },
+  "New Orleans SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 68,
+   "floor": 45,
+   "covered_px": 27566448,
+   "seconds": 3.1
+  },
+  "Omaha SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 634,
+   "floor": 532,
+   "covered_px": 242054819,
+   "seconds": 33.2
+  },
+  "San Antonio SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 447,
+   "floor": 362,
+   "covered_px": 178181648,
+   "seconds": 30.3
+  },
+  "St Louis SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 68,
+   "floor": 45,
+   "covered_px": 27576913,
+   "seconds": 4.7
+  },
+  "Twin Cities SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 652,
+   "floor": 576,
+   "covered_px": 252782939,
+   "seconds": 31.5
+  },
+  "Wichita SEC.tif": {
+   "product": "sectional",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 515,
+   "floor": 422,
+   "covered_px": 199534475,
+   "seconds": 26.8
+  },
+  "Colorado Springs TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 65,
+   "floor": 44,
+   "covered_px": 19803459,
+   "seconds": 5.8
+  },
+  "Denver TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 36,
+   "floor": 20,
+   "covered_px": 9178748,
+   "seconds": 3.7
+  },
+  "Dallas-Ft Worth TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 266,
+   "floor": 204,
+   "covered_px": 98386597,
+   "seconds": 11.6
+  },
+  "Houston TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 182,
+   "floor": 132,
+   "covered_px": 59991895,
+   "seconds": 7.9
+  },
+  "Kansas City TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 176,
+   "floor": 126,
+   "covered_px": 60347409,
+   "seconds": 8.5
+  },
+  "Memphis TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 77,
+   "floor": 54,
+   "covered_px": 29324894,
+   "seconds": 3.3
+  },
+  "Minneapolis-St Paul TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 140,
+   "floor": 96,
+   "covered_px": 42390856,
+   "seconds": 6.8
+  },
+  "New Orleans TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 99,
+   "floor": 70,
+   "covered_px": 34264591,
+   "seconds": 4.3
+  },
+  "St Louis TAC.tif": {
+   "product": "tac",
+   "regions": [
+    "us-central"
+   ],
+   "tiles": 81,
+   "floor": 56,
+   "covered_px": 29078223,
+   "seconds": 4.5
+  }
+ },
+ "problems": [],
+ "native_tiles": 6114,
+ "seam_tiles": 713,
+ "truecolour_tiles": 249,
+ "truecolour_bytes": 67902477,
+ "native_bytes": 572847972,
+ "coarse_tiles": 1565,
+ "packs": [
+  {
+   "id": "charts-us-central",
+   "file": "charts-us-central-261224.pack",
+   "bytes": 843907759,
+   "sha256": "95f28292708d0094fd1b7e1a52dad43ce8cdb63a7d38a511068885a19f3c8a26",
+   "tiles": {
+    "sec/k0": 315,
+    "sec/k1": 1250,
+    "sec/k2": 4998,
+    "tac/k3": 1116
+   },
+   "charts": [
+    "Albuquerque SEC.tif",
+    "Billings SEC.tif",
+    "Brownsville SEC.tif",
+    "Cheyenne SEC.tif",
+    "Chicago SEC.tif",
+    "Colorado Springs TAC.tif",
+    "Dallas-Ft Worth SEC.tif",
+    "Dallas-Ft Worth TAC.tif",
+    "Denver SEC.tif",
+    "Denver TAC.tif",
+    "El Paso SEC.tif",
+    "Green Bay SEC.tif",
+    "Houston SEC.tif",
+    "Houston TAC.tif",
+    "Kansas City SEC.tif",
+    "Kansas City TAC.tif",
+    "Memphis SEC.tif",
+    "Memphis TAC.tif",
+    "Minneapolis-St Paul TAC.tif",
+    "New Orleans SEC.tif",
+    "New Orleans TAC.tif",
+    "Omaha SEC.tif",
+    "San Antonio SEC.tif",
+    "St Louis SEC.tif",
+    "St Louis TAC.tif",
+    "Twin Cities SEC.tif",
+    "Wichita SEC.tif"
+   ]
+  }
+ ]
+}

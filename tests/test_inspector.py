@@ -86,7 +86,23 @@ def test_js_key_is_the_production_key():
 
 def test_the_page_and_its_module_deploy_with_the_site():
     keys = {k for k, _, _ in site_files(ROOT / "site")}
-    assert {"inspect.html", "assets/inspect-core.js"} <= keys
+    assert {"inspect.html", "assets/inspect-core.js", "assets/inspect-range.js",
+            "assets/inspect-range-worker.js"} <= keys
+
+
+def test_range_kinds_are_sqlite_pack_kinds_the_page_does_not_read_whole():
+    from packtools.packmeta import KINDS
+    rng = _js_string_list("RANGE_KINDS")
+    assert sorted(rng) == ["highways", "water"]
+    assert set(rng) <= set(KINDS) and not set(rng) & set(_js_string_list("SQLITE_KINDS"))
+
+
+def test_the_range_engine_is_pinned_by_hash_and_imported_from_checked_bytes():
+    rng = (ROOT / "site" / "assets" / "inspect-range.js").read_text()
+    assert len(re.findall(r'sri: "sha384-[A-Za-z0-9+/=]{64}"', rng)) == 2
+    worker = (ROOT / "site" / "assets" / "inspect-range-worker.js").read_text()
+    assert "integrity: p.sri" in worker and "import(url)" in worker
+    assert "If-Match" in worker
 
 
 def test_the_page_pins_sql_js_by_hash():

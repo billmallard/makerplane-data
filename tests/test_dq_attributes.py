@@ -44,4 +44,4 @@ def test_list_checks_prints_what_each_check_protects(capsys):
     assert cli.main(["report", "--list-checks", "--kind", "terrain"]) == 0
     out = capsys.readouterr().out
     assert "protects:     format" in out
-    assert out.count("protects:") == len(report.catalogue("terrain", is_zip=True))
+    assert out.count("protects:") == len(report.catalogue("terrain"))

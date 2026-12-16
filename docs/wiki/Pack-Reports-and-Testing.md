@@ -73,10 +73,16 @@ that state.
 | Procedures | `procedures` | `PROC-TBL-001` tables present; airway, MSA and grid MORA consistency (`PROC-AWY-*`, `PROC-MSA-*`, `PROC-MORA-*`); `PROC-FIX-001` legs with a fix that could not be placed, outside the few the builder declares as gaps in the FAA file (the procedures build itself refuses any other); `PROC-FAS-001` to `PROC-FAS-003` final approach segment data blocks: every source block stored or named as a CRC drop, every stored block's CRC re-computes, and blocks with no approach in the pack; `PROC-DIFF-001` comparison against an independent database, not yet run |
 | Terrain | `terrain` | `TER-001` to `TER-008`: tile files valid, inside the region, nothing lost from the previous edition, water masks present, elevation and voids sampled, every source tile present |
 | OpenStreetMap | `water`, `highways` | `OSM-001`, `OSM-002`, `OSM-006` counts and length or area per region and per state; `OSM-004` bounding boxes; `IDX-001` spatial indexes cover every row; `OSM-003` highway columns match the schema version |
+| Airspace | `airspace` | `ASP-001` every geometry is a closed, simple polygon; `ASP-002` no sector's floor above its ceiling; `ASP-003` one row per controlled and restrictive sector in the CIFP file the pack was built from; `ASP-004` every stored ring lies within tolerance of the vertices the CIFP publishes, Class B/C/D vertices sit inside the US envelope, and each Class B/C/D airspace contains its airport's reference point from the NASR airports pack (`--airports`) |
 | Cross-source | several | `GLD-001` golden facts; `XS-001` airport elevations and `XS-002` obstacle bases against terrain (shown for review, never blocking) |
 
-Kinds not yet allowed to publish (`airspace`, `plates`, `rivers`, `cifp`,
-`gnss`) can be given a record, but it never clears the gate.
+Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `gnss`, `magmodel`) can be
+given a record, but it never clears the gate.
+
+On an `airspace` pack, `ACC-001` opens the pack with pyEfis's own airspace
+reader and asks for Class B sectors near five US metro areas
+([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
+An airspace pack the reader cannot open fails like any other kind.
 
 ## Re-run a report yourself
 
@@ -102,6 +108,34 @@ Some checks need more than the pack. Comparing with the previous edition needs
 that edition (`--previous OLD.pack`). The schema guard needs the FAA files the
 build read. The device probe needs a pyEfis checkout (`--pyefis-src`).
 
+### The weekly audit
+
+`packtool report-audit` runs the same `--check` on every pack the signed
+catalog lists, both editions of each id
+([`packtools/audit.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/audit.py)).
+It checks the catalog signature once, then for each pack checks the record
+against `report_sha256` and the download against `sha256`, re-runs the
+checks, and deletes the download. When the record's previous edition is
+still in the catalog, its record is used, so the comparison checks reproduce
+too.
+
+Each record is re-run with the checks of the commit that wrote it (its
+`built` or `retro` commit), so a check added since then does not fail an old
+record. `--current-checks` runs today's checks instead, to ask whether
+today's gate would still accept the pack. A record whose commit the clone
+does not have is re-run with the current code, and the summary says so.
+
+It skips, and lists with the reason, kinds that are not SQLite (terrain,
+`gnss`, `magmodel`), any pack over `--max-bytes` (default 1 GB, which today
+leaves out water), and any entry with no published record. It exits 1 on any
+mismatch, or on a record or pack whose hash does not match. Other options:
+`--only ID,ID`, `--cache DIR` (default `work/audit`), `--keep`, `--summary
+FILE`, `--pyefis-src DIR` or `--no-device`, `--repo DIR`.
+
+[`report-audit.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/report-audit.yml)
+runs it every Monday at 10:41 UTC, and by hand for a list of pack ids. It
+only reads public files and writes nothing to the store.
+
 ### Which code built a pack
 
 Packs built on GitHub-hosted runners carry a Sigstore build-provenance
@@ -114,7 +148,7 @@ gh attestation verify highways-conus-2026q3r1.pack \
   --deny-self-hosted-runners
 ```
 
-The workflow is `cyclical.yml` for airports, navaids, obstacles and procedures,
+The workflow is `cyclical.yml` for airports, navaids, obstacles, procedures and airspace,
 `roads.yml` for roads and `water.yml` for water built on the runner. Terrain
 and other packs built on a workstation have no attestation. For those, the
 signed catalog and the test record are what you can check. An attestation says

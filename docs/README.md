@@ -37,6 +37,7 @@ in the workspace ledger (`makerplane/STATE.md`, local umbrella dir).
 | [control_head_configurator.md](control_head_configurator.md) | BRIEF 2026-12-03 (TESS8, AER-7224) — the Tessera control head in the configurator: module catalogue, touch-size and legibility rules, free-page writes, delivery, preview; decided by Bill 2026-12-04 (up to two heads per device; no rail tap moves focus; the gear toggles the menu); no code until promoted |
 | [soft_controls_configurator.md](soft_controls_configurator.md) | Soft-controls configurator notes |
 | [hpf_holds.md](hpf_holds.md) | VERIFIED 2026-11-22 (HOLDFIX3, AER-6323) — NASR HPF as the source of published holds: fields, CIFP cross-check, proposed `holds` tables, rollout order |
+| [magmodel.md](magmodel.md) | MAGVAR2a (AER-7892) — the `magmodel` pack: NCEI's WMM coefficients as `mp-magmodel/1` JSON, the test-value checks, the device path for fix-gateway; built, not yet published |
 | [gnss.md](gnss.md) | RAIM1 (AER-6755) — the `gnss` pack: NAVCEN almanac + NANUs, the `mp-gnss/1` JSON, fail-closed checks, the device path for fix-gateway; built, not yet published |
 | [nasr_2601_dpn_prep.md](nasr_2601_dpn_prep.md) | Prep for the NASR 26-01 DPN subscriber change (companion PDF here) |
 | [regionalize_bulk_packs.md](regionalize_bulk_packs.md) | PLAN — extend the provider model to water/highways/obstacles |
@@ -46,6 +47,8 @@ in the workspace ledger (`makerplane/STATE.md`, local umbrella dir).
 | [aircraft_params_schema_env_prefix_fix.md](aircraft_params_schema_env_prefix_fix.md) | Env-prefix R2 gotcha note (untracked — should be committed) |
 | [do200b_applicability.md](do200b_applicability.md) | RESEARCH BRIEF 2026-09-07 — DO-200B/AC 20-153B applicability; verdict: not legally required, adopt a per-source pedigree label on engineering merit, do nothing else |
 | [route_sync.md](route_sync.md) | DESIGN PASS 2026-09-08 (FP9, AER-811) — configurator route/user-waypoint sync D1 schema, pull/push endpoints, token scope; **awaiting Bill's review, no code until approved** |
+| [vfr_sectional_spike.md](vfr_sectional_spike.md) | BRIEF 2026-12-09 (SECT1, AER-7676): the VFR Sectional and TAC raster pack. Measured sizes per region, the tile scheme on the terrain cell grid, a `vfr_cycle()` (the VFR editions are not on the DOF grid), and Pi 5 draw cost. Nothing built. Bill ruled 2026-12-10: `charts` kind and rasterio approved, and ownship allowed on VFR raster charts (§5.1); the first publish is still his |
+| [hangar_write_path.md](hangar_write_path.md) | BRIEF 2026-12-10 (WEB3, AER-7735): the hangar write path. Maintenance mode declared on the panel, a panel code for configuration writes, signed packs and config files handed to the existing installers by a maintenance service, local profile edit with a Python port of the compiler, and the sync rule. Nothing built; auth and sync are Bill's |
 | [seattle_avionics_compatibility.md](seattle_avionics_compatibility.md) | RESEARCH BRIEF 2026-09-07 — licensing/interop evaluation vs. Seattle Avionics ChartData; verdict: distracts from CAP-206, do not pursue |
 
 ## Historical (executed — record only)

@@ -1,0 +1,32 @@
+{
+ "tif": "Denver/Denver SEC.tif",
+ "tile_px": 640,
+ "native_k": 2,
+ "box": [
+  35.75,
+  -111.0,
+  40.0,
+  -104.0
+ ],
+ "pixbox": null,
+ "levels": {
+  "2": {
+   "tiles": 476,
+   "full_tiles": 476,
+   "png8_bytes": 60171047,
+   "webp_bytes": 40723872,
+   "covered_px": 194969600
+  },
+  "1": {
+   "tiles": 126,
+   "png8_bytes": 15778099,
+   "webp_bytes": 13691190
+  },
+  "0": {
+   "tiles": 35,
+   "png8_bytes": 4847363,
+   "webp_bytes": 4313650
+  }
+ },
+ "warp_seconds": 82.5
+}

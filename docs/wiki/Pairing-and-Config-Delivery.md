@@ -69,19 +69,30 @@ active aircraft profile and its devices
   ([`configurator/public/aircraft_refs.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/aircraft_refs.js)).
   A panel with no tank reference keeps its saved text exactly; any blocks
   below are appended after it.
-- **A `preferences:` block**, when the profile sets an altimeter unit:
+- **A `preferences:` block**, when the project has an active aircraft
+  profile. `units` comes only when the profile sets an altimeter unit, and
+  `nearest` only when its Performance section sets a minimum runway length
+  (whole feet, rounded up). `aircraft` always comes, `fixed_wing` when the
+  profile has no category:
 
   ```yaml
   preferences:
     units:
       Pressure: inHg      # or hPa
+    nearest:
+      min_runway_ft: 2500
+    aircraft:
+      category: fixed_wing   # or rotorcraft
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  or the profile holds any parameter value:
+  the profile holds any parameter value, or it has an Intercom section:
 
   ```yaml
   fixgw:
     ownship_address: "AB4549"   # always quoted, six upper-case hex digits
+    intercom:
+      stations: 4                # headset stations, 1 to 8
+      mixer: none                # none, icom1 or xplane
     aircraft_ini_sha256: "8f2bc3d6..."
     aircraft_ini: |
       # aircraft.ini -- compiled by the pyEfis configurator ...
@@ -101,13 +112,19 @@ active aircraft profile and its devices
     nodeID: 2
     AuralEnabled: false
   ```
+- **An `instrument_descriptions:` block**, when the panel uses a described
+  (`user.*`) instrument: each description file saved with the panel, as
+  `{<type>: {sha256, base64}}`.
+- **A `profile:` block**, when the project has an active aircraft profile:
+  the profile itself as a JSON document, `{schema_version, version, sha256,
+  json}`.
 
 A panel that already has its own top-level `preferences:` or `fixgw:` key does
 not get a second one. The ETag is `"v<version>"` when none of these
 applies, otherwise `"v<version>-p<hash>"`, the hash covering the blocks, the
-resolved tank bindings and the display roles. So changing the unit, the
-address, a bound tank's label or slot, any parameter value, or a device's node
-or alert tones is a new config, while a save that changes none of them is not.
+resolved tank bindings, the display roles, the description files and the
+profile document. So any change to the profile, or a change to a device's node
+or alert tones, is a new config, while a save that changes nothing is not.
 Adding or removing a device can move a sibling's automatic roles, and that
 sibling then reinstalls on its next pull. The parameter values arrive as `aircraft.ini`;
 see [[Aircraft Parameters]].
@@ -140,6 +157,15 @@ It runs once at every boot, after pyEfis has started, from
 timer, so a pull never restarts the display in flight. The unit file is in
 [`pyefis_data/systemd/`](https://github.com/billmallard/makerplane-data/tree/dev/pyefis_data/systemd).
 
+### What it refuses
+
+The panel is not signed, so before it writes anything `config-pull` refuses
+a config that could run code on the display: one with a screen whose `module`
+is not `pyefis.screens.screenbuilder` (the only module the editor writes), or
+one that names the `evaluate` action anywhere, as a key or a value, in any
+case. The installed panel is kept, and the command prints `config install
+skipped: refused: ...` with the reason and exits 2.
+
 ### What it writes
 
 The panel goes into the pyEfis config folder, `~/makerplane/pyefis/config`
@@ -157,7 +183,13 @@ shipped files are never modified, and every write is atomic.
   (`buttons/managed-next-<name>.yaml`) that moves to the next panel screen, so a
   touch-only panel can reach them all.
 - **Synthetic vision:** each synthetic-vision instrument gets the paths to the
-  installed terrain, water and road data.
+  installed terrain, water and road data, under the updater's data root
+  (`~/makerplane-data` unless `data.yaml` sets `root:`;
+  `/data/makerplane-data` on the bench Pi).
+- **Moving maps:** each `moving_map`, on a screen or on a tab page, that names
+  no `airspace_db_path` gets `airspace/current/airspace.sqlite` under the same
+  data root, so its airspace layer draws the installed pack. A path you set is
+  kept.
 - **Older pyEfis:** before writing, `config-pull` checks the pyEfis the
   `pyefis` service runs. If that pyEfis still builds the legacy Virtual VFR
   overlay for a `virtual_vfr` instrument (always, on the oldest versions, or
@@ -170,6 +202,13 @@ shipped files are never modified, and every write is atomic.
   `preferences.yaml.custom`. A unit you set by hand is never removed; only a
   unit `config-pull` itself wrote is removed when the profile stops setting it
   (recorded in `.panel_prefs.yaml`).
+- **Minimum runway:** the block's `nearest: {min_runway_ft: N}`, from the
+  profile's Performance section, is merged into `preferences.yaml.custom` the
+  same way; pyEfis dims nearest airports with a shorter longest runway.
+- **Aircraft category:** the block's `aircraft: {category: fixed_wing}` (or
+  `rotorcraft`), from the profile's Configuration card, is merged the same
+  way; a fixed-wing aircraft's nearest-airport list leaves heliports off.
+  A profile that never chose one is sent as fixed-wing.
 - **Ownship address:** the `fixgw:` block's address is written as one
   top-level `ownship_address:` line in fix-gateway's
   `~/makerplane/fixgw/config/preferences.yaml.custom` (or `$FIXGW_CONFIG_DIR`).
@@ -183,17 +222,26 @@ shipped files are never modified, and every write is atomic.
 - **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
-  fix-gateway's tank count (`t` in `database/variables.yaml`), the count is
-  raised to that slot first. It is never lowered. The cylinder count (`c`)
+  fix-gateway's tank count (`t`), the count is raised to that slot first. It is never lowered. The cylinder count (`c`)
   is set to the highest cylinder slot the file names (`CHT1<n>`/`EGT1<n>`),
   up or down, so the EMS screens draw one bar per cylinder; a file naming
-  no cylinder leaves it alone. The file is then run
+  no cylinder leaves it alone. It is lowered only on a fix-gateway that
+  drops a plugin write to a cylinder slot it lacks; on an older one the count
+  is only raised, and the pull says so. Both counts are written as marked
+  `variables:` lines in fix-gateway's `preferences.yaml.custom`, which
+  fix-gateway applies over `database/variables.yaml`, so the shipped
+  `variables.yaml` is not edited and keeps getting fix-gateway's updates. A
+  `variables.yaml` an earlier `config-pull` edited only in those counts is
+  put back to fix-gateway's shipped copy, with the counts it held kept in
+  the preferences. On a fix-gateway too old for that, the counts are edited
+  in `variables.yaml`, which fix-gateway then stops updating. The file is then run
   through fix-gateway's own loader, which refuses a key its database lacks
   or a value of the wrong type: either one would stop fix-gateway at
   startup. Then it is installed as `init_data/aircraft.ini` and listed last
   under `initialization files` in `default.yaml`, once, keeping every other
   line. fix-gateway is restarted and checked; if it does not stay up,
-  `default.yaml`, `aircraft.ini` and `variables.yaml` are put back.
+  `default.yaml`, `aircraft.ini`, `variables.yaml` and
+  `preferences.yaml.custom` are put back.
 - **Intercom:** the `fixgw:` block's `intercom:` section (the aircraft
   profile's Intercom card) turns on fix-gateway's audio panel. config-pull
   writes three marked lines into fix-gateway's `preferences.yaml.custom`:
@@ -202,7 +250,10 @@ shipped files are never modified, and every write is atomic.
   plugin) and `audio_mixer` (`none`, `icom1` or `xplane`). fix-gateway has
   the per-station audio keys (`AUD1RX` and the rest) only up to `h`.
   `variables.yaml` itself is never edited, because fix-gateway stops
-  updating a shipped file once it has been edited. The lines need a
+  updating a shipped file once it has been edited; an `h:` line an earlier
+  `config-pull` added there is removed. When fix-gateway's `default.yaml`
+  does not list `AUDIO_CONFIG` under `connections:`, the pull warns that the
+  plugin will not load there (the station count still applies). The lines need a
   fix-gateway with the `audio` plugin, which config-pull asks for first.
   They are staged outside maintenance mode, written before the aircraft.ini
   dry run in it, and put back with the file. A profile with no Intercom
@@ -225,6 +276,12 @@ shipped files are never modified, and every write is atomic.
   the panel, including one the failed install added. pyEfis checks each file
   again and draws `INVALID INSTRUMENT` for one it refuses; a block that
   arrived damaged changes nothing.
+- **The aircraft profile:** the `profile:` block's JSON is checked against its
+  sha256 and written as `aircraft_profile.json` in the pyEfis config dir
+  (`~/makerplane/pyefis/config/aircraft_profile.json` by default), so the
+  aircraft carries its own definition. A config without the block removes the
+  file. It is backed up and rolled back with the panel, needs no maintenance
+  mode, and is never edited on the device: the next pull replaces it.
 - **The change record:** a pull that changed the panel is recorded for the
   Data Status screen until someone acknowledges it; see
   [[The On-Device Updater]].
@@ -260,17 +317,26 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 | `not paired -- run pyefis-data pair <code> first` | 2 |
 | `config pull failed: ...` (a network error) | 2 |
 | `could not reach configurator after <n>s (...); ...` (with `--wait-online`) | 0 |
-| `config install skipped: ...` (the served file is not a pyEfis config) | 2 |
+| `config install skipped: ...` (the served file is not a pyEfis config, or it was refused for carrying code) | 2 |
 | `config install failed: ...` (any other error while installing) | 2 |
 | `installed panel config v<n>, but could not restart pyEfis ...` | 1 |
 | `new config crashed pyEfis on load; rolled back to ...` | 1 |
 
-Before the restart it may also print `aircraft units: ...`,
-`display role: node <n>, plays alert tones` (or `alert tones off`),
-`fix-gateway ownship address: <address>` (or `removed`), what happened to
-`aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel tank
-count to <n> ...`, `aircraft.ini ... is staged ...` or `aircraft.ini not
-installed: ...`), and the result of restarting fix-gateway. In maintenance
+Before the restart it may also print `aircraft units: ...`, `minimum runway:
+<n> ft`, `aircraft category: <category>`,
+`instrument descriptions: <types>` (or `instrument descriptions not
+installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
+profile: removed ...` or `aircraft profile not installed: ...`), `display role: node <n>, plays alert tones` (or `alert
+tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
+intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations
+(variables: h), mixer <mixer>`, `intercom: removed from the profile; ...`,
+`intercom (...) is staged ...` or `intercom not applied: ...`), what happened
+to `aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel
+tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
+fix-gateway's cylinder count at <n> ...`, `aircraft.ini ... is staged ...` or
+`aircraft.ini not installed: ...`), `fix-gateway variables.yaml: back to
+its shipped copy ...` (or `left edited ...`), and the result of restarting
+fix-gateway. In maintenance
 mode the command exits 1 when fix-gateway could not be restarted or did not
 stay up, and, on a pull that found the panel up to date, when the staged
 `aircraft.ini` could not be installed. The new panel stays installed either

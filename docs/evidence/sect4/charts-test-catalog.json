@@ -1,0 +1,20 @@
+{
+ "edition": "2026-12-24",
+ "generated": "2026-12-12T22:27:22Z",
+ "packs": [
+  {
+   "bytes": 843907759,
+   "file": "charts-us-central-261224.pack",
+   "id": "charts-us-central",
+   "region": "us-central",
+   "sha256": "95f28292708d0094fd1b7e1a52dad43ce8cdb63a7d38a511068885a19f3c8a26",
+   "tiles": {
+    "sec/k0": 315,
+    "sec/k1": 1250,
+    "sec/k2": 4998,
+    "tac/k3": 1116
+   }
+  }
+ ],
+ "what": "charts test build (SECT4); not a manifest, never published"
+}

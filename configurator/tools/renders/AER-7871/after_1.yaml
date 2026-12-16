@@ -1,0 +1,68 @@
+# Layout advisory, written by the configurator when this layout was saved.
+# It advises; it does not block. Rules: makerplane-data configurator/public/layout_advisory.js
+#  - NOTE: This panel has no CAS window or CAS marker. Failures reach you only through each
+#    instrument's own flags, and a fuel sender that never reports has no cue at all: its bar
+#    just reads low. If fix-gateway runs crew alerting anyway, pyEfis shows CAS NOT SHOWN.
+main:
+  screenWidth: 1024
+  screenHeight: 600
+  defaultScreen: PANEL
+screens:
+  PANEL:
+    module: pyefis.screens.screenbuilder
+    title: PANEL
+    layout:
+      rows: 110
+      columns: 200
+    instruments:
+      - type: tab_section
+        row: 5
+        column: 5
+        span:
+          rows: 100
+          columns: 110
+        tabs:
+          - label: ENGINE
+            layout:
+              rows: 110
+              columns: 200
+            instruments:
+              - type: static_text
+                row: 5
+                column: 10
+                span:
+                  rows: 15
+                  columns: 80
+                options:
+                  text: ENGINE
+              - type: vertical_bar_gauge
+                row: 30
+                column: 140
+                span:
+                  rows: 70
+                  columns: 40
+                options:
+                  name: OILP
+                  dbkey: OILP1
+          - label: FUEL
+            layout:
+              rows: 110
+              columns: 200
+            instruments:
+              - type: static_text
+                row: 5
+                column: 10
+                span:
+                  rows: 15
+                  columns: 80
+                options:
+                  text: FUEL
+      - type: arc_gauge
+        row: 10
+        column: 130
+        span:
+          rows: 40
+          columns: 55
+        options:
+          name: RPM
+          dbkey: TACH1

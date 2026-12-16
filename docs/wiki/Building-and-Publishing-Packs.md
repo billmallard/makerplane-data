@@ -26,12 +26,14 @@ GitHub Actions, or on a workstation.
 
 | Workflow | When | Builds |
 |---|---|---|
-| [`cyclical.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/cyclical.yml) | Daily at 09:20 UTC, or by hand | `airports-conus`, `navaids-conus`, `obstacles-conus`, `procedures-conus` |
+| [`cyclical.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/cyclical.yml) | Daily at 09:20 UTC, or by hand | `airports-conus`, `navaids-conus`, `obstacles-conus`, `procedures-conus`, `airspace-conus` |
 | [`roads.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/roads.yml) | By hand | `highways-conus`, from Geofabrik state extracts. `publish: false` builds and reports without publishing |
 | [`water.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/water.yml) | By hand | Water packs. Small scopes build on the runner; the full `water-na` is a staged publish (below) |
 | On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner. Plates, with `packtool make-plates`, which has no workflow yet |
+| [`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml) | By hand | Nothing published; test builds of the VFR chart packs, one job per region (below) |
 | [`site.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/site.yml) | Nightly at 11:20 UTC, and on a push to `main` | The website: static pages, report pages, format pages, and the nightly status overlay |
 | [`impact.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/impact.yml) | On a pull request that touches a builder | Nothing published; posts a data-impact comment (below) |
+| [`report-audit.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/report-audit.yml) | Mondays at 10:41 UTC, or by hand | Nothing published; re-checks every live pack against its test record ([[Pack Reports and Testing]]) |
 | [`manifest-admin.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/manifest-admin.yml) | By hand | Retracting an edition, or filling licence fields on old entries |
 | [`advisories.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/advisories.yml) | By hand, from `main` only | Signs and publishes the safety advisory feed |
 
@@ -83,7 +85,10 @@ checks each FAA download before anything is built from it:
 1. **Structure.** The download's own structure file matches the committed
    snapshot in
    [`packtools/schemas/`](https://github.com/billmallard/makerplane-data/tree/dev/packtools/schemas).
-   Any added, removed, renamed, retyped or widened column fails.
+   Any added, removed, renamed, retyped or widened column fails. The DOF and
+   CIFP files ship no structure file, so for them the data itself is read
+   against a committed layout (`DOF_structure.csv`, `CIFP_structure.csv`): a
+   moved, widened or wrongly formatted field fails.
 2. **Required headers.** Every column the builder reads is present.
 3. **Vocabulary.** Policed columns hold only known values. For example, an
    airway designation must be one of `AT`, `BF`, `G`, `J`, `PA`, `PR`, `R`,
@@ -91,12 +96,14 @@ checks each FAA download before anything is built from it:
 4. **Output floors.** The built pack has no empty table, and each table has at
    least its minimum row count.
 
-The guard covers the airports and navaids builds. When it fires, that source
+The guard covers every source the daily build builds: airports, navaids,
+obstacles, procedures and airspace. When it fires, that source
 publishes nothing until a person reviews the change (usually against the FAA's
 notice), refreshes the snapshot, and fixes the builder if needed. The refresh is
 the acknowledgement: a format change becomes a reviewed event, not a silent
 one. The same four layers appear in every airports and navaids test record as
-checks `SG-001` to `SG-004`.
+checks `SG-001` to `SG-004`. For obstacles, procedures and airspace the guard
+runs at build time only, and their test records carry no `SG` checks.
 
 ## The publish gate
 
@@ -116,12 +123,13 @@ and refuses the pack when:
 - the record does not describe the bytes being signed;
 - the `(id, cycle)` is already published. Published editions never change; a
   rebuild needs a new cycle tag;
-- the kind is not yet allowed to publish (`airspace`, `plates`, `rivers`,
-  `cifp` and `gnss`).
+- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp`,
+  `gnss` and `magmodel`).
 
 A refused pack's record is kept under `reports/rejected/`, and the pack is not
-published. A hand-started publish of several packs is all or nothing: if one is
-refused, none of them is published.
+published. A `make-plates --upload` of several packs is all or nothing: if one is
+refused, none of them is published. `make-terrain --upload` is the exception: it
+gates and publishes each region pack on its own (below).
 An accepted pack's record goes to `reports/<id>/<cycle>/report.json`, and the
 catalog entry is bound to it with `report_url` and `report_sha256`.
 
@@ -148,8 +156,8 @@ an `https` source
 
 Check `ACC-001` opens the pack with pyEfis's own reader, in a separate process
 with a pyEfis checkout on its path, and runs a fixed set of lookups for the
-kind: five US metro areas, a few navaids and airways, known water bodies, or a
-terrain tile. A pack that the device's reader cannot open fails here, before it
+kind: five US metro areas (for airspace, the Class B sectors there), a few
+navaids and airways, known water bodies, or a terrain tile. A pack that the device's reader cannot open fails here, before it
 is published
 ([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
 
@@ -168,7 +176,8 @@ fails. It covers `highways`, `procedures` and `airspace` today.
 ## Building one pack by hand
 
 `packtool build-pack` turns a built SQLite file or zip into a pack: it embeds
-`pack_meta`, and with `--upload` it publishes through the gate.
+`pack_meta`, and with `--upload` it publishes through the gate. It refuses a
+file whose container (SQLite, zip or JSON) is not the one the kind uses.
 
 ```bash
 packtool build-pack water.sqlite --id water-conus --kind water --cycle 2026q4r1 \
@@ -186,6 +195,23 @@ packtool make-terrain HGT_TREE --edition 2024edr4 --upload
 packtool make-terrain HGT_TREE --edition 2024edr4 --mosaic --upload
 ```
 
+The region packs build in parallel. `-j N` (`--jobs`) sets how many build at
+once. The default, `0`, means one per core, at most one per region, and no
+more than the free space under `--out` holds, counting each build as the size
+of the largest region. The largest region builds first. Pack contents do not
+depend on `-j`.
+
+With `--upload`, each region pack is gated, uploaded and added to the catalog
+on its own as it finishes, one catalog write per pack. A region that fails to
+build, or that the gate refuses, does not stop the others; the run names the
+failed packs at the end and exits 1. A region already published at that
+edition is skipped, so a re-run picks up only what is missing.
+`--rm-uploaded` deletes each pack from `--out` once it is published.
+`--require-wmask` refuses to upload a pack unless every reduced-level tile in
+it has its water mask
+([`packtools/cli.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/cli.py),
+[`packtools/make_terrain.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_terrain.py)).
+
 The GPS almanac and NANU pack is built in two steps. `packtool make-gnss`
 fetches the almanac and NANUs from NAVCEN and writes the JSON document
 (default `work/gnss/gnss.json`; `--fixture DIR` replays a recorded copy,
@@ -199,6 +225,53 @@ kind, so a `gnss` pack can be built and signed locally but not published:
 packtool make-gnss --out work/gnss/gnss.json
 packtool build-pack work/gnss/gnss.json --id gnss-global --kind gnss --sec keys/minisign.sec
 ```
+
+The magnetic model pack is built the same way. `packtool make-magmodel` reads
+NCEI's World Magnetic Model coefficient zip (fetched from `--url`, by default
+WMM2025's, or a local copy with `--zip` and `--retrieved`) and writes the JSON
+document (default `work/magmodel/magmodel.json`). It refuses, and exits 2, when
+the `.COF` header, the file names and the epoch disagree, or the model misses
+any of NCEI's test values. `build-pack --kind magmodel` takes the cycle (the
+model's name, such as `WMM2025`) and the currency window (the model's epoch to
+its `valid_until`) from the document. It refuses `--upload` for this kind too:
+
+```bash
+packtool make-magmodel --out work/magmodel/magmodel.json
+packtool build-pack work/magmodel/magmodel.json --id magmodel-wmm --kind magmodel --sec keys/minisign.sec
+```
+
+### VFR chart packs (not published)
+
+`packtool make-charts` turns one FAA VFR raster edition, the Sectionals and
+TACs, into one zip pack per region, `charts-<region>`, of 640 x 640 PNG tiles
+([`packtools/make_charts.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_charts.py),
+[`docs/charts.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/charts.md)).
+It needs the `[charts]` extra. **It never publishes:** `charts` is not yet a
+recorded pack kind, so nothing reaches the catalog and no device installs it.
+
+```bash
+pip install -e .[charts]
+packtool make-charts --region us-central
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--edition current\|next` | `next` | Which 56-day VFR edition. The FAA posts the next one about 20 days ahead. The cycle is its effective date as `YYMMDD` |
+| `--region R` | the five US regions | Repeatable |
+| `--charts NAME ...` | every chart the region touches | A smoke build of a few sheets, tagged `<cycle>-partial` |
+| `--work DIR`, `--out DIR` | `work/charts`, `work` | Scratch, and where packs go (`OUT/packs`) |
+| `-j N` | `0`, one per core | Worker processes |
+| `--keep-downloads` | off | Keep each chart's zip and GeoTIFF |
+| `--report FILE` | none | Write the build report |
+| `--sign-test`, `--upload-test` | off | Sign a test catalog with a throwaway key; upload it with the packs to a test location in the store, never the catalog |
+
+A chart that fails a build check (its crop, its projection, the tile count, or
+its palette) fails the build, and no pack is written. `packtool vfr-crops DIR`
+checks an unpacked edition's GeoTIFFs against the crop table
+(`packtools/data/vfr_crops.yaml`; it needs rasterio).
+[`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml)
+runs `make-charts` by hand, one job per region, with the same test-only
+signing.
 
 ### Staged publish for very large builds
 
@@ -227,6 +300,12 @@ A throwaway keypair for local testing:
 ```bash
 packtool genkey --out keys        # commit the .pub only, never the secret
 ```
+
+A throwaway key can sign a pack locally, but it cannot write the catalog or
+the advisory feed. Every writer first checks that its signing key is in the
+device's trusted set, `PUBLIC_KEYS` in `packtools/signing.py`, and refuses to
+start when it is not (`signing key <id> is not in the device's trusted set`),
+because every device would refuse what it signs.
 
 Every write of the catalog re-signs it and stores `manifest.json` only if it
 has not changed since it was read, then writes the signature.

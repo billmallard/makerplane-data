@@ -53,6 +53,18 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
 - Secrets are already set in prod (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET`). `APP_URL` is a non-secret `var` in `wrangler.jsonc`.
 - DB migrations: `npm run migrate` (remote D1) / `npm run migrate:local`.
+- **Migrations must be additive (expand only).** `deploy-configurator.yml` applies
+  the D1 migrations *before* it deploys the Worker, so for a moment the **old**
+  Worker serves against the **new** schema. That is invisible only while a
+  migration adds things: `CREATE TABLE/INDEX IF NOT EXISTS`, `ALTER TABLE ... ADD
+  COLUMN` (nullable or with a default). A `DROP`, a `RENAME`, a type change, or a
+  new `NOT NULL` column without a default breaks the old Worker in that window.
+  A contracting change ships in **two releases**: (1) expand -- add the new
+  column/table and deploy a Worker that no longer reads or writes the old one;
+  (2) contract -- only once (1) is live in prod, a later release's migration
+  drops or renames the old one. Never both in one migration file. (CFGDEPLOY1;
+  the old deploy-then-migrate order served the 0.8.0 prod Worker ~2 s against a
+  schema that lacked `devices.aural`/`node_id`.)
 
 ## Architecture map
 
@@ -125,7 +137,9 @@ Vanilla JS, no build step. Key internals:
   id) and stores it in R2 beside the YAML (`v<n>.instruments.json`);
   `GET /api/devices/:id/instruments` brings it back on load, and the served
   config carries it as `instrument_descriptions:` for config-pull to install.
-- Other features in the same file: layers/z-order, screen-size + DPI targeting,
+- Other features in the same file: layers/z-order (a tab_section's children
+  too, and dragging an instrument into or out of a tab, `moveIntoTab`/
+  `moveOutOfTab`), screen-size + DPI targeting,
   ghosted grid + snap, composition guides + smart alignment, element groups
   (drag/scale/ungroup), and the **live two-way YAML code pane** (`syncCode` /
   debounced `applyCode`; canvas↔YAML, focus-guarded so it never clobbers typing).
@@ -167,6 +181,19 @@ the GL shader in `src/pyefis/instruments/ai/svs_gl.py`):
   byte. `test/svs_shading_twin.test.mjs` pins all of it against
   `test/fixtures/svs_shading_pyefis.json` from `tools/svs_shading_oracle.py`;
   regenerate the fixture when terrain_shading.py moves.
+- `svs_scene_palette` (`day` default | `night`) and the panel dimmer
+  (SVSNIGHT1, pyEfis #870, AER-8191): `_svsSceneLight` ports
+  `terrain_shading.scene_light()` (SCENE_PALETTES gain/ambient/diffuse/sky,
+  DIM_FLOOR 0.2). Alert cells (a band on land) keep the day light and day
+  haze. Every other cell (base, safe band, water) is multiplied by
+  gain x (scene light / day light) on top of its day colour and hazes toward
+  HAZE x sky. The sky gradient and the below-horizon backdrop are multiplied
+  per channel by sky. The runway fill and markings take the gain. The DIM level is a
+  preview control (`state.svsPreviewDim`, "Preview at panel dimmer", never
+  saved), shown only where the served schema has `svs_follow_dimmer` and
+  honoured only while that option is on. Day at DIM 100 is
+  the earlier preview byte for byte. `test/svs_night_twin.test.mjs` pins it
+  against the same oracle fixture.
 - Safe gradient (clearance shading only): `mix(SAFE_LOW(128,117,56), SAFE, clearance-green/2500)`.
 - Haze: `1 - exp(-d/haze_eff)` toward HAZE (166,196,230), where `haze_eff =
   min(max(haze_nm, 0.9*1.22*sqrt(alt_ft)), 200)` NM and `d` is **3D slant**

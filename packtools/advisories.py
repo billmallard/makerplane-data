@@ -256,13 +256,17 @@ def publish(store, secret, obj: dict, *, sign, dry_run: bool = False,
     if errs:
         raise FeedError("; ".join(errs))
     raw = to_bytes(obj)
+    try:
+        trusted = signing.build_trusted_keys(secret)   # SIGKEY1
+    except ValueError as e:
+        raise FeedError(str(e)) from None
     live = store.get_bytes(FEED_KEY)
     if live is not None:
         live_sig = store.get_bytes(FEED_SIG_KEY)
         if live_sig is None:
             raise FeedError(f"live {FEED_KEY} has no {FEED_SIG_KEY}; refusing to publish over it")
         try:
-            signing.verify(live, live_sig.decode("ascii"), signing.build_trusted_keys(secret))
+            signing.verify(live, live_sig.decode("ascii"), trusted)
         except Exception as e:
             raise FeedError(f"live {FEED_KEY} does not verify against the trusted keys: {e}") from None
         if live == raw:

@@ -1,0 +1,119 @@
+name: charts-packs
+
+# FAA VFR raster charts (Sectional + TAC) -> per-region chart packs (SECT4,
+# packtools/make_charts.py, docs/charts.md). One job per region, so each
+# fits a hosted runner: a region is ~15-25 charts, and the warp and the PNG
+# encode run on every core (-j 0). Run once per 56-day edition, when the
+# FAA posts the next one about 20 days ahead (edition: next). Not part of
+# the daily cyclical.yml.
+#
+# NEVER PUBLISHES. The `charts` kind is not recorded yet; recording it and
+# the first publish are SECT6, Bill's decision. This workflow does not run in
+# the `signing` Environment, so the production key is never in reach. With
+# upload_test on, each region's packs go to R2 under
+#   test-fixtures/charts/<cycle>/<region>/
+# beside charts-test-catalog.json, signed with a key made for that one job,
+# and the minisign.pub that verifies it. Nothing touches manifest.json.
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "VFR edition relative to today: next (posted ~20 days ahead) or current"
+        type: choice
+        options: [next, current]
+        default: next
+      regions:
+        description: "Comma list of region keys (default: the five US regions)"
+        default: "us-west,us-central,us-east,us-south,alaska"
+      charts:
+        description: "Smoke build: comma list of sheet names (e.g. 'Denver,Denver TAC.tif'); packs are tagged <cycle>-partial. Empty = every chart the region touches"
+        default: ""
+      upload_test:
+        description: "Upload packs + signed test catalog under R2 test-fixtures/charts/ (never the manifest)"
+        type: boolean
+        default: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      regions: ${{ steps.regions.outputs.regions }}
+    steps:
+      - id: regions
+        env:
+          REGIONS: ${{ inputs.regions }}
+        run: |
+          python3 -c 'import json, os; print("regions=" + json.dumps([r.strip() for r in os.environ["REGIONS"].split(",") if r.strip()]))' >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(needs.plan.outputs.regions) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # A region's zips, GeoTIFFs and tiles peak at several GB; the runner
+      # image's preinstalled SDKs are not needed here.
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+      - run: pip install -e .[charts,build]
+
+      - name: Build (packtool make-charts)
+        id: build
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          EDITION: ${{ inputs.edition }}
+          REGION:  ${{ matrix.region }}
+          CHARTS:  ${{ inputs.charts }}
+          UPLOAD:  ${{ inputs.upload_test }}
+        run: |
+          args=(--edition "$EDITION" --region "$REGION" -j 0 --report work/charts-report.json --sign-test)
+          if [ -n "$CHARTS" ]; then IFS=',' read -ra c <<< "$CHARTS"; args+=(--charts "${c[@]}"); fi
+          if [ "$UPLOAD" = "true" ]; then args+=(--upload-test); fi
+          mkdir -p work
+          packtool make-charts "${args[@]}"
+
+      - name: Build report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: charts-report-${{ matrix.region }}
+          path: |
+            work/charts-report.json
+            work/test-catalog/
+          if-no-files-found: ignore
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          REGION: ${{ matrix.region }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib
+          p = pathlib.Path("work/charts-report.json")
+          print(f"## charts-packs: {os.environ['REGION']}\n")
+          if not p.exists():
+              print("No build report: the build stopped before writing one (see the log)."); raise SystemExit
+          r = json.loads(p.read_text())
+          if r.get("problems"):
+              print("**FAIL**, no pack written:\n"); print("\n".join(f"- {x}" for x in r["problems"])); raise SystemExit
+          print(f"Edition {r['edition']} ({r['cycle']}): {len(r['charts'])} chart(s), "
+                f"{r['native_tiles']} native tiles ({r['seam_tiles']} on a seam, "
+                f"{r['truecolour_tiles']} truecolour), {r['coarse_tiles']} coarse tiles.\n")
+          print("| Chart | Tiles | Floor | Seconds |\n|---|---:|---:|---:|")
+          for f, c in sorted(r["charts"].items()):
+              print(f"| {f} | {c['tiles']} | {c['floor']} | {c['seconds']} |")
+          print("\n| Pack | Bytes | sha256 |\n|---|---:|---|")
+          for k in r["packs"]:
+              print(f"| {k['file']} | {k['bytes']:,} | `{k['sha256']}` |")
+          EOF

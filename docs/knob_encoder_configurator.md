@@ -4,8 +4,15 @@
 
 Status: **Phase A shipped** (G96, makerplane-data #19, 2026-11-23): the
 screen binding, the ring list with generated `encoder_order`, and the canvas
-badges, built on pyEfis #539's schema v4 `encoder` capability block. Phase B
-(edit options) is next. Drafted 2026-07-07. Companion to
+badges, built on pyEfis #539's schema v4 `encoder` capability block.
+**Phase B shipped** (AER-7681, 2026-12-09): a **Knob edit** form under the
+instrument's Knob section shows the simple edit options its type's
+`encoder.options` declares, and writes them into the instrument's `options`.
+pyEfis's gauges declare `encoder_set_key`, `encoder_multiplier`,
+`encoder_set_real_time` and `encoder_num_require_confirm` (the confirm); none
+declares `encoder_revert`, which the gauge sets itself, so the form shows it
+only if a type ever declares it. The digit-mask family stays in the generic
+Options list until Phase C. Drafted 2026-07-07. Companion to
 [soft_controls_configurator.md](soft_controls_configurator.md) (the Button — read
 that first; this reuses its plumbing), [device_deployment.md](device_deployment.md),
 and the pyEfis instrument-widget pipeline. Scope this round: **the knob** —

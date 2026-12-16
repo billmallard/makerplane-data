@@ -56,12 +56,20 @@ def test_current_cycle_url_exists_pattern():
     assert sources.dof_url(dof).endswith("DAILY_DOF_CSV.ZIP")
 
 
-def test_implemented_sources_exclude_cifp():
+def test_implemented_sources_include_the_faa_cyclicals():
     impl = {s.pack_id for s in sources.cyclical_sources()}
     assert "airports-conus" in impl and "obstacles-conus" in impl
     assert "navaids-conus" in impl
-    assert "cifp-conus" not in impl                       # deferred (GPL indexer)
-    assert "cifp-conus" in {s.pack_id for s in sources.cyclical_sources(include_deferred=True)}
+
+
+def test_no_source_names_the_retired_cifp_builder():
+    """The deferred cifp-conus source and its stub builder went with
+    faa-cifp-data (AER-8028); every source's builder key must resolve."""
+    from packtools.build import BUILDERS
+    every = sources.cyclical_sources(include_deferred=True)
+    assert "cifp-conus" not in {s.pack_id for s in every}
+    assert "cifp" not in BUILDERS
+    assert [s.pack_id for s in every if s.builder not in BUILDERS] == []
 
 
 def test_source_license_fields_default_empty():
@@ -74,12 +82,30 @@ def test_source_license_fields_default_empty():
 
 
 def test_faa_sources_carry_explicit_public_domain_license():
-    for pack_id in ("airports-conus", "obstacles-conus", "navaids-conus", "cifp-conus"):
+    for pack_id in ("airports-conus", "obstacles-conus", "navaids-conus", "procedures-conus"):
         src = sources.SOURCES[pack_id]
         assert src.license == "LicenseRef-us-public-domain"
         # No copyright attaches to a US Government work, so there is no
         # license text to cite -- an empty license_url is the honest value.
         assert src.license_url == ""
+
+
+def test_charts_vfr_source_is_held():
+    # SECT2 registers the source only: no builder, no kind, no publish.
+    src = sources.HELD_SOURCES["charts-vfr"]
+    assert (src.kind, src.cadence, src.implemented) == ("charts", "vfr", False)
+    assert src.license == "LicenseRef-us-public-domain"
+    assert "charts-vfr" not in sources.SOURCES
+    every = {s.pack_id for s in sources.cyclical_sources(include_deferred=True)}
+    assert every.isdisjoint(sources.HELD_SOURCES)
+
+
+def test_vfr_chart_urls_use_the_edition_date():
+    from packtools import cycles
+    cur = cycles.vfr_cycle(dt.date(2026, 12, 12))
+    assert sources.vfr_chart_urls(cur) == (
+        "https://aeronav.faa.gov/visual/10-29-2026/All_Files/Sectional.zip",
+        "https://aeronav.faa.gov/visual/10-29-2026/All_Files/Terminal.zip")
 
 
 # --- openAIP airspace (AER-547) -------------------------------------------

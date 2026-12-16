@@ -1,0 +1,27 @@
+{
+ "tif": "Denver_TAC/Denver TAC.tif",
+ "tile_px": 640,
+ "native_k": 3,
+ "box": null,
+ "pixbox": [
+  1541,
+  315,
+  8956,
+  7200
+ ],
+ "levels": {
+  "3": {
+   "tiles": 182,
+   "full_tiles": 129,
+   "png8_bytes": 14841184,
+   "webp_bytes": 9533088,
+   "covered_px": 63843810
+  },
+  "2": {
+   "tiles": 58,
+   "png8_bytes": 3809943,
+   "webp_bytes": 3325846
+  }
+ },
+ "warp_seconds": 42.9
+}

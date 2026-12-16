@@ -11,13 +11,16 @@ the pack header, the catalog, and the signature.
 A pack is one of two containers:
 
 - **SQLite** for every database kind: `navdata`, `navaids`, `obstacles`,
-  `procedures`, `airports`, `water`, `highways`.
+  `procedures`, `airports`, `water`, `highways`, `airspace`.
 - **Zip** for `terrain`: `<N|S>NN/<name>.hgt` elevation tiles, with reduced
   `.mip/` levels and a `.wmask` water mask beside each tile
   ([`packtools/make_terrain.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_terrain.py)).
 - **JSON** for `gnss`: one UTF-8 JSON object, the GPS almanac and the active
   NANUs (schema `mp-gnss/1`), written with sorted keys
   ([`packtools/gnss.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/gnss.py)).
+  Also for `magmodel`: the World Magnetic Model's coefficients (schema
+  `mp-magmodel/1`,
+  [`packtools/magmodel.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/magmodel.py)).
 
 Packs are served as `packs/<id>-<cycle>.pack`, whatever the container.
 
@@ -36,13 +39,14 @@ catalog
 |---|---|
 | `id` | Stable pack id, such as `navaids-conus` |
 | `kind` | One of the pack kinds; anything else is refused |
-| `cycle` | AIRAC id (`2612`), obstacle date (`261001`), build date (`261127`, for `gnss`) or edition tag (`2024edr4`) |
+| `cycle` | AIRAC id (`2612`), obstacle date (`261001`), build date (`261127`, for `gnss`), model name (`WMM2025`, for `magmodel`) or edition tag (`2024edr4`) |
 | `effective` | ISO date the data takes effect. Absent for edition packs |
 | `expires` | ISO date it stops being current, exclusive. Absent means it does not expire |
 | `attribution` | The text to show the pilot, such as `FAA NASR (public domain)` |
 | `license` | A short tag: an SPDX id such as `ODbL-1.0`, or a `LicenseRef-` name |
 | `license_url` | Link to the licence text, where there is one |
 | `pyefis_commit` | The pyEfis commit whose build tools produced the pack, for kinds built by pyEfis tools |
+| `ocean_tiles` | Terrain only: the tiles inside the region that Copernicus publishes none for (open ocean, 0 m). The device records them in `terrain/tiles/.region_ocean.json` ([docs/terrain.md](https://github.com/billmallard/makerplane-data/blob/dev/docs/terrain.md)) |
 | `schema_version` | The version of the pack's format |
 
 A reader ignores keys it does not know. `schema_version` is 1 for most kinds.
@@ -119,7 +123,10 @@ kinds can therefore be added without breaking older devices.
 ([`packtools/signing.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/signing.py)).
 The public key is
 [`keys/minisign.pub`](https://github.com/billmallard/makerplane-data/blob/dev/keys/minisign.pub).
-Verify with the stock tool:
+The file must have all four lines (untrusted comment, signature, trusted
+comment, global signature); one without the trusted comment or the global
+signature is refused, as stock `minisign` refuses it. Verify with the stock
+tool:
 
 ```bash
 curl -O https://navdata.aerocommons.org/manifest.json

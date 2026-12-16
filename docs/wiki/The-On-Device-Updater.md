@@ -48,8 +48,8 @@ Global options, before the command: `--config PATH` (default
 | `--allow-rollback` | Accept a signed catalog older than the one the device trusts. Logged to `rollback.log`. Cannot be combined with `--dry-run` |
 | `--software NAME=VERSION` | Record this component's version in an accept (repeatable) |
 
-Exit codes: `0` success; `2` a verification error, an unreadable or refused
-catalog, or a bad argument; `3` the software notice has not been accepted; `130`
+Exit codes: `0` success; `2` a pack that failed its sha256 or could not be
+downloaded, an unreadable or refused catalog, or a bad argument; `3` the software notice has not been accepted; `130`
 the update was cancelled. `config-pull` returns `1` when the panel installed
 but pyEfis could not be restarted, or crashed and was rolled back, and in
 maintenance mode when fix-gateway did not take its new config (see
@@ -60,6 +60,22 @@ maintenance mode when fix-gateway did not take its new config (see
 A `SIGTERM` during `update` (the picker's **Cancel**) stops the transfer,
 deletes the partial downloads in `staging/`, prints `update canceled; current
 data left untouched`, and exits 130. Installed data is not touched.
+A pack that finished and flipped `current` before the cancel is still
+recorded in `installed.json`.
+
+### When one pack fails
+
+Each pack is tried on its own; a failure on one never stops the rest, and
+`installed.json` is written either way. `update` prints one row per pack:
+
+| Row | When |
+|---|---|
+| `PACK UNVERIFIED` (amber) | The download did not match the catalog's sha256. It was deleted, not installed |
+| `UPDATE AVAILABLE`, `download failed: ...` | The download broke off (no network, a full card). Nothing was flipped |
+
+Both leave the pack's current data in place and make `update` exit 2. A failed
+pre-stage of the *next* cycle is only logged (`stage-next skipped`): the live
+cycle is good, and the next run tries again.
 
 ### Progress events
 
@@ -88,8 +104,8 @@ setting explained is at
 | Key | Default | Meaning |
 |---|---|---|
 | `base_url` | `https://navdata.aerocommons.org` | Where the catalog and packs come from |
-| `root` | `~/makerplane-data` | The data root, where packs are installed |
-| `track_kinds` | `[navdata, navaids, obstacles, cifp, procedures, gnss]` | Kinds tracked automatically, every pack of the kind |
+| `root` | `~/makerplane-data` | The data root, where packs are installed. `config-pull` points the panel's synthetic vision and moving-map airspace at packs under it |
+| `track_kinds` | `[navdata, navaids, obstacles, cifp, procedures, gnss, airspace, magmodel]` | Kinds tracked automatically, every pack of the kind |
 | `regions` | `[]` | Regions to track for the large kinds: terrain, water, roads, plates |
 | `packs` | `[]` | Extra pack ids to track, such as `airports-canada` |
 | `stage_next` | `true` | Download the next cycle before it takes effect |
@@ -101,8 +117,8 @@ setting explained is at
 
 A pack is tracked when its id is in `packs`, or its kind is in `track_kinds`,
 or it is a large kind whose regions overlap `regions`. When any terrain region
-is tracked, the coarse `terrain-mosaic` pack is tracked too. `cifp` and `gnss`
-are in the default list but are not published, so they install nothing.
+is tracked, the coarse `terrain-mosaic` pack is tracked too. `cifp`, `gnss` and
+`magmodel` are in the default list but are not published, so they install nothing.
 
 `update --only` replaces the selection: it writes `packs:` with exactly the
 ids given and empties `track_kinds` and `regions`. This is what the on-screen
@@ -167,15 +183,29 @@ with values shortened:
   ],
   "advisories": {"enabled": false},
   "panel_change": {"pending": false, "config_hash": null, "config_version": null,
-                   "changed": null, "trigger": null, "acknowledged": null}
+                   "changed": null, "trigger": null, "acknowledged": null},
+  "updater": {"version": "0.9.0", "build": "baseline-2026-12-03"}
 }
 ```
 
 `worst` is the highest severity across the packs (`none`, `white`, `amber`).
 `any_attention` is true when any pack is `EXPIRED`, `EXPIRES`, `UPDATE
-AVAILABLE`, `MISSING`, or the catalog was refused. When the catalog cannot be
+AVAILABLE`, `MISSING`, or the catalog was refused or failed its signature
+(`unverified` then holds the error and the cached catalog's date). When the catalog cannot be
 read at all, `status --json` prints `{"ok": false, "error": "...", "packs":
-[]}`. `panel_change` is described below.
+[]}`, with the `updater` block. `panel_change` is described below.
+
+`updater` names the build of `pyefis-data` that wrote the file; pyEfis shows
+it on its About screen as `pyefis-data 0.9.0, baseline-2026-12-03`, beside
+its own build and fix-gateway's. `version` is the package version. `build`
+takes the form pyEfis and fix-gateway use: the `baseline-YYYY-MM-DD` tag at
+the running commit (the latest cut when there are several), else `commit`
+and the first 12 hex of the commit, with ` (modified)` appended when a
+tracked file differs from it (untracked files do not count). It is read from
+the git checkout `pyefis_data` is loaded from, then from the `direct_url.json`
+pip writes for an install from a git URL (PEP 610), and is `null` when
+neither applies; pyEfis then shows "build unknown". A file without the block
+is still valid ([`pyefis_data/build.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/build.py)).
 
 ## Panel changes and `panel-ack`
 
@@ -195,7 +225,7 @@ recorded and shown on the Data Status screen until a person acknowledges it
   path). Events are `changed` (with `config_version` and `trigger`: `boot` when
   `config-pull` ran with `--wait-online`, else `manual`), `rolled_back` (the
   new panel crashed pyEfis and was withdrawn) and `acknowledged`.
-- **`status.json`:** `config-pull` rewrites the `panel_change` key, keeping the
+- **`status.json`:** `config-pull` rewrites the `panel_change` key (and `updater`), keeping the
   others, after it records a change or a rollback. `pending` is true until the
   installed panel's hash is acknowledged. `status` prints a pending change as a
   `!` line.

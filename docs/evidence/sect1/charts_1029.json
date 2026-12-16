@@ -1,0 +1,1730 @@
+{
+ "Albuquerque": {
+  "kind": "sectional",
+  "zip_bytes": 65329271,
+  "sheets": [
+   {
+    "name": "Albuquerque SEC",
+    "wens": [
+     -110.224737,
+     -101.763771,
+     36.287517,
+     31.501641
+    ],
+    "tif_bytes": 66678217,
+    "tif_zipped": 65323522
+   }
+  ]
+ },
+ "Anchorage": {
+  "kind": "sectional",
+  "zip_bytes": 68423887,
+  "sheets": [
+   {
+    "name": "Anchorage SEC",
+    "wens": [
+     -153.839198,
+     -139.345747,
+     64.286587,
+     59.431357
+    ],
+    "tif_bytes": 70057533,
+    "tif_zipped": 68418145
+   }
+  ]
+ },
+ "Atlanta": {
+  "kind": "sectional",
+  "zip_bytes": 88654731,
+  "sheets": [
+   {
+    "name": "Atlanta SEC",
+    "wens": [
+     -89.244486,
+     -80.745892,
+     36.62142,
+     31.81751
+    ],
+    "tif_bytes": 89978153,
+    "tif_zipped": 88649002
+   }
+  ]
+ },
+ "Bethel": {
+  "kind": "sectional",
+  "zip_bytes": 46630467,
+  "sheets": [
+   {
+    "name": "Bethel SEC",
+    "wens": [
+     -174.879651,
+     -160.304146,
+     64.313277,
+     59.436463
+    ],
+    "tif_bytes": 47826354,
+    "tif_zipped": 46624745
+   }
+  ]
+ },
+ "Billings": {
+  "kind": "sectional",
+  "zip_bytes": 52910263,
+  "sheets": [
+   {
+    "name": "Billings SEC",
+    "wens": [
+     -110.588515,
+     -100.26712,
+     49.098572,
+     44.292248
+    ],
+    "tif_bytes": 54397604,
+    "tif_zipped": 52904535
+   }
+  ]
+ },
+ "Brownsville": {
+  "kind": "sectional",
+  "zip_bytes": 53902123,
+  "sheets": [
+   {
+    "name": "Brownsville SEC",
+    "wens": [
+     -103.748299,
+     -96.578933,
+     28.274913,
+     23.516384
+    ],
+    "tif_bytes": 55617634,
+    "tif_zipped": 53896368
+   }
+  ]
+ },
+ "Cape_Lisburne": {
+  "kind": "sectional",
+  "zip_bytes": 41864971,
+  "sheets": [
+   {
+    "name": "Cape Lisburne SEC",
+    "wens": [
+     -175.375118,
+     -154.930083,
+     72.29348,
+     67.41356
+    ],
+    "tif_bytes": 43220894,
+    "tif_zipped": 41859204
+   }
+  ]
+ },
+ "Charlotte": {
+  "kind": "sectional",
+  "zip_bytes": 56681994,
+  "sheets": [
+   {
+    "name": "Charlotte SEC",
+    "wens": [
+     -82.815398,
+     -74.862889,
+     36.286744,
+     31.504721
+    ],
+    "tif_bytes": 58265784,
+    "tif_zipped": 56676243
+   }
+  ]
+ },
+ "Cheyenne": {
+  "kind": "sectional",
+  "zip_bytes": 77663042,
+  "sheets": [
+   {
+    "name": "Cheyenne SEC",
+    "wens": [
+     -110.173295,
+     -100.617489,
+     44.608714,
+     39.792289
+    ],
+    "tif_bytes": 78803404,
+    "tif_zipped": 77657298
+   }
+  ]
+ },
+ "Chicago": {
+  "kind": "sectional",
+  "zip_bytes": 71365297,
+  "sheets": [
+   {
+    "name": "Chicago SEC",
+    "wens": [
+     -94.178551,
+     -84.618638,
+     44.594584,
+     39.765441
+    ],
+    "tif_bytes": 72735366,
+    "tif_zipped": 71359567
+   }
+  ]
+ },
+ "Cincinnati": {
+  "kind": "sectional",
+  "zip_bytes": 85136566,
+  "sheets": [
+   {
+    "name": "Cincinnati SEC",
+    "wens": [
+     -86.61291,
+     -77.712082,
+     40.293751,
+     35.496529
+    ],
+    "tif_bytes": 86875424,
+    "tif_zipped": 85130817
+   }
+  ]
+ },
+ "Cold_Bay": {
+  "kind": "sectional",
+  "zip_bytes": 15297070,
+  "sheets": [
+   {
+    "name": "Cold Bay SEC",
+    "wens": [
+     -165.358566,
+     -154.082464,
+     56.257246,
+     53.748986
+    ],
+    "tif_bytes": 16080616,
+    "tif_zipped": 15291337
+   }
+  ]
+ },
+ "Dallas-Ft_Worth": {
+  "kind": "sectional",
+  "zip_bytes": 66099763,
+  "sheets": [
+   {
+    "name": "Dallas-Ft Worth SEC",
+    "wens": [
+     -103.230562,
+     -94.765517,
+     36.281068,
+     31.519968
+    ],
+    "tif_bytes": 67786851,
+    "tif_zipped": 66093989
+   }
+  ]
+ },
+ "Dawson": {
+  "kind": "sectional",
+  "zip_bytes": 59227826,
+  "sheets": [
+   {
+    "name": "Dawson SEC",
+    "wens": [
+     -147.656737,
+     -130.713554,
+     68.302644,
+     63.429474
+    ],
+    "tif_bytes": 60629925,
+    "tif_zipped": 59222110
+   }
+  ]
+ },
+ "Denver": {
+  "kind": "sectional",
+  "zip_bytes": 80596404,
+  "sheets": [
+   {
+    "name": "Denver SEC",
+    "wens": [
+     -111.954316,
+     -103.709904,
+     40.12555,
+     35.323989
+    ],
+    "tif_bytes": 81852827,
+    "tif_zipped": 80590685
+   }
+  ]
+ },
+ "Detroit": {
+  "kind": "sectional",
+  "zip_bytes": 72751013,
+  "sheets": [
+   {
+    "name": "Detroit SEC",
+    "wens": [
+     -86.137705,
+     -76.628291,
+     44.302651,
+     39.476893
+    ],
+    "tif_bytes": 74319355,
+    "tif_zipped": 72745293
+   }
+  ]
+ },
+ "Dutch_Harbor": {
+  "kind": "sectional",
+  "zip_bytes": 17734343,
+  "sheets": [
+   {
+    "name": "Dutch Harbor SEC",
+    "wens": [
+     -174.372211,
+     -163.076446,
+     56.254185,
+     51.44365
+    ],
+    "tif_bytes": 19606773,
+    "tif_zipped": 17728579
+   }
+  ]
+ },
+ "El_Paso": {
+  "kind": "sectional",
+  "zip_bytes": 56944950,
+  "sheets": [
+   {
+    "name": "El Paso SEC",
+    "wens": [
+     -109.869321,
+     -102.442014,
+     32.272269,
+     27.526431
+    ],
+    "tif_bytes": 58101289,
+    "tif_zipped": 56939219
+   }
+  ]
+ },
+ "Fairbanks": {
+  "kind": "sectional",
+  "zip_bytes": 78209335,
+  "sheets": [
+   {
+    "name": "Fairbanks SEC",
+    "wens": [
+     -160.707988,
+     -143.699591,
+     68.312116,
+     63.444127
+    ],
+    "tif_bytes": 79488283,
+    "tif_zipped": 78203595
+   }
+  ]
+ },
+ "Great_Falls": {
+  "kind": "sectional",
+  "zip_bytes": 100768289,
+  "sheets": [
+   {
+    "name": "Great Falls SEC",
+    "wens": [
+     -118.588848,
+     -108.266598,
+     49.092556,
+     44.257556
+    ],
+    "tif_bytes": 102100486,
+    "tif_zipped": 100762545
+   }
+  ]
+ },
+ "Green_Bay": {
+  "kind": "sectional",
+  "zip_bytes": 57515073,
+  "sheets": [
+   {
+    "name": "Green Bay SEC",
+    "wens": [
+     -94.52482,
+     -84.314174,
+     48.422633,
+     43.611129
+    ],
+    "tif_bytes": 59274753,
+    "tif_zipped": 57509339
+   }
+  ]
+ },
+ "Halifax": {
+  "kind": "sectional",
+  "zip_bytes": 48386494,
+  "sheets": [
+   {
+    "name": "Halifax SEC",
+    "wens": [
+     -70.063838,
+     -60.621431,
+     48.293816,
+     43.493189
+    ],
+    "tif_bytes": 49753025,
+    "tif_zipped": 48380772
+   }
+  ]
+ },
+ "Hawaiian_Islands": {
+  "kind": "sectional",
+  "zip_bytes": 27334731,
+  "sheets": [
+   {
+    "name": "Hawaiian Islands SEC",
+    "wens": [
+     -161.757034,
+     -153.361574,
+     24.019337,
+     17.709658
+    ],
+    "tif_bytes": 22184265,
+    "tif_zipped": 18029019
+   },
+   {
+    "name": "Honolulu Inset SEC",
+    "wens": [
+     -158.505394,
+     -157.346912,
+     21.619777,
+     20.734652
+    ],
+    "tif_bytes": 4896272,
+    "tif_zipped": 4403795
+   },
+   {
+    "name": "Mariana Islands Inset SEC",
+    "wens": [
+     142.895511,
+     146.556455,
+     16.131458,
+     12.552402
+    ],
+    "tif_bytes": 3540139,
+    "tif_zipped": 2605862
+   },
+   {
+    "name": "Samoan Islands Inset SEC",
+    "wens": [
+     -172.875008,
+     -169.345886,
+     -13.176736,
+     -14.769552
+    ],
+    "tif_bytes": 3002296,
+    "tif_zipped": 2272924
+   }
+  ]
+ },
+ "Houston": {
+  "kind": "sectional",
+  "zip_bytes": 49452278,
+  "sheets": [
+   {
+    "name": "Houston SEC",
+    "wens": [
+     -97.872848,
+     -90.440835,
+     32.274675,
+     27.557342
+    ],
+    "tif_bytes": 50811021,
+    "tif_zipped": 49446560
+   }
+  ]
+ },
+ "Jacksonville": {
+  "kind": "sectional",
+  "zip_bytes": 53388907,
+  "sheets": [
+   {
+    "name": "Jacksonville SEC",
+    "wens": [
+     -85.883729,
+     -78.431697,
+     32.276964,
+     27.485285
+    ],
+    "tif_bytes": 55069367,
+    "tif_zipped": 53383148
+   }
+  ]
+ },
+ "Juneau": {
+  "kind": "sectional",
+  "zip_bytes": 65256206,
+  "sheets": [
+   {
+    "name": "Juneau SEC",
+    "wens": [
+     -142.360765,
+     -129.702588,
+     60.286881,
+     55.441083
+    ],
+    "tif_bytes": 66940022,
+    "tif_zipped": 65250480
+   }
+  ]
+ },
+ "Kansas_City": {
+  "kind": "sectional",
+  "zip_bytes": 61769107,
+  "sheets": [
+   {
+    "name": "Kansas City SEC",
+    "wens": [
+     -97.956243,
+     -89.710917,
+     40.286328,
+     35.500704
+    ],
+    "tif_bytes": 63007563,
+    "tif_zipped": 61763349
+   }
+  ]
+ },
+ "Ketchikan": {
+  "kind": "sectional",
+  "zip_bytes": 34164171,
+  "sheets": [
+   {
+    "name": "Ketchikan SEC",
+    "wens": [
+     -140.494031,
+     -129.23962,
+     56.254342,
+     51.47062
+    ],
+    "tif_bytes": 36077849,
+    "tif_zipped": 34158433
+   }
+  ]
+ },
+ "Klamath_Falls": {
+  "kind": "sectional",
+  "zip_bytes": 84979951,
+  "sheets": [
+   {
+    "name": "Klamath Falls SEC",
+    "wens": [
+     -126.1751,
+     -116.624354,
+     44.610291,
+     39.776159
+    ],
+    "tif_bytes": 86591091,
+    "tif_zipped": 84974186
+   }
+  ]
+ },
+ "Kodiak": {
+  "kind": "sectional",
+  "zip_bytes": 52632751,
+  "sheets": [
+   {
+    "name": "Kodiak SEC",
+    "wens": [
+     -163.382182,
+     -150.696079,
+     60.282687,
+     55.468363
+    ],
+    "tif_bytes": 54330883,
+    "tif_zipped": 52627026
+   }
+  ]
+ },
+ "Lake_Huron": {
+  "kind": "sectional",
+  "zip_bytes": 56504858,
+  "sheets": [
+   {
+    "name": "Lake Huron SEC",
+    "wens": [
+     -86.509283,
+     -76.327638,
+     48.302467,
+     43.506395
+    ],
+    "tif_bytes": 58093012,
+    "tif_zipped": 56499122
+   }
+  ]
+ },
+ "Las_Vegas": {
+  "kind": "sectional",
+  "zip_bytes": 83188064,
+  "sheets": [
+   {
+    "name": "Las Vegas SEC",
+    "wens": [
+     -119.544011,
+     -110.699656,
+     40.120715,
+     35.340496
+    ],
+    "tif_bytes": 84427493,
+    "tif_zipped": 83182327
+   }
+  ]
+ },
+ "Los_Angeles": {
+  "kind": "sectional",
+  "zip_bytes": 73706915,
+  "sheets": [
+   {
+    "name": "Los Angeles SEC",
+    "wens": [
+     -122.395266,
+     -114.508713,
+     36.672355,
+     31.896578
+    ],
+    "tif_bytes": 75282427,
+    "tif_zipped": 73701159
+   }
+  ]
+ },
+ "McGrath": {
+  "kind": "sectional",
+  "zip_bytes": 61828282,
+  "sheets": [
+   {
+    "name": "McGrath SEC",
+    "wens": [
+     -164.222972,
+     -149.892642,
+     64.267625,
+     59.441529
+    ],
+    "tif_bytes": 63409067,
+    "tif_zipped": 61822554
+   }
+  ]
+ },
+ "Memphis": {
+  "kind": "sectional",
+  "zip_bytes": 68985668,
+  "sheets": [
+   {
+    "name": "Memphis SEC",
+    "wens": [
+     -96.215818,
+     -87.779105,
+     36.29345,
+     31.493441
+    ],
+    "tif_bytes": 70202706,
+    "tif_zipped": 68979942
+   }
+  ]
+ },
+ "Miami": {
+  "kind": "sectional",
+  "zip_bytes": 38228307,
+  "sheets": [
+   {
+    "name": "Miami SEC",
+    "wens": [
+     -83.777984,
+     -76.332757,
+     28.549194,
+     23.791146
+    ],
+    "tif_bytes": 39866476,
+    "tif_zipped": 38222595
+   }
+  ]
+ },
+ "Montreal": {
+  "kind": "sectional",
+  "zip_bytes": 67588815,
+  "sheets": [
+   {
+    "name": "Montreal SEC",
+    "wens": [
+     -78.503078,
+     -68.311892,
+     48.312844,
+     43.496616
+    ],
+    "tif_bytes": 68964530,
+    "tif_zipped": 67583085
+   }
+  ]
+ },
+ "New_Orleans": {
+  "kind": "sectional",
+  "zip_bytes": 48790906,
+  "sheets": [
+   {
+    "name": "New Orleans SEC",
+    "wens": [
+     -91.89171,
+     -84.439973,
+     32.268193,
+     27.502047
+    ],
+    "tif_bytes": 50281671,
+    "tif_zipped": 48785157
+   }
+  ]
+ },
+ "New_York": {
+  "kind": "sectional",
+  "zip_bytes": 85310759,
+  "sheets": [
+   {
+    "name": "New York SEC",
+    "wens": [
+     -78.136657,
+     -68.65028,
+     44.294169,
+     39.468085
+    ],
+    "tif_bytes": 86781299,
+    "tif_zipped": 85305016
+   }
+  ]
+ },
+ "Nome": {
+  "kind": "sectional",
+  "zip_bytes": 65019602,
+  "sheets": [
+   {
+    "name": "Nome SEC",
+    "wens": [
+     -173.605245,
+     -156.63825,
+     68.308674,
+     63.460365
+    ],
+    "tif_bytes": 66430524,
+    "tif_zipped": 65013887
+   }
+  ]
+ },
+ "Omaha": {
+  "kind": "sectional",
+  "zip_bytes": 71929699,
+  "sheets": [
+   {
+    "name": "Omaha SEC",
+    "wens": [
+     -102.178807,
+     -92.621233,
+     44.615794,
+     39.796648
+    ],
+    "tif_bytes": 73321218,
+    "tif_zipped": 71923988
+   }
+  ]
+ },
+ "Phoenix": {
+  "kind": "sectional",
+  "zip_bytes": 100481623,
+  "sheets": [
+   {
+    "name": "Phoenix SEC",
+    "wens": [
+     -117.136845,
+     -108.724615,
+     35.999407,
+     31.222484
+    ],
+    "tif_bytes": 101514809,
+    "tif_zipped": 100475891
+   }
+  ]
+ },
+ "Point_Barrow": {
+  "kind": "sectional",
+  "zip_bytes": 53944985,
+  "sheets": [
+   {
+    "name": "Point Barrow SEC",
+    "wens": [
+     -159.615402,
+     -139.126237,
+     72.342792,
+     67.424918
+    ],
+    "tif_bytes": 55186868,
+    "tif_zipped": 53939223
+   }
+  ]
+ },
+ "Salt_Lake_City": {
+  "kind": "sectional",
+  "zip_bytes": 90453868,
+  "sheets": [
+   {
+    "name": "Salt Lake City SEC",
+    "wens": [
+     -118.161743,
+     -108.618465,
+     44.60478,
+     39.785062
+    ],
+    "tif_bytes": 91585428,
+    "tif_zipped": 90448102
+   }
+  ]
+ },
+ "San_Antonio": {
+  "kind": "sectional",
+  "zip_bytes": 62211185,
+  "sheets": [
+   {
+    "name": "San Antonio SEC",
+    "wens": [
+     -103.902842,
+     -96.344085,
+     32.27485,
+     27.551215
+    ],
+    "tif_bytes": 63867547,
+    "tif_zipped": 62205437
+   }
+  ]
+ },
+ "San_Francisco": {
+  "kind": "sectional",
+  "zip_bytes": 77839813,
+  "sheets": [
+   {
+    "name": "San Francisco SEC",
+    "wens": [
+     -125.946499,
+     -117.633281,
+     40.63946,
+     35.857057
+    ],
+    "tif_bytes": 79736973,
+    "tif_zipped": 77834037
+   }
+  ]
+ },
+ "Seattle": {
+  "kind": "sectional",
+  "zip_bytes": 90299585,
+  "sheets": [
+   {
+    "name": "Seattle SEC",
+    "wens": [
+     -126.58025,
+     -116.266511,
+     49.094451,
+     44.284403
+    ],
+    "tif_bytes": 92223077,
+    "tif_zipped": 90293862
+   }
+  ]
+ },
+ "Seward": {
+  "kind": "sectional",
+  "zip_bytes": 41857138,
+  "sheets": [
+   {
+    "name": "Seward SEC",
+    "wens": [
+     -154.168384,
+     -139.949448,
+     61.598111,
+     59.032679
+    ],
+    "tif_bytes": 42685665,
+    "tif_zipped": 41851408
+   }
+  ]
+ },
+ "St_Louis": {
+  "kind": "sectional",
+  "zip_bytes": 70771199,
+  "sheets": [
+   {
+    "name": "St Louis SEC",
+    "wens": [
+     -92.64886898952442,
+     -83.7406162364102,
+     40.299822999633534,
+     35.49890069656869
+    ]
+   }
+  ]
+ },
+ "Twin_Cities": {
+  "kind": "sectional",
+  "zip_bytes": 62383818,
+  "sheets": [
+   {
+    "name": "Twin Cities SEC",
+    "wens": [
+     -102.608025,
+     -92.263615,
+     49.10525,
+     44.285144
+    ],
+    "tif_bytes": 63765569,
+    "tif_zipped": 62378067
+   }
+  ]
+ },
+ "Washington": {
+  "kind": "sectional",
+  "zip_bytes": 58204602,
+  "sheets": [
+   {
+    "name": "Washington SEC",
+    "wens": [
+     -79.948223,
+     -71.651166,
+     40.279218,
+     35.498088
+    ],
+    "tif_bytes": 59976377,
+    "tif_zipped": 58198867
+   }
+  ]
+ },
+ "Western_Aleutian_Islands": {
+  "kind": "sectional",
+  "zip_bytes": 14748699,
+  "sheets": [
+   {
+    "name": "Western Aleutian Islands East SEC",
+    "wens": [
+     177.159202,
+     -172.350442,
+     53.28732,
+     50.754556
+    ],
+    "tif_bytes": 8108663,
+    "tif_zipped": 7126908
+   },
+   {
+    "name": "Western Aleutian Islands West SEC",
+    "wens": [
+     168.167793,
+     178.653059,
+     53.259005,
+     50.776799
+    ],
+    "tif_bytes": 8499144,
+    "tif_zipped": 7610088
+   }
+  ]
+ },
+ "Wichita": {
+  "kind": "sectional",
+  "zip_bytes": 55573851,
+  "sheets": [
+   {
+    "name": "Wichita SEC",
+    "wens": [
+     -104.91139,
+     -96.62557,
+     40.300664,
+     35.507601
+    ],
+    "tif_bytes": 57243356,
+    "tif_zipped": 55568126
+   }
+  ]
+ },
+ "Anchorage-Fairbanks_TAC": {
+  "kind": "tac",
+  "zip_bytes": 50411226,
+  "sheets": [
+   {
+    "name": "Anchorage TAC",
+    "wens": [
+     -153.114912,
+     -147.696309,
+     61.691587,
+     60.51076
+    ],
+    "tif_bytes": 29042778,
+    "tif_zipped": 28123802
+   },
+   {
+    "name": "Fairbanks TAC",
+    "wens": [
+     -150.772915,
+     -145.67186,
+     65.271311,
+     64.08261
+    ],
+    "tif_bytes": 20750865,
+    "tif_zipped": 20156583
+   }
+  ]
+ },
+ "Atlanta_TAC": {
+  "kind": "tac",
+  "zip_bytes": 34263599,
+  "sheets": [
+   {
+    "name": "Atlanta FLY",
+    "wens": [
+     -85.681439,
+     -83.532846,
+     34.347625,
+     32.862857
+    ],
+    "tif_bytes": 8107401,
+    "tif_zipped": 7347697
+   },
+   {
+    "name": "Atlanta TAC",
+    "wens": [
+     -85.663237,
+     -83.578474,
+     34.41805,
+     32.950373
+    ],
+    "tif_bytes": 27465553,
+    "tif_zipped": 26904460
+   }
+  ]
+ },
+ "Baltimore-Washington_TAC": {
+  "kind": "tac",
+  "zip_bytes": 47814887,
+  "sheets": [
+   {
+    "name": "Baltimore-Washington FLY",
+    "wens": [
+     -78.744246,
+     -75.698645,
+     39.838952,
+     38.14461
+    ],
+    "tif_bytes": 16085072,
+    "tif_zipped": 15263180
+   },
+   {
+    "name": "Baltimore-Washington TAC",
+    "wens": [
+     -78.743661,
+     -75.741074,
+     39.83834,
+     38.133825
+    ],
+    "tif_bytes": 33445102,
+    "tif_zipped": 32540087
+   }
+  ]
+ },
+ "Boston_TAC": {
+  "kind": "tac",
+  "zip_bytes": 23955911,
+  "sheets": [
+   {
+    "name": "Boston TAC",
+    "wens": [
+     -72.295482,
+     -69.049712,
+     42.935238,
+     41.20236
+    ],
+    "tif_bytes": 25200214,
+    "tif_zipped": 23950151
+   }
+  ]
+ },
+ "Charlotte_TAC": {
+  "kind": "tac",
+  "zip_bytes": 26536869,
+  "sheets": [
+   {
+    "name": "Charlotte FLY",
+    "wens": [
+     -82.214907,
+     -80.018047,
+     35.947124,
+     34.492641
+    ],
+    "tif_bytes": 7865029,
+    "tif_zipped": 7129118
+   },
+   {
+    "name": "Charlotte TAC",
+    "wens": [
+     -82.197018,
+     -80.071237,
+     36.000441,
+     34.550685
+    ],
+    "tif_bytes": 19978977,
+    "tif_zipped": 19396272
+   }
+  ]
+ },
+ "Chicago_TAC": {
+  "kind": "tac",
+  "zip_bytes": 17749484,
+  "sheets": [
+   {
+    "name": "Chicago FLY",
+    "wens": [
+     -89.173433,
+     -87.126271,
+     42.517982,
+     41.408794
+    ],
+    "tif_bytes": 6976626,
+    "tif_zipped": 6228745
+   },
+   {
+    "name": "Chicago TAC",
+    "wens": [
+     -89.177397,
+     -86.844048,
+     42.5927,
+     41.425894
+    ],
+    "tif_bytes": 12190985,
+    "tif_zipped": 11509300
+   }
+  ]
+ },
+ "Cincinnati_TAC": {
+  "kind": "tac",
+  "zip_bytes": 28506157,
+  "sheets": [
+   {
+    "name": "Cincinnati FLY",
+    "wens": [
+     -85.928974,
+     -83.6504,
+     40.101237,
+     38.432294
+    ],
+    "tif_bytes": 7635559,
+    "tif_zipped": 6721730
+   },
+   {
+    "name": "Cincinnati TAC",
+    "wens": [
+     -85.928819,
+     -83.677081,
+     40.133726,
+     38.442699
+    ],
+    "tif_bytes": 22475302,
+    "tif_zipped": 21772951
+   }
+  ]
+ },
+ "Cleveland_TAC": {
+  "kind": "tac",
+  "zip_bytes": 12312178,
+  "sheets": [
+   {
+    "name": "Cleveland TAC",
+    "wens": [
+     -83.031359,
+     -80.566743,
+     42.011892,
+     40.809953
+    ],
+    "tif_bytes": 13039676,
+    "tif_zipped": 12306396
+   }
+  ]
+ },
+ "Dallas-Ft_Worth_TAC": {
+  "kind": "tac",
+  "zip_bytes": 33372332,
+  "sheets": [
+   {
+    "name": "Dallas-Ft Worth FLY",
+    "wens": [
+     -98.591959,
+     -95.846752,
+     33.696855,
+     32.01893
+    ],
+    "tif_bytes": 10095648,
+    "tif_zipped": 8934461
+   },
+   {
+    "name": "Dallas-Ft Worth TAC",
+    "wens": [
+     -98.591959,
+     -95.846752,
+     33.696855,
+     32.01893
+    ],
+    "tif_bytes": 25236139,
+    "tif_zipped": 24426301
+   }
+  ]
+ },
+ "Denver_TAC": {
+  "kind": "tac",
+  "zip_bytes": 51816614,
+  "sheets": [
+   {
+    "name": "Denver FLY",
+    "wens": [
+     -105.988139,
+     -103.674114,
+     40.632712,
+     39.133141
+    ],
+    "tif_bytes": 7054008,
+    "tif_zipped": 6217179
+   },
+   {
+    "name": "Denver TAC",
+    "wens": [
+     -105.974544,
+     -103.704563,
+     40.631878,
+     38.958162
+    ],
+    "tif_bytes": 22026218,
+    "tif_zipped": 21250412
+   },
+   {
+    "name": "Colorado Springs TAC",
+    "wens": [
+     -106.303038,
+     -103.414611,
+     39.281794,
+     37.618788
+    ],
+    "tif_bytes": 25286525,
+    "tif_zipped": 24331770
+   }
+  ]
+ },
+ "Detroit_TAC": {
+  "kind": "tac",
+  "zip_bytes": 23579942,
+  "sheets": [
+   {
+    "name": "Detroit FLY",
+    "wens": [
+     -85.084813,
+     -82.317317,
+     42.903003,
+     41.586469
+    ],
+    "tif_bytes": 7830812,
+    "tif_zipped": 6821962
+   },
+   {
+    "name": "Detroit TAC",
+    "wens": [
+     -85.087206,
+     -82.357762,
+     42.875471,
+     41.42919
+    ],
+    "tif_bytes": 17595269,
+    "tif_zipped": 16746527
+   }
+  ]
+ },
+ "Houston_TAC": {
+  "kind": "tac",
+  "zip_bytes": 25768456,
+  "sheets": [
+   {
+    "name": "Houston FLY",
+    "wens": [
+     -96.483712,
+     -94.492424,
+     30.603837,
+     29.055074
+    ],
+    "tif_bytes": 9293572,
+    "tif_zipped": 8409703
+   },
+   {
+    "name": "Houston TAC",
+    "wens": [
+     -96.483712,
+     -94.492424,
+     30.603837,
+     29.055074
+    ],
+    "tif_bytes": 18075523,
+    "tif_zipped": 17347296
+   }
+  ]
+ },
+ "Kansas_City_TAC": {
+  "kind": "tac",
+  "zip_bytes": 17313467,
+  "sheets": [
+   {
+    "name": "Kansas City TAC",
+    "wens": [
+     -96.301471,
+     -93.541423,
+     40.137699,
+     38.660043
+    ],
+    "tif_bytes": 18211144,
+    "tif_zipped": 17307674
+   }
+  ]
+ },
+ "Las_Vegas_TAC": {
+  "kind": "tac",
+  "zip_bytes": 29226660,
+  "sheets": [
+   {
+    "name": "Las Vegas FLY",
+    "wens": [
+     -116.36235,
+     -113.793598,
+     36.777782,
+     35.564116
+    ],
+    "tif_bytes": 7479150,
+    "tif_zipped": 6778927
+   },
+   {
+    "name": "Las Vegas TAC",
+    "wens": [
+     -116.360618,
+     -113.841462,
+     36.84906,
+     35.64447
+    ],
+    "tif_bytes": 23023911,
+    "tif_zipped": 22436252
+   }
+  ]
+ },
+ "Los_Angeles_TAC": {
+  "kind": "tac",
+  "zip_bytes": 37563744,
+  "sheets": [
+   {
+    "name": "Los Angeles FLY",
+    "wens": [
+     -119.522632,
+     -115.708721,
+     34.545886,
+     33.367924
+    ],
+    "tif_bytes": 11061938,
+    "tif_zipped": 9881623
+   },
+   {
+    "name": "Los Angeles TAC",
+    "wens": [
+     -120.230452,
+     -116.416682,
+     34.542736,
+     33.366009
+    ],
+    "tif_bytes": 28462708,
+    "tif_zipped": 27670604
+   }
+  ]
+ },
+ "Memphis_TAC": {
+  "kind": "tac",
+  "zip_bytes": 14700318,
+  "sheets": [
+   {
+    "name": "Memphis TAC",
+    "wens": [
+     -91.259206,
+     -88.641977,
+     35.816971,
+     34.354475
+    ],
+    "tif_bytes": 15484906,
+    "tif_zipped": 14694542
+   }
+  ]
+ },
+ "Miami_TAC": {
+  "kind": "tac",
+  "zip_bytes": 29370812,
+  "sheets": [
+   {
+    "name": "Miami FLY",
+    "wens": [
+     -81.511743,
+     -79.302327,
+     26.780145,
+     25.087197
+    ],
+    "tif_bytes": 10738126,
+    "tif_zipped": 9277167
+   },
+   {
+    "name": "Miami TAC",
+    "wens": [
+     -81.511743,
+     -79.302327,
+     26.780145,
+     25.087197
+    ],
+    "tif_bytes": 21076781,
+    "tif_zipped": 20082220
+   }
+  ]
+ },
+ "Minneapolis-St_Paul_TAC": {
+  "kind": "tac",
+  "zip_bytes": 13825340,
+  "sheets": [
+   {
+    "name": "Minneapolis-St Paul TAC",
+    "wens": [
+     -94.470467,
+     -91.577248,
+     45.490072,
+     44.305341
+    ],
+    "tif_bytes": 14499719,
+    "tif_zipped": 13819473
+   }
+  ]
+ },
+ "New_Orleans_TAC": {
+  "kind": "tac",
+  "zip_bytes": 21666077,
+  "sheets": [
+   {
+    "name": "New Orleans FLY",
+    "wens": [
+     -91.626781,
+     -89.612258,
+     30.693662,
+     29.518299
+    ],
+    "tif_bytes": 7445930,
+    "tif_zipped": 6761417
+   },
+   {
+    "name": "New Orleans TAC",
+    "wens": [
+     -91.627463,
+     -89.316586,
+     30.682886,
+     29.517762
+    ],
+    "tif_bytes": 15538292,
+    "tif_zipped": 14893157
+   }
+  ]
+ },
+ "New_York_TAC": {
+  "kind": "tac",
+  "zip_bytes": 24446572,
+  "sheets": [
+   {
+    "name": "New York TAC",
+    "wens": [
+     -75.681903,
+     -72.624791,
+     41.375253,
+     40.171829
+    ],
+    "tif_bytes": 21411872,
+    "tif_zipped": 20686955
+   }
+  ]
+ },
+ "Philadelphia_TAC": {
+  "kind": "tac",
+  "zip_bytes": 18735494,
+  "sheets": [
+   {
+    "name": "Philadelphia TAC",
+    "wens": [
+     -76.424523,
+     -73.858851,
+     40.625053,
+     38.982336
+    ],
+    "tif_bytes": 19726720,
+    "tif_zipped": 18729696
+   }
+  ]
+ },
+ "Phoenix_TAC": {
+  "kind": "tac",
+  "zip_bytes": 29150782,
+  "sheets": [
+   {
+    "name": "Phoenix FLY",
+    "wens": [
+     -113.574441,
+     -111.150187,
+     34.109884,
+     32.637524
+    ],
+    "tif_bytes": 8479383,
+    "tif_zipped": 7545053
+   },
+   {
+    "name": "Phoenix TAC",
+    "wens": [
+     -113.574178,
+     -111.154002,
+     34.198935,
+     32.746107
+    ],
+    "tif_bytes": 22319696,
+    "tif_zipped": 21594278
+   }
+  ]
+ },
+ "Pittsburgh_TAC": {
+  "kind": "tac",
+  "zip_bytes": 18191349,
+  "sheets": [
+   {
+    "name": "Pittsburgh TAC",
+    "wens": [
+     -81.37743,
+     -78.958344,
+     41.107622,
+     39.924687
+    ],
+    "tif_bytes": 18800151,
+    "tif_zipped": 18185552
+   }
+  ]
+ },
+ "Puerto_Rico-VI_TAC": {
+  "kind": "tac",
+  "zip_bytes": 21957810,
+  "sheets": [
+   {
+    "name": "Puerto Rico-VI TAC",
+    "wens": [
+     -67.814673,
+     -64.218282,
+     18.803289,
+     17.60842
+    ],
+    "tif_bytes": 22876214,
+    "tif_zipped": 21951995
+   }
+  ]
+ },
+ "Salt_Lake_City_TAC": {
+  "kind": "tac",
+  "zip_bytes": 31180853,
+  "sheets": [
+   {
+    "name": "Salt Lake City FLY",
+    "wens": [
+     -113.314534,
+     -110.987646,
+     41.450337,
+     40.010866
+    ],
+    "tif_bytes": 7436848,
+    "tif_zipped": 6451209
+   },
+   {
+    "name": "Salt Lake City TAC",
+    "wens": [
+     -113.315958,
+     -110.642463,
+     41.55391,
+     40.085356
+    ],
+    "tif_bytes": 25639917,
+    "tif_zipped": 24718090
+   }
+  ]
+ },
+ "San_Diego_TAC": {
+  "kind": "tac",
+  "zip_bytes": 27818372,
+  "sheets": [
+   {
+    "name": "San Diego FLY",
+    "wens": [
+     -118.05095,
+     -115.202692,
+     33.655393,
+     32.446205
+    ],
+    "tif_bytes": 7342393,
+    "tif_zipped": 6126253
+   },
+   {
+    "name": "San Diego TAC",
+    "wens": [
+     -119.037183,
+     -116.272646,
+     33.647837,
+     32.453357
+    ],
+    "tif_bytes": 22622061,
+    "tif_zipped": 21680656
+   }
+  ]
+ },
+ "San_Francisco_TAC": {
+  "kind": "tac",
+  "zip_bytes": 31763656,
+  "sheets": [
+   {
+    "name": "San Francisco FLY",
+    "wens": [
+     -123.947645,
+     -121.314158,
+     38.3246,
+     36.951833
+    ],
+    "tif_bytes": 10119975,
+    "tif_zipped": 9024429
+   },
+   {
+    "name": "San Francisco TAC",
+    "wens": [
+     -123.910232,
+     -121.358771,
+     38.261079,
+     36.85656
+    ],
+    "tif_bytes": 23677165,
+    "tif_zipped": 22727703
+   }
+  ]
+ },
+ "Seattle_TAC": {
+  "kind": "tac",
+  "zip_bytes": 38089986,
+  "sheets": [
+   {
+    "name": "Seattle FLY",
+    "wens": [
+     -123.656134,
+     -121.069025,
+     48.115118,
+     46.727588
+    ],
+    "tif_bytes": 7712842,
+    "tif_zipped": 6837840
+   },
+   {
+    "name": "Seattle TAC",
+    "wens": [
+     -123.671003,
+     -121.04343,
+     48.166911,
+     46.700352
+    ],
+    "tif_bytes": 23139892,
+    "tif_zipped": 22236850
+   },
+   {
+    "name": "Portland TAC",
+    "wens": [
+     -123.704511,
+     -122.037195,
+     46.604765,
+     45.150354
+    ],
+    "tif_bytes": 9715631,
+    "tif_zipped": 8998085
+   }
+  ]
+ },
+ "St_Louis_TAC": {
+  "kind": "tac",
+  "zip_bytes": 19886721,
+  "sheets": [
+   {
+    "name": "St Louis FLY",
+    "wens": [
+     -91.476306,
+     -89.518828,
+     39.327324,
+     38.109733
+    ],
+    "tif_bytes": 5891747,
+    "tif_zipped": 5297727
+   },
+   {
+    "name": "St Louis TAC",
+    "wens": [
+     -91.463309,
+     -89.207034,
+     39.328052,
+     38.109271
+    ],
+    "tif_bytes": 15148161,
+    "tif_zipped": 14577517
+   }
+  ]
+ },
+ "Tampa-Orlando_TAC": {
+  "kind": "tac",
+  "zip_bytes": 50671473,
+  "sheets": [
+   {
+    "name": "Tampa FLY",
+    "wens": [
+     -83.118016,
+     -81.496812,
+     28.688397,
+     27.267429
+    ],
+    "tif_bytes": 6916891,
+    "tif_zipped": 5791215
+   },
+   {
+    "name": "Tampa TAC",
+    "wens": [
+     -83.425148,
+     -81.496812,
+     28.688397,
+     27.220925
+    ],
+    "tif_bytes": 14567459,
+    "tif_zipped": 13589128
+   },
+   {
+    "name": "Orlando FLY",
+    "wens": [
+     -82.059743,
+     -79.807191,
+     29.259608,
+     27.794663
+    ],
+    "tif_bytes": 10164920,
+    "tif_zipped": 9028901
+   },
+   {
+    "name": "Orlando TAC",
+    "wens": [
+     -82.679853,
+     -80.123423,
+     29.273501,
+     27.784661
+    ],
+    "tif_bytes": 23313151,
+    "tif_zipped": 22239398
+   }
+  ]
+ }
+}

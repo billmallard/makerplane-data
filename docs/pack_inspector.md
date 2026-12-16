@@ -2,18 +2,23 @@
 
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
-**Status:** 2026-11-01 (AER-4570, testing-visibility item TV6).
+**Status:** 2026-11-01 (AER-4570, testing-visibility item TV6). Range mode
+for water and highways: 2026-12-11 (AER-7873, BRF75).
 
 `https://navdata.aerocommons.org/inspect.html` is a read-only SQL page over the
-published pack bytes. Anyone can open an airports, navaids, obstacles or
-procedures pack in a browser and query it, with nothing to install. It is the
+published pack bytes. Anyone can open an airports, navaids, obstacles,
+procedures, water or highways pack in a browser and query it, with nothing
+to install. It is the
 in-browser half of "check it yourself"; `packtool report --check` is the other.
 
 | File | What |
 |---|---|
 | `site/inspect.html` | The page. Deployed by `site.yml` with the rest of `site/`. |
-| `site/assets/inspect-core.js` | Signature check, sha256 gate, locator parsing, canned queries. No DOM, so it is tested in node. |
-| `tests/inspector/inspect_core.test.mjs` | Node tests of that module. |
+| `site/assets/inspect-core.js` | Signature check, sha256 gate, the range path's checks, locator parsing, canned queries. No DOM, so it is tested in node. |
+| `site/assets/inspect-range.js` | The range path: a read-only SQLite VFS whose reads are checked HTTP Range pieces. No DOM, no network. |
+| `site/assets/inspect-range-worker.js` | The worker that runs it: loads the engine by hash, makes the synchronous Range requests. |
+| `tests/inspector/inspect_core.test.mjs` | Node tests of the core module. |
+| `tests/inspector/inspect_range.test.mjs` | Node tests of the range path, on the engine the page pins (`npm ci --prefix tests/inspector`). |
 | `tests/test_inspector.py` | Python signer -> JS verifier round trip, the kind list, the report-page links. |
 
 ## What it trusts, in order
@@ -50,14 +55,58 @@ step 1 and opens nothing.
 
 ## Kinds
 
-The page opens `navdata`, `airports`, `navaids`, `obstacles` and
-`procedures`: one SQLite file each, at most about 80 MB today, read whole.
+The page reads `navdata`, `airports`, `navaids`, `obstacles` and
+`procedures` whole: one SQLite file each, at most about 80 MB today.
 `water` and `highways` are SQLite too, but range from hundreds of MB to
-several GB. They need a range-read mode that fetches pages over HTTP `Range`,
-which is a follow-on. `terrain` is a zip of tiles, not SQLite.
+several GB, so the page reads them in pieces (range mode, below).
+`terrain` is a zip of tiles, not SQLite.
 
 `packtools.reportsite.INSPECTOR_KINDS` and `SQLITE_KINDS` in
-`inspect-core.js` name the same list; a test fails if they drift.
+`inspect-core.js` name the same list; a test fails if they drift. Report
+pages link findings only into the whole-file kinds; `RANGE_KINDS` are not
+in that list yet.
+
+## Range mode: water and highways
+
+A range-mode pack is never downloaded whole, so step 4 above cannot run:
+**its SHA-256 is not computed**. Steps 1 to 3 are the same. In place of
+step 4 and 5 the page runs these, and shows each as it passes:
+
+1. **The engine.** SQLite's own WebAssembly build
+   (`@sqlite.org/sqlite-wasm` 3.55.0-build1), in a worker. Its module and
+   wasm are fetched from jsDelivr with SRI hashes, and the module is
+   imported from the checked bytes. sql.js cannot do this mode: it opens
+   only bytes it already holds.
+2. **Range reads of the signed size, pinned to one copy.** Every read is an
+   HTTP `Range` request to the entry's `url` for one 64 KB piece. Each
+   answer must be `206` for exactly the bytes asked, from a file whose
+   total size (`Content-Range`) is the entry's `bytes`. The first answer's
+   `ETag` pins the session: every later request carries `If-Match`, and an
+   answer from another copy (a `412`, or a different `ETag`) stops the page.
+3. **The SQLite header.** The first 100 bytes must be a SQLite header whose
+   page size times page count is exactly the entry's `bytes`, and whose page
+   count is current (version-valid-for equals the change counter).
+4. **pack_meta.** The pack's own `pack_meta` must name the signed entry:
+   `id`, `kind` and `cycle` must be present and equal; `effective`,
+   `expires`, `attribution`, `license`, `license_url` and `pyefis_commit`
+   are compared when both sides have a value.
+5. **Read-only.** SQLite opens the file `immutable`, through a VFS with no
+   write path, and runs `PRAGMA query_only = 1`.
+
+What these do not prove, and the page says so under the checks: that the
+bytes are the signed ones. A copy of the same size, with the same header and
+pack_meta but different rows, would pass all five. Only the pieces a query
+reads are fetched; the rest of the file is never seen. To check a whole
+range-mode pack, download it and compare its SHA-256 with the catalog's;
+`pyefis-data update` does exactly that before it installs one.
+
+Each query may fetch at most 64 MB. A query that would scan a multi-GB pack
+stops there with a message to filter through the R-tree; the canned queries
+all do. The status line after each query says how much was fetched, in how
+many requests (0 when every piece was already cached).
+
+The water pack's `waterway_lines` table is empty by design
+(`packtools/report.py`, `_DECLARED_EMPTY`), so no canned query uses it.
 
 ## Links: the locator format
 
@@ -104,7 +153,8 @@ applies here.
 
 Each kind has a few starting queries, plus two for every pack: the
 `pack_meta` header and the `sqlite_master` listing. Each was run against the
-live pack of its kind on 2026-11-01, and each returned rows. Clicking one
+live pack of its kind on 2026-11-01 (water and highways: 2026-12-11, in
+headless Chromium over Range), and each returned rows. Clicking one
 puts it in the editor and runs it. Edit the identifier in the query to look
 at a different airport, fix or airway. The FAA airport pack keys airports by
 FAA location id (`OSH`), while the procedures and OurAirports packs use ICAO

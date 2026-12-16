@@ -198,6 +198,10 @@ def test_update_refreshes_status_doc(tmp_path):
     cli._write_status_json(doc, out)
     import json
     assert json.loads(out.read_text())["packs"][0]["severity"] in ("none", "white", "amber")
+    # BRF15: the updater names its own build for pyEfis's About screen.
+    from pyefis_data import __version__
+    assert json.loads(out.read_text())["updater"]["version"] == __version__
+    assert "build" in doc["updater"]
 
 
 def test_status_missing_then_current(tmp_path):
@@ -265,6 +269,120 @@ def test_bad_sha_leaves_current_untouched(tmp_path):
     assert up.inventory.get("airports-conus") is None
     # obstacles still installed fine (independent)
     assert (tmp_path / "pi" / "obstacles" / "260611" / "obstacles.sqlite").exists()
+
+
+def test_bad_sha_is_reported_as_pack_unverified_not_expired(tmp_path):
+    """A pack that fails its sha256 gets its own status word (BRF61). Before,
+    it was reported EXPIRED, so the pilot read a currency fault for what was a
+    verification fault."""
+    root, pub = build_store(tmp_path)
+    pack = root / "packs" / "airports-conus-2606.pack"
+    pack.write_bytes(pack.read_bytes() + b"tamper")
+    up = make_updater(tmp_path, pub, remote_root=root)
+    rows = {r.pack_id: r for r in up.update()}
+    assert rows["airports-conus"].status == core.PACK_UNVERIFIED
+    assert rows["airports-conus"].status != core.EXPIRED
+    assert "sha256 mismatch" in rows["airports-conus"].detail
+    assert rows["obstacles-conus"].status == CURRENT
+    assert core.PACK_UNVERIFIED in cli._ATTENTION
+    assert core.SEVERITY[core.PACK_UNVERIFIED] == "amber"
+
+
+class FailingRemote:
+    """Delegates to ``inner`` but raises ``exc`` on download number ``fail_on``
+    (1-based). Records every URL it was asked for."""
+
+    def __init__(self, inner, fail_on, exc):
+        self.inner, self.fail_on, self.exc = inner, fail_on, exc
+        self.urls = []
+
+    def get_bytes(self, url, timeout=30):
+        return self.inner.get_bytes(url)
+
+    def download(self, url, dest, progress=None):
+        self.urls.append(url)
+        if len(self.urls) == self.fail_on:
+            raise self.exc
+        return self.inner.download(url, dest, progress=progress)
+
+
+def test_stage_next_connection_error_does_not_abort_update(tmp_path):
+    """BRF61: a ConnectionError while pre-staging the next cycle (here the
+    second download: airports-conus 2607) used to escape update(), so
+    installed.json was never written -- the airports pack that had just been
+    flipped current went unrecorded -- and obstacles was never tried."""
+    root, pub = build_store(tmp_path)
+    up = make_updater(tmp_path, pub, remote_root=root)
+    remote = FailingRemote(LocalDirRemote(root), 2, ConnectionError("link dropped"))
+    up.remote = remote
+    rows = {r.pack_id: r for r in up.update()}
+
+    assert remote.urls[1].endswith("airports-conus-2607.pack")
+    # current packs recorded on disk
+    inv = json.loads((tmp_path / "pi" / "installed.json").read_text())
+    assert inv["packs"]["airports-conus"]["current"] == "2606"
+    assert "staged" not in inv["packs"]["airports-conus"]
+    assert inv["packs"]["obstacles-conus"]["current"] == "260611"
+    # the next pack was still tried, and installed
+    assert any(u.endswith("obstacles-conus-260611.pack") for u in remote.urls[2:])
+    assert rows["airports-conus"].status == CURRENT
+    assert rows["obstacles-conus"].status == CURRENT
+    # a failed pre-stage leaves the live data good: not an update error
+    assert up.errors == []
+
+
+def test_current_download_connection_error_does_not_abort_update(tmp_path):
+    """The same transport fault on a current-cycle download is recorded
+    against that pack (still UPDATE AVAILABLE, live data untouched) and the
+    remaining packs are still tried and recorded."""
+    root, pub = build_store(tmp_path)
+    up = make_updater(tmp_path, pub, remote_root=root)
+    remote = FailingRemote(LocalDirRemote(root), 1, ConnectionError("link dropped"))
+    up.remote = remote
+    rows = {r.pack_id: r for r in up.update()}
+
+    assert rows["airports-conus"].status == UPDATE
+    assert "download failed" in rows["airports-conus"].detail
+    assert not (tmp_path / "pi" / "navdata" / "current").exists()
+    assert up.errors and up.errors[0].startswith("airports-conus:")
+    inv = json.loads((tmp_path / "pi" / "installed.json").read_text())
+    assert "airports-conus" not in inv["packs"]
+    assert inv["packs"]["obstacles-conus"]["current"] == "260611"
+
+
+def test_cli_update_exits_2_on_a_download_failure(tmp_path, monkeypatch, capsys):
+    root, pub = build_store(tmp_path)
+    monkeypatch.setattr(cli, "PUBLIC_KEYS", (pub,))
+    monkeypatch.setattr(cli, "Updater", partial(Updater, today=TODAY))
+    monkeypatch.setattr("pyefis_data.config.default_status_path",
+                        lambda: tmp_path / "status.json")
+    real_download = LocalDirRemote.download
+    calls = []
+
+    def flaky(self, url, dest, progress=None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise ConnectionError("link dropped")
+        return real_download(self, url, dest, progress=progress)
+
+    monkeypatch.setattr(LocalDirRemote, "download", flaky)
+    rc = cli.main(["--base-url", ORIGIN, "--root", str(tmp_path / "pi"),
+                   "update", "--source", str(root)])
+    assert rc == 2
+    assert "1 pack error(s)" in capsys.readouterr().err
+
+
+def test_cancel_mid_update_still_records_flipped_pack(tmp_path):
+    """A user Cancel raised during the second download unwinds update(), but
+    the airports pack already flipped current is written to installed.json."""
+    root, pub = build_store(tmp_path)
+    up = make_updater(tmp_path, pub, remote_root=root)
+    up.remote = FailingRemote(LocalDirRemote(root), 2, cli.UpdateCancelled())
+    with pytest.raises(cli.UpdateCancelled):
+        up.update()
+    inv = json.loads((tmp_path / "pi" / "installed.json").read_text())
+    assert inv["packs"]["airports-conus"]["current"] == "2606"
+    assert up._current_target(tmp_path / "pi" / "navdata") == "2606"
 
 
 def test_bad_signature_is_refused(tmp_path):
@@ -795,3 +913,46 @@ def test_prune_removes_old_cycles(tmp_path):
     remaining = sorted(p.name for p in base.iterdir() if p.is_dir())
     assert "2604" not in remaining and "2605" not in remaining
     assert "2606" in remaining and "2607" in remaining
+
+
+def test_airspace_pack_installs_where_pyefis_reads_it(tmp_path):
+    """pyEfis's moving-map airspace layer opens
+    <root>/airspace/current/airspace.sqlite (AIRSP4, AER-7599). Before the kind
+    was in SQLITE_KINDS the updater listed airspace-conus and never installed
+    it, so this pins the whole path: verified download, canonical filename,
+    current symlink, and default tracking on a fresh device."""
+    import hashlib
+    sk, pub = signing.generate_keypair()
+    remote_dir = tmp_path / "remote"
+    (remote_dir / "packs").mkdir(parents=True)
+    pack = remote_dir / "packs" / "airspace-conus-2606.pack"
+    con = sqlite3.connect(str(pack))
+    con.execute("CREATE TABLE airspaces (id TEXT, geometry TEXT)")
+    con.execute("INSERT INTO airspaces VALUES ('KDEN-B-A', 'x')")
+    con.commit()
+    con.close()
+    obj = {
+        "manifest_version": 1, "generated": "2026-06-14T00:00:00Z",
+        "packs": [
+            {"id": "airspace-conus", "kind": "airspace", "cycle": "2606",
+             "bytes": pack.stat().st_size,
+             "sha256": hashlib.sha256(pack.read_bytes()).hexdigest(),
+             "url": f"{ORIGIN}/packs/airspace-conus-2606.pack",
+             "effective": "2026-06-11", "expires": "2026-07-09",
+             "regions": ["conus"]},
+        ],
+        "regions": {},
+    }
+    _sign_manifest_dir(tmp_path, obj, sk)
+    cfg = Config(base_url=ORIGIN, root=tmp_path / "pi")      # default track_kinds
+    up = Updater(cfg, pub, remote=LocalDirRemote(remote_dir), today=TODAY)
+    assert up._tracked_ids(up.fetch_manifest()) == ["airspace-conus"]
+    up.update()
+
+    db = tmp_path / "pi" / "airspace" / "current" / "airspace.sqlite"
+    assert db.is_file()
+    assert up._current_target(tmp_path / "pi" / "airspace") == "2606"
+    con = sqlite3.connect(str(db))
+    assert con.execute("SELECT id FROM airspaces").fetchall() == [("KDEN-B-A",)]
+    con.close()
+    assert [r.status for r in up.status() if r.pack_id == "airspace-conus"] == [CURRENT]

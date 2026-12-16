@@ -1,0 +1,60 @@
+edition 2026-12-24 (261224): 27 chart(s) for us-central
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Albuquerque.zip
+  Albuquerque SEC.tif: 153 tiles (floor 120), 9 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Billings.zip
+  Billings SEC.tif: 277 tiles (floor 242), 13 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Brownsville.zip
+  Brownsville SEC.tif: 338 tiles (floor 288), 21 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Cheyenne.zip
+  Cheyenne SEC.tif: 254 tiles (floor 209), 16 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Chicago.zip
+  Chicago SEC.tif: 210 tiles (floor 170), 11 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Dallas-Ft_Worth.zip
+  Dallas-Ft Worth SEC.tif: 507 tiles (floor 417), 23 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Denver.zip
+  Denver SEC.tif: 22 tiles (floor 0), 2 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/El_Paso.zip
+  El Paso SEC.tif: 107 tiles (floor 77), 8 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Green_Bay.zip
+  Green Bay SEC.tif: 216 tiles (floor 176), 10 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Houston.zip
+  Houston SEC.tif: 447 tiles (floor 362), 18 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Kansas_City.zip
+  Kansas City SEC.tif: 489 tiles (floor 416), 22 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Memphis.zip
+  Memphis SEC.tif: 354 tiles (floor 297), 18 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/New_Orleans.zip
+  New Orleans SEC.tif: 68 tiles (floor 45), 3 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Omaha.zip
+  Omaha SEC.tif: 634 tiles (floor 532), 33 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/San_Antonio.zip
+  San Antonio SEC.tif: 447 tiles (floor 362), 30 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/St_Louis.zip
+  St Louis SEC.tif: 68 tiles (floor 45), 5 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Twin_Cities.zip
+  Twin Cities SEC.tif: 652 tiles (floor 576), 32 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Wichita.zip
+  Wichita SEC.tif: 515 tiles (floor 422), 27 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/Denver_TAC.zip
+  Colorado Springs TAC.tif: 65 tiles (floor 44), 6 s
+  Denver TAC.tif: 36 tiles (floor 20), 4 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/Dallas-Ft_Worth_TAC.zip
+  Dallas-Ft Worth TAC.tif: 266 tiles (floor 204), 12 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/Houston_TAC.zip
+  Houston TAC.tif: 182 tiles (floor 132), 8 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/Kansas_City_TAC.zip
+  Kansas City TAC.tif: 176 tiles (floor 126), 9 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/Memphis_TAC.zip
+  Memphis TAC.tif: 77 tiles (floor 54), 3 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/Minneapolis-St_Paul_TAC.zip
+  Minneapolis-St Paul TAC.tif: 140 tiles (floor 96), 7 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/New_Orleans_TAC.zip
+  New Orleans TAC.tif: 99 tiles (floor 70), 4 s
+  fetch https://aeronav.faa.gov/visual/12-24-2026/tac-files/St_Louis_TAC.zip
+  St Louis TAC.tif: 81 tiles (floor 56), 4 s
+native: 6114 tiles, 572,847,972 B; 713 on a seam, composited; 249 truecolour (67,902,477 B); palette check passed (148 s)
+coarse: 1565 tiles (335 s)
+  us-central: 7679 tiles {'sec/k0': 315, 'sec/k1': 1250, 'sec/k2': 4998, 'tac/k3': 1116} -> charts-us-central-261224.pack (843,907,759 B, sha 95f28292708d...)
+built 1 chart pack(s) under /tmp/paperclip-run-aer-7955-9cd9a03c-f2a-Qa1SUi/central/out/packs (not published)
+signed a test catalog with a throwaway key: /tmp/paperclip-run-aer-7955-9cd9a03c-f2a-Qa1SUi/central/out/test-catalog/charts-test-catalog.json
+exit 1 after 943 s

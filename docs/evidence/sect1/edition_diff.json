@@ -1,0 +1,12 @@
+{
+ "tiles": 476,
+ "byte_identical": 0,
+ "pixel_identical": 0,
+ "changed": 476,
+ "changed_tile_bytes": 60117335,
+ "all_tile_bytes": 60117335,
+ "changed_px_median": 11039,
+ "changed_px_max": 126678,
+ "changed_px_total": 6168039,
+ "px_per_tile": 409600
+}
