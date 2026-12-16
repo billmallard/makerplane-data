@@ -319,6 +319,19 @@ function syncTankValues(t, values) {
   } else { delete values[k + ".Min"]; delete values[k + ".Max"]; }
 }
 
+// The tanks -> FUELQT.Min/Max, the total gauge (FUELT1): Max is the sum of
+// every tank's capacity, not of the usable fuel. While any tank has no
+// capacity there is no total, and neither is written. Called on a tank edit,
+// an import and a template, never on load; aircraft.ini writes the same sum
+// for a profile saved before this (aircraft_ini.js withFuelTotal).
+function syncTotalValues(meta, values) {
+  const tanks = (meta.fuel && meta.fuel.tanks) || [];
+  if (tanks.length && tanks.every(t => typeof t.capacity === "number" && t.capacity > 0)) {
+    values["FUELQT.Min"] = 0;
+    values["FUELQT.Max"] = Math.round(tanks.reduce((a, t) => a + t.capacity, 0) * 1e6) / 1e6;
+  } else { delete values["FUELQT.Min"]; delete values["FUELQT.Max"]; }
+}
+
 // A new tank takes the lowest free slot and a neutral "Tank n" label.
 function addTank(meta, values, newId) {
   const tanks = meta.fuel.tanks;
@@ -331,6 +344,7 @@ function addTank(meta, values, newId) {
               feeds: [{ to: "engine", n: 1 }], capacity: null, unusable: 0 };
   tanks.push(t);
   meta.tanks = tanks.length;
+  syncTotalValues(meta, values);
   return t;
 }
 
@@ -343,6 +357,7 @@ function removeTank(meta, values, id) {
   for (const t of tanks) t.feeds = t.feeds.filter(e => !(e.to === "tank" && e.id === id));
   for (const k of Object.keys(values)) if (k.startsWith("FUELQ" + gone.slot + ".")) delete values[k];
   meta.tanks = tanks.length;
+  syncTotalValues(meta, values);
 }
 
 // A rewire: the tank's FUELQn values move with it to the new slot.
@@ -372,8 +387,9 @@ function fuelCheck(meta, values) {
   const name = (t, i) =>
     t && typeof t.label === "string" && t.label.trim() ? t.label.trim() : `tank ${i + 1}`;
   const ids = new Map(), slots = new Map(), labels = new Map();
+  let capTotal = 0, capAll = tanks.length > 0;
   tanks.forEach((t, i) => {
-    if (!t || typeof t !== "object") { errors.push(`tank ${i + 1}: must be an object`); return; }
+    if (!t || typeof t !== "object") { errors.push(`tank ${i + 1}: must be an object`); capAll = false; return; }
     const n = name(t, i);
     if (typeof t.id !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(t.id))
       errors.push(`${n}: id must be 1-32 letters, digits, _ or -`);
@@ -395,6 +411,8 @@ function fuelCheck(meta, values) {
     else slots.set(t.slot, i);
     const cap = t.capacity, unu = t.unusable == null ? 0 : t.unusable;
     const capSet = cap !== null && cap !== undefined;
+    if (capSet && typeof cap === "number" && Number.isFinite(cap) && cap > 0) capTotal += cap;
+    else capAll = false;
     if (capSet && (typeof cap !== "number" || !Number.isFinite(cap) || cap <= 0))
       errors.push(`${n}: capacity must be a number above 0`);
     else if (typeof unu !== "number" || !Number.isFinite(unu) || unu < 0)
@@ -407,6 +425,12 @@ function fuelCheck(meta, values) {
         errors.push(`${n}: FUELQ${t.slot}.Max must be capacity - unusable (${cap - unu})`);
     }
   });
+  // FUELQT, the total gauge (FUELT1): Max is the sum of the capacities, not
+  // of the usable fuel. Unset is fine, aircraft.ini writes the sum; a value
+  // that disagrees is refused. No total while a tank has no capacity.
+  const total = Math.round(capTotal * 1e6) / 1e6, tmax = V["FUELQT.Max"];
+  if (capAll && typeof tmax === "number" && Math.abs(tmax - total) > 1e-6)
+    errors.push(`total: FUELQT.Max must be the sum of the tank capacities (${total})`);
   // Edges, once every id is known.
   const fed = new Set(), out = new Map();
   tanks.forEach((t, i) => {
@@ -737,6 +761,22 @@ function followHints() {
     inp.placeholder = v != null ? fmt(toDisplay(v, inp.dataset.gid)) + " (same)" : "";
     inp.title = "Blank: same as every cylinder" + (v != null ? ` (${fmt(v)})` : ", which is unset");
   });
+  // The fuel Total row: a blank band is the sum of the tanks' values (FUELT1).
+  document.querySelectorAll("input[data-total]").forEach(inp => {
+    const { [inp.dataset.fk]: _, ...rest } = profile.values;
+    const v = withFuelTotal(rest, profile.meta)[inp.dataset.fk];
+    inp.placeholder = v != null ? fmt(v) + " (sum)" : "";
+    inp.title = `Blank: the sum of the tanks' ${inp.dataset.total}` + (v != null ? ` (${fmt(v)})` : ", which is unset");
+  });
+  const help = $("fuel-total-help");
+  if (help) {
+    const max = withFuelTotal(profile.values, profile.meta)["FUELQT.Max"];
+    help.textContent = max != null
+      ? `The total gauge reads 0 to ${fmt(max)}, the sum of the tank capacities. `
+        + "A blank field is the sum of the tanks' values."
+      : "Enter every tank's capacity to set the total gauge's range; until then "
+        + "fix-gateway keeps its stock total limits.";
+  }
 }
 
 function settingField(fk, m, gid, units, whole) {
@@ -824,12 +864,37 @@ function render() {
                                         k.type === "int"));
       }
     }
+    if (g.id === "fuel" && profile.meta.fuel.tanks.length) card.append(...fuelTotalRow(g));
     if (g.id === "speeds") {
       const cv = document.createElement("canvas"); cv.id = "arc"; card.appendChild(cv);
     }
     root.appendChild(card);
   }
   validate(); followHints(); drawArc();
+}
+
+// The Fuel card's Total row, FUELQT (FUELT1): its own lowWarn and lowAlarm,
+// as each tank has. Min/Max are written from the tanks' capacities
+// (syncTotalValues), and a blank band is the sum of the tanks' values.
+function fuelTotalRow(g) {
+  const k = g.keys.find(x => x.key === "FUELQt") || { band_aux: ["lowWarn", "lowAlarm"] };
+  const sh = document.createElement("div"); sh.className = "subhead";
+  sh.textContent = `FUELQT \u2014 Total${k.units ? ` (${k.units})` : ""}`;
+  const p = document.createElement("p"); p.className = "sub"; p.id = "fuel-total-help";
+  const grid = document.createElement("div"); grid.className = "grid";
+  for (const aux of k.band_aux.filter(a => a === "lowWarn" || a === "lowAlarm")) {
+    const fk = "FUELQT." + aux;
+    const f = document.createElement("div"); f.className = "field";
+    const lab = document.createElement("label"); lab.textContent = aux;
+    const inp = document.createElement("input");
+    inp.type = "number"; inp.step = "any"; inp.dataset.fk = fk; inp.dataset.gid = g.id;
+    inp.dataset.total = aux;
+    const v = profile.values[fk];
+    if (v != null) inp.value = fmt(v);
+    inp.addEventListener("input", () => setEntry(fk, inp.value, g.id));
+    f.append(lab, inp); grid.appendChild(f);
+  }
+  return [sh, p, grid];
 }
 
 // The Fuel card's tank list: label, role, slot, feeds, capacity, unusable, and
@@ -868,7 +933,8 @@ function fuelEditor() {
       inp.addEventListener("input", () => {
         const v = inp.value.trim() === "" ? null : Number(inp.value);
         t[key] = key === "unusable" ? (v ?? 0) : v;
-        syncTankValues(t, profile.values); validate();
+        syncTankValues(t, profile.values); syncTotalValues(meta, profile.values);
+        validate(); followHints();
       });
     };
     num("Capacity", "capacity"); num("Unusable", "unusable");
@@ -951,8 +1017,9 @@ function validate() {
   hard.push(...chainErrors(V, "IAS", AIRSPEED_CHAIN, mark),
             ...chainErrors(V, "IAS", VFE_CHAIN, mark));
   // Bands as aircraft.ini carries them: a blank hottest-cylinder aux follows
-  // the every-cylinder value (CYLPROF1), so an override is ordered against it.
-  const B = withHottest(V);
+  // the every-cylinder value (CYLPROF1), so an override is ordered against it;
+  // a blank total fuel aux follows the tanks (FUELT1).
+  const B = withFuelTotal(withHottest(V), profile.meta);
   const insts = new Set(Object.keys(B).map(k => k.split(".")[0]));
   for (const i of insts)
     if (i !== "IAS") hard.push(...chainErrors(B, i, BAND_CHAIN, mark));
@@ -1034,7 +1101,7 @@ function drawArc() {
 // The compiler is /aircraft_ini.js, the one GET /device/config runs (ACINI1),
 // loaded at boot. Its comments are '#': fix-gateway reads any other line
 // holding an '=' as a key.
-let buildAircraftIni = null, withHottest = v => v;
+let buildAircraftIni = null, withHottest = v => v, withFuelTotal = v => v;
 
 function buildIni() {
   return buildAircraftIni(profile, [
@@ -1054,6 +1121,7 @@ function importIni(text) {
     if (m) { profile.values[m[1]] = Number(m[2]); n++; }
   }
   adoptTankValues(profile.meta, profile.values);
+  syncTotalValues(profile.meta, profile.values);
   render();
   $("msg").textContent = `imported ${n} values`;
 }
@@ -1061,7 +1129,7 @@ function importIni(text) {
 // ---- boot / io ------------------------------------------------------------------
 async function boot() {
   try { ({ labelFitError } = await import("/fuel_label.js")); } catch (_) { /* server still checks */ }
-  try { ({ buildAircraftIni, withHottest } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
+  try { ({ buildAircraftIni, withHottest, withFuelTotal } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
@@ -1162,6 +1230,7 @@ $("template").addEventListener("change", e => {
   while (tanks && profile.meta.fuel.tanks.length < tanks
          && addTank(profile.meta, profile.values, newTankId));
   adoptTankValues(profile.meta, profile.values);
+  syncTotalValues(profile.meta, profile.values);
   render();
 });
 

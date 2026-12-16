@@ -26,7 +26,7 @@ const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
 const pick = (f, name) => { try { return f(SRC, name); } catch { return ""; } };
 const CONSTS = ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX"];
 const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues",
-  "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "syncTankValues", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "buildIni"];
 // buildIni reads the page's globals: the project label, the saved version,
 // today's date and the profile. Stub all four so two compiles can be compared.
@@ -221,6 +221,16 @@ const CASES = [
     { "FUELQ1.Max": 40 }, /FUELQ1\.Max must be capacity - unusable \(39\)/, null],
   ["Max is capacity - unusable", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 1 })]),
     { "FUELQ1.Max": 39, "FUELQ1.Min": 0 }, null, null],
+  // FUELT1: FUELQT.Max is the sum of the capacities (not usable), or unset.
+  ["FUELQT.Max not the capacity sum", fuelMeta([tk("a", "A", 1, { capacity: 42, unusable: 1 }),
+      tk("b", "B", 2, { capacity: 42, unusable: 1 })]),
+    { "FUELQ1.Max": 41, "FUELQ2.Max": 41, "FUELQT.Max": 82 },
+    /^total: FUELQT\.Max must be the sum of the tank capacities \(84\)$/, null],
+  ["FUELQT.Max is the capacity sum", fuelMeta([tk("a", "A", 1, { capacity: 42, unusable: 1 }),
+      tk("b", "B", 2, { capacity: 42, unusable: 1 })]),
+    { "FUELQ1.Max": 41, "FUELQ2.Max": 41, "FUELQT.Min": 0, "FUELQT.Max": 84 }, null, null],
+  ["no total while a tank has no capacity", fuelMeta([tk("a", "A", 1, { capacity: 42 }), tk("b", "B", 2)]),
+    { "FUELQ1.Max": 42, "FUELQT.Max": 42 }, null, null],
   ["too many tanks", fuelMeta(Array.from({ length: 9 }, (_, i) => tk("t" + i, "T" + i, (i % 8) + 1))), {},
     /at most 8 fuel tanks/, null],
   ["an engine fed by no tank", fuelMeta([tk("a", "A", 1)], 2), {}, null, /^engine 2 is fed by no tank$/],

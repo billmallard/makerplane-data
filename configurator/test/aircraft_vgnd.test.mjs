@@ -18,7 +18,7 @@
 // profile <-> downloaded aircraft.ini, not config-pull.
 
 import { test } from "node:test";
-import { buildAircraftIni, withHottest } from "../public/aircraft_ini.js";
+import { buildAircraftIni, withFuelTotal, withHottest } from "../public/aircraft_ini.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -103,8 +103,8 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
-  "adoptTankValues", "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
+  "adoptTankValues", "syncTankValues", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 // Helpers this change introduced are skipped when absent, so the same test
 // run against the pre-change page fails on behaviour, not on extraction.
@@ -112,7 +112,8 @@ const NEW = new Set(["groupKeys", "cylinderHead", "followHints", "PERF_FIELDS", 
   "fillIntercom", "intercomStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
   "N_LETTERS", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress", "ownshipStatus",
   "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "newTankId", "migrateFuel", "adoptTankValues",
-  "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",
+  "syncTankValues", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",
+  "fuelTotalRow",
   "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "chainErrors"]);
 const pick = (names, get) => names.map((n) => {
   try { return get(SRC, n); } catch (e) { if (NEW.has(n)) return ""; throw e; }
@@ -122,14 +123,14 @@ const BODY = pick(CONSTS, extractConst) + "\n" + pick(FUNCS, extractFunction);
 function page(meta = {}, values = {}, schema = SCHEMA) {
   const document = makeDom();
   const $ = (id) => document.getElementById(id);
-  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "withHottest",
+  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
      let savedVersion = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,
-  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, withHottest);
+  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, withHottest, withFuelTotal);
   Object.assign(api.profile.meta, meta);
   Object.assign(api.profile.values, values);
   api.render();

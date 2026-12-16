@@ -41,8 +41,9 @@ export function fuelCheck(meta: any, values: any): Msgs {
   const name = (t: any, i: number) =>
     t && typeof t.label === "string" && t.label.trim() ? t.label.trim() : `tank ${i + 1}`;
   const ids = new Map(), slots = new Map(), labels = new Map();
+  let capTotal = 0, capAll = tanks.length > 0;
   tanks.forEach((t: any, i: number) => {
-    if (!t || typeof t !== "object") { errors.push(`tank ${i + 1}: must be an object`); return; }
+    if (!t || typeof t !== "object") { errors.push(`tank ${i + 1}: must be an object`); capAll = false; return; }
     const n = name(t, i);
     if (typeof t.id !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(t.id))
       errors.push(`${n}: id must be 1-32 letters, digits, _ or -`);
@@ -64,6 +65,8 @@ export function fuelCheck(meta: any, values: any): Msgs {
     else slots.set(t.slot, i);
     const cap = t.capacity, unu = t.unusable == null ? 0 : t.unusable;
     const capSet = cap !== null && cap !== undefined;
+    if (capSet && typeof cap === "number" && Number.isFinite(cap) && cap > 0) capTotal += cap;
+    else capAll = false;
     if (capSet && (typeof cap !== "number" || !Number.isFinite(cap) || cap <= 0))
       errors.push(`${n}: capacity must be a number above 0`);
     else if (typeof unu !== "number" || !Number.isFinite(unu) || unu < 0)
@@ -76,6 +79,12 @@ export function fuelCheck(meta: any, values: any): Msgs {
         errors.push(`${n}: FUELQ${t.slot}.Max must be capacity - unusable (${cap - unu})`);
     }
   });
+  // FUELQT, the total gauge (FUELT1): Max is the sum of the capacities, not
+  // of the usable fuel. Unset is fine, aircraft.ini writes the sum; a value
+  // that disagrees is refused. No total while a tank has no capacity.
+  const total = Math.round(capTotal * 1e6) / 1e6, tmax = V["FUELQT.Max"];
+  if (capAll && typeof tmax === "number" && Math.abs(tmax - total) > 1e-6)
+    errors.push(`total: FUELQT.Max must be the sum of the tank capacities (${total})`);
   // Edges, once every id is known.
   const fed = new Set(), out = new Map();
   tanks.forEach((t: any, i: number) => {
