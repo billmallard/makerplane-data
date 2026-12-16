@@ -400,8 +400,11 @@ CONTRACTS: dict[str, Contract | RecordContract] = {
         },
     ),
     # The UC/UR classes packtools/build/airspace_cifp.py reads. Types,
-    # classifications, levels and boundary vias are those in cycle 2612; the
-    # units are ARINC's two (AGL, MSL) for both limits.
+    # classifications and levels are those in cycle 2612. Boundary vias are
+    # the ones _ring draws (circle, great circle, rhumb line, left and right
+    # arc), each with or without ARINC's "E" end-of-ring flag: cycle 2613
+    # brought "HE", which 2612 did not carry (AER-8245). The units are
+    # ARINC's two (AGL, MSL) for both limits.
     "airspace-cifp": RecordContract(
         builder="airspace-cifp",
         input_file="FAACIFP18",
@@ -409,8 +412,8 @@ CONTRACTS: dict[str, Contract | RecordContract] = {
         record_classes=frozenset({"UC", "UR"}),
         enum_fields={
             cls: {
-                "BOUNDARY VIA": frozenset({"C", "CE", "G", "GE", "H", "L", "LE",
-                                           "R", "RE"}),
+                "BOUNDARY VIA": frozenset(via + end for via in "CGHLR"
+                                          for end in ("", "E")),
                 "LOWER UNIT": frozenset({"A", "M"}),
                 "UPPER UNIT": frozenset({"A", "M"}),
                 **extra,
