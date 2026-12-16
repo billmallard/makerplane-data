@@ -6,7 +6,7 @@ and the `configurator`. Semver on the Python package; process in
 
 ## 0.10.0 — 2026-12-16
 
-Promotes the `dev` work since 0.9.0 (51 PRs). It exists to put #330 on
+Promotes the `dev` work since 0.9.0 (52 PRs). It exists to put #330 on
 `main` before cycle 2614 builds: airspace's ACC-001 exemption ends, so the
 nightly opens each airspace pack with pyEfis's reader before it publishes
 (AIRSP4b, AER-7612). It also carries the device's airspace and `magmodel`
@@ -84,6 +84,12 @@ No D1 migrations; `site/` gains the inspector's range reads.
   `schemas/CIFP_structure.csv` (each field the builders read, per ARINC 424
   record class). Both pass against the live 2026-12-11 DOF and CIFP 2612. The
   publish report still runs no SG checks for these kinds.
+- **The CIFP airspace guard accepts every boundary via the builder draws
+  (AER-8245, #409).** BRF66's set was cycle 2612's values, so CIFP 2613's one
+  `HE` record (R-5302B, a ring closed on a rhumb line) refused the whole
+  `airspace-conus` build. The set is now each via `_ring` draws (`C`, `G`,
+  `H`, `L`, `R`), with or without the `E` end flag. `AE` still refuses. The
+  2612 and 2613 packs rebuild byte-identical to the live ones.
 - **The navaids schema guard requires the station declination columns
   (AER-7942, #383).** `NAV_BASE`'s `MAG_VARN`, `MAG_VARN_HEMIS` and
   `MAG_VARN_YEAR` are now required. pyEfis (#851, BRF21) reads them with
