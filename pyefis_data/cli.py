@@ -704,6 +704,8 @@ def _report_aircraft_ini(ini: dict) -> None:
 
 def _report_intercom(ic: dict) -> None:
     n, mixer = ic.get("stations"), ic.get("mixer")
+    if ic.get("aux_duck_db") is not None:
+        mixer = f"{mixer}, AUX duck {ic['aux_duck_db']} dB"
     if ic.get("skipped"):
         print(f"intercom not applied: {ic['skipped']}", file=sys.stderr)
     elif ic.get("state") == "installed" and ic.get("changed"):
