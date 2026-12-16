@@ -101,7 +101,7 @@ test("a schema-1 profile with no fuel array migrates as the old page showed it",
   assert.deepEqual(load({ meta: {} }).meta.fuel, { schema: 2, tanks: [] });
 });
 
-test("a migrated profile compiles to a byte-identical aircraft.ini", () => {
+test("a migrated profile compiles to the same aircraft.ini, plus the FUELQT total", () => {
   // c170b-style values, cylinder bands, and FUELQ4 left behind when the old
   // count was lowered from 4 to 3 (it still compiled; it still must).
   const old = clone(THREE);
@@ -111,7 +111,11 @@ test("a migrated profile compiles to a byte-identical aircraft.ini", () => {
   const before = page.ini(clone(old));
   const migrated = page.normalizeProfile(clone(old));
   assert.equal(migrated.meta.fuel.schema, 2, "the comparison is across a real migration");
-  assert.equal(page.ini(migrated), before);
+  // The tanks' Max values became capacities (10 + 15 + 5), so the migrated
+  // profile also writes the total gauge's range (FUELT1). Nothing else moves.
+  const after = page.ini(migrated), total = "\nFUELQT.Max = 30\nFUELQT.Min = 0\n";
+  assert.ok(after.includes(total), after);
+  assert.equal(after.replace(total, ""), before);
   assert.match(before, /^FUELQ3\.Max = 5$/m);
   // It saves, too: the leftover FUELQ4 is a warning, not a refusal.
   const r = checkAircraftProfilePut({ profile: migrated });
