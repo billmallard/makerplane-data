@@ -87,7 +87,7 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
-  "adoptTankValues", "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "fuelEditor", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 const NEW = new Set();

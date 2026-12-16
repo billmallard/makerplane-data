@@ -91,7 +91,7 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
-  "adoptTankValues", "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "fuelEditor", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 // Helpers this change introduced are skipped when absent, so the same test
@@ -100,7 +100,7 @@ const NEW = new Set(["groupKeys", "cylinderHead", "followHints", "PERF_FIELDS", 
   "fillIntercom", "intercomStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
   "N_LETTERS", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress", "ownshipStatus",
   "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "newTankId", "migrateFuel", "adoptTankValues",
-  "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",
+  "tankRedDepth", "syncTankValues", "syncTankBand", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",
   "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "chainErrors"]);
 const pick = (names, get) => names.map((n) => {
   try { return get(SRC, n); } catch (e) { if (NEW.has(n)) return ""; throw e; }
