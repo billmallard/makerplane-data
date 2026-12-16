@@ -47,12 +47,16 @@
           ]
         },
         "intercom": {
-          "description": "The intercom section (AUD3): headset stations and mixer.",
+          "description": "The intercom section (AUD3): headset stations and mixer, and optionally the AUX input's duck depth (AUD3b).",
           "type": "object",
           "required": ["stations", "mixer"],
           "properties": {
             "stations": { "type": "integer", "minimum": 1, "maximum": 8 },
-            "mixer": { "enum": ["none", "icom1", "xplane"] }
+            "mixer": { "enum": ["none", "icom1", "xplane"] },
+            "aux_duck_db": {
+              "description": "How far, in dB, the mixer lowers the AUX (music) input at a seat while a COM that seat hears carries traffic: fix-gateway's AUDAUXDUCK, written as audio_aux_duck. Absent, nothing is written and fix-gateway's default, 12 dB, holds.",
+              "type": "integer", "minimum": 10, "maximum": 15
+            }
           },
           "additionalProperties": false
         },
