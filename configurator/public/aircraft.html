@@ -133,7 +133,12 @@
           <option value="icom1">ICOM1 audio panel</option>
           <option value="xplane">X-Plane (sim bench)</option>
         </select></div>
+      <div class="field"><label>AUX duck (dB)</label>
+        <select id="icauxduck"></select></div>
     </div>
+    <p class="help">AUX duck: how far the AUX (music) input drops at a seat
+      while a radio that seat hears carries traffic. Unset leaves
+      fix-gateway's default.</p>
     <p class="help" id="intercom-out"></p>
   </div>
   <div class="card" id="performance">
@@ -191,7 +196,8 @@
     when its own connection does not set one.</span>
     <span data-device-pull="intercom">The intercom: config-pull turns on
     fix-gateway's <code>audio</code> plugin with the mixer above and sets its
-    headset station count (<code>h</code>), in fix-gateway's
+    headset station count (<code>h</code>) and, when set, the AUX duck
+    (<code>audio_aux_duck</code>), in fix-gateway's
     <code>preferences.yaml.custom</code>, in maintenance mode only. With no
     intercom section it turns the plugin off again.</span>
     <span data-device-pull="tank">The fuel tanks' labels and slots, for
@@ -488,6 +494,7 @@ function fuelCheck(meta, values) {
 // fixgw block run, loaded at boot. Until it loads the card shows no section
 // and the server still checks.
 let IC = { INTERCOM_MAX_STATIONS: 8, INTERCOM_DEFAULT: { stations: 4, mixer: "none" },
+           INTERCOM_AUX_DUCK_MIN: 10, INTERCOM_AUX_DUCK_MAX: 15, INTERCOM_AUX_DUCK_DEFAULT: 12,
            intercomErrors: () => [] };
 
 function fillIntercom() {
@@ -500,6 +507,13 @@ function fillIntercom() {
   sel.value = ic && Number.isInteger(ic.stations) ? String(ic.stations) : "";
   $("icmixer").value = ic && typeof ic.mixer === "string" ? ic.mixer : IC.INTERCOM_DEFAULT.mixer;
   $("icmixer").disabled = !ic;
+  // AUX duck (AUD3b): blank writes nothing, so fix-gateway's default holds.
+  const duck = $("icauxduck"); duck.innerHTML = "";
+  const addD = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; duck.appendChild(o); };
+  addD("", `Default (${IC.INTERCOM_AUX_DUCK_DEFAULT} dB)`);
+  for (let d = IC.INTERCOM_AUX_DUCK_MIN; d <= IC.INTERCOM_AUX_DUCK_MAX; d++) addD(String(d), `${d} dB`);
+  duck.value = ic && Number.isInteger(ic.aux_duck_db) ? String(ic.aux_duck_db) : "";
+  duck.disabled = !ic;
 }
 
 function intercomStatus(meta) {
@@ -507,7 +521,8 @@ function intercomStatus(meta) {
   if (!ic) return "No intercom section: fix-gateway's audio state is not managed from here.";
   return `${ic.stations} headset station${ic.stations === 1 ? "" : "s"}: station 1 pilot`
     + (ic.stations >= 2 ? ", station 2 copilot" : ", no copilot")
-    + (ic.stations > 2 ? `, stations 3-${ic.stations} passengers.` : ".");
+    + (ic.stations > 2 ? `, stations 3-${ic.stations} passengers.` : ".")
+    + (Number.isInteger(ic.aux_duck_db) ? ` AUX ducks ${ic.aux_duck_db} dB under radio traffic.` : "");
 }
 
 // ---- performance (PERF1) -------------------------------------------------------
@@ -1212,6 +1227,12 @@ $("icstations").addEventListener("change", e => {
 });
 $("icmixer").addEventListener("change", e => {
   if (profile.meta.intercom) profile.meta.intercom.mixer = e.target.value;
+  validate();
+});
+$("icauxduck").addEventListener("change", e => {
+  if (!profile.meta.intercom) return;
+  if (!e.target.value) delete profile.meta.intercom.aux_duck_db;
+  else profile.meta.intercom.aux_duck_db = Number(e.target.value);
   validate();
 });
 for (const [k] of PERF_FIELDS)

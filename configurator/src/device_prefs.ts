@@ -31,9 +31,10 @@
 // fix-gateway's default.yaml (docs/canfix_configurator.md section 7).
 //
 // The intercom section (AUD3, public/intercom.js) rides there too, as
-// `intercom: {stations, mixer}`. config-pull turns on fix-gateway's audio
-// plugin with that mixer and sets its headset station count `h`, in
-// fix-gateway's preferences.yaml.custom.
+// `intercom: {stations, mixer}`, plus `aux_duck_db` when the profile sets
+// it. config-pull turns on fix-gateway's audio plugin with that mixer, sets
+// its headset station count `h` and, when given, its AUX duck depth
+// (`audio_aux_duck`, AUD3b), in fix-gateway's preferences.yaml.custom.
 //
 // The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
 // section 8a) rides as a top-level `profile:` block: the active version's
@@ -292,7 +293,9 @@ export async function serveDeviceConfig(
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
     if (fixgw.intercom !== undefined)
       body += `  intercom:\n    stations: ${fixgw.intercom.stations}\n`
-        + `    mixer: ${fixgw.intercom.mixer}\n`;
+        + `    mixer: ${fixgw.intercom.mixer}\n`
+        + (fixgw.intercom.aux_duck_db !== undefined
+          ? `    aux_duck_db: ${fixgw.intercom.aux_duck_db}\n` : "");
     if (fixgw.aircraft_ini !== undefined) {
       // A literal block: the compiler ends the file in one newline and never a
       // blank line, which is exactly what `|` (clip) reads back.
