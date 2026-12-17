@@ -2185,6 +2185,37 @@ def _finds_evaluate(node, seen: set | None = None) -> bool:
     return any(_finds_evaluate(v, seen) for v in node)
 
 
+def _include_paths(node, seen: set | None = None) -> list:
+    """Every ``include`` value in ``node`` that is not a preference token
+    (SERVINC1). pyEfis's cfg.from_yaml merges the named file in wherever an
+    ``include`` key sits, a string or a list, at any depth or as a list item;
+    a value with ``/`` or ``.`` is a file path, and config-pull writes served
+    bytes into files (the instrument descriptions), so a path could pull a
+    foreign ``module`` or ``evaluate`` into a screen past _code_in_config.
+    The editor writes only tokens (``HMI_ENCODER_BUTTONS``), which resolve
+    through the device's own preferences; _VVFR_DB_INCLUDE is the one path
+    the installer adds itself, to a device stub no pull writes, so a screen
+    already listing it passes. ``seen`` stops a YAML alias cycle."""
+    seen = set() if seen is None else seen
+    if not isinstance(node, (dict, list)) or id(node) in seen:
+        return []
+    seen.add(id(node))
+    found = []
+    if isinstance(node, dict):
+        if "include" in node:
+            inc = node["include"]
+            for v in inc if isinstance(inc, list) else [inc]:
+                if v != _VVFR_DB_INCLUDE and not (
+                        isinstance(v, str) and v and "/" not in v and "." not in v):
+                    found.append(v)
+        children = node.values()
+    else:
+        children = node
+    for v in children:
+        found += _include_paths(v, seen)
+    return found
+
+
 def _code_in_config(doc: dict) -> str | None:
     """Why a served config is refused for carrying code, or None (SERVCODE1).
 
@@ -2193,7 +2224,8 @@ def _code_in_config(doc: dict) -> str | None:
     panel written in the account could run code on the display. The editor
     only ever writes the screenbuilder module and never ``evaluate``. A
     screen with no ``module`` imports nothing (pyEfis fails on the missing
-    key, and the pull rolls back), so it is left to that path."""
+    key, and the pull rolls back), so it is left to that path -- unless an
+    ``include`` could supply the module, which _include_paths refuses."""
     for name, screen in doc["screens"].items():
         if not isinstance(screen, dict) or "module" not in screen:
             continue
@@ -2203,6 +2235,10 @@ def _code_in_config(doc: dict) -> str | None:
                     f"{_SCREEN_MODULE} is installed")
     if _finds_evaluate(doc):
         return "config uses the 'evaluate' action, which runs Python on the display"
+    paths = _include_paths(doc)
+    if paths:
+        return (f"config includes {paths[0]!r}; a served config may include "
+                "only preference tokens, not files")
     return None
 
 
@@ -2222,7 +2258,8 @@ def install_config(yaml_text: str, cd: Path | None = None,
     hand_back_variables). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
     caller can tell the user to re-save, or if it carries code (a foreign
-    screen module or the ``evaluate`` action, _code_in_config); either way
+    screen module, the ``evaluate`` action, or an ``include`` of a file,
+    _code_in_config); either way
     nothing on the device has been changed.
     """
     import yaml
