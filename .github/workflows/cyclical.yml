@@ -56,7 +56,9 @@ jobs:
           ref: ${{ env.PYEFIS_REF }}
           path: pyefis-src
 
-      - run: pip install -e .[build]
+      # numpy: pyEfis's airspace reader, for the gate's device acceptance
+      # check (ACC-001, AER-7612).
+      - run: pip install -e .[build] numpy
 
       - name: Build cycles + sign + upload
         env:

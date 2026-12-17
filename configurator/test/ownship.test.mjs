@@ -15,7 +15,7 @@ import {
   N_FIRST, N_LAST, N_LETTERS, hex6, nNumberAddress, ownshipAddress, ownshipErrors,
   parseIcaoAddress,
 } from "../src/ownship.ts";
-import { checkAircraftProfilePut } from "../src/aircraft_profile.ts";
+import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 import { devicePreferences } from "../src/device_prefs.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

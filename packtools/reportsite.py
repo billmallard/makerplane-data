@@ -44,6 +44,7 @@ from typing import Any
 
 from . import diffmap
 from .manifest import NOTICE
+from .packmeta import KIND_RECORDS
 from .report import publish_blockers, validate_report
 
 PREFIX = "reports/"
@@ -78,11 +79,15 @@ LINK_HOSTS = ("github.com", "navdata.aerocommons.org", "faa.gov", "ourairports.c
               "openstreetmap.org", "geofabrik.de", "naturalearthdata.com",
               "copernicus.eu", "opentopography.org")
 
-KIND_LABELS = {"navdata": "Airports & runways", "airports": "Airports (regional)",
-               "navaids": "Navaids & airways", "obstacles": "Obstacles",
-               "procedures": "Procedures & airways", "cifp": "Procedures & waypoints",
-               "terrain": "Terrain", "water": "Water", "highways": "Roads & highways",
-               "rivers": "Rivers"}
+KIND_LABELS = {k: r.report_label for k, r in KIND_RECORDS.items() if r.report_label}
+
+
+def kind_label(kind: str) -> str:
+    """A kind's label on the report and schema sites (packmeta.KIND_RECORDS);
+    the kind itself for one with no label."""
+    return KIND_LABELS.get(kind, kind)
+
+
 # Kinds the in-browser pack inspector (site/inspect.html, TV6) opens whole.
 # Must match SQLITE_KINDS in site/assets/inspect-core.js; a test holds them
 # together.
@@ -269,7 +274,7 @@ def summary_line(t: dict[str, int]) -> str:
 
 
 def pack_label(rec: dict) -> str:
-    return KIND_LABELS.get(rec["pack"]["kind"], rec["pack"]["kind"])
+    return kind_label(rec["pack"]["kind"])
 
 
 def pill(status: str) -> str:
@@ -660,7 +665,7 @@ def reports_index_page(by_id: dict[str, list[dict]], *, commit: str) -> str:
     if by_id:
         rows = "".join(
             f'<tr><td><a href="{e(i)}/index.html" class="mono">{e(i)}</a></td>'
-            f'<td>{e(KIND_LABELS.get(rs[-1]["kind"], rs[-1]["kind"]))}</td>'
+            f'<td>{e(kind_label(rs[-1]["kind"]))}</td>'
             f'<td><a href="{e(i)}/{e(rs[-1]["cycle"])}/report.html">{e(rs[-1]["cycle"])}</a></td>'
             f'<td>{summary_line(rs[-1]["tally"])}</td><td>{len(rs)}</td></tr>'
             for i, rs in sorted(by_id.items()))

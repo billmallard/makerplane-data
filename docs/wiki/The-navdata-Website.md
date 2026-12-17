@@ -52,8 +52,9 @@ every data source and what is done to it.
 ![The pack inspector with navaids-conus 2611 open: the four trust checks passed, and a query listing the DEN, LAX, OSH and SEA navaids](images/navdata-site/inspector.png)
 
 The inspector opens a published pack in your browser and lets you query it with
-SQL. It works for the database packs small enough to load whole: airports,
-navaids, obstacles and procedures. Water and roads are too large.
+SQL. It downloads airports, navaids, obstacles and procedures packs whole.
+Water and roads are too large for that, so it reads them in pieces (range
+mode, below).
 
 Before it opens anything it runs the same checks the device does, and lists
 them under **Trust checks**:
@@ -82,6 +83,31 @@ inspect.html?pack=<id>&cycle=<cycle>&sha256=<sha256>&q=<SQL>
 A `lat`/`lon` locator finds rows within 0.05 degrees (about 3 nm) of the
 point, in a table that has `lat` and `lon` columns
 ([`site/assets/inspect-core.js`](https://github.com/billmallard/makerplane-data/blob/dev/site/assets/inspect-core.js)).
+
+### Range mode: water and roads
+
+A water or roads pack is never downloaded whole, so its SHA-256 is never
+computed. After the catalog checks, the page runs SQLite's own WebAssembly
+build in a worker, loaded from jsDelivr and pinned by hash, and checks
+instead:
+
+1. The server answers byte ranges for the pack, and its copy is the signed
+   size. The first answer's `ETag` pins every later read to that copy; if the
+   file changes on the server, the next read fails.
+2. The SQLite header's page size times page count is the signed size.
+3. The pack's own `pack_meta` agrees with the signed entry.
+4. The file is opened read-only (immutable, `PRAGMA query_only`).
+
+These do not prove the bytes are the signed ones, and the page says so under
+the checks: a copy of the same size, header and `pack_meta` with different
+rows would pass. To check a whole pack, download it and compare its SHA-256
+with the catalog's; `pyefis-data update` does that before it installs one.
+
+Reads are 64 KB pieces, fetched only as a query needs them. One query may
+fetch at most 64 MB, so a query that would scan a whole pack stops with a
+message; the ready-made queries all filter through the spatial index. The
+status line says how much each query fetched, in how many requests
+([`site/assets/inspect-range.js`](https://github.com/billmallard/makerplane-data/blob/dev/site/assets/inspect-range.js)).
 
 ## Test reports
 

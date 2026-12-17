@@ -27,6 +27,7 @@ services:
       PACK_OUT:  /data/pack-scratch      # region packs stage here, deleted after upload
       EDITION:   "${EDITION:?set EDITION in the shell or .env, e.g. 2024edr1}"  # no default (AER-3528)
       JOBS:      "8"                      # V1500B = 4 cores / 8 threads
+      PACK_JOBS: "${PACK_JOBS:-0}"        # region packs built at once; 0 = cores, bounded by scratch
       CODE_REF:  dev                      # branch/tag of pyEfis + makerplane-data to run
       # Stage mode (docs/terrain.md, "Mask-only re-edition"). Listed here because
       # compose passes a shell variable into the container only if it is named:

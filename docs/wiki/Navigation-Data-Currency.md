@@ -1,7 +1,7 @@
 # Navigation Data Currency
 
 The navdata service keeps the reference data on an EFIS current: airports,
-navaids, procedures, obstacles, terrain, water and roads. Packs are built from
+navaids, procedures, obstacles, airspace, terrain, water and roads. Packs are built from
 public sources, tested, signed, and served at
 [navdata.aerocommons.org](https://navdata.aerocommons.org). On the aircraft,
 `pyefis-data` installs them and tells the pilot when one is out of date.
@@ -44,6 +44,7 @@ These kinds are in the live catalog
 | `navaids` | `navaids-conus` | VORs, NDBs, fixes and airways | FAA NASR | AIRAC | Public domain | Tracked by default |
 | `procedures` | `procedures-conus` | Instrument procedures, airways, MSAs and grid MORAs | FAA CIFP | AIRAC | Public domain | Tracked by default |
 | `obstacles` | `obstacles-conus` | Towers, antennas and other obstacles | FAA Digital Obstacle File | 56 days | Public domain | Tracked by default |
+| `airspace` | `airspace-conus` | Class B, C and D and special-use airspace | FAA CIFP | AIRAC | Public domain | Tracked by default |
 | `airports` | `airports-canada` | Airports outside the US | OurAirports | Edition | Public domain | Add it by id |
 | `terrain` | `terrain-<region>`, `terrain-mosaic` | Elevation tiles for synthetic vision | Copernicus GLO-30 | Edition | Redistribution permitted | Opt in by region |
 | `water` | `water-na` | Coastlines and inland water | OpenStreetMap, Natural Earth | Edition | ODbL, attribution | Opt in by region |
@@ -52,21 +53,25 @@ These kinds are in the live catalog
 - **Procedures** is published, but no source independent of the FAA has yet
   been compared against it. Its test report says so (check `PROC-DIFF-001`,
   not run).
+- **Airspace** is drawn by pyEfis's moving map. `config-pull` gives each
+  moving map that names no `airspace_db_path` the installed pack's path; see
+  [[Pairing and Config Delivery]].
 - **The terrain mosaic** is a small, coarse whole-continent pack. The updater
   adds it automatically when any terrain region is selected
   ([`pyefis_data/core.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/core.py)).
 - **Sizes** run from a few MB for the FAA packs to several GB for each terrain
   region and for water. The catalog on the website lists each one.
 
-These kinds are defined but not published:
+These kinds are defined but not published, or not yet installed on the device:
 
 | Kind | State |
 |---|---|
 | `cifp` | Deferred. The raw CIFP indexer is GPL-licensed and these tools are permissively licensed. The `procedures` pack is built from the same FAA file instead. |
-| `airspace` | `airspace-conus` (FAA CIFP Class B/C/D and special-use airspace) is approved for publishing (AER-4495): the nightly run publishes the first cycle that clears the gate, after this change reaches `main`. pyEfis has no airspace reader yet, so no device draws it. |
 | `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
 | `rivers` | Reserved. There is no builder. |
+| `charts` | Not yet a recorded kind. `packtool make-charts` builds FAA VFR Sectional and TAC tile packs, `charts-<region>`, for testing only. Nothing publishes them and the updater does not install them; see [[Building and Publishing Packs]]. |
 | `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. `packtool make-gnss` builds it by hand. `build-pack --upload` refuses the kind, because the publish gate has no checks for it yet. The updater tracks it by default and installs it once one is published. |
+| `magmodel` | The World Magnetic Model's coefficients from NOAA NCEI, one JSON file. fix-gateway uses it for magnetic variation when it is newer than the model built into fix-gateway. `packtool make-magmodel` builds it by hand; `build-pack --upload` refuses the kind. The updater tracks it by default and installs it once one is published. |
 
 ## Regions
 
@@ -111,8 +116,8 @@ so the change of cycle needs no network on the day.
 
 ## What the device installs, and where
 
-By default a device tracks `navdata`, `navaids`, `obstacles` and `procedures`
-for the continental US, and `gnss` once one is published. Everything else is opt-in: by region for terrain,
+By default a device tracks `navdata`, `navaids`, `obstacles`, `procedures` and
+`airspace` for the continental US, and `gnss` and `magmodel` once one is published. Everything else is opt-in: by region for terrain,
 water, roads and plates, and by pack id for any pack. The updater stores packs under
 its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 
@@ -122,15 +127,23 @@ its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 | `navaids` | `navaids/current/navaids.sqlite` |
 | `obstacles` | `obstacles/current/obstacles.sqlite` |
 | `procedures` | `procedures/current/procedures.sqlite` |
+| `airspace` | `airspace/current/airspace.sqlite` |
 | `water` | `water/current/water.sqlite` |
 | `highways` | `highways/current/highways.sqlite` |
 | `airports` | `airports/<pack id>/current/airports.sqlite` |
 | `plates` | `plates/<pack id>/current/plates.sqlite`, one per region |
 | `gnss` | `gnss/current/gnss.json` |
+| `magmodel` | `magmodel/current/magmodel.json` |
 | `terrain` | `terrain/tiles/`, one tree shared by every region |
 
-`current` is a symlink to the folder for the installed cycle. Selection,
-commands and status are on [[The On-Device Updater]].
+`current` is a symlink to the folder for the installed cycle. `terrain/tiles`
+is a symlink too: each terrain install builds a new merged tree beside the
+live one, with hard links to the tiles it keeps, and then swaps the link, so
+a cancelled or failed install leaves the live tiles untouched. To install
+terrain, the data root must be on a filesystem that supports hard links;
+there is no copy fallback
+([`pyefis_data/core.py`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/core.py)).
+Selection, commands and status are on [[The On-Device Updater]].
 
 ## The currency flag
 

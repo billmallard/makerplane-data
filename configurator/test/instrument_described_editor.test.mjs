@@ -20,7 +20,7 @@ const TOKENS = readJson("./fixtures/color_tokens_pyefis.json").tokens.map((t) =>
 
 const src = editorSource();
 // extractFunction starts at `function save(`, so the `async` before it is restored.
-const body = ["addDescription", "describedTypesIn"].map((f) => extractFunction(src, f))
+const body = ["addDescription", "describedTypesIn", "optionRefusals"].map((f) => extractFunction(src, f))
   .concat(["save", "loadDescriptions"].map((f) => `async ${extractFunction(src, f)}`)).join("\n\n");
 
 function editor({ serialized = "", deviceId = 1, respond = { ok: true, json: async () => ({ version: 1 }) } } = {}) {

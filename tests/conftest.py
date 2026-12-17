@@ -28,3 +28,15 @@ def _panel_log(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("MAKERPLANE_PANEL_LOG", str(d / "panel_changes.jsonl"))
     monkeypatch.setattr(config, "default_status_path", lambda: d / "status.json")
     yield d / "panel_changes.jsonl", d / "status.json"
+
+
+@pytest.fixture(autouse=True)
+def untrusted_signer():
+    """Let the throwaway keys the tests sign with write a catalog (SIGKEY1).
+    Production refuses a key that is not in PUBLIC_KEYS; tests/test_sigkey1.py
+    turns this off to prove it. Set directly, not through ``monkeypatch``,
+    so a test's ``monkeypatch.undo()`` keeps it."""
+    from packtools import signing
+    signing.ALLOW_UNTRUSTED_SIGNER = True
+    yield
+    signing.ALLOW_UNTRUSTED_SIGNER = False

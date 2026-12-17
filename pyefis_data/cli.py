@@ -33,7 +33,7 @@ from packtools import signing
 from .config import Config
 from .core import (Updater, detect_sources, disk_info, list_drives,
                    EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK,
-                   UNVERIFIED)
+                   UNVERIFIED, PACK_UNVERIFIED)
 
 # The keys this device trusts (CERT16). Defined in packtools.signing so the
 # build side checks the live catalog against the same set (PACKSIG1); the
@@ -42,7 +42,8 @@ PUBLIC_KEY = signing.PUBLIC_KEY
 PUBLIC_KEYS = signing.PUBLIC_KEYS
 
 # statuses that mean "the EFIS should annunciate" — also used for exit codes.
-_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED}
+_ATTENTION = {EXPIRED, EXPIRES, UPDATE, MISSING, ROLLBACK, UNVERIFIED,
+              PACK_UNVERIFIED}
 
 # Exit code for a user-cancelled update (the on-device picker sends SIGTERM
 # when the user taps Cancel on the progress screen). Distinct from the
@@ -219,7 +220,7 @@ _SEV_RANK = {"none": 0, "white": 1, "amber": 2}
 
 def _status_doc(up, software: dict | None = None) -> dict:
     from . import advisories as adv
-    from . import panel_change
+    from . import build, panel_change
     rows = up.status()
     worst = max((r.severity for r in rows), key=lambda s: _SEV_RANK.get(s, 1), default="none")
     return {
@@ -232,6 +233,7 @@ def _status_doc(up, software: dict | None = None) -> dict:
         "packs": [r.as_dict() for r in rows],
         "advisories": adv.report(up.config, up.public_key, up.inventory, software),
         "panel_change": panel_change.report(),
+        "updater": build.report(),
     }
 
 
@@ -266,7 +268,9 @@ def cmd_status(args) -> int:
         doc = _status_doc(up)
     except Exception as e:
         if args.json:
-            print(json.dumps({"ok": False, "error": str(e), "packs": []}))
+            from . import build
+            print(json.dumps({"ok": False, "error": str(e), "packs": [],
+                              "updater": build.report()}))
         else:
             print(f"ERROR: could not read catalog: {e}", file=sys.stderr)
         return 2
@@ -430,7 +434,7 @@ def cmd_update(args) -> int:
     if _report_refusal(up):
         return 2
     if up.errors:
-        print(f"FAILED: {len(up.errors)} verification error(s); current data left untouched",
+        print(f"FAILED: {len(up.errors)} pack error(s); current data left untouched",
               file=sys.stderr)
         return 2
     return 0
@@ -681,11 +685,12 @@ def _report_aircraft_ini(ini: dict) -> None:
         print(f"installed aircraft.ini (sha256 {sha}) in fix-gateway's init_data, "
               f"listed last in default.yaml")
         if ini.get("tanks"):
-            print(f"raised fix-gateway's fuel tank count to {ini['tanks']} "
-                  f"(database/variables.yaml t)")
+            print(f"raised fix-gateway's fuel tank count to {ini['tanks']} (t)")
         if ini.get("cylinders"):
-            print(f"set fix-gateway's cylinder count to {ini['cylinders']} "
-                  f"(database/variables.yaml c)")
+            print(f"set fix-gateway's cylinder count to {ini['cylinders']} (c)")
+        if ini.get("variables_restored"):
+            print("fix-gateway variables.yaml: back to its shipped copy, which fix-gateway "
+                  "updates again (its counts kept in preferences.yaml.custom)")
         kept = ini.get("cylinders_kept")
         if kept:
             print(f"kept fix-gateway's cylinder count at {kept['c']} (the profile has "
@@ -718,7 +723,9 @@ def _report_intercom(ic: dict) -> None:
 def _restart_fixgw_checked(config_pull) -> bool:
     """Maintenance mode: restart fix-gateway and check it stays up. If it does
     not, put its previous files back and restart it on those. False when
-    fix-gateway did not take the new config."""
+    fix-gateway did not take the new config; the caller then leaves pyEfis
+    alone (PULLORD1): pyEfis subscribes to fix-gateway's keys when it starts,
+    so one started against the old gateway shows every new key as failed."""
     res = config_pull.restart_fixgw_and_verify()
     if res == config_pull.RESTART_OK:
         print("restarted fix-gateway -- it is up")
@@ -728,25 +735,62 @@ def _restart_fixgw_checked(config_pull) -> bool:
               "its new config", file=sys.stderr)
         return True
     if res == config_pull.RESTART_FAILED:
-        print("could not restart fix-gateway; restart it to apply its new "
-              "config", file=sys.stderr)
+        print("could not restart fix-gateway, so pyEfis was not restarted either: "
+              "it would start against the old gateway and show any new keys as "
+              "failed. The new config is staged; restart fix-gateway, then pyEfis, "
+              "to apply it (a system fixgw.service needs the polkit rule in "
+              "pyefis_data/systemd/)", file=sys.stderr)
         return False
     print("fix-gateway did not stay up on its new config; putting its previous "
           "files back", file=sys.stderr)
     if config_pull.rollback_fixgw():
         again = config_pull.restart_fixgw_and_verify()
         print("fix-gateway is up on its previous config" if again == config_pull.RESTART_OK
-              else "fix-gateway is still not up -- check `systemctl --user status fixgw`",
+              else "fix-gateway is still not up -- check `systemctl status fixgw` "
+                   "(or `systemctl --user status fixgw`)",
               file=sys.stderr)
+    print("pyEfis was not restarted: fix-gateway refused the new config, and pyEfis "
+          "would show its new keys as failed", file=sys.stderr)
     return False
 
 
-def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
+def _restart_pyefis_after_fixgw(config_pull, scope) -> int:
+    """An up-to-date pull that restarted fix-gateway on new files: restart
+    pyEfis after it, so it subscribes to any keys the gateway now has
+    (PULLORD1). The panel did not change, so there is nothing to roll back."""
+    outcome = config_pull.restart_and_verify(scope=scope)
+    if outcome == config_pull.RESTART_OK:
+        print("restarted pyEfis -- panel is up")
+        return 0
+    if outcome == config_pull.RESTART_FAILED:
+        print("could not restart pyEfis automatically (its systemd service was "
+              "unreachable); restart it to pick up fix-gateway's new keys",
+              file=sys.stderr)
+    else:
+        print("pyEfis did not come back up cleanly after the fix-gateway restart; "
+              "check its log", file=sys.stderr)
+    return 1
+
+
+def _report_hand_back(res: dict) -> None:
+    if res.get("changed"):
+        kept = ", ".join(f"{k}: {n}" for k, n in res.get("counts", {}).items())
+        print("fix-gateway variables.yaml: back to its shipped copy, which fix-gateway "
+              "updates again" + (f" ({kept} kept in preferences.yaml.custom)" if kept else ""))
+    elif res.get("skipped"):
+        print(f"fix-gateway variables.yaml: left edited ({res['skipped']})", file=sys.stderr)
+
+
+def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool,
+                      scope: str | None = None) -> int:
     """On a pull that changed nothing: install an intercom change and an
-    aircraft.ini an earlier pull staged, if this is maintenance mode. 0
-    unless fix-gateway refused one."""
+    aircraft.ini an earlier pull staged, and hand an edited variables.yaml
+    back to fix-gateway (AER-7525), if this is maintenance mode, then restart
+    fix-gateway and pyEfis after it. 0 unless fix-gateway refused one or a
+    restart failed."""
     staged = config_pull.pending_intercom()
-    if config_pull.pending_ini() is None and staged is None:
+    if config_pull.pending_ini() is None and staged is None \
+            and not (maintenance and config_pull.variables_to_hand_back()):
         return 0
     if not maintenance:
         if staged is not None:
@@ -760,12 +804,17 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool) -> int:
     _report_intercom(ic)
     ini = config_pull.install_pending_ini()
     _report_aircraft_ini(ini)
-    if not (ini.get("changed") or ic.get("changed")):
+    back = config_pull.hand_back_variables()
+    _report_hand_back(back)
+    if not (ini.get("changed") or ic.get("changed") or back.get("changed")):
         return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
     if no_restart:
-        print("(skipped fix-gateway restart; --no-restart) restart it to apply its new config")
+        print("(skipped fix-gateway restart; --no-restart) restart it, then pyEfis, "
+              "to apply its new config")
         return 0
-    return 0 if _restart_fixgw_checked(config_pull) else 1
+    if not _restart_fixgw_checked(config_pull):
+        return 1
+    return _restart_pyefis_after_fixgw(config_pull, scope)
 
 
 def cmd_config_pull(args) -> int:
@@ -809,7 +858,8 @@ def cmd_config_pull(args) -> int:
         return 2
     if status == "up-to-date":
         print(f"panel config up to date (v{version})")
-        return _pending_ini_step(config_pull, maintenance, args.no_restart)
+        return _pending_ini_step(config_pull, maintenance, args.no_restart,
+                                 cfg.pyefis_unit_scope)
     if status == "none":
         print("no panel config published for this device yet")
         return 0
@@ -830,7 +880,8 @@ def cmd_config_pull(args) -> int:
     old_etag = cfg.config_etag
     try:
         summary = config_pull.install_config(text, scope=cfg.pyefis_unit_scope,
-                                             maintenance=maintenance)
+                                             maintenance=maintenance,
+                                             data_root=cfg.root)
     except ValueError as e:
         print(f"config install skipped: {e}", file=sys.stderr)
         return 2
@@ -849,12 +900,24 @@ def cmd_config_pull(args) -> int:
     if summary.get("units"):
         print("aircraft units: " + ", ".join(
             f"{g} {u}" for g, u in summary["units"].items()))
+    if (summary.get("nearest") or {}).get("min_runway_ft"):
+        print(f"minimum runway: {summary['nearest']['min_runway_ft']} ft")
+    if (summary.get("aircraft") or {}).get("category"):
+        print(f"aircraft category: {summary['aircraft']['category']}")
     described = summary.get("instruments") or {}
     if described.get("skipped"):
         print(f"instrument descriptions not installed: {described['skipped']}",
               file=sys.stderr)
     elif described.get("types"):
         print("instrument descriptions: " + ", ".join(described["types"]))
+    prof = summary.get("profile") or {}
+    if prof.get("skipped"):
+        print(f"aircraft profile not installed: {prof['skipped']}", file=sys.stderr)
+    elif prof.get("installed") and prof.get("changed"):
+        print(f"aircraft profile: version {prof['version']} "
+              f"(schema {prof['schema_version']})")
+    elif prof.get("changed"):
+        print("aircraft profile: removed (the configurator serves none)")
     roles = summary.get("main") or {}
     if roles:
         tones = roles.get("AuralEnabled")
@@ -873,12 +936,14 @@ def cmd_config_pull(args) -> int:
     _report_intercom(ic)
     ini = summary.get("aircraft_ini") or {}
     _report_aircraft_ini(ini)
+    back = summary.get("variables") or {}
+    _report_hand_back(back)
     if fixgw.get("changed") and not maintenance:
         print("fix-gateway not restarted (not in maintenance mode); the ownship "
               "address applies when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
     fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
-                                 or ic.get("changed"))
+                                 or ic.get("changed") or back.get("changed"))
     n = summary.get("screens", 1)
     if n > 1:
         print(f"installed panel config v{version} -- {n} screens "
@@ -891,11 +956,16 @@ def cmd_config_pull(args) -> int:
         if fixgw_due:
             print("(skipped fix-gateway restart too; restart it to apply its new config)")
         return 0
-    fixgw_ok = _restart_fixgw_checked(config_pull) if fixgw_due else True
+    # fix-gateway first, and pyEfis only once it is up on its new config
+    # (PULLORD1): pyEfis started against the old gateway shows new keys failed.
+    if fixgw_due and not _restart_fixgw_checked(config_pull):
+        print(f"installed panel config v{version}; pyEfis keeps the panel it is "
+              f"showing until it is restarted", file=sys.stderr)
+        return 1
     outcome = config_pull.restart_and_verify(scope=cfg.pyefis_unit_scope)
     if outcome == config_pull.RESTART_OK:
         print("restarted pyEfis -- panel is up")
-        return 0 if fixgw_ok else 1
+        return 0
     if outcome == config_pull.RESTART_FAILED:
         # The panel installed fine; only the restart *mechanism* failed (e.g.
         # pyEfis runs in a systemd scope we couldn't reach). Do NOT roll back a

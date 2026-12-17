@@ -250,6 +250,10 @@
     outline: 1px dashed rgba(46,160,67,.6); outline-offset: -1px;
   }
   .tab-twin-content.reject-flash { outline: 1px dashed rgba(224,35,31,.85); }
+  /* Phase C: the tab a dragged instrument will drop into, and a tab child
+     dragged past its tab's edge (it goes back onto the screen on release). */
+  .tab-twin-content.drop-into { outline: 2px dashed rgba(46,160,67,.95); outline-offset: -2px; }
+  .inst.drag-out { outline: 1px dashed rgba(210,153,34,.95); }
   .field { margin-bottom: 9px; }
   .field label { display: block; font-size: 11px; color: #8b949e; margin-bottom: 2px; }
   .field label .info { display: inline-flex; align-items: center; vertical-align: -2px; margin-left: 5px; color: #6b7785; cursor: help; }
@@ -279,6 +283,9 @@
   }
   ul.layers .layer:hover { border-color: #8b949e; }
   ul.layers .layer.sel { border-color: #2ea043; color: #e6edf3; }
+  ul.layers .layer.nested { margin-left: 14px; }
+  ul.layers .layer-tab { margin: 2px 0 3px 8px; font-size: 11px; color: #6e7681; }
+  .layer-hint { font-size: 11px; margin: 0 0 8px; }
   /* --- Knob (encoder) panel + ring badges (G96) ---------------------------- */
   .knob-panel { margin: 10px 0 4px; }
   .knob-panel > summary { font-size: 13px; font-weight: 600; color: #e6edf3; cursor: pointer; margin-bottom: 8px; }
@@ -452,6 +459,7 @@ const state = {
   described: {},
   describedPreview: "live",
   hsiBrgPreview: "boot",
+  svsPreviewDim: 100,   // panel dimmer (FIX key DIM) the SVS preview is drawn at; not saved
   describedRefusal: "",
   screen: { width: 1280, height: 800, inches: 10.1 },  // device physical display (shared by all screens)
   // A device can hold several screens (PFD / EMS / RADIO ...) the pilot switches
@@ -1281,6 +1289,22 @@ function hsiBrgPreviewControl() {
   return pv;
 }
 
+// SVSNIGHT1: preview the SVS at a panel dimmer level. The device reads the
+// level off FIX key DIM (svs_follow_dimmer); the editor has no DIM, so this
+// picks one for the canvas only.
+const SVS_DIM_PREVIEW_LEVELS = [100, 75, 50, 25, 0];
+function svsDimPreviewControl() {
+  const pv = document.createElement("div"); pv.className = "field";
+  pv.appendChild(Object.assign(document.createElement("label"), { textContent: "Preview at panel dimmer" }));
+  const ps = document.createElement("select");
+  for (const v of SVS_DIM_PREVIEW_LEVELS) ps.appendChild(Object.assign(document.createElement("option"), { value: String(v), textContent: `${v}%` }));
+  ps.value = String(state.svsPreviewDim);
+  ps.title = "Canvas preview only; not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM).";
+  ps.addEventListener("change", () => { state.svsPreviewDim = Number(ps.value); renderCanvas(); });
+  pv.appendChild(ps);
+  return pv;
+}
+
 // Horizontal situation indicator -- faithful to the pyEfis HSI widget: a
 // rotating compass card (ticks + labels), a small selected-course pointer
 // (course_color, driven by COURSE), fixed yellow lubber index marks, the
@@ -1920,7 +1944,38 @@ const SVS_HYPSO_STOPS = [   // elevation ft, r, g, b
 ];
 const SVS_BAND = { NONE: 0, CAUTION: 1, WARNING: 2, CONFLICT: 3 };
 const SVS_HAZARD_LIGHT_FLOOR = 0.7;
-const SVS_LIGHT = { ambient: 0.35, diffuse: 0.65, sun: [-1, 1, 2] };   // svs_gl AMBIENT/DIFFUSE/sun_dir
+const SVS_LIGHT = { ambient: 0.35, diffuse: 0.65, sun: [-1, 1, 2] };   // DAY_AMBIENT/DAY_DIFFUSE, svs_gl sun_dir
+// SVSNIGHT1 (pyEfis terrain_shading.SCENE_PALETTES / scene_light): the light
+// the scene is drawn in, `svs_scene_palette: day | night`, scaled by the
+// panel dimmer (FIX key DIM; the editor previews a level, it is never saved).
+// gain scales every non-alert colour, ambient/diffuse light non-alert terrain,
+// sky multiplies the AI sky and the haze. Alert terrain (a hazard band on
+// land) keeps the day light, gain 1 and the day haze. Day at DIM 100 is the
+// scene from before, byte for byte.
+const SVS_SCENE_PALETTES = {
+  day:   { gain: 1.0,  ambient: 0.35, diffuse: 0.65, sky: [1.0, 1.0, 1.0] },
+  night: { gain: 0.55, ambient: 0.28, diffuse: 0.42, sky: [0.16, 0.18, 0.28] },
+};
+const SVS_DIM_FLOOR = 0.2;
+// terrain_shading.scene_palette: anything unknown is day.
+function _svsScenePalette(v) { const s = String(v == null ? "" : v).toLowerCase(); return s in SVS_SCENE_PALETTES ? s : "day"; }
+// terrain_shading.dim_gain: null (no DIM, or not following it) is full brightness.
+function _svsDimGain(dim) {
+  if (dim == null) return 1.0;
+  const d = Math.min(Math.max(Number(dim), 0), 100);
+  return SVS_DIM_FLOOR + (1.0 - SVS_DIM_FLOOR) * d / 100.0;
+}
+// terrain_shading.scene_light. haze is the twin's day haze (SVS_HAZE_RGB, 0..255) x sky.
+function _svsSceneLight(palette, dim) {
+  const pal = SVS_SCENE_PALETTES[_svsScenePalette(palette)];
+  const g = _svsDimGain(dim);
+  const sky = pal.sky.map(s => s * g);
+  return { gain: pal.gain * g, ambient: pal.ambient, diffuse: pal.diffuse, sky,
+           haze: SVS_HAZE_RGB.map((h, i) => h * sky[i]) };
+}
+// An "rgb(...)" colour times the sky factor, per channel (the device's
+// multiply-blend sky pass over the AI's gradient).
+function _svsSkyMul(rgb, sky) { return `rgb(${rgb.map((v, i) => Math.round(v * sky[i])).join(",")})`; }
 function _svsNum(v, d) { const x = Number(v); return (v == null || v === "" || !isFinite(x)) ? d : x; }
 function _svsBool(v, d) { if (v == null || v === "") return d; return v === true || v === "true" || v === 1 || v === "1"; }
 // terrain_shading.shading_mode: anything unknown is relief.
@@ -1953,16 +2008,17 @@ function _svsBand(clr, elev, gate, greenFt, yellowFt) {
   if (clr < greenFt) return SVS_BAND.CAUTION;
   return SVS_BAND.NONE;
 }
-// svs_gl vertex lighting, AMBIENT + DIFFUSE * max(0, n . sun), with the
+// svs_gl vertex lighting, ambient + diffuse * max(0, n . sun), with the
 // normal from the cell's corner elevations (m; nw, ne, se, sw) over its
 // east/north size (m) -- the same finite difference the vertex shader takes.
-function _svsLight(nw, ne, se, sw, wM, hM) {
+// The day light unless a scene light's ambient/diffuse is passed.
+function _svsLight(nw, ne, se, sw, wM, hM, light = SVS_LIGHT) {
   const dE = ((ne - nw) + (se - sw)) / 2 / Math.max(wM, 1);
   const dN = ((nw - sw) + (ne - se)) / 2 / Math.max(hM, 1);
   const mag = Math.sqrt(dE * dE + dN * dN + 1);
   const [sx, sy, sz] = SVS_LIGHT.sun, sl = Math.hypot(sx, sy, sz);
   const diff = Math.max(0, Math.min(1, (-dE * sx - dN * sy + sz) / mag / sl));
-  return SVS_LIGHT.ambient + SVS_LIGHT.diffuse * diff;
+  return light.ambient + light.diffuse * diff;
 }
 // hazard_light(): a painted band is never lit below the floor.
 function _svsHazardLight(band, lit) { return band > SVS_BAND.NONE ? Math.max(lit, SVS_HAZARD_LIGHT_FLOOR) : lit; }
@@ -1973,7 +2029,9 @@ function _svsNoise(x, y) {   // smooth value noise on the SRTM sample lattice
   const a = _svsHash(i, j), b = _svsHash(i + 1, j), c = _svsHash(i, j + 1), d = _svsHash(i + 1, j + 1);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
-function renderSVS(canvas, patch, o) {
+// *dim* is the panel dimmer level the preview is drawn at (0..100), or null
+// for full brightness (the device with no DIM key, or svs_follow_dimmer off).
+function renderSVS(canvas, patch, o, dim = null) {
   const meta = patch.meta, cam = meta.cam;
   const W = canvas.width, H = canvas.height;
   const ctx = canvas.getContext("2d");
@@ -1999,13 +2057,18 @@ function renderSVS(canvas, patch, o) {
   // near_airport and field elevation are resolved at export time; the gate
   // height is terrain_shading.AIRPORT_GATE_AGL_FT (no editor option).
   const gateFt = _svsGate(meta.near_airport, meta.field_elev_ft, 400);
-  // sky (the AI scene gradient) + hazy far-field backdrop below the horizon
+  const scene = _svsSceneLight(o.svs_scene_palette, dim);
+  // sky (the AI scene gradient) + hazy far-field backdrop below the horizon,
+  // both times the scene's sky factor (the device's sky pass multiplies
+  // everything beneath the SVS)
   const sky = ctx.createLinearGradient(0, 0, 0, Math.max(horizonY, 1));
-  sky.addColorStop(0, "#1f6fd0"); sky.addColorStop(1, "#57a0e8");
+  sky.addColorStop(0, _svsSkyMul([0x1f, 0x6f, 0xd0], scene.sky));
+  sky.addColorStop(1, _svsSkyMul([0x57, 0xa0, 0xe8], scene.sky));
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, Math.max(horizonY, 0));
   const bg = ctx.createLinearGradient(0, horizonY, 0, H);
-  bg.addColorStop(0, "rgb(166,196,230)"); bg.addColorStop(0.3, "rgb(130,158,182)");
-  bg.addColorStop(1, "rgb(90,120,145)");
+  bg.addColorStop(0, _svsSkyMul([166, 196, 230], scene.sky));
+  bg.addColorStop(0.3, _svsSkyMul([130, 158, 182], scene.sky));
+  bg.addColorStop(1, _svsSkyMul([90, 120, 145], scene.sky));
   ctx.fillStyle = bg; ctx.fillRect(0, horizonY, W, H - horizonY);
 
   const hRad = cam.head * Math.PI / 180;
@@ -2065,10 +2128,14 @@ function renderSVS(canvas, patch, o) {
     // 3D slant distance (the GL fogs by v_dist, not ground distance)
     const dSl = Math.hypot(d, altM - elevFt * 0.3048);
     let c;
+    // svs_gl is_alert(): a painted hazard band on land. Alert cells keep the
+    // day light and haze; every other cell takes the scene's.
+    let alert = false;
     if (water) c = pal[4].slice();
     else {
       const clear = altFt - elevFt;              // svs_gl fragment shader
       const band = _svsBand(clear, elevFt, gateFt, greenFt, yellowFt);
+      alert = band > SVS_BAND.NONE;
       if (band === SVS_BAND.CONFLICT) c = pal[3].slice();
       else if (band === SVS_BAND.WARNING) c = pal[2].slice();
       else if (band === SVS_BAND.CAUTION) c = pal[1].slice();
@@ -2098,9 +2165,20 @@ function renderSVS(canvas, patch, o) {
         c = c.map(v => v * (1 + (nse - 0.5) * texAmp * 0.8 * fade));
       }
     }
+    if (!alert) {
+      // The scene light: colour gain x (scene light / day light) on top of
+      // the day shading above, so the clearance mode's own slope tone and the
+      // unlit water keep their day look and take the device's night/dimmer
+      // ratio. Exactly 1 for day at full brightness.
+      const lc = [el(raw[0]), el(raw[1]), el(raw[2]), el(raw[3]),
+                  tier.dlon * mPerLon, tier.dlat * mPerLat];
+      const k = scene.gain * (_svsLight(...lc, scene) / _svsLight(...lc));
+      c = c.map(v => v * k);
+    }
     if (hazeOn) {                                // svs_gl: 1 - exp(-d/haze_eff)
       const hf = 1 - Math.exp(-(dSl / 1852) / hazeEff);
-      c = c.map((v, i) => lerp(v, SVS_HAZE_RGB[i], hf));
+      const hz = alert ? SVS_HAZE_RGB : scene.haze;
+      c = c.map((v, i) => lerp(v, hz[i], hf));
     }
     // feather the far range boundary into the backdrop (the GL polar fan's
     // arc edge hides under haze; a hard quantised edge would staircase)
@@ -2139,7 +2217,9 @@ function renderSVS(canvas, patch, o) {
     const cLat = (aLat + bLat) / 2, cLon2 = (aLon + bLon) / 2;
     const rd = Math.hypot((cLat - cam.lat) * mPerLat, (cLon2 - cam.lon) * mPerLon);
     const rFog = hazeOn ? (1 - Math.exp(-(rd / 1852) / hazeEff)) * 0.4 : 0;
-    const rc = [0x3d, 0x3d, 0x40].map((v, i) => lerp(v, SVS_HAZE_RGB[i], rFog) | 0);
+    // runway fill and markings take the scene gain and haze (svs_gl _scene_rgba)
+    const rc = [0x3d, 0x3d, 0x40].map((v, i) => lerp(v * scene.gain, scene.haze[i], rFog) | 0);
+    const mk = Math.round(255 * scene.gain);
     ctx.fillStyle = `rgb(${rc[0]},${rc[1]},${rc[2]})`;
     ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]);
     for (let i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]);
@@ -2150,10 +2230,10 @@ function renderSVS(canvas, patch, o) {
              - Math.min(q[0][1], q[1][1], q[2][1], q[3][1]);
     if (qh < H * 0.012) continue;
     const mAlpha = Math.max(0.15, 0.9 - rFog * 1.6);
-    ctx.strokeStyle = `rgba(255,255,255,${(mAlpha * 0.9).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${mk},${mk},${mk},${(mAlpha * 0.9).toFixed(2)})`;
     ctx.lineWidth = Math.max(1, H / 700); ctx.stroke();
     // centreline dashes + threshold bars
-    ctx.strokeStyle = `rgba(255,255,255,${mAlpha.toFixed(2)})`;
+    ctx.strokeStyle = `rgba(${mk},${mk},${mk},${mAlpha.toFixed(2)})`;
     ctx.setLineDash([H / 90, H / 90]);
     const pa = proj(...at(0.03, 0), elM), pb = proj(...at(0.97, 0), elM);
     if (pa && pb) { ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke(); }
@@ -2869,11 +2949,30 @@ function ndPreviewRead(preview) {
 
 // The map widget's size in device pixels: its share of the 110x200 grid on
 // the target screen. The device scales stroke, label and chip sizes off it.
+// On a tab page (AER-7531) the share is of the page instead: the render pass
+// carries the page's device box in renderSpace.dev (tabDeviceBox), as pyEfis
+// lays a page's instruments out against the container's box, never the
+// screen's. Without it every device-px twin on a tab was sized as if it
+// spanned the screen's grid and drew letterboxed.
 function mapDevicePx(inst) {
+  const d = renderSpace && renderSpace.dev;
+  if (d) return {
+    w: Math.max(1, (inst.span?.columns ?? 1) / d.columns * d.w),
+    h: Math.max(1, (inst.span?.rows ?? 1) / d.rows * d.h),
+  };
   return {
     w: Math.max(1, (inst.span?.columns ?? 1) / state.layout.columns * state.screen.width),
     h: Math.max(1, (inst.span?.rows ?? 1) / state.layout.rows * state.screen.height),
   };
+}
+// A tab page's device box: tab_section._layout_pages sizes every page to the
+// container's own box less the tab bar, on the edge tab_position names. The
+// bar is the editor strip's thickness (tabBarThickness), which runs a few px
+// under Qt's sizeHint (26 px in DejaVu, 28 in B612 at 1920 x 1080).
+function tabDeviceBox(inst, tabLayout) {
+  const dev = mapDevicePx(inst);
+  const c = tabContentGeom({ x: 0, y: 0, w: dev.w, h: dev.h }, tabPosition(inst), tabBarThickness(inst));
+  return { w: c.w, h: c.h, columns: tabLayout.columns || 1, rows: tabLayout.rows || 1 };
 }
 
 // map_style picks the palette like pyEfis map_layers.map_style():
@@ -2969,7 +3068,9 @@ function buildVirtualVfr(inst) {
     cv.style.inset = "0";
     cv.style.width = "100%";
     cv.style.height = "100%";
-    renderSVS(cv, patch.data, o);
+    // The panel dimmer level is a preview setting (state.svsPreviewDim, never
+    // saved); with svs_follow_dimmer off the device ignores DIM.
+    renderSVS(cv, patch.data, o, _svsBool(o.svs_follow_dimmer, true) ? state.svsPreviewDim : null);
     wrap.appendChild(cv);
   } else {
     // Fallback while the patch loads (or if it failed): the captured clean
@@ -3586,6 +3687,10 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       el.appendChild(buildDataAnnunciation(inst));
     } else if (inst.type === "autopilot_panel") {
       el.appendChild(buildAutopilotPanel(inst));
+    } else if (inst.type === "com_radio") {
+      el.appendChild(buildComRadio(inst));
+    } else if (inst.type === "nav_radio") {
+      el.appendChild(buildNavRadio(inst));
     } else if (inst.type === "ap_annunciator") {
       el.appendChild(buildApAnnunciator(inst));
     } else if (inst.type === "cas_window" || inst.type === "cas_marker") {
@@ -3799,6 +3904,20 @@ function startMove(e, i, el) {
   const { gw, gh } = cell();
   const inst = state.instruments[i];
   const sx = e.clientX, sy = e.clientY, srow = inst.row, scol = inst.column;
+  // The tabs this drag can end in (Phase C): every other container's showing
+  // tab, front first, except one the pointer started inside -- so nudging an
+  // instrument that already overlaps a tab_section leaves it on the screen.
+  const cr = canvas.getBoundingClientRect();
+  const targets = [];
+  if (!state.schema.instruments[inst.type]?.containers?.length) {
+    for (let ci = state.instruments.length - 1; ci >= 0; ci--) {
+      const c = state.instruments[ci];
+      if (ci === i || !state.schema.instruments[c.type]?.containers?.length) continue;
+      const f = tabFrame(c);
+      if (!inFrame(f, sx - cr.left, sy - cr.top)) targets.push({ ci, f });
+    }
+  }
+  let into = -1;
   const move = (ev) => {
     const col = clamp(snapTo(scol + (ev.clientX - sx) / gw), 0, state.layout.columns - inst.span.columns);
     const row = clamp(snapTo(srow + (ev.clientY - sy) / gh), 0, state.layout.rows - inst.span.rows);
@@ -3807,9 +3926,30 @@ function startMove(e, i, el) {
     inst.row = clamp(a.row, 0, state.layout.rows - inst.span.rows);
     positionEl(el, inst); syncPosFields(inst);
     drawAlign(a.vg, a.hg);
+    const hit = targets.find((t) => inFrame(t.f, ev.clientX - cr.left, ev.clientY - cr.top));
+    into = hit ? hit.ci : -1;
+    markTabTarget(into);
   };
-  const up = () => { clearAlign(); syncCode(); document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+  const up = () => {
+    clearAlign(); markTabTarget(-1);
+    document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+    const ns = into >= 0 ? moveIntoTab(i, into) : null;
+    if (ns) {
+      state.selected = ns.ci; state.nestedSel = ns;
+      renderCanvas(); renderProps();
+      return;
+    }
+    syncCode();
+  };
   document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+}
+
+// Outline the tab a drag would drop into (container index ci; -1 clears).
+function markTabTarget(ci) {
+  document.querySelectorAll(".tab-twin-content.drop-into").forEach((n) => n.classList.remove("drop-into"));
+  if (ci < 0) return;
+  const n = document.querySelector(`.inst[data-i="${ci}"] > .tab-twin > .tab-twin-content`);
+  if (n) n.classList.add("drop-into");
 }
 
 function startResize(e, i, el) {
@@ -3840,12 +3980,31 @@ function startMoveNested(e, ci, slot, ti, ii, el, space, tabLayout) {
   const inst = state.instruments[ci][slot][ti].instruments[ii];
   const { gw, gh } = space;
   const sx = e.clientX, sy = e.clientY, srow = inst.row, scol = inst.column;
+  // Released outside the tab, the child goes back onto the screen (Phase C),
+  // where the pointer left it -- `free` is that unclamped tab-local spot.
+  const cr = canvas.getBoundingClientRect();
+  const frame = tabFrame(state.instruments[ci], ti);
+  let free = null;
   const move = (ev) => {
-    inst.column = clamp(snapTo(scol + (ev.clientX - sx) / gw), 0, tabLayout.columns - inst.span.columns);
-    inst.row = clamp(snapTo(srow + (ev.clientY - sy) / gh), 0, tabLayout.rows - inst.span.rows);
+    free = { column: scol + (ev.clientX - sx) / gw, row: srow + (ev.clientY - sy) / gh, span: inst.span };
+    inst.column = clamp(snapTo(free.column), 0, tabLayout.columns - inst.span.columns);
+    inst.row = clamp(snapTo(free.row), 0, tabLayout.rows - inst.span.rows);
     positionEl(el, inst, space); syncPosFields(inst);
+    const out = !inFrame(frame, ev.clientX - cr.left, ev.clientY - cr.top);
+    el.classList.toggle("drag-out", out); canvas.classList.toggle("dragover", out);
+    if (!out) free = null;
   };
-  const up = () => { syncCode(); document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
+  const up = () => {
+    canvas.classList.remove("dragover");
+    document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+    const j = free ? moveOutOfTab({ ci, slot, ti, ii }, free) : -1;
+    if (j >= 0) {
+      state.selected = j; state.nestedSel = null;
+      renderCanvas(); renderProps();
+      return;
+    }
+    syncCode();
+  };
   document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
 }
 
@@ -4136,7 +4295,58 @@ function knobBadges(instruments) {
   return out;
 }
 
+// --- The knob, Phase B: per-type edit options (makerplane-data#19) ----------
+// How the knob edits an instrument once it has it. These are the simple
+// options; the digit-mask / radio-tuning family (encoder_num_mask and the rest)
+// stays in the generic Options list until Phase C. Which of them a type takes
+// is the capability catalogue's call -- `encoder.options` lists the names it
+// honours, and their field metadata is its own declared options -- so a type
+// shows only what it declares. encoder_revert is here for when a type declares
+// it; pyEfis's gauges do not (they set it themselves on every push).
+// Spec: docs/knob_encoder_configurator.md, Phase B.
+const KNOB_EDIT_OPTIONS = [
+  "encoder_set_key", "encoder_multiplier", "encoder_set_real_time",
+  "encoder_revert", "encoder_num_require_confirm",
+];
+const KNOB_EDIT_NOTES = {
+  encoder_set_real_time: "Each detent writes the key as the knob turns, so intermediate values reach the FIX bus.",
+  encoder_num_require_confirm: "Takes effect only with a digit mask (under Options).",
+};
+
+// [name, spec] for each simple edit option the instrument's type declares, in
+// KNOB_EDIT_OPTIONS order. A name the catalogue lists without field metadata
+// is skipped: there is nothing to build its field from.
+function knobEditOptions(inst) {
+  const meta = (inst && state.schema.instruments[inst.type]) || {};
+  const declared = meta.encoder?.options || [];
+  const specs = meta.options || {};
+  return KNOB_EDIT_OPTIONS.filter((n) => declared.includes(n) && specs[n]).map((n) => [n, specs[n]]);
+}
+
+// The "Knob edit" fields under the Knob section. They write the same
+// inst.options the rest of the panel does, so they save and reload with it.
+function renderKnobEditOptions(p, inst) {
+  const edit = knobEditOptions(inst);
+  if (!edit.length) return;
+  const h = document.createElement("div"); h.className = "knob-ring-head";
+  h.textContent = "Knob edit - how a turn changes it";
+  p.appendChild(h);
+  for (const [name, spec] of edit) {
+    p.appendChild(optionField(inst, name, spec));
+    if (KNOB_EDIT_NOTES[name]) {
+      const n = document.createElement("p"); n.className = "muted knob-note";
+      n.textContent = KNOB_EDIT_NOTES[name];
+      p.appendChild(n);
+    }
+  }
+}
+
 // --- properties panel -------------------------------------------------------
+function layerLabel(inst) {
+  return state.schema.instruments[inst.type]?.label
+    || (inst.type === "group" ? (state.groupsById[inst.id]?.label || "Group") : inst.type);
+}
+
 function renderProps() {
   const p = $("props");
   p.innerHTML = "";
@@ -4154,16 +4364,45 @@ function renderProps() {
     }
     p.appendChild(tools);
     const list = document.createElement("ul"); list.className = "layers";
+    const ns = state.nestedSel;
+    let nesting = false;
     for (let i = state.instruments.length - 1; i >= 0; i--) {   // top = last = front
       const inst = state.instruments[i];
       const li = document.createElement("li");
-      li.className = "layer" + (i === state.selected ? " sel" : "");
-      li.textContent = state.schema.instruments[inst.type]?.label
-        || (inst.type === "group" ? (state.groupsById[inst.id]?.label || "Group") : inst.type);
+      li.className = "layer" + (i === state.selected && !ns ? " sel" : "");
+      li.textContent = layerLabel(inst);
       li.addEventListener("click", () => select(i));
       list.appendChild(li);
+      // A container's tabs, each with its own children top = front (Phase C).
+      // Picking a child on another tab shows that tab first, so the child is
+      // on the canvas to move.
+      for (const slot of (state.schema.instruments[inst.type]?.containers || [])) {
+        nesting = true;
+        (Array.isArray(inst[slot.name]) ? inst[slot.name] : []).forEach((tab, ti) => {
+          const th = document.createElement("li"); th.className = "layer-tab";
+          th.textContent = tab.label || `Tab ${ti + 1}`;
+          list.appendChild(th);
+          const kids = tab.instruments || [];
+          for (let ii = kids.length - 1; ii >= 0; ii--) {
+            const cl = document.createElement("li");
+            const on = ns && ns.ci === i && ns.slot === slot.name && ns.ti === ti && ns.ii === ii;
+            cl.className = "layer nested" + (on ? " sel" : "");
+            cl.textContent = layerLabel(kids[ii]);
+            cl.addEventListener("click", () => {
+              if (inst.activeTab !== ti) { inst.activeTab = ti; renderCanvas(); }
+              selectNested(i, slot.name, ti, ii);
+            });
+            list.appendChild(cl);
+          }
+        });
+      }
     }
     p.appendChild(list);
+    if (nesting) {
+      const hint = document.createElement("p"); hint.className = "muted layer-hint";
+      hint.textContent = "Drag an instrument onto a tab to put it in the tab; drag it off the tab to take it out.";
+      p.appendChild(hint);
+    }
   }
   renderKnobPanel(p);
 
@@ -4237,6 +4476,7 @@ function renderProps() {
   inst.options = inst.options || {};
   const opts = { ...state.schema.common_options, ...meta.options };
   if (knobCapable(inst)) delete opts.encoder_order;   // owned by the Knob section below
+  if (knobCapable(inst)) for (const [n] of knobEditOptions(inst)) delete opts[n];   // and these, under Knob edit
   if (Object.keys(opts).length) {
     const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
     for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
@@ -4248,7 +4488,10 @@ function renderProps() {
   }
   if (meta.described) p.appendChild(describedPreviewControl());
   if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
-  if (knobCapable(inst)) renderKnobInstrument(p, inst);
+  // only where the served pyEfis schema has the option (SVSNIGHT1): an older
+  // device does not follow the dimmer, so its preview must not either
+  if (inst.type === "virtual_vfr" && "svs_follow_dimmer" in opts) p.appendChild(svsDimPreviewControl());
+  if (knobCapable(inst)) { renderKnobInstrument(p, inst); renderKnobEditOptions(p, inst); }
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
 
@@ -4318,6 +4561,17 @@ function renderNestedProps(p, container, ns, tab, inst) {
     renderCanvas();
   });
   p.appendChild(rm);
+
+  // The keyboard-free twin of dragging it off the tab (Phase C).
+  const out = document.createElement("button");
+  out.textContent = "Move out of tab"; out.style.marginTop = "8px"; out.style.marginLeft = "6px";
+  out.addEventListener("click", () => {
+    const j = moveOutOfTab(ns);
+    if (j < 0) return;
+    state.selected = j; state.nestedSel = null;
+    renderCanvas(); renderProps();
+  });
+  p.appendChild(out);
 }
 
 // --- container slots (e.g. tab_section's "tabs") ----------------------------
@@ -4325,8 +4579,9 @@ function renderNestedProps(p, container, ns, tab, inst) {
 // scalar option: an ordered list of {label, layout, instruments} tab pages,
 // the same shape pyEfis nests a Screen from (docs/screenbuilder.md#tab_section
 // on the pyEfis side). This section is the tab-list CRUD; the on-canvas drop
-// target + nested twin (buildContainerTwin, below) and dragging an EXISTING
-// top-level instrument into a tab are AER-345 (Phase B) / AER-173 §6 Phase C.
+// target + nested twin (buildContainerTwin, below) are AER-345 (Phase B); the
+// layers panel's tab children and dragging an EXISTING instrument into or out
+// of a tab (moveIntoTab/moveOutOfTab) are AER-173 §6 Phase C (AER-7871).
 
 // A dropped/loaded container instrument should never have zero tabs -- mirrors
 // pyEfis's own empty-tabs fallback in tab_section/__init__.py.
@@ -4576,6 +4831,7 @@ function buildContainerTwin(inst, meta, ci) {
   const space = {
     gw: contentGeom.w / (tabLayout.columns || 1),
     gh: contentGeom.h / (tabLayout.rows || 1),
+    dev: tabDeviceBox(inst, tabLayout),
   };
 
   withSpace(space, () => {
@@ -4600,19 +4856,112 @@ function buildContainerTwin(inst, meta, ci) {
   return wrap;
 }
 
-// Reorder the selected instrument in the array (= change paint order).
-function moveSelected(where) {
-  const i = state.selected;
-  if (i < 0) return;
-  const arr = state.instruments;
+// --- an existing instrument into / out of a tab (AER-173 sec 6 Phase C) -----
+// A grid frame in root-canvas px: where its (0,0) cell sits, how big a cell
+// is, and how many there are. The screen is one frame; a container's tab is
+// another -- origin at the tab content box (net of the tab bar on whichever
+// edge tab_position names), cells from the TAB's own layout, the same nested
+// space buildContainerTwin draws the tab's children in.
+function screenFrame() {
+  const { gw, gh } = rootSpace();
+  return { ox: 0, oy: 0, gw, gh, rows: state.layout.rows, columns: state.layout.columns };
+}
+
+// `ti` defaults to the tab the container is showing.
+function tabFrame(container, ti) {
+  const slot = state.schema.instruments[container.type].containers[0];   // v1: one slot
+  const tabs = ensureContainerSlot(container, slot);
+  if (ti == null) ti = defaultActiveTab(container, tabs);
+  const layout = tabs[ti].layout || { rows: 110, columns: 200 };
+  const box = rect(container, rootSpace());   // a container is always top-level
+  const c = tabContentGeom(box, tabPosition(container), tabBarThickness(container));
+  return {
+    ox: box.x + c.x, oy: box.y + c.y,
+    gw: c.w / (layout.columns || 1), gh: c.h / (layout.rows || 1),
+    rows: layout.rows, columns: layout.columns,
+    slot: slot.name, ti, tab: tabs[ti],
+  };
+}
+
+function inFrame(f, x, y) {
+  return x >= f.ox && x < f.ox + f.gw * f.columns && y >= f.oy && y < f.oy + f.gh * f.rows;
+}
+
+// Re-base a geometry from one frame to another, keeping its rect on the
+// glass: the same pixels, counted in the target grid's cells. The span is held
+// to the target grid and the position clamped so the instrument lands wholly
+// inside it, as a palette drop does.
+function rebaseGeom(g, from, to) {
+  const x = from.ox + g.column * from.gw, y = from.oy + g.row * from.gh;
+  const columns = clamp(snapTo(g.span.columns * from.gw / to.gw), 1, to.columns);
+  const rows = clamp(snapTo(g.span.rows * from.gh / to.gh), 1, to.rows);
+  return {
+    column: clamp(snapTo((x - to.ox) / to.gw), 0, to.columns - columns),
+    row: clamp(snapTo((y - to.oy) / to.gh), 0, to.rows - rows),
+    span: { rows, columns },
+  };
+}
+
+// Move top-level instrument i into container ci's showing tab, on top of its
+// children, where it already sits on the glass. Returns the child's selection
+// path, or null when it cannot go there: a container never nests another
+// (sec 3/sec 7 Q1), nor itself.
+function moveIntoTab(i, ci) {
+  const inst = state.instruments[i], container = state.instruments[ci];
+  if (!inst || !container || i === ci) return null;
+  if (!state.schema.instruments[container.type]?.containers?.length) return null;
+  if (state.schema.instruments[inst.type]?.containers?.length) return null;
+  const f = tabFrame(container);
+  Object.assign(inst, rebaseGeom(inst, screenFrame(), f));
+  state.instruments.splice(i, 1);
+  f.tab.instruments = f.tab.instruments || [];
+  f.tab.instruments.push(inst);
+  return { ci: i < ci ? ci - 1 : ci, slot: f.slot, ti: f.ti, ii: f.tab.instruments.length - 1 };
+}
+
+// Take a tab's child (selection path `ns`) back onto the screen, on top.
+// `g` overrides its tab-local geometry: a drag released past the tab's edge,
+// which the tab-clamped move never wrote back. Returns its top-level index,
+// or -1 when the path is stale.
+function moveOutOfTab(ns, g) {
+  const container = state.instruments[ns.ci];
+  const tab = container?.[ns.slot]?.[ns.ti];
+  const inst = tab?.instruments?.[ns.ii];
+  if (!inst) return -1;
+  Object.assign(inst, rebaseGeom(g || inst, tabFrame(container, ns.ti), screenFrame()));
+  tab.instruments.splice(ns.ii, 1);
+  state.instruments.push(inst);
+  return state.instruments.length - 1;
+}
+
+// Move arr[i] in paint order (last = painted on top); returns its new index.
+// The screen's list and a tab's list are the same shape -- pyEfis paints both
+// in list order.
+function reorderLayer(arr, i, where) {
   const item = arr.splice(i, 1)[0];
   let j;
-  if (where === "front") j = arr.length;          // last = painted on top
+  if (where === "front") j = arr.length;
   else if (where === "back") j = 0;
   else if (where === "up") j = Math.min(arr.length, i + 1);
   else j = Math.max(0, i - 1);
   arr.splice(j, 0, item);
-  state.selected = j;
+  return j;
+}
+
+// Reorder the selection (= change paint order): a tab's child within its tab,
+// otherwise a top-level instrument within the screen.
+function moveSelected(where) {
+  const ns = state.nestedSel;
+  if (ns) {
+    const kids = state.instruments[ns.ci]?.[ns.slot]?.[ns.ti]?.instruments;
+    if (!kids || !kids[ns.ii]) return;
+    ns.ii = reorderLayer(kids, ns.ii, where);
+    renderCanvas(); renderProps();
+    return;
+  }
+  const i = state.selected;
+  if (i < 0) return;
+  state.selected = reorderLayer(state.instruments, i, where);
   renderCanvas(); renderProps();
 }
 
@@ -4721,6 +5070,9 @@ const COLOR_PROP_TOKENS = {
   button: { bg_color: "surface.raised", fg_color: "accent" },
   cas_marker: { warning_color: "", caution_color: "", advisory_color: "", background_color: "" },
   cas_window: { warning_color: "", caution_color: "", advisory_color: "", background_color: "" },
+  com_radio: { active_color: "ink.primary", standby_color: "nav.reference", lamp_color: "state.valid",
+    label_color: "ink.muted", caution_color: "state.caution", warning_color: "state.warning",
+    key_color: "surface.raised", line_color: "line.border", bg_color: "surface.base" },
   checklist: { text_color: "ink.primary", response_color: "accent", done_color: "state.valid",
     current_color: "state.caution", section_color: "ink.muted" },
   flight_plan: { active_color: "", future_color: "", past_color: "" },
@@ -4731,6 +5083,9 @@ const COLOR_PROP_TOKENS = {
     bearing_color: "nav.reference" },
   moving_map: { symbol_color: "nav.ownship", range_ring_color: "", road_color: "map.road",
     road_casing_color: "", river_color: "map.water" },
+  nav_radio: { active_color: "ink.primary", standby_color: "nav.reference", tag_color: "state.valid",
+    label_color: "ink.muted", caution_color: "state.caution", warning_color: "state.warning",
+    key_color: "surface.raised", line_color: "line.border", bg_color: "surface.base" },
   nav_status: { active_color: "", text_color: "" },
   tab_section: { fg_color: "", bg_color: "" },
   value_text: { prefix_color: "ink.secondary", value_color: "ink.primary",
@@ -6060,10 +6415,19 @@ $("download").addEventListener("click", downloadServed);
 async function save() {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
   const yaml = serializeDesign();
+  const doc = jsyaml.load(yaml);
+  // An option outside its schema's enum or range is refused here, by name
+  // (BRF65); the device would only warn and apply it.
+  const bad = optionRefusals(doc);
+  if (bad.length) {
+    setStatus("Not saved: " + bad.slice(0, 4).map((r) => r.message).join("; ")
+      + (bad.length > 4 ? `; and ${bad.length - 4} more` : "") + ".");
+    return;
+  }
   // A described instrument is saved with its description file (INS11); a
   // type whose file this page does not hold is not, or the device would
   // draw INVALID INSTRUMENT in its place.
-  const described = describedTypesIn(jsyaml.load(yaml));
+  const described = describedTypesIn(doc);
   const missing = described.filter((t) => !state.described[t]);
   if (missing.length) {
     setStatus(`Not saved: no description file for ${missing.join(", ")}. `
@@ -6163,16 +6527,64 @@ function expandGroups(instruments) {
 // reach the device as a string (makerplane-data#10). Coerce string values of
 // schema number/integer options with Number(); a blank or non-numeric string is
 // dropped so the device falls back to its default. Every other type -- and any
-// option the schema doesn't declare -- passes through untouched.
+// option the schema doesn't declare -- passes through untouched. A <select>
+// writes its value as a string, so an enum of numbers (moving_map declutter)
+// gets "2" back; it is saved as the member it names, 2 (BRF65).
 function coerceNumericOptions(options, specs) {
   const out = { ...options };
   for (const [name, v] of Object.entries(out)) {
     const t = specs?.[name]?.type;
+    if (Array.isArray(specs?.[name]?.enum) && typeof v === "string") {
+      const m = specs[name].enum.find((e) => typeof e === "number" && String(e) === v);
+      if (m !== undefined) out[name] = m;
+      continue;
+    }
     if ((t !== "number" && t !== "integer") || typeof v !== "string") continue;
     const n = v.trim() === "" ? NaN : Number(v);
     if (Number.isFinite(n)) out[name] = n;
     else delete out[name];
   }
+  return out;
+}
+
+// The options in a design to be saved that its schema rules out (BRF65): a
+// value outside an enum, or a number outside min..max. The device only warns
+// and applies such a value, so a typo in a screen never blanks an instrument
+// in flight; the editor is where it is refused. Walks the doc save() is about
+// to send, after coercion, into container tabs at any depth. An option or a
+// type the schema does not declare is not checked. Each refusal names where
+// it is, the option, the value and what the schema allows.
+function optionRefusals(doc) {
+  const out = [];
+  const fmt = (v) => typeof v === "string" ? JSON.stringify(v) : String(v);
+  const walk = (instruments, where) => {
+    for (const inst of instruments || []) {
+      const meta = state.schema.instruments[inst?.type];
+      if (!meta) continue;
+      const specs = { ...state.schema.common_options, ...meta.options };
+      for (const [name, v] of Object.entries(inst.options || {})) {
+        const spec = specs[name];
+        if (!spec || v == null) continue;
+        let allowed = null;
+        if (Array.isArray(spec.enum)) {
+          if (!spec.enum.includes(v)) allowed = `one of ${spec.enum.map(fmt).join(", ")}`;
+        } else if ((spec.type === "number" || spec.type === "integer") && typeof v === "number") {
+          if ((spec.min != null && v < spec.min) || (spec.max != null && v > spec.max)) {
+            allowed = spec.min == null ? `at most ${spec.max}`
+              : spec.max == null ? `at least ${spec.min}` : `${spec.min} to ${spec.max}`;
+          }
+        }
+        if (allowed) out.push({ where, type: inst.type, option: name, value: v,
+          message: `${where}, ${inst.type}: ${name} ${fmt(v)} is not allowed (${allowed})` });
+      }
+      for (const slot of meta.containers || []) {
+        const tabs = inst[slot.name];
+        if (!Array.isArray(tabs)) continue;
+        tabs.forEach((tab, i) => walk(tab?.instruments, `${where} > ${tab?.label || `${slot.name} ${i + 1}`}`));
+      }
+    }
+  };
+  for (const [name, sc] of Object.entries(doc?.screens || {})) walk(sc?.instruments, name);
   return out;
 }
 
@@ -6201,6 +6613,20 @@ function toScreenInstrument(inst) {
   // with no Bind-a-control on the screen. Two maps on one screen zoom together;
   // accepted (Bill, AER-6705). A key the user chose is kept.
   if (inst.type === "moving_map" && !opts.range_key) opts.range_key = "MAPRANGE";
+  // Its layers, style, radar and METAR dots follow the map keys the same way
+  // (AER-7555): the Tessera MAP page and pyEfis's MAPCTL2 buttons write
+  // MAPAIRPORTS..MAPTRAFFIC, MAPSTYLE, MAPRADAR and MAPMETAR, and a map with
+  // these options empty ignores every press. A key the user chose is kept.
+  // Its orientation and ND mode follow MAPORIENT and MAPNDMODE (AER-8194), the
+  // Tessera MAP page's ORIENT and ND keys. pyEfis seeds a key still at its
+  // initial (0: track up, ND off) from the map's own `orientation` and
+  // `nd_mode`, so a map configured north up or ND arc boots as before.
+  if (inst.type === "moving_map") {
+    const keys = { layer_keys: "MAP",   // prefix: MAP + AIRPORTS, FIXES, ... TRAFFIC
+      map_style_key: "MAPSTYLE", nexrad_key: "MAPRADAR", flight_category_key: "MAPMETAR",
+      orientation_key: "MAPORIENT", nd_mode_key: "MAPNDMODE" };
+    for (const [k, v] of Object.entries(keys)) if (!opts[k]) opts[k] = v;
+  }
   if (Object.keys(opts).length) out.options = opts;
   for (const slot of (meta?.containers || [])) {
     const tabs = inst[slot.name];
@@ -6404,21 +6830,23 @@ function apColor(c) {
 // QFontMetricsF at px: [height, advance of each mask], whole pixels. Qt
 // picks the face's pixel size as floor(px + 0.505), so 8.495 px is already 9
 // (bisected at seven sizes from 2 to 133 px).
-function apFontMetrics(family, px) {
-  const t = AP_FONT_METRICS.families[family] || AP_FONT_METRICS.families["DejaVu Sans Condensed"];
-  const p = Math.max(1, Math.floor(px + 0.505));
-  const d = (j, base) => base + (p <= 400 ? t.d[j].charCodeAt(p - 1) - 50 : 0);
+// `table` is AP_FONT_METRICS or another oracle's (CR_FONT_METRICS); its
+// residuals are stored + `o`, 2 unless the table says otherwise.
+function apFontMetrics(family, px, table = AP_FONT_METRICS) {
+  const t = table.families[family] || table.families["DejaVu Sans Condensed"];
+  const p = Math.max(1, Math.floor(px + 0.505)), off = 48 + (table.o == null ? 2 : table.o);
+  const d = (j, base) => base + (p <= 400 ? t.d[j].charCodeAt(p - 1) - off : 0);
   const height = d(0, Math.round(DEJAVU_ASCENT * p) + Math.round(DEJAVU_DESCENT * p));
   const adv = {};
-  AP_FONT_METRICS.masks.forEach((m, i) => { adv[m] = d(i + 1, Math.round(t.em[i] * p)); });
+  table.masks.forEach((m, i) => { adv[m] = d(i + 1, Math.round(t.em[i] * p)); });
   return { height, adv, ascent: Math.round(DEJAVU_ASCENT * p), descent: Math.round(DEJAVU_DESCENT * p) };
 }
 // helpers.fit_to_mask, loop for loop, at the 96 dpi Qt's offscreen and the
 // Pi's eglfs report: the point size that fits `mask` to width x height.
-function apFitToMask(width, height, mask, family) {
+function apFitToMask(width, height, mask, family, table = AP_FONT_METRICS) {
   let size = 100, error = 100, minerror = 100;
   for (let n = 0; error > 0.02 && n < 200; n++) {
-    const m = apFontMetrics(family, size * 96 / 72);
+    const m = apFontMetrics(family, size * 96 / 72, table);
     const hf = height / m.height, wf = width / m.adv[mask];
     const factor = hf < 1 && wf < 1 ? Math.min(hf, wf) : hf > 1 && wf > 1 ? Math.max(hf, wf)
       : hf < 1 && wf > 1 ? hf : wf;
@@ -6580,6 +7008,232 @@ function buildAutopilotPanel(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
   return svgFromString(apPanelSvg(apPanelGeom(inst.options || {}, meta.preview || {}, w, h)));
+}
+
+// --- the COM radio twin (AER-7531) -------------------------------------------
+// pyEfis instruments/radio.ComRadio (`com_radio`, TESS6c), drawn in device
+// pixels from inst.options and the schema's preview block: the frequencies,
+// their names, the TX and RX lamps, the volume and squelch. On the device
+// every one is the radio's report; here it is the preview's, fresh (the
+// fail, old and bad looks are not shown). The geometry and paint are ports
+// of _layout and paintEvent; the tests pin them against what the real widget
+// paints (tools/com_radio_oracle.py).
+// ComRadio.__init__'s colours, for a prop the theme leaves unset.
+const CR_COLORS = { active_color: "#ffffff", standby_color: "#00ffff", lamp_color: "#00ff00", label_color: "#aaaaaa", caution_color: "#ffaa00", warning_color: "#ff0000", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
+// Qt's metrics for ComRadio's fit_to_mask masks, per rounded pixel size 1..400
+// (tools/autopilot_panel_metrics.py from the oracle's fixture, CR_FONT_METRICS).
+const CR_FONT_METRICS = {"masks":["000.000","XXXXXXXXXXXX","STBY0","TX","VOL00","00"],"o":23,"families":{"DejaVu Sans Condensed":{"em":[3.71921,7.39451,2.80487,1.16554,2.95083,1.1445],"d":["HHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IGIEGEGIGIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEGDGIFIEGDGIFIEGDGIFIEGDGIFHEGJGIFHEGJGIFHEGJGIFHEGJGIFHEGJFIFHEGJFIFHEGJFIFHEGJFIFHEGJFIFHDGJFIFHDGJFIFHDGJFIFHDGJFHFHDGJFHFHDGJFHFHDGJFHFHDGJFHFHDFJFHFHDFJFHFHDFJFHFHDFJFHEHDFJFHEHDFJFHEHDFJFHEHDFJFHEHJFIFHEHJFIFHEHJFIFHEHJFIFHEGJFIFHEGJFIFHEGJFIFHEGJFIFHEGJFIEHEGJFIEHEGJFIEHEGJFIEHEGJFIEHEGIFIEHEGIFIEHEGIFIEHEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIEIEG","LDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGLDIAFKCHLEJBGKDIA","IFIFHFGHHFFGFHGGGGGFHHGHGGGEHFGGFGGHFGFHGGIGIEGEGGFHFHFHGGGGIFHHGGFFFFHGGGGHGHFHHHGFHFHEGGGIFHGHGGGHFFHFGGGGFFHHHGGHGHFGFGGGGGHFHEHHGIFIGGFFGGHFHFHGGGFIGHHFGGFGEHHGGFHGHFHFHGFHFHEGFGIGHFGGHGGGFHFGGGGFFGHHHGGGHGGEGGGGFIFHEGIGIFHFGFGFFHFHFGHGGFFHHHGFHFGFGHGHGGGHFHFHIFHEGGGFGHGHGHFHGGGFHGGGFGHFGGHHGHGHGGEGHGGFHEHGGFFIGHGHFGFFHGHFGGGGHFGHHHFGFGFGGHHGGFHFHFGHFHFGFGFGHFIGHFGHGGGGGGGGFHFGFGHGHGGFIEGGFHFH","HGHFGGGGHFGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGGGHGHFGGGGGGGGGHGGFGHGHFGGGGHFGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGFGGGHFGGGGGGGGGGGGFGGGHFGGGGGFGGGHGGFGGGGGGGGGHGGFGHGHGGGGGHFGGGHGGGGGGGGGGGGHFGGGHGGGGGGGGFGHGHFGGGGGGGGGHGGFGGGHFGGGGHFGGGHGGGGGGGGGGGGHFGGGGGGGGGGGGFGHGHFGGGGGFGGGHGGFGGGHFGGGGHFGFGHGGFGGGGGGGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGGGHGHFGGGGGGGGGHGGFGHGHFGGGGHFGGGHGGFGGGHGGGGGHFGFGHGGGGGGGGFGGGHFGGGGGGGGGG","IFHFHFGHGGHHGHIGHGHFHIGHGGGGHEHGGFHGGGGGFGGFHFGFGGGHHGGGHGHFHFHGGHFGFGHGIGHIHHHHGGIGHFHEGGFHGHFGIFHGHFGHGGGFFGHGIGHFHIGHGGGGIGHGGFHGHHHHGHIGIGGFGGFGGFFGHGHFHFHGGHFGGGHFHFGFGHHHGHGGHGIFHFGHGHGGGGIHHGHFGGGGFGFFHFGEGGGHHGGGFGHGGFHEGHGGFHGGIGHGHFHHGGGHHGHFHFIIGHFGGGHFHFGFGGGGFGGGHGIFHGGHGGGGGFHGGFIGHHHHGHGGIGHGHFGHHFFGFGHGGFHEGHGGFGFFHEGGHFHHGGGHFGHFHFHFGHFHHGGGIGHGHFHHGHFFEFHEHGGFGGGGGFFGGFHFGEGGGHGG","HGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGFGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHGGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGHFGFGHGGFG"]},"DejaVu Sans":{"em":[4.13618,8.2211,3.12427,1.29595,3.28354,1.27276],"d":["GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IFHIFHDGIEHIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDGIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHIFHDFIEGIEGJFHEFHEGIFHJFHDFIEGIEGJFHEFHEGIFHJFHDFIEGIEGJFHEFHEGIFHJFHDFIEGIEGJFHEFHEGIFHJEHDFIEGIEGJFHEFHEGIFHJEHDFIEGIEGJFHEFHEGIFHJEHDFIEGIEGJFHEFHEGIFHJ","KCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIAEILDHLCGKCG","IFHHFHFGIFHGFHGGGFHHFFHGGIIGFFGGGHFHGFHEGIGHGFGFGHFHFFHGGGGHGGFHGFHHFGFGGGHFGIFHGGHFFHFGGGHGGFFHHGGHFFGGGGFHGFGFHHGIEGIEGHFHFFHFHGGIFGGGHGFHGFFGGGHGGGGGFHHFGGFHEGHGGFGHGHGGIEFHFGGGHGGFGHGHGGHGGGGGFGHFHGGIGGFGHGGHGGFFHGGGHGGHFGHGGGFGFHHGHEGHFHGGIGGEFHFGIFGGGHGGGGGGHEFHGFGGGFHHGGFGHFHFGGFGGGHFGHFGGGHGIEFGFGHGHFFHGGFHHFGGFGGGHFGFGGGHFGHGGGGGFGGFHFGHGHFFHGHGGHEGHFGGGHGGFGIGHGGGFGHGGFGGFHGGIHGFGGFGHGGF","HFGGGGGGGGHFGHGGGGGGGFGGGGHGGGGHGGGGGGGFGHFGGGGGGGGHFGHFGGGGGGFGHFGHGGGGGGGGGGGGFGGGGHGGGGGGGFGHFGGGGGHGGHFGHFGGGGGGFGHFGHGGGGGGGGGGGGFGGGGHGGGGGGGFGHFGGGGGHGGHFGHFGGGGGGFGHGGHGGGGGGGGGGGGFGGGGHGGGGGGHFGHFGGGGGHGGHFGHFGGGGGGFGHGGHGGGGGGGGGGGGFGGGGGGGGGGGHFGHFGGFGGHFGHFGHGGGGGGGFGHGGGGGGGGGGGGGGGFGHGGGGGGGGGHFGHFGGFGGHFGHFGHGGGGGGGFGHGGGGGGGGGGGGGGGFGHGGGGGGGGGHFGHFGGFGGHFGHFGHGGGGGGGFGGGGGGGGGHGGG","IFGHGGGFGGHHFHHGGFHHGGHFHHFHFGFFGGGGHFHEFGFHGFGHGGFGHGGGGHGFHFGHFGHHFHHHFGHFHGGHHHGFGHEFHFGGGFFGFFGHFGGGHFGGGGHFGIGGFHGFGGGHIFHGGGGHHGGHGHFGHGGGFGHFGFFHFFGGFGGGFGHEGHFGHGHFFHGGHGGHGGFHIFGIFHHGHGGGGGIEGHFHEGGFGGFGIEGFFGFHGGHGFHFFHFHHFGHFHGGHGGGGIHGHFGIFGIGHGGGFFGFGHFGGGGEGHFFHEGHGGFHGFGHFGHFHFGGFGIGGIGHFHGGHGGHIFGFFHFGGGFGGGGFGFGGFHGGGFFHGFHGGHGGFGGFGHGGHGGGGHGGIGGHHGFGGFFHEGIFGFGFFGHGFHFGFGHFHGFGI","HFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGHGGFGHFGHFGH"]}}};
+// A bool option as apply_options leaves it: a string is "true"/"1"/"yes"/"on".
+function crBool(v, dflt) {
+  if (v == null) return dflt;
+  return typeof v === "string" ? ["true", "1", "yes", "on"].includes(v.trim().toLowerCase()) : Boolean(v);
+}
+// radio_id as the widget's setter takes it: int(), and 1 when that fails.
+function crRadioId(v) {
+  if (typeof v === "string") v = v.trim() === "" ? NaN : Number(v);
+  if (typeof v === "boolean") v = Number(v);
+  return typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : 1;
+}
+// Python's "%.<d>f": the double's exact decimal value, a tie to even.
+function crFixed(x, d) {
+  const exact = Math.abs(x).toFixed(100), dot = exact.indexOf(".");
+  const head = exact.slice(0, dot + 1 + d), rest = exact.slice(dot + 1 + d);
+  let out = Math.abs(x).toFixed(d);
+  if (/^50*$/.test(rest) && /[02468]$/.test(head.replace(".", ""))) out = head.replace(/\.$/, "");
+  return (x < 0 && /[1-9]/.test(out) ? "-" : "") + out;
+}
+// Python's round(): a tie to even (the font cache keys on it).
+function crRound(x) {
+  const f = Math.floor(x), r = x - f;
+  return r > 0.5 || (r === 0.5 && f % 2 !== 0) ? f + 1 : f;
+}
+// QRectF.adjusted, operation for operation.
+function crAdj(r, x1, y1, x2, y2) { return { x: r.x + x1, y: r.y + y1, w: r.w + x2 - x1, h: r.h + y2 - y1 }; }
+// What crGeom draws per radio: ComRadio's, or NavRadio's overrides of it.
+const CR_KIND = { label: "COM", colors: CR_COLORS, metrics: CR_FONT_METRICS, freqMask: "000.000", digits: 3, fail: "XXX.XXX", tag: false };
+function crGeom(o, pv, w, h, kind = CR_KIND) {
+  o = o || {}; pv = pv || {};
+  const col = (k) => apColor(o[k] || kind.colors[k]);
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const scale = fontScale(o.font_percent);
+  const radio = crRadioId(o.radio_id);
+  // NavRadio._has_levels: a NAV receiver has no volume or squelch row.
+  const vol = !kind.tag && crBool(o.show_volume, false), sq = !kind.tag && crBool(o.show_squelch, false);
+  // _font: one fit per rounded box size, mask and scale, as the widget caches it.
+  const cache = new Map();
+  const font = (r, mask, sc) => {
+    const k = `${crRound(r.w)},${crRound(r.h)},${mask},${sc}`;
+    if (!cache.has(k)) cache.set(k, apFitToMask(Math.max(1, r.w * sc), Math.max(1, r.h * 0.8 * sc), mask, family, kind.metrics));
+    return cache.get(k);
+  };
+  const text = (s, r, pt, color, bold, center) => {
+    const px = Math.max(1, pt * scale) * 96 / 72, m = apFontMetrics(family, px, kind.metrics);
+    return { text: s, rect: r, px, family, color, bold, anchor: center ? "middle" : "start",
+      x: center ? r.x + r.w / 2 : r.x, baseline: r.y + (r.h - (m.ascent + m.descent)) / 2 + m.ascent };
+  };
+  // _layout
+  const pad = Math.max(2, Math.min(w, h) * 0.03);
+  const levelH = vol || sq ? h * 0.16 : 0;
+  const body = { x: pad, y: pad, w: w - 2 * pad, h: h - 2 * pad - levelH };
+  const keyW = body.w * 0.22;
+  const left = { x: body.x, y: body.y, w: body.w - keyW - pad, h: body.h };
+  const swap = { x: left.x + left.w + pad, y: body.y + body.h * 0.25, w: keyW, h: body.h * 0.5 };
+  const rh = left.h / 2;
+  const rows = [0, 1].map((i) => {
+    const top = left.y + i * rh;
+    const label = { x: left.x, y: top, w: left.w, h: rh * 0.24 };
+    const freq = { x: left.x, y: label.y + label.h, w: left.w, h: rh * 0.50 };
+    const name = { x: left.x, y: freq.y + freq.h, w: left.w, h: rh * 0.22 };
+    return { label, freq, name };
+  });
+  const level = { x: pad, y: h - pad - levelH, w: w - 2 * pad, h: levelH };
+  const freqText = (v) => { const n = Number(v); return Number.isFinite(n) ? crFixed(n, kind.digits).padStart(kind.freqMask.length, "0") : kind.fail; };
+  const lampLook = (on) => on ? "on" : "off";
+  // NavRadio: one slot at the active row's right, the VOR or LOC tag (no tag,
+  // a slot left empty); the standby row has none.
+  const tag = kind.tag ? ({ VOR: "VOR", LOC: "LOC" }[pv.type] || "") : "";
+  const lamps = kind.tag ? [[[tag, tag ? "on" : null]], []]
+    : [[["TX", lampLook(crBool(pv.tx, false))], ["RX", lampLook(crBool(pv.rx, false))]],
+      [["RX", lampLook(crBool(pv.standby_rx, false))]]];
+  const out = { w, h, bg: col("bg_color"), rows: [], swap: null, levels: [] };
+  [kind.label + radio, "STBY"].forEach((labelText, i) => {
+    const r = rows[i].label, row = { lamps: [] };
+    // _paint_label: the lamps at the right, the label fitted left of them.
+    const lampW = Math.min(r.h * 2, r.w * 0.22), gap = r.h * 0.3;
+    let x = r.x + r.w;
+    for (const [name, look] of [...lamps[i]].reverse()) {
+      x -= lampW;
+      const lr = { x, y: r.y + r.h * 0.08, w: lampW, h: r.h * 0.84 };
+      const radius = lr.h * 0.25, lw = Math.max(1, lr.h * 0.07);
+      if (kind.tag) {
+        // NavRadio._paint_lamp: the tag outlined and lettered in tag_color.
+        if (look) row.lamps.unshift({ name, look, radius, lw, rect: crAdj(lr, lw / 2, lw / 2, -lw / 2, -lw / 2),
+          fill: null, line: col("tag_color"),
+          label: text(name, lr, font(crAdj(lr, lr.w * 0.12, 0, -lr.w * 0.12, 0), "LOC", 1), col("tag_color"), true, true) });
+        x -= gap;
+        continue;
+      }
+      const pt = font(crAdj(lr, lr.w * 0.2, 0, -lr.w * 0.2, 0), "TX", 1);
+      row.lamps.unshift({ name, look, radius, lw,
+        rect: look === "on" ? lr : crAdj(lr, lw / 2, lw / 2, -lw / 2, -lw / 2),
+        fill: look === "on" ? col("lamp_color") : null, line: look === "on" ? null : col("lamp_color"),
+        label: text(name, lr, pt, look === "on" ? col("bg_color") : col("lamp_color"), true, true) });
+      x -= gap;
+    }
+    const labelR = { x: r.x, y: r.y, w: Math.max(1, x - r.x), h: r.h };
+    row.label = text(labelText, labelR, font({ x: labelR.x, y: labelR.y, w: Math.min(labelR.w, r.w * 0.4), h: r.h }, "STBY0", 0.9),
+      col("label_color"), true, false);
+    const fr = rows[i].freq;
+    if (i === 0) {
+      row.freq = text(freqText(pv.active), fr, font(fr, kind.freqMask, 0.95), col("active_color"), false, false);
+    } else {
+      // _paint_standby: the readout box, its text centred, the at-rest edit icon.
+      const m = 4.5, box = crAdj(fr, m, m, -m, -m);   // edit_focus.inset_for_marks
+      // draw_readout_panel sets the border's alpha to READOUT_BORDER_ALPHA,
+      // whatever alpha line_color carries.
+      row.box = { rect: box, radius: 0.145 * box.h, stroke: [col("line_color")[0], 0.85], strokeW: Math.max(1, box.h * 0.04) };
+      row.freq = text(freqText(pv.standby), box, font(box, kind.freqMask, 0.85), col("standby_color"), false, true);
+      if (crBool(o.touch_edit, true)) {
+        const ic = editIconGeom({ x: box.x - fr.x, y: box.y - fr.y, w: box.w, h: box.h }, fr.w);
+        row.icon = { ...ic, x: ic.x + fr.x, y: ic.y + fr.y };
+      }
+    }
+    // NavRadio: the station ident under the active frequency, no standby name.
+    const nm = String((kind.tag ? (i === 0 ? pv.ident : "") : i === 0 ? pv.active_name : pv.standby_name) || "");
+    const nr = rows[i].name;
+    if (nm) row.name = text(nm, nr, font(nr, "XXXXXXXXXXXX", 0.9), col("label_color"), false, false);
+    out.rows.push(row);
+  });
+  // _paint_swap: the flip-flop key and its two arrows.
+  {
+    const r = swap, radius = Math.min(r.w, r.h) * 0.12, lw = Math.max(1, r.h * 0.025);
+    const cx = r.x + r.w / 2, span = r.w * 0.16, top = r.y + r.h * 0.2, bottom = r.y + r.h - r.h * 0.2;
+    const head = Math.min(r.w, r.h) * 0.12;
+    out.swap = { rect: crAdj(r, lw / 2, lw / 2, -lw / 2, -lw / 2), radius, lw, line: col("line_color"),
+      face: col("key_color"), arrowW: Math.max(1.5, r.w * 0.06),
+      arrows: [[cx - span, bottom, top], [cx + span, top, bottom]].map(([ax, y0, y1]) => {
+        const d = y1 > y0 ? head : -head;
+        return [["M", ax, y0], ["L", ax, y1], ["M", ax - head * 0.8, y1 - d], ["L", ax, y1], ["L", ax + head * 0.8, y1 - d]];
+      }) };
+  }
+  // _paint_levels
+  if (level.h > 0) {
+    const shown = vol ? [["volume", "VOL"]] : [];
+    if (sq) shown.push(["squelch", "SQ"]);
+    const cellW = level.w / Math.max(1, shown.length);
+    shown.forEach(([which, name], i) => {
+      const cell = { x: level.x + i * cellW, y: level.y, w: cellW, h: level.h };
+      const lr = { x: cell.x, y: cell.y, w: cell.w * 0.45, h: cell.h };
+      const vr = { x: lr.x + lr.w, y: cell.y, w: cell.w * 0.4, h: cell.h };
+      const n = Number(pv[which]);
+      const ok = pv[which] != null && String(pv[which]).trim() !== "" && Number.isFinite(n);
+      out.levels.push({ which,
+        label: text(name, lr, font(lr, "VOL00", 0.6), col("label_color"), true, false),
+        value: text(ok ? crFixed(n, 0) : "XX", vr, font(vr, "00", 0.8), col(ok ? "active_color" : "warning_color"), false, false) });
+    });
+  }
+  return out;
+}
+function crTextSvg(t) {
+  return `<text x="${t.x}" y="${t.baseline}" text-anchor="${t.anchor}" font-family="${apEsc(t.family)}" font-size="${t.px}"` +
+    `${t.bold ? ' font-weight="bold"' : ""} fill="${apEsc(t.color[0])}" fill-opacity="${t.color[1]}">${apEsc(t.text)}</text>`;
+}
+function crSvg(g) {
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`,
+    `<rect x="0" y="0" width="${g.w}" height="${g.h}" fill="${apEsc(g.bg[0])}" fill-opacity="${g.bg[1]}"/>`];
+  g.rows.forEach((row, i) => {
+    out.push(`<g class="cr-row" data-row="${i ? "standby" : "active"}">`);
+    for (const l of row.lamps) {
+      out.push(`<g class="cr-lamp" data-lamp="${l.name}" data-state="${l.look}">`,
+        l.fill ? apRectSvg(l.rect, l.radius, `fill="${apEsc(l.fill[0])}" fill-opacity="${l.fill[1]}"`)
+          : apRectSvg(l.rect, l.radius, `fill="none" stroke="${apEsc(l.line[0])}" stroke-opacity="${l.line[1]}" stroke-width="${l.lw}"`),
+        crTextSvg(l.label), "</g>");
+    }
+    out.push(crTextSvg(row.label));
+    if (row.box) {
+      const b = row.box;
+      out.push(apRectSvg(b.rect, b.radius, `fill="#000000" stroke="${apEsc(b.stroke[0])}" stroke-opacity="${b.stroke[1]}" stroke-width="${b.strokeW}"`));
+    }
+    out.push(crTextSvg(row.freq));
+    if (row.icon) out.push(editIconSvg(row.icon));
+    if (row.name) out.push(crTextSvg(row.name));
+    out.push("</g>");
+  });
+  const s = g.swap;
+  out.push(`<g class="cr-swap">`,
+    apRectSvg(s.rect, s.radius, `fill="${apEsc(s.face[0])}" fill-opacity="${s.face[1]}" stroke="${apEsc(s.line[0])}" stroke-opacity="${s.line[1]}" stroke-width="${s.lw}"`));
+  for (const a of s.arrows) {
+    out.push(`<path d="${a.map(([c, x, y]) => `${c} ${x} ${y}`).join(" ")}" fill="none" stroke="${apEsc(s.line[0])}"` +
+      ` stroke-opacity="${s.line[1]}" stroke-width="${s.arrowW}" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+  out.push("</g>");
+  for (const l of g.levels) out.push(`<g class="cr-level" data-level="${l.which}">`, crTextSvg(l.label), crTextSvg(l.value), "</g>");
+  out.push("</svg>");
+  return out.join("\n");
+}
+function buildComRadio(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(crSvg(crGeom(inst.options || {}, meta.preview || {}, w, h)));
+}
+
+// --- the NAV radio twin (AER-7862) -------------------------------------------
+// pyEfis instruments/radio.NavRadio (`nav_radio`, NAVR3), a ComRadio on the
+// NAVR1 keys: crGeom draws it with NR_KIND, the overrides NavRadio makes.
+// The frequencies take two decimals, the active row carries the station
+// ident and, in the lamps' place, the VOR or LOC tag from the preview's
+// `type`; there are no lamps, volume or squelch. The tests pin it against
+// what the real widget paints (tools/nav_radio_oracle.py).
+// NavRadio.__init__'s colours, for a prop the theme leaves unset.
+const NR_COLORS = { active_color: "#ffffff", standby_color: "#00ffff", tag_color: "#00ff00", label_color: "#aaaaaa", caution_color: "#ffaa00", warning_color: "#ff0000", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
+// Qt's metrics for NavRadio's fit_to_mask masks, per rounded pixel size 1..400
+// (tools/autopilot_panel_metrics.py from the oracle's fixture, NR_FONT_METRICS).
+const NR_FONT_METRICS = {"masks":["000.00","XXXXXXXXXXXX","STBY0","LOC"],"o":23,"families":{"DejaVu Sans Condensed":{"em":[3.14696,7.39451,2.80487,1.8015],"d":["HHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IGIEGEGIGIEGEGIGIEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIFHEGEGIFHEGEGIFHEGJGIFHEGJGIFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHDFIFHFHDFIFHFHDFIFHFHIFIFHFHIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEG","LDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGLDIAFKCHLEJBGKDIA","IFIFHFGHHFFGFHGGGGGFHHGHGGGEHFGGFGGHFGFHGGIGIEGEGGFHFHFHGGGGIFHHGGFFFFHGGGGHGHFHHHGFHFHEGGGIFHGHGGGHFFHFGGGGFFHHHGGHGHFGFGGGGGHFHEHHGIFIGGFFGGHFHFHGGGFIGHHFGGFGEHHGGFHGHFHFHGFHFHEGFGIGHFGGHGGGFHFGGGGFFGHHHGGGHGGEGGGGFIFHEGIGIFHFGFGFFHFHFGHGGFFHHHGFHFGFGHGHGGGHFHFHIFHEGGGFGHGHGHFHGGGFHGGGFGHFGGHHGHGHGGEGHGGFHEHGGFFIGHGHFGFFHGHFGGGGHFGHHHFGFGFGGHHGGFHFHFGHFHFGFGFGHFIGHFGHGGGGGGGGFHFGFGHGHGGFIEGGFHFH","HFHHHGGHHGHHHHGFGGGGGGGGHFGHHGGGHGHGGHIGHGGGGGGGHFGGHGHGGGHGGGIGHGGGHHGFGGGGGFHGGGGGGGHFHHGGGHHGHGGGGFGGGGGFHGHFGHGGHGHGHGGHIGGFGGGFGGHFGGGGHGGHHGGGIGHHGHGFGFHGGGFGHGGGHGGGGGHHGGHGHGGGGGGFHGGGGGHGGFHHGGHFHGHGGHGFGFGGGFGGGGGGGGHFGHHGGGHGHHFGGFGFGGGGFGHFGGHGHGGGHHGGIGGFFGGGGFHFGGGGHGGFHGGGHGHHGGGGGFGGGGGFHGGGGGGGHFHHGGGHHGGFGGHFGGGGGFGGHFGGGGHGGGHGGGHFGFFGGFGFHFGGFGHGGGHGGGHGHHFFGFGFGGGGFFHGGGGGGGHF"]},"DejaVu Sans":{"em":[3.4998,8.2211,3.12427,2.0069],"d":["GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IFHIGHEGIEHIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHI","KCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIAEILDHLCGKCG","IFHHFHFGIFHGFHGGGFHHFFHGGIIGFFGGGHFHGFHEGIGHGFGFGHFHFFHGGGGHGGFHGFHHFGFGGGHFGIFHGGHFFHFGGGHGGFFHHGGHFFGGGGFHGFGFHHGIEGIEGHFHFFHFHGGIFGGGHGFHGFFGGGHGGGGGFHHFGGFHEGHGGFGHGHGGIEFHFGGGHGGFGHGHGGHGGGGGFGHFHGGIGGFGHGGHGGFFHGGGHGGHFGHGGGFGFHHGHEGHFHGGIGGEFHFGIFGGGHGGGGGGHEFHGFGGGFHHGGFGHFHFGGFGGGHFGHFGGGHGIEFGFGHGHFFHGGFHHFGGFGGGHFGFGGGHFGHGGGGGFGGFHFGHGHFFHGHGGHEGHFGGGHGGFGIGHGGGFGHGGFGGFHGGIHGFGGFGHGGF","HGGGGGHGGHHGGHFGFGGGHFGGGFGHGHGGGHHGHHHGHGGHFGGHGGGGHHGGHHGGHHHHGHHHGHHGFFFFGEFGGGFGFGFFGGHFGGGGGGFGGFFGGFGFGGGFGHGGGGGGFGHHGGGFGFFGGGFGGGFGGGHGGGHGGHGHGHFGGFGGGGGGGGGGGHGGGHHHHGHHGGGGGGGGGHFGHGGGHGHGGHHHGHHHHHGGHFGGHFFGFGGFFGGFGGGGGFGGGGFGFFFFGGFFGGGFGGGHFGGHFGHGHGFFGGFGGGFGFGGGGGHGGGGGGGGHHGFGFGGFGGHFGGGGGGGHGGHHHGHGHGGGGHFGGGGGHGHGGGHGGHHHHHGHHGGGGGGGGGHGGHFGFGFGGFGGGFGGGHFFFGEFGGGFGFGGFGGHFGGG"]}}};
+const NR_KIND = { label: "NAV", colors: NR_COLORS, metrics: NR_FONT_METRICS, freqMask: "000.00", digits: 2, fail: "XXX.XX", tag: true };
+function buildNavRadio(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(crSvg(crGeom(inst.options || {}, meta.preview || {}, w, h, NR_KIND)));
 }
 
 // --- the autopilot mode annunciator twin (AER-6286) --------------------------

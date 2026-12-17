@@ -1,0 +1,363 @@
+PFD:
+  module: pyefis.screens.screenbuilder
+  title: PANEL
+  layout:
+    rows: 110
+    columns: 200
+  instruments:
+  - type: virtual_vfr
+    row: 0
+    column: 0
+    span:
+      rows: 110
+      columns: 130
+    options:
+      horizon_position: 68
+      aircraft_symbol: garmin
+      svs_enabled: true
+      svs_palette: subdued
+      svs_clearance_green_ft: 2000
+      svs_clearance_yellow_ft: 500
+      pitchDegreesShown: 40
+      visiblePitchAngle: 8
+      numberedDiv: 5
+      horizon_heading_marks: true
+      horizon_heading_label_interval: 30
+      font_family: B612
+      pitchOpacity: 2
+      svs_earth_curvature: false
+      svs_haze: true
+      svs_haze_distance_nm: 32
+      svs_terrain_fill: true
+      symbol_scale: 0.6
+      bank_position: 63
+      pitch_ladder_avoid_bank: true
+      bank_radius: 25
+      svs_highway_db_path: /data/makerplane-data/highways/current/highways.sqlite
+      svs_water_db_path: /data/makerplane-data/water/current/water.sqlite
+      svs_dof_db_path: /data/makerplane-data/obstacles/current/obstacles.sqlite
+      svs_tile_path: /data/makerplane-data/terrain/tiles
+      show_fpm: true
+      fd_style: single_cue
+      svs_safe_gradient: false
+      svs:
+        enabled: true
+        range_nm: 30
+        tile_path: /data/makerplane-data/terrain/tiles
+        nasr_db_path: /data/makerplane-data/navdata/current/airports.sqlite
+        airport_provider_dir: /data/makerplane-data/airports
+        dof_db_path: /data/makerplane-data/obstacles/current/obstacles.sqlite
+        water_db_path: /data/makerplane-data/water/current/water.sqlite
+        highway_db_path: /data/makerplane-data/highways/current/highways.sqlite
+        water_max_vertices: 1024
+  - type: altimeter_tape
+    row: 6
+    column: 105
+    span:
+      rows: 60
+      columns: 12
+    options:
+      font_family: B612
+      numeric_box: true
+      edge_fade: true
+  - type: airspeed_tape
+    row: 6
+    column: 15
+    span:
+      rows: 60
+      columns: 12
+    options:
+      font_family: B612
+      show_tas: false
+      edge_fade: true
+  - type: horizontal_situation_indicator
+    row: 65
+    column: 38
+    span:
+      rows: 41
+      columns: 55
+    options:
+      font_family: B612
+      bg_opacity: 30
+      heading_bug_enabled: true
+      needle_width: 2
+      track_indicator_enabled: true
+      track_min_speed: 20
+      bearing1_enabled: true
+      bearing2_enabled: true
+      depth_rings: false
+      shadow_enabled: true
+      readout_layout: top_panel
+  - type: altimeter_trend_tape
+    row: 14
+    column: 117
+    span:
+      rows: 40
+      columns: 7
+    options:
+      font_family: B612
+      maxvs: 2000
+      minorDiv: 200
+      bg_opacity: 30
+      numberedDiv: 400
+  - type: wind_display
+    row: 68
+    column: 15
+    span:
+      rows: 10
+      columns: 13
+    options:
+      font_family: B612
+      font_percent: 0.7
+  - type: tab_section
+    row: 0
+    column: 131
+    span:
+      rows: 110
+      columns: 69
+    options:
+      font_family: B612
+      tab_position: top
+      default_tab: 0
+    tabs:
+    - label: Map
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: moving_map
+        row: 0
+        column: 2
+        span:
+          rows: 106
+          columns: 196
+        options:
+          font_family: B612
+          orientation: north_up
+          tile_path: /data/makerplane-data/terrain/tiles
+          nasr_db_path: /data/makerplane-data/navdata/current/airports.sqlite
+          navaid_db_path: /data/makerplane-data/navaids/current/navaids.sqlite
+          water_db_path: /data/makerplane-data/water/current/water.sqlite
+          water_max_vertices: 1024
+          highway_db_path: /data/makerplane-data/highways/current/highways.sqlite
+          range_ladder: 2,10,50,200,500,2000
+          font_percent: 0.2
+          layer_airways: true
+          layer_fixes: true
+          terrain_mode: relief
+          zoom_rail: false
+          nd_mode: expanded
+          map_style: standard
+          range_key: MAPRANGE
+          declutter: '2'
+          layer_panel: true
+          range_ring_opacity: 38
+          layer_nexrad: true
+          nexrad_control: true
+          layer_flight_category: true
+    - label: Flight Plan
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: flight_plan
+        row: 1
+        column: 2
+        span:
+          rows: 105
+          columns: 196
+        options:
+          font_percent: 0.8
+          nasr_db_path: /data/makerplane-data/navdata/current/airports.sqlite
+          navaid_db_path: /data/makerplane-data/navaids/current/navaids.sqlite
+          flightplan_dir: ~/makerplane/pyefis/flightplans
+          keyboard: true
+          procedures_db_path: /data/makerplane-data/procedures/current/procedures.sqlite
+          encoder_order: 1
+    - label: Engine
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: vertical_bar_gauge
+        row: 1.3
+        column: 5.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: CHT11
+          name: '1'
+      - type: vertical_bar_gauge
+        row: 1.3
+        column: 55.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: CHT12
+          name: '2'
+      - type: vertical_bar_gauge
+        row: 1.3
+        column: 105.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: CHT13
+          name: '3'
+      - type: vertical_bar_gauge
+        row: 1.3
+        column: 155.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: CHT14
+          name: '4'
+      - type: vertical_bar_gauge
+        row: 32.8
+        column: 5.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: EGT11
+          name: '1'
+      - type: vertical_bar_gauge
+        row: 32.8
+        column: 55.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: EGT12
+          name: '2'
+      - type: vertical_bar_gauge
+        row: 32.8
+        column: 105.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: EGT13
+          name: '3'
+      - type: vertical_bar_gauge
+        row: 32.8
+        column: 155.6
+        span:
+          rows: 29
+          columns: 39
+        options:
+          dbkey: EGT14
+          name: '4'
+    - label: Radio
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: com_radio
+        row: 3
+        column: 106
+        span:
+          rows: 30
+          columns: 90
+        options:
+          radio_id: 2
+          show_volume: true
+          show_squelch: true
+      - type: com_radio
+        row: 3
+        column: 1
+        span:
+          rows: 30
+          columns: 90
+        options:
+          show_volume: true
+          show_squelch: true
+    - label: Autopilot
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: autopilot_panel
+        row: 0
+        column: 0
+        span:
+          rows: 30
+          columns: 200
+        options:
+          font_percent: 1
+    - label: CAS
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: cas_window
+        row: 0
+        column: 1
+        span:
+          rows: 70
+          columns: 200
+        options:
+          font_percent: 1
+          lines: 5
+    - label: WX
+      layout:
+        rows: 110
+        columns: 200
+      instruments:
+      - type: weather_page
+        row: 1
+        column: 0
+        span:
+          rows: 44
+          columns: 200
+  - type: ap_annunciator
+    row: 0
+    column: 30
+    span:
+      rows: 7
+      columns: 72
+    options:
+      font_family: B612
+      mode_flash_s: -3
+  - type: annunciator
+    row: 70
+    column: 94
+    span:
+      rows: 16
+      columns: 35
+    options:
+      rows: 2
+      cols: 3
+      font_family: B612
+      tiles:
+      - label: AP
+        key: APENG
+        level: status
+        flash_on_change: 5
+      - label: YD
+        key: YDENG
+        level: status
+      - label: ALT CAP
+        key: APALTCAP
+        level: advisory
+      - label: NAV
+        key: NAVSRC
+        level: info
+        enum:
+          '0': VLOC1
+          '1': VLOC2
+          '2': GPS
+      - label: ALT ALERT
+        key: ALTSEL
+        flag: annunciate
+        level: caution
+      - label: VS HIGH
+        key: VS
+        when: VS gt 1500
+        level: warning
+  include:
+  - HMI_ENCODER_BUTTONS
+  - screens/virtualvfr_db.yaml

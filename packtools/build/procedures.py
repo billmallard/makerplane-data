@@ -30,8 +30,7 @@ ordering (and the fact that airway parsing does not import anything from
 the procedure-parsing path) is preserved so the two could still ship as
 separate commits if that were ever needed again.
 
-Distinct from the registered-but-deferred ``cifp`` pack kind
-(``sources.py`` "cifp-conus"): that kind names the pyAvTools spatial index
+Distinct from the ``cifp`` pack kind, which nothing builds: that kind names the pyAvTools spatial index
 shape (Airport/Runway/Navaid/RouteNode) VirtualVfr consumes, which this
 does not replicate. ``procedures`` is a new, unrelated kind -- see brief
 decision 2.

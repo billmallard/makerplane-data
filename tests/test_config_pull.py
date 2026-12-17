@@ -5,12 +5,15 @@ Exercises the pure-Python install/rollback logic against a fake pyEfis config
 dir (no Qt, no Pi). The restart/verify helpers are systemd-bound and tested on
 the device, not here.
 """
+import argparse
 import textwrap
+from pathlib import Path
 
 import pytest
 import yaml
 
-from pyefis_data import config_pull
+from pyefis_data import cli, config_pull
+from pyefis_data.config import write_config
 
 
 @pytest.fixture(autouse=True)
@@ -225,6 +228,92 @@ def test_prep_screen_without_virtual_vfr_gets_no_include():
     screen = {"instruments": [{"type": "altimeter_tape"}]}
     out = config_pull._prep_screen(screen, config_pull.LEGACY_ALWAYS)
     assert "include" not in out
+
+
+_AIRSPACE = "/data/makerplane-data/airspace/current/airspace.sqlite"
+
+
+def test_prep_screen_points_moving_maps_at_the_airspace_pack():
+    """A configurator-built map gets the path the updater installs the
+    airspace kind at (AER-7599), at top level and inside a tab page; a map
+    that names its own path keeps it, and other instruments are untouched."""
+    own = "/media/usb/airspace.sqlite"
+    screen = {"instruments": [
+        {"type": "moving_map", "options": {"navaid_db_path": "n.sqlite"}},
+        {"type": "moving_map"},
+        {"type": "moving_map", "options": {"airspace_db_path": own}},
+        {"type": "tab_section", "tabs": [
+            {"label": "Map", "instruments": [{"type": "moving_map", "options": {}}]},
+            {"label": "Plan", "instruments": [{"type": "flight_plan", "options": {}}]},
+        ]},
+        {"type": "altimeter_tape", "options": {}},
+    ]}
+    out = config_pull._prep_screen(screen, data_root=Path("/data/makerplane-data"))
+    i = out["instruments"]
+    assert i[0]["options"] == {"navaid_db_path": "n.sqlite", "airspace_db_path": _AIRSPACE}
+    assert i[1]["options"] == {"airspace_db_path": _AIRSPACE}
+    assert i[2]["options"] == {"airspace_db_path": own}
+    assert i[3]["tabs"][0]["instruments"][0]["options"] == {"airspace_db_path": _AIRSPACE}
+    assert i[3]["tabs"][1]["instruments"][0]["options"] == {}
+    assert i[4]["options"] == {}
+    assert screen["instruments"][1] == {"type": "moving_map"}       # input not mutated
+    assert screen["instruments"][3]["tabs"][0]["instruments"][0]["options"] == {}
+
+
+# --- the injected pack paths follow the updater's data root (#390) ------------
+
+_PACK_PATHS = ("tile_path", "nasr_db_path", "airport_provider_dir", "dof_db_path",
+               "water_db_path", "highway_db_path")
+
+
+def _pulled_paths(tmp_path, monkeypatch, data_yaml: dict) -> dict:
+    """Run `pyefis-data config-pull` on a panel with a virtual_vfr and a
+    moving_map, with data.yaml as given; return the injected pack paths."""
+    cd = _config_dir(tmp_path)
+    data = tmp_path / "data.yaml"
+    write_config(data, {"device_token": "t", **data_yaml})
+    doc = _doc("PANEL", vfr_on="PANEL")
+    doc["screens"]["PANEL"]["instruments"].append(
+        {"type": "moving_map", "row": 0, "column": 0, "span": {"rows": 10, "columns": 10}})
+    monkeypatch.setattr(config_pull, "config_dir", lambda: cd)
+    monkeypatch.setattr(config_pull, "fetch_config",
+                        lambda cfg: ("updated", 5, yaml.safe_dump(doc), '"v5"'))
+    args = argparse.Namespace(config=str(data), configurator_url=None,
+                              no_restart=True, wait_online=0)
+    assert cli.cmd_config_pull(args) == 0
+    insts = _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["instruments"]
+    svs = next(i for i in insts if i["type"] == "virtual_vfr")["options"]["svs"]
+    amap = next(i for i in insts if i["type"] == "moving_map")["options"]
+    return {**{k: svs[k] for k in _PACK_PATHS},
+            "airspace_db_path": amap["airspace_db_path"]}
+
+
+def test_config_pull_builds_pack_paths_from_the_configured_root(tmp_path, monkeypatch):
+    """A device whose data.yaml sets `root:` gets synthetic-vision and airspace
+    paths under that root, where the updater installed the packs, not under a
+    fixed /data/makerplane-data that may not exist (makerplane-data#390)."""
+    root = tmp_path / "packs"
+    got = _pulled_paths(tmp_path, monkeypatch, {"root": str(root)})
+    assert got == {
+        "tile_path": str(root / "terrain/tiles"),
+        "nasr_db_path": str(root / "navdata/current/airports.sqlite"),
+        "airport_provider_dir": str(root / "airports"),
+        "dof_db_path": str(root / "obstacles/current/obstacles.sqlite"),
+        "water_db_path": str(root / "water/current/water.sqlite"),
+        "highway_db_path": str(root / "highways/current/highways.sqlite"),
+        "airspace_db_path": str(root / "airspace/current/airspace.sqlite"),
+    }
+
+
+def test_config_pull_without_a_root_uses_the_updater_default(tmp_path, monkeypatch):
+    """No `root:` in data.yaml: the paths sit under ~/makerplane-data, the
+    updater's default root, the same place `pyefis-data update` installs."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    got = _pulled_paths(tmp_path, monkeypatch, {})
+    home = tmp_path / "home" / "makerplane-data"
+    assert got["tile_path"] == str(home / "terrain/tiles")
+    assert got["airspace_db_path"] == str(home / "airspace/current/airspace.sqlite")
+    assert all(v.startswith(str(home) + "/") for v in got.values()), got
 
 
 def _pin_pyefis(monkeypatch, pkg):
@@ -455,6 +544,70 @@ def test_rejects_non_native_config(tmp_path):
     import pytest
     with pytest.raises(ValueError):
         config_pull.install_config(yaml.safe_dump({"design": {"instruments": []}}), cd=cd)
+
+
+# --- SERVCODE1: a served config cannot carry code ----------------------------
+
+def _install_then_refuse(tmp_path, bad):
+    """Install a good panel, then a bad one: the bad one must raise and leave
+    every file the good one wrote byte-for-byte as it was."""
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(yaml.safe_dump(_doc("PANEL")), cd=cd)
+    before = {p: p.read_bytes() for p in cd.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="refused"):
+        config_pull.install_config(yaml.safe_dump(bad), cd=cd)
+    after = {p: p.read_bytes() for p in cd.rglob("*") if p.is_file()}
+    assert after == before
+    assert _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["title"] == "PANEL"
+
+
+def test_a_screen_naming_a_foreign_module_is_refused(tmp_path):
+    bad = _doc("PANEL", "SECOND")
+    bad["screens"]["SECOND"]["module"] = "antigravity"
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_null_module_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["screens"]["PANEL"]["module"] = None
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_screen_naming_no_module_imports_nothing_and_is_installed(tmp_path):
+    cd = _config_dir(tmp_path)
+    doc = _doc("PANEL")
+    del doc["screens"]["PANEL"]["module"]
+    assert config_pull.install_config(yaml.safe_dump(doc), cd=cd)["screens"] == 1
+
+
+def test_a_button_with_the_evaluate_action_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["screens"]["PANEL"]["instruments"].append(
+        {"type": "button", "row": 0, "column": 0, "options": {"config": {
+            "conditions": [{"when": True, "actions": [
+                {"Evaluate": "__import__('os').system('true')"}]}]}}})
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_binding_with_the_evaluate_action_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["main"]["keybindings"] = [{"key": "X", "action": " EVALUATE ",
+                                   "args": "print(1)"}]
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_evaluate_as_part_of_a_longer_string_is_installed(tmp_path):
+    cd = _config_dir(tmp_path)
+    doc = _doc("PANEL")
+    doc["screens"]["PANEL"]["title"] = "evaluate fuel"
+    config_pull.install_config(yaml.safe_dump(doc), cd=cd)
+    assert _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["title"] == "evaluate fuel"
+
+
+def test_a_yaml_alias_cycle_is_walked_without_recursing_forever(tmp_path):
+    text = yaml.safe_dump(_doc("PANEL")) + "loop: &a [*a]\n"
+    cd = _config_dir(tmp_path)
+    assert config_pull.install_config(text, cd=cd)["screens"] == 1
 
 
 # --- config-pull --wait-online network-race handling -------------------------
@@ -735,6 +888,201 @@ def test_rollback_restores_previous_units_and_drops_a_new_record(tmp_path):
     before = (cd / "preferences.yaml.custom").read_text("utf-8")
     config_pull.install_config(_served("PFD_AI_ONLY"), cd=cd)
     assert _read(cd, "preferences.yaml.custom")["units"] == {"Pressure": "hPa"}
+    assert config_pull.rollback(cd=cd) == "previous panel"
+    assert (cd / "preferences.yaml.custom").read_text("utf-8") == before
+    assert not (cd / ".panel_prefs.yaml").exists()
+
+
+# NRSTRWY1 (billmallard/pyEfis#778): the profile's minimum runway rides in the
+# same preferences block as nearest.min_runway_ft, with the same bookkeeping.
+
+_SERVED_RWY = "preferences:\n  units:\n    Pressure: hPa\n  nearest:\n    min_runway_ft: 2500\n"
+
+
+def test_served_min_runway_merges_into_custom_and_leaves_the_rest(tmp_path):
+    cd = _config_dir(tmp_path, custom={"style": {"basic": True},
+                                       "nearest": {"radius_nm": 50}})   # by hand
+    summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["nearest"] == {"radius_nm": 50, "min_runway_ft": 2500}
+    assert custom["units"] == {"Pressure": "hPa"}
+    assert custom["style"] == {"basic": True}
+    assert summary["nearest"] == {"min_runway_ft": 2500}
+    assert _read(cd, ".panel_prefs.yaml") == {"units": ["Pressure"], "nearest": ["min_runway_ft"]}
+
+
+def test_served_min_runway_alone_multi_screen_path(tmp_path):
+    cd = _config_dir(tmp_path)
+    summary = config_pull.install_config(_served("PFD", "EMS",
+        prefs="preferences:\n  nearest:\n    min_runway_ft: 1800\n"), cd=cd)
+    assert summary["mode"] == "multi"
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["nearest"] == {"min_runway_ft": 1800}
+    assert "units" not in custom
+    assert summary["units"] == {}
+
+
+def test_min_runway_change_and_unset_remove_only_what_we_wrote(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY",
+        prefs=_SERVED_RWY.replace("2500", "3000")), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"min_runway_ft": 3000}
+    # The profile stops setting it: our key goes, no empty nearest: is left,
+    # and the units beside it stay.
+    config_pull.install_config(_served("PFD_AI_ONLY"), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert "nearest" not in custom
+    assert custom["units"] == {"Pressure": "hPa"}
+    assert _read(cd, ".panel_prefs.yaml") == {"units": ["Pressure"], "nearest": []}
+
+
+def test_unset_min_runway_keeps_the_rest_of_a_hand_made_nearest(tmp_path):
+    cd = _config_dir(tmp_path, custom={"nearest": {"radius_nm": 50}})
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=None), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"radius_nm": 50}
+
+
+def test_absent_block_never_touches_a_hand_set_min_runway(tmp_path):
+    cd = _config_dir(tmp_path, custom={"nearest": {"min_runway_ft": 2200}})
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=None), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY"), cd=cd)     # units only
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"min_runway_ft": 2200}
+    assert "nearest" not in _read(cd, ".panel_prefs.yaml")
+
+
+def test_malformed_nearest_changes_nothing_and_units_still_apply(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    for bad in ("  nearest: 2500\n",
+                "  nearest:\n    min_runway_ft: 0\n",
+                "  nearest:\n    min_runway_ft: -2500\n",
+                "  nearest:\n    min_runway_ft: '2500'\n",
+                "  nearest:\n    min_runway_ft: true\n",
+                "  nearest:\n    min_runway_ft: .inf\n",
+                "  nearest:\n    min_runway_ft: .nan\n",
+                "  nearest:\n    min_runway_ft: 2500\n    radius_nm: 9\n",
+                "  nearest:\n  - 2500\n"):
+        prefs = "preferences:\n  units:\n    Pressure: inHg\n" + bad
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=prefs), cd=cd)
+        custom = _read(cd, "preferences.yaml.custom")
+        assert custom["nearest"] == {"min_runway_ft": 2500}, bad
+        assert custom["units"] == {"Pressure": "inHg"}, bad
+        assert _read(cd, ".panel_prefs.yaml")["nearest"] == ["min_runway_ft"], bad
+        assert summary["nearest"] == {}, bad
+
+
+def test_malformed_block_keeps_a_managed_min_runway(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    for bad in ("preferences: 2500\n", "preferences:\n- nearest\n"):
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=bad), cd=cd)
+        custom = _read(cd, "preferences.yaml.custom")
+        assert custom["nearest"] == {"min_runway_ft": 2500}, bad
+        assert custom["units"] == {"Pressure": "hPa"}, bad
+        assert summary["units"] == {} and summary["nearest"] == {}, bad
+
+
+def test_rollback_restores_previous_min_runway(tmp_path):
+    cd = _config_dir(tmp_path, custom={"nearest": {"min_runway_ft": 2000}})
+    before = (cd / "preferences.yaml.custom").read_text("utf-8")
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["nearest"] == {"min_runway_ft": 2500}
+    assert config_pull.rollback(cd=cd) == "previous panel"
+    assert (cd / "preferences.yaml.custom").read_text("utf-8") == before
+    assert not (cd / ".panel_prefs.yaml").exists()
+
+
+# NRSTHELI1 (billmallard/pyEfis#849): the profile's aircraft category rides in
+# the same preferences block as aircraft.category, with the same bookkeeping.
+
+_SERVED_CAT = ("preferences:\n  units:\n    Pressure: hPa\n  nearest:\n    min_runway_ft: 2500\n"
+               "  aircraft:\n    category: fixed_wing\n")
+
+
+def test_served_category_merges_into_custom_and_leaves_the_rest(tmp_path):
+    cd = _config_dir(tmp_path, custom={"style": {"basic": True},
+                                       "aircraft": {"name": "N825V"}})   # by hand
+    summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["aircraft"] == {"name": "N825V", "category": "fixed_wing"}
+    assert custom["nearest"] == {"min_runway_ft": 2500}
+    assert custom["units"] == {"Pressure": "hPa"}
+    assert custom["style"] == {"basic": True}
+    assert summary["aircraft"] == {"category": "fixed_wing"}
+    assert summary["nearest"] == {"min_runway_ft": 2500}
+    assert _read(cd, ".panel_prefs.yaml") == {"units": ["Pressure"], "nearest": ["min_runway_ft"],
+                                              "aircraft": ["category"]}
+
+
+def test_served_category_alone_multi_screen_path(tmp_path):
+    cd = _config_dir(tmp_path)
+    summary = config_pull.install_config(_served("PFD", "EMS",
+        prefs="preferences:\n  aircraft:\n    category: rotorcraft\n"), cd=cd)
+    assert summary["mode"] == "multi"
+    custom = _read(cd, "preferences.yaml.custom")
+    assert custom["aircraft"] == {"category": "rotorcraft"}
+    assert "units" not in custom and "nearest" not in custom
+    assert summary["units"] == {} and summary["nearest"] == {}
+
+
+def test_category_change_and_unset_remove_only_what_we_wrote(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY",
+        prefs=_SERVED_CAT.replace("fixed_wing", "rotorcraft")), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "rotorcraft"}
+    # The profile stops setting it: our key goes, no empty aircraft: is left,
+    # and the nearest beside it stays.
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    custom = _read(cd, "preferences.yaml.custom")
+    assert "aircraft" not in custom
+    assert custom["nearest"] == {"min_runway_ft": 2500}
+    assert _read(cd, ".panel_prefs.yaml")["aircraft"] == []
+
+
+def test_absent_block_never_touches_a_hand_set_category(tmp_path):
+    cd = _config_dir(tmp_path, custom={"aircraft": {"category": "rotorcraft"}})
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=None), cd=cd)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_RWY), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "rotorcraft"}
+    assert "aircraft" not in _read(cd, ".panel_prefs.yaml")
+
+
+def test_malformed_aircraft_changes_nothing_and_the_rest_still_applies(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    for bad in ("  aircraft: fixed_wing\n",
+                "  aircraft:\n    category: glider\n",
+                "  aircraft:\n    category: FIXED_WING\n",
+                "  aircraft:\n    category: 1\n",
+                "  aircraft:\n    category:\n",
+                "  aircraft:\n    category: fixed_wing\n    engines: 1\n",
+                "  aircraft:\n  - fixed_wing\n"):
+        prefs = "preferences:\n  nearest:\n    min_runway_ft: 3000\n" + bad
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=prefs), cd=cd)
+        custom = _read(cd, "preferences.yaml.custom")
+        assert custom["aircraft"] == {"category": "fixed_wing"}, bad
+        assert custom["nearest"] == {"min_runway_ft": 3000}, bad
+        assert _read(cd, ".panel_prefs.yaml")["aircraft"] == ["category"], bad
+        assert summary["aircraft"] == {}, bad
+
+
+def test_malformed_block_keeps_a_managed_category(tmp_path):
+    cd = _config_dir(tmp_path)
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    for bad in ("preferences: fixed_wing\n", "preferences:\n- aircraft\n"):
+        summary = config_pull.install_config(_served("PFD_AI_ONLY", prefs=bad), cd=cd)
+        assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "fixed_wing"}, bad
+        assert summary["aircraft"] == {}, bad
+
+
+def test_rollback_restores_previous_category(tmp_path):
+    cd = _config_dir(tmp_path, custom={"aircraft": {"category": "rotorcraft"}})
+    before = (cd / "preferences.yaml.custom").read_text("utf-8")
+    config_pull.install_config(_served("PFD_AI_ONLY", prefs=_SERVED_CAT), cd=cd)
+    assert _read(cd, "preferences.yaml.custom")["aircraft"] == {"category": "fixed_wing"}
     assert config_pull.rollback(cd=cd) == "previous panel"
     assert (cd / "preferences.yaml.custom").read_text("utf-8") == before
     assert not (cd / ".panel_prefs.yaml").exists()
@@ -1101,6 +1449,60 @@ def test_cli_restarts_fixgw_on_change_and_rolls_it_back_on_a_crash(tmp_path, mon
     assert calls == ["AB4549", None, "AB4549"]      # removed, then rolled back
     assert _merged(fcd)["ownship_address"] == "AB4549"
     assert _read(cd, ".panel_prefs.yaml")["fixgw_ownship_address"] == "AB4549"
+
+
+def _ordered_pull(tmp_path, monkeypatch, fixgw_outcomes):
+    """A maintenance pull that changes the ownship address, recording the
+    order of the restarts it makes (PULLORD1)."""
+    import argparse
+    from pyefis_data import cli
+    from pyefis_data.config import write_config
+    cd, fcd = _config_dir(tmp_path), _fixgw_dir(tmp_path)
+    monkeypatch.setenv("FIXGW_CONFIG_DIR", str(fcd))
+    data = tmp_path / "data.yaml"
+    write_config(data, {"device_token": "t", "config_version": 4})
+    monkeypatch.setattr(config_pull, "config_dir", lambda: cd)
+    monkeypatch.setattr(config_pull, "fetch_config", lambda cfg: (
+        "updated", 5, _served("PFD_AI_ONLY", prefs=_SERVED_N825V), '"v5-p1"'))
+    monkeypatch.setattr(cli, "_record_panel_change", lambda write: None)
+    order = []
+    monkeypatch.setattr(config_pull, "restart_fixgw_and_verify",
+                        lambda: order.append("fixgw") or fixgw_outcomes.pop(0))
+    monkeypatch.setattr(config_pull, "restart_fixgw", lambda: order.append("fixgw") or True)
+    monkeypatch.setattr(config_pull, "restart_pyefis",
+                        lambda **kw: order.append("pyefis") or True)
+    monkeypatch.setattr(config_pull, "restart_and_verify",
+                        lambda **kw: order.append("pyefis") or config_pull.RESTART_OK)
+    args = argparse.Namespace(config=str(data), configurator_url=None,
+                              no_restart=False, wait_online=0, maintenance=True)
+    return cli.cmd_config_pull(args), order
+
+
+def test_a_good_fixgw_restart_comes_before_the_pyefis_restart(tmp_path, monkeypatch, capsys):
+    rc, order = _ordered_pull(tmp_path, monkeypatch, [config_pull.RESTART_OK])
+    assert rc == 0
+    assert order == ["fixgw", "pyefis"]
+    out = capsys.readouterr().out
+    assert out.index("restarted fix-gateway -- it is up") < out.index("restarted pyEfis")
+
+
+def test_a_failed_fixgw_restart_leaves_pyefis_alone(tmp_path, monkeypatch, capsys):
+    # The Beelink, 2026-12-14: systemd refused the restart of a system
+    # fixgw.service. pyEfis restarted anyway and showed CHT15/16 failed.
+    rc, order = _ordered_pull(tmp_path, monkeypatch, [config_pull.RESTART_FAILED])
+    assert rc == 1
+    assert order == ["fixgw"]
+    err = capsys.readouterr().err
+    assert "pyEfis was not restarted" in err
+    assert "restart fix-gateway, then pyEfis" in err
+
+
+def test_a_crashed_fixgw_restart_leaves_pyefis_alone(tmp_path, monkeypatch, capsys):
+    rc, order = _ordered_pull(tmp_path, monkeypatch,
+                              [config_pull.RESTART_CRASHED, config_pull.RESTART_OK])
+    assert rc == 1
+    assert order == ["fixgw", "fixgw"]                # rolled back, never pyEfis
+    assert "pyEfis was not restarted" in capsys.readouterr().err
 
 
 def test_restart_fixgw_finds_the_loaded_unit(monkeypatch):

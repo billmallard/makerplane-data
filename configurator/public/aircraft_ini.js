@@ -17,13 +17,31 @@
 
 const KEY = /^[A-Za-z0-9]+(\.[A-Za-z0-9]+)?$/;
 
+const CYLINDER = /^(CHT|EGT)(\d+)\.(.+)$/;
+
+// The hottest-cylinder keys (CHTMAXe/EGTMAXe, fix-gateway's compute max over
+// the engine's cylinders) follow the every-cylinder values: each aux of
+// "CHT1.x"/"EGT1.x" is also CHTMAX1.x/EGTMAX1.x, unless the profile sets that
+// aux itself (CYLPROF1, makerplane-data #393). Pseudo-instance level, so the
+// page's ordering check and the server's see what the ini will carry.
+export function withHottest(values) {
+  const out = { ...(values || {}) };
+  for (const [fk, v] of Object.entries(values || {})) {
+    const m = CYLINDER.exec(fk);
+    const hot = m && `${m[1]}MAX${m[2]}.${m[3]}`;
+    if (hot && !(typeof out[hot] === "number" && Number.isFinite(out[hot]))) out[hot] = v;
+  }
+  return out;
+}
+
 // "CHT1.x"/"EGT1.x" pseudo-instances -> CHT11..CHT1c for the profile's
-// cylinder count; every other key passes through.
+// cylinder count, and CHTMAX1.x/EGTMAX1.x where not set (withHottest); every
+// other key passes through. No cylinder count, no cylinder or follow lines.
 export function expandCylinders(values, cylinders) {
   const out = {};
   const n = Number.isInteger(cylinders) && cylinders > 0 ? cylinders : 0;
-  for (const [fk, v] of Object.entries(values || {})) {
-    const m = /^(CHT|EGT)(\d+)\.(.+)$/.exec(fk);
+  for (const [fk, v] of Object.entries(n ? withHottest(values) : values || {})) {
+    const m = CYLINDER.exec(fk);
     if (m) {
       for (let c = 1; c <= n; c++) out[`${m[1]}${m[2]}${c}.${m[3]}`] = v;
     } else out[fk] = v;

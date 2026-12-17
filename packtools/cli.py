@@ -24,13 +24,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import cycles, signing
+from . import cycles, packmeta, signing
 from .manifest import Manifest, PackEntry
 from .packmeta import PackMeta, KINDS, read as read_packmeta
 from .regions import load_regions, manifest_regions_block
-
-# Which cycle cadence each AIRAC-or-DOF pack kind follows.
-_KIND_CADENCE = {"navdata": "airac", "cifp": "airac", "obstacles": "dof"}
 
 _DEFAULT_URL_BASE = "https://navdata.aerocommons.org/packs"
 
@@ -106,12 +103,14 @@ def cmd_build_pack(args) -> int:
     if not src.exists():
         raise SystemExit(f"source not found: {src}")
 
-    if args.kind == "gnss" and args.upload:
+    if args.kind in ("gnss", "magmodel") and args.upload:
         # The publish gate's checks are sqlite/zip ones, and its previous-
-        # edition reader takes any JSON file for a test record: a gnss pack
-        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755).
-        raise SystemExit("build-pack --upload: the publish gate has no gnss checks yet; "
-                         "a gnss pack can be built and signed locally, not published")
+        # edition reader takes any JSON file for a test record: a json pack
+        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755;
+        # MAGVAR2a, AER-7892).
+        raise SystemExit(f"build-pack --upload: the publish gate has no {args.kind} checks "
+                         f"yet; a {args.kind} pack can be built and signed locally, not "
+                         "published")
 
     # Resolve the cycle + currency window. An explicit --cycle is enough
     # (non-cyclical kinds like water/terrain/highways have no effective/expires);
@@ -127,8 +126,16 @@ def cmd_build_pack(args) -> int:
         cycle = date.strftime("%y%m%d")
         effective = date.isoformat()
         expires = (date + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat()
+    elif args.kind == "magmodel":
+        # Current for the model's whole life: the cycle is the model's name,
+        # effective at its epoch, expiring at valid_until (docs/magmodel.md).
+        from . import magmodel
+        try:
+            cycle, effective, expires = magmodel.currency(json.loads(src.read_text("utf-8")))
+        except (ValueError, KeyError, TypeError) as e:
+            raise SystemExit(f"build-pack: {src} is not an mp-magmodel/1 document: {e!r}")
     else:
-        cadence = _KIND_CADENCE.get(args.kind)
+        cadence = packmeta.kind_record(args.kind).cadence
         if cadence is None:
             raise SystemExit(f"kind {args.kind!r} is non-cyclical; pass --cycle explicitly")
         cur, _nxt = cycles.current_and_next(cadence, today=date)
@@ -141,6 +148,11 @@ def cmd_build_pack(args) -> int:
         args.attribution = args.attribution or gnss.ATTRIBUTION
         args.license = args.license or gnss.LICENSE
         args.license_url = args.license_url or gnss.LICENSE_URL
+    elif args.kind == "magmodel":
+        from . import magmodel
+        args.attribution = args.attribution or magmodel.ATTRIBUTION
+        args.license = args.license or magmodel.LICENSE
+        args.license_url = args.license_url or magmodel.LICENSE_URL
 
     # The pyEfis commit the source was built from goes into pack_meta as well
     # as the test record (CERT5a): the pack names its builder on its own.
@@ -159,12 +171,16 @@ def cmd_build_pack(args) -> int:
     print(f"copying {src} -> {pack_path} ...")
     shutil.copy2(src, pack_path)
 
-    # Embed pack_meta (sqlite table, zip member or json key).
-    import zipfile
-    from . import packmeta
-    if zipfile.is_zipfile(pack_path):
+    # Embed pack_meta (sqlite table, zip member or json key), by the kind's
+    # container; a source that is some other container is the wrong file.
+    box = packmeta.kind_record(args.kind).container
+    if packmeta.container(pack_path) != box:
+        pack_path.unlink()
+        raise SystemExit(f"build-pack: {src} is a {packmeta.container(src)} file, but a "
+                         f"{args.kind} pack is a {box} pack")
+    if box == "zip":
         packmeta.embed_zip(pack_path, meta)
-    elif packmeta.is_json_pack(pack_path):
+    elif box == "json":
         packmeta.embed_json(pack_path, meta)
     else:
         # highways, procedures: schema_version has to speak for the
@@ -571,6 +587,37 @@ def cmd_make_gnss(args) -> int:
     return 0
 
 
+def cmd_make_magmodel(args) -> int:
+    """Read NCEI's WMM coefficient zip (a local copy, or fetched) and write the
+    magmodel payload. ``build-pack <out> --kind magmodel`` then packs and
+    signs it."""
+    from . import magmodel
+    url = args.url or magmodel.COF_ZIP_URL
+    if args.zip:
+        data = Path(args.zip).read_bytes()
+        retrieved = args.retrieved
+        if not retrieved:
+            raise SystemExit("make-magmodel --zip: pass --retrieved, the time the zip was "
+                             "downloaded from --url")
+    else:
+        import urllib.request
+        req = urllib.request.Request(url, headers={"User-Agent": magmodel.USER_AGENT})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = r.read()
+        retrieved = args.retrieved or _dt.datetime.now(_dt.timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+    try:
+        doc = magmodel.build(data, url=url, retrieved=retrieved)
+    except magmodel.MagmodelError as e:
+        print(f"make-magmodel: refused: {e}", file=sys.stderr)
+        return 2
+    out = magmodel.write(doc, args.out)
+    cycle, effective, expires = magmodel.currency(doc)
+    print(f"wrote {out}: {doc['version']} (epoch {doc['epoch']}, valid {effective} to "
+          f"{expires}), {len(doc['checks'])} NCEI test values reproduced")
+    return 0
+
+
 def cmd_make_terrain(args) -> int:
     from . import make_terrain
     compress = not args.no_compress
@@ -600,6 +647,46 @@ def cmd_make_terrain(args) -> int:
                 print(f"skip terrain-{k} {args.edition}: already published")
             if not only:
                 return 0
+    gate_opts = (_gate_options(args, Path(args.out) / "reports") if args.upload else None)
+
+    def wmask_ok(tp) -> bool:
+        # Gate BEFORE upload/sign: an edition meant to carry water masks must
+        # not publish maskless because the mask build quietly wrote nothing.
+        missing = make_terrain.missing_wmask_members(tp.path)
+        if missing:
+            print(f"!! {tp.path.name}: {len(missing)} masked-level .hgt "
+                  f"member(s) without a .wmask sibling, e.g. {missing[:3]}",
+                  file=sys.stderr)
+        return not missing
+
+    def publish_one(tp) -> bool:
+        # One gate and one manifest write per pack (MANIFEST1: each publish is
+        # a read-modify-write), so a refused pack does not hold back the rest.
+        from .gate import GateError, GateRefused
+        try:
+            make_terrain.update_manifest(store, secret, [tp],
+                                         generated=make_terrain._now_stamp(), sign=signing.sign,
+                                         gate=gate_opts)
+        except (GateError, GateRefused) as e:
+            _publish_refused(e)
+            return False
+        except Exception as e:  # noqa: BLE001 -- this pack fails, the next one is tried
+            print(f"!! {tp.path.name}: publish failed: {type(e).__name__}: {e}",
+                  file=sys.stderr)
+            return False
+        if args.rm_uploaded:
+            tp.path.unlink(missing_ok=True)       # free scratch as we go
+        return True
+
+    failed: list[str] = []
+
+    def on_pack(tp) -> None:
+        if args.require_wmask and not wmask_ok(tp):
+            failed.append(f"{tp.entry.id} (missing water masks"
+                          + (", not uploaded)" if args.upload else ")"))
+        elif args.upload and not publish_one(tp):
+            failed.append(f"{tp.entry.id} (not published)")
+
     if args.mosaic:
         # Package the pre-built coarse mosaic (one whole-extent pack, shared by
         # all region combinations) instead of the per-region native packs.
@@ -613,39 +700,29 @@ def cmd_make_terrain(args) -> int:
         packs = [tp]
         print(f"  mosaic: {tp.tile_count} level file(s) -> {tp.path.name} "
               f"({tp.entry.bytes:,} B, sha {tp.entry.sha256[:12]}...)")
+        on_pack(tp)
     else:
-        packs = make_terrain.make_terrain_packs(
-            src_root=args.source, out_dir=args.out, edition=args.edition,
-            url_base=args.url_base, regions_path=args.regions,
-            only_regions=only, compress=compress)
-        if not packs:
+        # Region packs build -j at a time; each one is gated and uploaded
+        # here, one at a time, as it finishes (TERRPAR1).
+        try:
+            packs = make_terrain.make_terrain_packs(
+                src_root=args.source, out_dir=args.out, edition=args.edition,
+                url_base=args.url_base, regions_path=args.regions,
+                only_regions=only, compress=compress, jobs=args.jobs,
+                on_pack=on_pack)
+        except make_terrain.TerrainBuildError as e:
+            packs = None
+            failed += [f"terrain-{r} (build failed)" for r in sorted(e.failed)]
+        if packs == []:
             return 1
+    if failed:
+        print(f"make-terrain: {len(failed)} pack(s) failed: {', '.join(failed)}",
+              file=sys.stderr)
+        return 1
     if args.require_wmask:
-        # Gate BEFORE upload/sign: an edition meant to carry water masks must
-        # not publish maskless because the mask build quietly wrote nothing.
-        bad = 0
-        for tp in packs:
-            missing = make_terrain.missing_wmask_members(tp.path)
-            if missing:
-                bad += 1
-                print(f"!! {tp.path.name}: {len(missing)} masked-level .hgt "
-                      f"member(s) without a .wmask sibling, e.g. {missing[:3]}",
-                      file=sys.stderr)
-        if bad:
-            print(f"--require-wmask: {bad} pack(s) missing water masks; "
-                  "not uploading", file=sys.stderr)
-            return 1
         print(f"--require-wmask: .wmask present beside every masked-level "
               f".hgt in {len(packs)} pack(s)")
-    if args.upload:
-        from .gate import GateError, GateRefused
-        try:
-            make_terrain.update_manifest(store, secret, packs,
-                                         generated=make_terrain._now_stamp(), sign=signing.sign,
-                                         gate=_gate_options(args, Path(args.out) / "reports"))
-        except (GateError, GateRefused) as e:
-            return _publish_refused(e)
-    else:
+    if not args.upload:
         print(f"built {len(packs)} pack(s) under {args.out}/packs "
               f"(not uploaded; pass --upload with R2_* env + a key)")
     return 0
@@ -812,13 +889,7 @@ def cmd_report(args) -> int:
     if args.check:
         published = (_load_against(args.against) if args.against
                      else _published_report_for(pack, args))
-        # Re-run with --origin only if the record says it was passed, so
-        # PACK-003's "how the label was set" reproduces either way.
-        given = any(c["id"] == "PACK-003" and report.ORIGIN_PASSED in str(c.get("measured"))
-                    for c in published.get("checks") or [])
-        here = report.build_report(pack, origin=published.get("origin") if given else None,
-                                   **common)
-        rows, problems = report.compare(published, here)
+        rows, problems = report.recheck(pack, published, **common)
         for r in rows:
             print(f"{r.id:<14} {r.outcome:<22} published {r.published}")
             if r.outcome in ("MISMATCH", "not reproducible here"):
@@ -844,12 +915,10 @@ def cmd_report(args) -> int:
     notes = {}
     if args.notes_file:
         # The gate's own scoping: CHECK, or <pack id>:CHECK for one pack.
-        import zipfile
-        from . import gate, packmeta
+        from . import gate
         meta = packmeta.read(pack)
         try:
-            notes = gate.notes_for(meta.id, meta.kind, gate.read_notes_file(args.notes_file),
-                                   is_zip=zipfile.is_zipfile(pack))
+            notes = gate.notes_for(meta.id, meta.kind, gate.read_notes_file(args.notes_file))
         except gate.GateError as e:
             raise SystemExit(f"report: {e}")
     notes.update(_kv_list(args.note, "--note"))
@@ -877,6 +946,36 @@ def cmd_report(args) -> int:
     for b in blockers:
         print(f"  BLOCKS PUBLISH  {b}")
     return 1 if (blockers or errs) else 0
+
+
+def cmd_report_audit(args) -> int:
+    """Re-check every live pack this runner can hold against its published
+    record (BRF74), each with the checks of the commit that wrote it unless
+    --current-checks; exit 1 on any mismatch or audit error."""
+    from . import audit
+    from .fetch import http_get
+    log = lambda msg: print(msg, flush=True)
+    pinned = None if args.current_checks else audit.Pinned(args.repo)
+    try:
+        a = audit.run(http_get(args.manifest_url),
+                      http_get(args.manifest_url + ".minisig").decode("ascii"),
+                      Path(args.pub).read_text(encoding="ascii"), args.cache,
+                      max_bytes=args.max_bytes,
+                      only=args.only.split(",") if args.only else None,
+                      keep=args.keep, pinned=pinned, log=log, pyefis_src=args.pyefis_src,
+                      probe=not args.no_device)
+    finally:
+        if pinned is not None:
+            pinned.close()
+    for e, why in a.skipped:
+        print(f"skipped {e.id} {e.cycle}: {why}")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for line in audit.annotations(a):
+            print(line)
+    audit.write_summary(a, args.summary)
+    print(f"{len(a.covered)} covered, {len(a.failed)} did not reproduce, "
+          f"{len(a.skipped)} skipped")
+    return 1 if a.failed else 0
 
 
 def cmd_diffmap(args) -> int:
@@ -913,6 +1012,49 @@ def cmd_wmask_diff(args) -> int:
     d = wmask_diff.diff(args.staged, args.against, borders=args.border, jobs=args.jobs)
     print(wmask_diff.render(d, args.max_lost))
     return 1 if d.failures(args.max_lost) else 0
+
+
+def cmd_vfr_crops(args) -> int:
+    """Check an unpacked FAA VFR edition against the crop table (SECT3)."""
+    from . import vfr_crops
+    table = vfr_crops.load(args.table) if args.table else vfr_crops.load()
+    rasters = vfr_crops.scan_edition(args.edition)
+    problems = vfr_crops.check_edition(table, rasters)
+    print(vfr_crops.render(problems, table, len(rasters)))
+    return 1 if problems else 0
+
+
+def cmd_make_charts(args) -> int:
+    """Build per-region VFR chart packs (SECT4). Never publishes: a test
+    build is signed with a throwaway key and uploaded under the test prefix."""
+    from . import make_charts
+
+    if args.upload_test and not args.sign_test:
+        raise SystemExit("--upload-test needs --sign-test")
+    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    cur, nxt = cycles.current_and_next("vfr", today=date)
+    cycle = nxt if args.edition == "next" else cur
+    try:
+        result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
+                                 only_regions=args.region or None, only_charts=args.charts or None,
+                                 jobs=args.jobs, keep_downloads=args.keep_downloads)
+    except make_charts.ChartsBuildError as e:
+        if args.report:
+            Path(args.report).write_text(json.dumps({"problems": e.problems}, indent=1) + "\n")
+        print("make-charts: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
+        return 1
+    if args.report:
+        Path(args.report).write_text(json.dumps(result.report, indent=1) + "\n")
+    print(f"built {len(result.packs)} chart pack(s) under {args.out}/packs (not published)")
+    if args.sign_test:
+        files = make_charts.sign_test_catalog(result.packs, cycle, Path(args.out) / "test-catalog")
+        print(f"signed a test catalog with a throwaway key: {files[0]}")
+        if args.upload_test:
+            from .upload import R2Store
+            tag = f"{cycle.cycle}-partial" if args.charts else cycle.cycle
+            label = "+".join(sorted(p.region for p in result.packs)) or "none"
+            make_charts.upload_test(R2Store.from_env(args.bucket), result.packs, files, tag, label)
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1115,6 +1257,15 @@ def build_parser() -> argparse.ArgumentParser:
                     "(a fixture build passes the recording time; default: --now)")
     gn.set_defaults(func=cmd_make_gnss)
 
+    mg = sub.add_parser("make-magmodel", help="turn NCEI's WMM coefficient zip into the "
+                        "magmodel payload (pack it with build-pack --kind magmodel)")
+    mg.add_argument("--out", default="work/magmodel/magmodel.json")
+    mg.add_argument("--zip", help="a downloaded copy of the zip, instead of fetching --url")
+    mg.add_argument("--url", default=None, help="the zip's NCEI URL (default: WMM2025's)")
+    mg.add_argument("--retrieved", help="ISO-8601 UTC time the zip was downloaded "
+                    "(required with --zip; default: now)")
+    mg.set_defaults(func=cmd_make_magmodel)
+
     t = sub.add_parser("make-terrain", help="build terrain packs from an HGT tile tree")
     t.add_argument("source", help="root of the HGT tile tree (e.g. .../glo30hgt)")
     t.add_argument("--edition", required=True, help="edition tag, e.g. 2024ed")
@@ -1126,9 +1277,17 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--out", default="work")
     t.add_argument("--url-base", default=_DEFAULT_URL_BASE)
     t.add_argument("--no-compress", action="store_true", help="store uncompressed (faster)")
-    t.add_argument("--upload", action="store_true", help="upload to R2 + update the manifest")
+    t.add_argument("-j", "--jobs", type=int, default=0,
+                   help="region packs to build at once (default 0: one per core, "
+                        "bounded by the scratch space under --out); the gate and "
+                        "upload still take one pack at a time")
+    t.add_argument("--upload", action="store_true",
+                   help="upload to R2 + update the manifest, one pack at a time as "
+                        "each finishes building")
+    t.add_argument("--rm-uploaded", action="store_true",
+                   help="delete each pack from --out once it is published")
     t.add_argument("--require-wmask", action="store_true",
-                   help="refuse to upload unless every mip/mosaic .hgt member "
+                   help="refuse to upload a pack unless every mip/mosaic .hgt member "
                         "carries a .wmask sibling (pyEfis build_water_masks.py)")
     t.add_argument("--bucket", default="makerplane-data")
     t.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
@@ -1230,6 +1389,29 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--pub", default="keys/minisign.pub")
     rep.set_defaults(func=cmd_report)
 
+    ra = sub.add_parser("report-audit", help="re-run report --check on every live pack "
+                        "a hosted runner can hold; fail on any mismatch (BRF74)")
+    ra.add_argument("--cache", default="work/audit", help="download dir (packs are deleted "
+                    "after each check unless --keep)")
+    ra.add_argument("--keep", action="store_true", help="keep the downloaded packs")
+    ra.add_argument("--only", help="comma list of pack ids")
+    ra.add_argument("--max-bytes", dest="max_bytes", type=int, default=1_000_000_000,
+                    help="skip packs larger than this (default 1 GB)")
+    ra.add_argument("--summary", help="append the markdown summary here "
+                    "(default: $GITHUB_STEP_SUMMARY when set)")
+    ra.add_argument("--pyefis-src", dest="pyefis_src",
+                    help="pyEfis checkout's src/ for device acceptance "
+                         "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
+    ra.add_argument("--no-device", action="store_true", help="skip device acceptance")
+    ra.add_argument("--current-checks", dest="current_checks", action="store_true",
+                    help="re-run every record with this checkout's checks, not those of the "
+                         "commit that wrote it: would today's gate still accept the pack")
+    ra.add_argument("--repo", default=".", help="git checkout holding the record commits "
+                    "(needs full history; default: .)")
+    ra.add_argument("--manifest-url", default=_DEFAULT_URL_BASE.rsplit("/", 1)[0] + "/manifest.json")
+    ra.add_argument("--pub", default="keys/minisign.pub")
+    ra.set_defaults(func=cmd_report_audit)
+
     dm = sub.add_parser("diffmap", help="per-state diff maps (OSM-002/OSM-006) for two "
                         "records of an OSM pack, as one HTML page")
     dm.add_argument("report", help="this edition's report.json (path or URL)")
@@ -1247,6 +1429,35 @@ def build_parser() -> argparse.ArgumentParser:
     wd.add_argument("--max-lost", type=int, help="fail if more water posts are lost")
     wd.add_argument("-j", "--jobs", type=int, default=16, help="parallel member reads")
     wd.set_defaults(func=cmd_wmask_diff)
+
+    mc = sub.add_parser("make-charts", help="build per-region FAA VFR chart packs "
+                        "(Sectional + TAC; SECT4; needs the [charts] extra). Never publishes")
+    mc.add_argument("--edition", choices=("current", "next"), default="next",
+                    help="which VFR edition, relative to --date (default: next, the one "
+                         "the FAA posts about 20 days ahead)")
+    mc.add_argument("--date", help="treat this ISO date as today")
+    mc.add_argument("--region", action="append",
+                    help="region key, repeatable (default: the five US regions)")
+    mc.add_argument("--charts", nargs="*",
+                    help="only these sheets (name or file): a smoke build, tagged <cycle>-partial")
+    mc.add_argument("--work", default="work/charts", help="download and scratch dir")
+    mc.add_argument("--out", default="work", help="packs go to OUT/packs")
+    mc.add_argument("-j", "--jobs", type=int, default=0, help="worker processes (0: one per core)")
+    mc.add_argument("--keep-downloads", action="store_true",
+                    help="keep each chart's zip and GeoTIFF after it is tiled")
+    mc.add_argument("--report", help="write the build report (JSON) here")
+    mc.add_argument("--sign-test", action="store_true",
+                    help="sign a test catalog of the packs with a throwaway key")
+    mc.add_argument("--upload-test", action="store_true",
+                    help="upload packs + test catalog under R2 test-fixtures/charts/ (R2_* env)")
+    mc.add_argument("--bucket", default="makerplane-data")
+    mc.set_defaults(func=cmd_make_charts)
+
+    vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
+                        "against the crop table (SECT3; needs rasterio)")
+    vc.add_argument("edition", help="directory holding the edition's unzipped GeoTIFFs")
+    vc.add_argument("--table", help="crop table (default: packtools/data/vfr_crops.yaml)")
+    vc.set_defaults(func=cmd_vfr_crops)
 
     return ap
 

@@ -119,7 +119,22 @@ if it was entered as a quoted string (`bg_opacity: '5'` in the Code pane, or a
 legacy save) — it is written `bg_opacity: 5`. A blank or non-numeric string on
 such an option is dropped on save, so the device uses the option's default.
 Options typed `string` (e.g. `font_mask: '00000'`) and options the schema doesn't
-declare are written exactly as entered.
+declare are written exactly as entered. An enum whose members are numbers
+(`moving_map` `declutter`) is saved as the member, `declutter: 2`, not `'2'`.
+
+## Options outside the schema are refused on save
+
+The editor will not save a panel with an option value the schema rules out: a
+value that is not in the option's `enum`, or a number below its `min` or above
+its `max`. The save stops, nothing is sent, and the status line names each one,
+with where it is, the value, and what is allowed:
+
+    Not saved: MAP, moving_map: range_nm 900 is not allowed (1 to 500).
+
+The check runs after the numeric coercion above, and inside container tabs too.
+An option or a type the schema does not declare is not checked. The device
+itself still only warns and applies such a value, so a typo in a screen cannot
+blank an instrument in flight; the editor is where it is refused (BRF65).
 
 ## Round-trip + backward compatibility
 
@@ -195,8 +210,12 @@ GET /device/config            Authorization: Bearer <device token>
 ### Aircraft preferences block (#108)
 
 A few aircraft-profile settings must reach the device itself, not just the
-panel. Today that is only the **altimeter setting units** (aircraft settings ->
-Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`).
+panel. Today that is the **altimeter setting units** (aircraft settings ->
+Configuration, stored as `profile.meta.baro_unit`, `inHg` default or `hPa`)
+the **minimum runway** (aircraft settings -> Performance,
+`profile.meta.performance.min_runway_ft`; NRSTRWY1) and the **aircraft
+category** (aircraft settings -> Configuration, `profile.meta.category`,
+`fixed_wing` default or `rotorcraft`; NRSTHELI1).
 The aircraft profile is per project and the panel per device, so the server
 joins them at pull time: when the project's active profile sets a unit, the
 served YAML gets a top-level block appended after the panel text:
@@ -205,7 +224,14 @@ served YAML gets a top-level block appended after the panel text:
 preferences:
   units:
     Pressure: hPa       # pyEfis unit group -> unit
+  nearest:
+    min_runway_ft: 2500 # whole feet, rounded up from the profile's value
+  aircraft:
+    category: fixed_wing # or rotorcraft
 ```
+
+Each key is present only when the profile sets it; a profile with only a
+minimum runway serves `nearest` alone.
 
 - The stored panel YAML is not changed and the editor never sees this block;
   it is added to the device response only (`src/device_prefs.ts`). The panel
@@ -220,12 +246,27 @@ preferences:
   every unit-switching instrument in that group's unit). Other keys in that file
   are left alone, and the merge is covered by the panel snapshot, so a crashed
   install rolls it back too.
+- `nearest.min_runway_ft` is merged the same way into a top-level `nearest:`
+  mapping there; pyEfis dims a nearest airport whose longest runway is shorter
+  (billmallard/pyEfis#778). It never hides one, and raises no alert.
+- `aircraft.category` is merged the same way into a top-level `aircraft:`
+  mapping; pyEfis leaves heliports off a `fixed_wing` aircraft's nearest list
+  (billmallard/pyEfis#849). It is its own key, never inside `nearest`, which
+  config-pull refuses whole if it holds anything but `min_runway_ft`. Every
+  profile serves it: a profile saved before the field (or holding a value the
+  save would refuse) serves `fixed_wing`, as the aircraft page loads it, so
+  every device whose project has a profile re-pulls once when this ships.
+  Only a project with no profile serves no category, and that device lists
+  every facility.
 - **Unset:** config-pull records which groups it wrote in
   `<config>/.panel_prefs.yaml`. If the profile stops setting a unit (an older
   profile version activated, say), the block is absent and only a group in that
   record is removed, returning pyEfis to its inHg default. A unit set in
   `preferences.yaml.custom` by hand is never touched. A malformed block changes
-  nothing.
+  nothing. `nearest` keeps its own record (`nearest: [min_runway_ft]`) with the
+  same rules, and a malformed `nearest` leaves only itself unchanged: the
+  `units` beside it still apply. `aircraft` does the same
+  (`aircraft: [category]`).
 - `pressure: true` is pyEfis's whole **Pressure** unit group, so `hPa` applies to
   every instrument configured with it, not only the baro box.
 - The editor preview reads the same derived block from
@@ -354,6 +395,59 @@ fixgw:
   puts them back too.
 - The preview endpoint returns the block as `fixgw` beside `preferences`.
 
+### The aircraft profile document (WEB5)
+
+The aircraft profile also reaches the device whole, not only compiled into
+the blocks above, so the aircraft carries its own definition
+(docs/canfix_configurator.md section 8a). With an active profile, the
+served YAML gets one more top-level block, after every other one:
+
+```yaml
+profile:
+  schema_version: 1        # the profile document's own schema_version
+  version: 7               # the active profile version in the configurator
+  sha256: "4bd7e667..."    # sha256 of the json text below, 64 hex digits
+  json: |
+    {
+      "schema_version": 1,
+      "meta": { ... },
+      "values": { ... }
+    }
+```
+
+- **The document** is the stored profile, two-space indented JSON with every
+  non-ASCII character written as a `\uXXXX` escape, so the literal block is
+  printable ASCII and reads back byte for byte (PyYAML refuses C1 controls and
+  reads U+0085 and U+2028 as line breaks). A profile saved before it carried
+  `schema_version` is served with `1`, the only version there has been.
+- **On the device** `pyefis-data config-pull` checks `json` against `sha256`,
+  parses it as a JSON object whose `schema_version` is the block's, and writes
+  it atomically as **`<pyEfis config dir>/aircraft_profile.json`**
+  (`~/makerplane/pyefis/config/aircraft_profile.json` by default;
+  `PYEFIS_CONFIG_DIR` overrides the directory), the same bytes that were
+  hashed. That path is the one to read the profile from on the device. The
+  file is UTF-8 JSON; any JSON parser decodes the escapes.
+- **Checking it:** `aircraft_profile.schema.json` is the document's JSON
+  Schema, and `aircraft_profile_schema.md` lists what it checks and what only
+  the configurator does.
+- A served config **without** the block (the project has no active profile)
+  removes the file. A malformed block changes nothing and is reported.
+- The file is in the panel snapshot, so a new panel that crashes pyEfis puts
+  back the profile it replaced, or removes one it created.
+- Nothing fix-gateway reads changes, so the block needs no maintenance mode.
+  pyEfis does not read the file today.
+- The device never edits it: the configurator is the profile's editor, and
+  the next pull replaces the file. Editing it locally and syncing it back is
+  WEB3's design (makerplane-data#333).
+- **ETag:** the hash covers the document's sha256, not the version number. A
+  save that changes nothing in the document is a new version but still a 304,
+  so the file can carry an earlier version number than the configurator's
+  active one while holding the same document. Each device whose project has a
+  profile re-pulls once when this ships, and from then on any change to the
+  profile, including one nothing else on the device reads (a tank's feed
+  edges, a performance figure), is a new config: the device reinstalls,
+  restarts pyEfis and raises the panel-change cue (CERT17).
+
 ### Aircraft references: a gauge bound to a tank (FUEL1 F3)
 
 A bar or arc gauge can hold a reference to a fuel tank on the aircraft
@@ -419,7 +513,7 @@ a build.
   `options.svs` block points at the on-device terrain/airport/water data. The
   editor doesn't know a given Pi's data layout, so it does **not** emit those
   paths; the device's `config-pull` injects the `svs:` block (enabled + paths
-  under `/data/makerplane-data/...`) at install time, keeping any explicit `svs`
+  under the updater's data root, `data.yaml` `root:`) at install time, keeping any explicit `svs`
   the panel already carries. Flat `svs_*` editor options override that block
   key by key, as pyEfis resolves them.
 - **Legacy Virtual VFR (CIFP) is removed.** pyEfis #457 (VVFR1) deleted the
@@ -437,6 +531,12 @@ a build.
   (the knob's `encoder`/`encoder_button` keys) or a raw `encoder_timeout` -- is
   kept as loaded and written back on save, so it can be added in the Code pane
   and survives later edits. `module` and `title` are always regenerated.
+- **A served config cannot carry code (SERVCODE1).** `config-pull` refuses,
+  before touching anything, a config with a screen whose `module` is not
+  `pyefis.screens.screenbuilder` (the only one the editor writes), or with the
+  `evaluate` action anywhere (pyEfis runs it through `eval`). The installed
+  panel is kept and the reason is logged; see
+  [soft_controls_configurator.md](soft_controls_configurator.md) §4f.
 - **Aircraft limits / V-speeds / gauge bands** are not in the panel config — they
   come from the FIX database / aircraft config (a separate concern, fix-gateway
   side). The panel only describes *which* instruments go *where*.

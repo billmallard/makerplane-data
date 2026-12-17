@@ -1,0 +1,48 @@
+AER-8139 (PULLORD1) bench run, Pi 5 (wpballard@10.110.10.199), 2026-12-15 01:25-01:28 local.
+Code: this branch's pyefis_data, copied to ~/bench-scratch/aer8139/code and run with
+PYTHONPATH (the installed pyefis-data venv untouched). fix-gateway on this Pi is a
+*user* unit (fixgw.service, `systemctl --user`). Command: see run.sh. Output verbatim,
+less the BENCH UNIT banner line.
+
+ok 6ac283e93c94
+== start: fixgw 554321 pyefis 554348   c: 4  # aircraft.ini: set by pyefis-data config-pull from the aircraft profile
+== 1 control: boot-mode pull (panel installed, pyEfis restarted, gateway not)
+aircraft.ini (sha256 6ac283e93c94) is staged; fix-gateway restarts only in maintenance mode -- on the ground, run `pyefis-data config-pull --maintenance` to apply it
+aircraft units: Pressure inHg
+aircraft category: fixed_wing
+instrument descriptions: user.oil_press_dial
+display role: node 1, alert tones off
+installed panel config v9420 (boot screen: MAP_CTL_TEST)
+restarted pyEfis -- panel is up
+rc=0
+-- fixgw 554321 pyefis 554524   c: 4  # aircraft.ini: set by pyefis-data config-pull from the aircraft profile; warnings from pyEfis[554524]:
+WARNING:20261215-01:26:04:pyefis.instruments.gauges.abstract - FIX key CHT15 not in the database; shown as failed
+WARNING:20261215-01:26:04:pyefis.instruments.gauges.abstract - FIX key CHT16 not in the database; shown as failed
+WARNING:20261215-01:26:04:pyefis.instruments.gauges.abstract - FIX key EGT15 not in the database; shown as failed
+WARNING:20261215-01:26:04:pyefis.instruments.gauges.abstract - FIX key EGT16 not in the database; shown as failed
+== 2 fix: --maintenance pull, branch code
+aircraft units: Pressure inHg
+aircraft category: fixed_wing
+instrument descriptions: user.oil_press_dial
+display role: node 1, alert tones off
+installed aircraft.ini (sha256 6ac283e93c94) in fix-gateway's init_data, listed last in default.yaml
+set fix-gateway's cylinder count to 6 (c)
+installed panel config v9420 (boot screen: MAP_CTL_TEST)
+restarted fix-gateway -- it is up
+restarted pyEfis -- panel is up
+rc=0
+-- fixgw 554321 -> 554607 pyefis 554644   c: 6  # aircraft.ini: set by pyefis-data config-pull from the aircraft profile; warnings from pyEfis[554644]: 0
+== 3 restore: real --maintenance pull from the configurator
+aircraft units: Pressure inHg
+aircraft category: fixed_wing
+instrument descriptions: user.oil_press_dial
+display role: node 1, alert tones off
+installed aircraft.ini (sha256 b52ebf35f6e6) in fix-gateway's init_data, listed last in default.yaml
+set fix-gateway's cylinder count to 4 (c)
+installed panel config v42 (boot screen: MAP_CTL_TEST)
+restarted fix-gateway -- it is up
+restarted pyEfis -- panel is up
+rc=0
+-- fixgw 554723 pyefis 554758 active active    c: 4  # aircraft.ini: set by pyefis-data config-pull from the aircraft profile
+config_version: 42
+config_etag: '"v42-pcd814e8e2762"'

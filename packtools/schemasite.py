@@ -58,8 +58,8 @@ from typing import Any, Callable
 
 from . import packmeta
 from .manifest import MANIFEST_VERSION, NOTICE, Manifest, PackEntry
-from .reportsite import (BUILDER_REPOS, CSS, KIND_LABELS, REPO_URL, SiteError, clean,
-                         commit_link, e, lint)
+from .reportsite import (BUILDER_REPOS, CSS, REPO_URL, SiteError, clean, commit_link, e,
+                         kind_label, lint)
 
 SCHEMA = "pack-schema/1"
 PREFIX = "schema/"
@@ -67,20 +67,10 @@ INDEX_KEY = "schema/index.json"
 INDEX_SCHEMA = "schema-index/1"
 DESCRIPTIONS = Path(__file__).resolve().parent.parent / "docs" / "schema_descriptions.yaml"
 
-#: The tool that writes each kind's tables (or zip members). Named on every
-#: page; the commit comes from the pack's own record when it has one.
-BUILDERS = {
-    "navdata": ("pyEfis", "tools/build_airport_db.py"),
-    "airports": ("makerplane-data", "packtools/ourairports.py"),
-    "navaids": ("pyEfis", "tools/build_navaid_db.py"),
-    "obstacles": ("pyEfis", "tools/build_obstacle_db.py"),
-    "procedures": ("makerplane-data", "packtools/build/procedures.py"),
-    "airspace": ("makerplane-data", "packtools/build/airspace.py"),
-    "plates": ("makerplane-data", "packtools/make_plates.py"),
-    "terrain": ("makerplane-data", "packtools/make_terrain.py"),
-    "water": ("pyEfis", "tools/fetch_geofabrik_water.py"),
-    "highways": ("pyEfis", "tools/build_highway_db.py"),
-}
+#: The tool that writes each kind's tables (or zip members), from
+#: packmeta.KIND_RECORDS. Named on every page; the commit comes from the
+#: pack's own record when it has one.
+BUILDERS = {k: r.builder for k, r in packmeta.KIND_RECORDS.items() if r.builder}
 _REPO_URLS = {"makerplane-data": REPO_URL, **BUILDER_REPOS}
 
 LICENSE_TEXT = (
@@ -193,6 +183,20 @@ def zip_layout(z: zipfile.ZipFile) -> dict:
     return {"container": "zip", "layout": layout, "pack_meta_keys": keys}
 
 
+_JSON_TYPES = {dict: "object", list: "array", str: "string", bool: "boolean", int: "number",
+               float: "number", type(None): "null"}
+
+
+def json_layout(path: str | Path) -> dict:
+    """The top-level keys of one json pack and their JSON types; its
+    ``pack_meta`` key is listed as ``pack_meta_keys`` like the others."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    keys = [{"key": k, "type": _JSON_TYPES.get(type(v), type(v).__name__)}
+            for k, v in sorted(doc.items()) if k != packmeta._JSON_META_KEY]
+    return {"container": "json", "keys": keys,
+            "pack_meta_keys": sorted(doc.get(packmeta._JSON_META_KEY) or {})}
+
+
 def builder_block(kind: str, built: dict | None) -> dict:
     """The tool that made a pack, and the commits its record names."""
     repo, tool = BUILDERS.get(kind, ("", ""))
@@ -213,9 +217,12 @@ def capture(path: str | Path, *, built: dict | None = None, source: str = "publi
         body = zip_layout(zip_file)
     else:
         meta = packmeta.read(path)
-        if zipfile.is_zipfile(path):
+        box = packmeta.kind_record(meta.kind).container
+        if box == "zip":
             with zipfile.ZipFile(path) as z:
                 body = zip_layout(z)
+        elif box == "json":
+            body = json_layout(path)
         else:
             body = capture_sqlite(path)
     return {"schema": SCHEMA, "source": source,
@@ -356,7 +363,7 @@ def bootstrap(store, manifest: dict, *, fetch: Callable | None = None, log=print
         if p.id in have[p.kind]:
             continue
         key = f"packs/{p.id}-{p.cycle}.pack"
-        is_zip = p.kind in ("terrain", "plates")
+        is_zip = packmeta.kind_record(p.kind).container == "zip"
         if not is_zip and p.kind in sqlite_done:
             continue
         built = _record_built(store, p)
@@ -458,6 +465,8 @@ def _tool_html(b: dict) -> str:
 def _fingerprint(c: dict) -> str:
     if c.get("container") == "zip":
         body = [g["pattern"] for g in c.get("layout") or []]
+    elif c.get("container") == "json":
+        body = [(k["key"], k["type"]) for k in c.get("keys") or []]
     else:
         body = [sorted((n, t["sql"]) for n, t in (c.get("tables") or {}).items()),
                 sorted((n, i["sql"]) for n, i in (c.get("indexes") or {}).items()),
@@ -566,15 +575,31 @@ def zip_html(kind: str, cs: list[dict], desc: dict) -> tuple[str, list[str]]:
             + heads + "</tr>" + counts + "</table></div>"), undocumented
 
 
+def json_html(kind: str, c: dict, desc: dict) -> tuple[str, list[str]]:
+    undocumented: list[str] = []
+    rows = []
+    for k in c["keys"]:
+        text, ok = _desc(desc, f"{kind}.{k['key']}", None)
+        if not ok:
+            undocumented.append(k["key"])
+        rows.append(f"<tr><td><code>{e(k['key'])}</code></td><td>{e(k['type'])}</td>"
+                    f"<td>{e(text)}</td></tr>")
+    return ('<p class="sub">One JSON document; there is no SQL. Its top-level keys:</p>'
+            '<div class="scroll"><table class="grid"><tr><th>key</th><th>type</th>'
+            '<th>description</th></tr>' + "".join(rows) + "</table></div>"), undocumented
+
+
 def kind_page(kind: str, doc: dict, live: dict[str, list[str]], desc: dict, *,
               commit: str) -> tuple[str, list[str]]:
-    label = KIND_LABELS.get(kind, kind)
+    label = kind_label(kind)
     sections, missing_all = [], []
     gs = groups(doc, live)
     for n, cs in enumerate(gs, 1):
         c = cs[0]
         if c.get("container") == "zip":
             body, missing = zip_html(kind, cs, desc)
+        elif c.get("container") == "json":
+            body, missing = json_html(kind, c, desc)
         else:
             body, missing = sqlite_html(kind, c, desc)
         missing_all += missing
@@ -609,7 +634,7 @@ def index_page(kinds: dict[str, dict], live: dict[str, list[str]], live_kinds: s
                desc: dict, *, commit: str) -> str:
     rows = []
     for kind in sorted(set(kinds) | live_kinds):
-        label = KIND_LABELS.get(kind, kind)
+        label = kind_label(kind)
         doc = kinds.get(kind)
         if not doc or not doc["packs"]:
             rows.append(f"<tr><td>{e(label)}</td><td><code>{e(kind)}</code></td>"

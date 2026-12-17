@@ -110,7 +110,10 @@ Select an instrument to edit it in the inspector on the right:
   itself (see [[Configurator Internals]]). A checkbox or list put back to what
   it showed when the panel opened restores the option as it was, so an option
   that was unset stays unset rather than becoming an explicit copy of the
-  default.
+  default. On the moving map, each layer's range options (`<layer>_max_nm`,
+  such as `airports_max_nm` or `roads_max_nm`) are listed indented under that
+  layer's `layer_<layer>` switch. This changes only the panel order; the
+  saved options are the same.
 
 ### Fuel gauges bound to a tank
 
@@ -158,8 +161,15 @@ side, and **Default tab** chooses the tab shown first.
 
 With the tab section selected, an instrument dropped inside it goes into the
 active tab. Select a nested instrument to edit it; **‹ Back to** returns to the
-container and **Remove from tab** takes it out. A tab section cannot be placed
-inside another.
+container, **Move out of tab** puts it back on the screen, and **Remove from
+tab** deletes it. A tab section cannot be placed inside another.
+
+An instrument already on the screen can be dragged onto a tab section: the
+showing tab is outlined, and on release the instrument moves into that tab
+where it sits on the glass. Dragging a tab's instrument past the tab's edge
+puts it back on the screen. The **Layers** list shows each tab section's tabs
+with their instruments under them; clicking one shows its tab and selects
+it, and the layer buttons then reorder it within its tab.
 
 ### Buttons and bound controls
 
@@ -175,7 +185,10 @@ to bottom; when one matches, its actions run and checking stops, unless
   ladder (`step value: MAPRANGE, 1`).
 - **Every moving map follows `MAPRANGE`**, its range in nautical miles, so
   the panel's RANGE keys and an external knob reach it without a binding. Two
-  maps on one screen zoom together.
+  maps on one screen zoom together. It also follows the other map keys: its
+  layers (`layer_keys: MAP`, so `MAPAIRPORTS` and the rest), its style
+  (`MAPSTYLE`), radar (`MAPRADAR`) and METAR dots (`MAPMETAR`). A key you set
+  on the map is kept.
 - **Conditions (advanced)** gives the full form: each **When** card compares
   FIX values (is true, is false, =, ≠, <, ≤, >, ≥, contains), joined with AND
   or OR, and runs actions: set a FIX value, change screen, change appearance,
@@ -224,13 +237,22 @@ each instrument it can reach, in the order a turn visits them.
   entry, or use ↑ ↓, to reorder it; click one to select it.
 - A selected instrument the knob can reach has a **Knob** section with
   **Reachable by knob**. Ticking it adds the instrument at the end of the ring.
+- Under it, **Knob edit** sets how a turn changes the value, for the
+  instrument types that take these settings: the key the knob writes
+  (`encoder_set_key`), the step per detent (`encoder_multiplier`), whether
+  each detent is written as the knob turns (`encoder_set_real_time`), and
+  whether a digit-mask entry needs a final confirming push
+  (`encoder_num_require_confirm`). Which ones appear comes from pyEfis's list
+  for that type; today the arc, bar and numeric gauges take them, and a type
+  that takes none shows no Knob edit fields.
 
 The editor writes the order as `encoder_order` integers (10, 20, 30 ...), so
 you never type them. Adding an instrument keeps the numbers already there, as
 in a panel written by hand; reordering renumbers the ring. The raw number is
-under **Advanced** for matching an existing panel. Instruments inside a tab
-section, and how the knob edits a value (step, real-time, confirm), are still
-set in the YAML; see
+under **Advanced** for matching an existing panel. Digit-by-digit and radio
+tuning (`encoder_num_mask` and the settings that go with it) are in the
+instrument's **Options** list. Instruments inside a tab section are still set
+in the YAML; see
 [Customizing Beyond the Configurator](https://github.com/billmallard/pyEfis/wiki/Customizing-Beyond-the-Configurator)
 in the pyEfis manual.
 
@@ -277,7 +299,12 @@ text as it was when that version was saved. pyEfis ignores comments.
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
-as numbers. The service does not check the panel itself; the device checks that
+as numbers. The editor refuses to save an option value pyEfis's schema rules
+out, a value outside the option's list or a number outside its range, on a
+screen or in a tab, and names each one:
+`Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
+device would only warn and use such a value. The service checks only the description files of any described
+instruments (below), not the panel itself; the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
 
@@ -292,13 +319,23 @@ These have live previews: the attitude indicator, moving map, synthetic
 vision, airspeed, altimeter and heading tapes, the trend tapes, the HSI, the
 airspeed, altimeter and VSI dials, the turn coordinator, the PFD VSI, the wind
 display, the airspeed box, the autopilot panel (`autopilot_panel`),
-the autopilot mode annunciator (`ap_annunciator`), the annunciator lamps
+the autopilot mode annunciator (`ap_annunciator`), the COM and NAV radios
+(`com_radio`, `nav_radio`), the annunciator lamps
 (`annunciator`), the crew alerting window and marker (`cas_window`,
 `cas_marker`, with sample alerts), the button, the arc and bar
 gauges, the DATA flag, and the text instruments. A tab section draws its active tab. Anything else shows its
 palette picture. An instrument outlined in amber is one pyEfis cannot draw
 off-screen when it generates the editor's pictures, for example synthetic
 vision, which renders with the GPU; treat its preview as an approximation.
+
+The HSI preview is heading-up only, as the device draws it. An HSI option
+`orientation` left in an older panel is dropped on save. The device boots with
+every bearing pointer Off, so the HSI's inspector has **Preview bearing
+pointers as**: `At boot (all Off)`, `On, ADF receiving`, `On, ADF no station`,
+`On, ADF in ANT` and `On, ADF switched OFF`. It changes the canvas only and is
+not saved. Which receiver each pointer follows is the HSI's
+`bearing1_source` (`vor1` or `adf1`) and `bearing2_source` (`vor2` or `adf1`)
+option.
 
 **Add instrument file...** in the palette loads a described instrument, a
 `makerplane.instrument/1` file. It is checked against pyEfis's rules and

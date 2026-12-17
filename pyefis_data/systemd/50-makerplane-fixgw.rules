@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+// polkit rule -- installs to /etc/polkit-1/rules.d/50-makerplane-fixgw.rules
+//
+// Lets members of the `makerplane-fixgw` group start, stop and restart the
+// fix-gateway *system* unit, and nothing else. `pyefis-data config-pull
+// --maintenance` restarts fix-gateway after it installs a new aircraft.ini,
+// intercom section or ownship address, then restarts pyEfis. Without this
+// rule systemd refuses the restart of a system fixgw.service from the
+// unprivileged pyEfis user ("Interactive authentication required"), and the
+// pull stops before pyEfis (PULLORD1). A fix-gateway run as a *user* unit
+// (the Pi 5 image) needs no rule.
+//
+// Install (once, as root; README.md beside this file has the detail):
+//   groupadd -f makerplane-fixgw
+//   usermod -aG makerplane-fixgw <the user that runs pyEfis>
+//   install -m 0644 50-makerplane-fixgw.rules /etc/polkit-1/rules.d/
+// polkit picks up a new rules file on its own, but it checks the groups of
+// the *calling process*, not the group database (polkit 126, Pi 5 bench,
+// 2026-12-15): log in again, or reboot, so the user's systemd manager -- which
+// runs the boot pull -- carries the new group.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        subject.isInGroup("makerplane-fixgw")) {
+        var unit = action.lookup("unit");
+        var verb = action.lookup("verb");
+        if ((unit == "fixgw.service" || unit == "fixgateway.service") &&
+            (verb == "start" || verb == "stop" || verb == "restart")) {
+            return polkit.Result.YES;
+        }
+    }
+});

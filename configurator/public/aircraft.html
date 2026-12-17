@@ -94,6 +94,11 @@
           <option value="inHg">inHg (default)</option>
           <option value="hPa">hPa / mb</option>
         </select></div>
+      <div class="field"><label>Aircraft category</label>
+        <select id="category" title="A fixed-wing aircraft leaves heliports off the display's nearest-airport list">
+          <option value="fixed_wing">Fixed-wing (default)</option>
+          <option value="rotorcraft">Rotorcraft</option>
+        </select></div>
       <div class="field"><label>Twin / turbine speeds</label>
         <select id="twinspeeds"><option value="0">Hide Vmc/V1/V2</option>
           <option value="1">Show Vmc/V1/V2</option></select></div>
@@ -131,6 +136,39 @@
     </div>
     <p class="help" id="intercom-out"></p>
   </div>
+  <div class="card" id="performance">
+    <h2>Performance</h2>
+    <p class="sub">Five numbers that planned in-flight features will read:
+      engine-out glide, fuel reserve, nearest-runway suitability and top of
+      descent. Every field is optional: blank means
+      unset, and none has a default. Take each from your POH, or for an
+      experimental amateur-built aircraft from your own flight testing. Only
+      the minimum runway length is sent to the display today; the others are
+      saved with the profile.</p>
+    <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
+      <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
+      <p class="help">The speed for the greatest gliding distance in still air,
+        clean: gear and flaps up. POH, or flight test for an E-AB. Entered in the
+        airspeed entry unit above; must lie between Vs and Vno where those are set.</p></div>
+    <div class="field setting"><label>Glide ratio, clean (N:1)</label>
+      <input id="perf-glide_ratio" type="number" step="any" min="0" data-perf="glide_ratio">
+      <p class="help">Distance travelled per unit of height lost at best glide,
+        gear and flaps up, entered as N for N:1. POH, or flight test for an E-AB.</p></div>
+    <div class="field setting"><label>Reserve (minutes)</label>
+      <input id="perf-reserve_min" type="number" step="any" min="0" data-perf="reserve_min">
+      <p class="help">The fuel you plan to land with, in minutes. 14 CFR
+        91.151(a) (VFR) and 91.167 (IFR) set the fuel requirements on the pilot;
+        this field records your number and enforces neither.</p></div>
+    <div class="field setting"><label>Minimum runway length (ft)</label>
+      <input id="perf-min_runway_ft" type="number" step="any" min="0" data-perf="min_runway_ft">
+      <p class="help">The shortest runway you would accept in an emergency.
+        From the POH takeoff and landing distances, or flight test for an
+        E-AB, with your own margins. Sent to the display: airports whose
+        longest runway is shorter are dimmed on its nearest-airport list.</p></div>
+    <div class="field setting"><label>Descent rate (fpm)</label>
+      <input id="perf-descent_fpm" type="number" step="any" min="0" data-perf="descent_fpm">
+      <p class="help">Your normal en-route descent rate, in feet per minute.</p></div>
+  </div>
   <div id="groups"></div>
   <p class="footer-note">Aircraft Parameter Profile — schema from fix-gateway
     (<span id="schema-ver"></span>). These settings reach every paired
@@ -144,6 +182,9 @@
     --maintenance</code>, on the ground). Until then it waits, staged.</span>
     <span data-device-pull="units">The altimeter setting units, which every
     screen starts in.</span>
+    <span data-device-pull="aircraft">The aircraft category, fixed-wing
+    unless you choose rotorcraft: a fixed-wing display leaves heliports off
+    its nearest-airport list.</span>
     <span data-device-pull="ownship_address">The ownship identity: the
     address shown above is written as <code>ownship_address</code> in
     fix-gateway's preferences, where the stratux traffic plugin uses it
@@ -174,7 +215,8 @@ const SPEED_UNIT_LABEL = {kt:"kt", mph:"mph", kph:"km/h"};
 let schema = null;
 let profile = { schema_version: 1,
                 meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
-                        baro_unit:"inHg", engine_type:"piston", twin_speeds:false },
+                        baro_unit:"inHg", category:"fixed_wing", engine_type:"piston",
+                        twin_speeds:false },
                 values: {} };
 let savedVersion = null;
 // The stock-bar label rule (public/fuel_label.js, shared with the Worker and
@@ -185,14 +227,19 @@ let labelFitError = () => null;
 // Altimeter-setting units (#108): delivered to the device as preferences
 // units.Pressure with every config pull, so every screen starts in it.
 const BARO_UNITS = ["inHg", "hPa"];
+// Aircraft category (NRSTHELI1): delivered as preferences aircraft.category;
+// a fixed-wing aircraft leaves heliports off the nearest-airport list.
+const AIRCRAFT_CATEGORIES = ["fixed_wing", "rotorcraft"];
 
 // Fill defaults a profile saved before a setting existed, so it loads as the
-// device default (inHg) and the next save writes the choice explicitly.
+// device default (inHg, fixed-wing) and the next save writes the choice
+// explicitly.
 function normalizeProfile(p) {
   if (!p || typeof p !== "object") p = {};
   if (!p.meta || typeof p.meta !== "object") p.meta = {};
   if (!p.values || typeof p.values !== "object") p.values = {};
   if (!BARO_UNITS.includes(p.meta.baro_unit)) p.meta.baro_unit = "inHg";
+  if (!AIRCRAFT_CATEGORIES.includes(p.meta.category)) p.meta.category = "fixed_wing";
   migrateFuel(p.meta, p.values, newTankId);
   return p;
 }
@@ -435,6 +482,71 @@ function intercomStatus(meta) {
     + (ic.stations > 2 ? `, stations 3-${ic.stations} passengers.` : ".");
 }
 
+// ---- performance (PERF1) -------------------------------------------------------
+// Copy of PERF_FIELDS and performanceErrors() in src/aircraft_profile.ts;
+// test/performance_profile.test.mjs holds the two equal, message for message,
+// over one table of profiles. Change both or neither. meta.performance holds
+// only the fields that are set; best_glide_kt is stored in knots.
+const PERF_FIELDS = [
+  ["best_glide_kt", "Best-glide speed"],
+  ["glide_ratio", "Glide ratio"],
+  ["reserve_min", "Reserve"],
+  ["min_runway_ft", "Minimum runway length"],
+  ["descent_fpm", "Descent rate"],
+];
+
+// `mark`, when given, is called with the field name of every error.
+function performanceErrors(meta, values, mark) {
+  const errs = [];
+  const perf = meta && meta.performance;
+  if (perf === undefined) return errs;
+  if (!perf || typeof perf !== "object" || Array.isArray(perf))
+    return ["meta.performance must be an object"];
+  const known = new Map(PERF_FIELDS);
+  for (const k of Object.keys(perf))
+    if (!known.has(k)) errs.push(`meta.performance: unknown field ${k}`);
+  for (const [k, label] of PERF_FIELDS) {
+    const v = perf[k];
+    if (v === undefined) continue;
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
+      errs.push(`${label}: must be a number above 0`); mark?.(k);
+    }
+  }
+  // Best glide inside [Vs, Vno], against whichever of the two is set.
+  const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
+  if (typeof vg === "number" && Number.isFinite(vg) && vg > 0) {
+    const vs = V["IAS.Vs"], vno = V["IAS.Vno"];
+    if (typeof vs === "number" && vg < vs) {
+      errs.push(`Best-glide speed (${vg} kt) must be at least Vs (${vs} kt)`); mark?.("best_glide_kt");
+    }
+    if (typeof vno === "number" && vg > vno) {
+      errs.push(`Best-glide speed (${vg} kt) must be at most Vno (${vno} kt)`); mark?.("best_glide_kt");
+    }
+  }
+  return errs;
+}
+
+// Best glide converts through the airspeed entry unit; the rest are as typed.
+function perfToDisplay(k, v) { return k === "best_glide_kt" ? v * KT[profile.meta.speed_unit] : v; }
+function perfToNative(k, v) { return k === "best_glide_kt" ? v / KT[profile.meta.speed_unit] : v; }
+
+function fillPerformance() {
+  const perf = profile.meta.performance || {};
+  $("perf-vg-unit").textContent = SPEED_UNIT_LABEL[profile.meta.speed_unit];
+  for (const [k] of PERF_FIELDS)
+    $("perf-" + k).value = perf[k] == null ? "" : fmt(perfToDisplay(k, perf[k]));
+}
+
+// A typed entry -> meta.performance; blank removes the field, and an empty
+// section removes meta.performance.
+function setPerformance(meta, k, raw) {
+  const perf = meta.performance || {};
+  raw = raw.trim();
+  if (raw === "") delete perf[k];
+  else if (isFinite(Number(raw))) perf[k] = perfToNative(k, Number(raw));
+  if (Object.keys(perf).length) meta.performance = perf; else delete meta.performance;
+}
+
 // ---- ownship identity (P3e) ----------------------------------------------------
 // Copy of src/ownship.ts (this page cannot load .ts); test/ownship.test.mjs
 // holds the two equal over every N-number. A US N-number derives its 24-bit
@@ -508,27 +620,26 @@ function ownshipStatus(meta) {
 // ---- templates (STARTING POINTS -- verify against the POH) ----------------
 // Engine templates fill engine/cylinder groups only; c170b is a full example
 // (numbers from fix-gateway's init_data/airplanes/cessna/c170b.ini heritage).
+// CHTMAX1 is not listed: it follows the CHT1 values (CYLPROF1), so a later
+// CHT edit moves it too.
 const TEMPLATES = {
   o320: { label:"Lycoming O-320", counts:{cylinders:4}, values:{
     "TACH1.Min":0,"TACH1.Max":3500,"TACH1.highWarn":2600,"TACH1.highAlarm":2700,
     "OILP1.Min":0,"OILP1.Max":115,"OILP1.lowAlarm":25,"OILP1.lowWarn":55,"OILP1.highWarn":95,"OILP1.highAlarm":115,
     "OILT1.Min":0,"OILT1.Max":130,"OILT1.lowWarn":60,"OILT1.highWarn":110,"OILT1.highAlarm":118,
     "CHT1.Min":0,"CHT1.Max":300,"CHT1.highWarn":232,"CHT1.highAlarm":260,
-    "CHTMAX1.highWarn":232,"CHTMAX1.highAlarm":260,
     "FUELF1.Min":0,"FUELF1.Max":20 } },
   o360: { label:"Lycoming O-360", counts:{cylinders:4}, values:{
     "TACH1.Min":0,"TACH1.Max":3500,"TACH1.highWarn":2600,"TACH1.highAlarm":2700,
     "OILP1.Min":0,"OILP1.Max":115,"OILP1.lowAlarm":25,"OILP1.lowWarn":55,"OILP1.highWarn":95,"OILP1.highAlarm":115,
     "OILT1.Min":0,"OILT1.Max":130,"OILT1.lowWarn":60,"OILT1.highWarn":110,"OILT1.highAlarm":118,
     "CHT1.Min":0,"CHT1.Max":300,"CHT1.highWarn":232,"CHT1.highAlarm":260,
-    "CHTMAX1.highWarn":232,"CHTMAX1.highAlarm":260,
     "FUELF1.Min":0,"FUELF1.Max":22 } },
   o470: { label:"Continental O-470", counts:{cylinders:6}, values:{
     "TACH1.Min":0,"TACH1.Max":3200,"TACH1.highWarn":2500,"TACH1.highAlarm":2600,
     "OILP1.Min":0,"OILP1.Max":100,"OILP1.lowAlarm":10,"OILP1.lowWarn":30,"OILP1.highWarn":60,"OILP1.highAlarm":100,
     "OILT1.Min":0,"OILT1.Max":130,"OILT1.lowWarn":60,"OILT1.highWarn":107,"OILT1.highAlarm":116,
     "CHT1.Min":0,"CHT1.Max":300,"CHT1.highWarn":210,"CHT1.highAlarm":238,
-    "CHTMAX1.highWarn":210,"CHTMAX1.highAlarm":238,
     "FUELF1.Min":0,"FUELF1.Max":25 } },
   c170b: { label:"Cessna 170B", counts:{cylinders:6, tanks:2}, values:{
     "IAS.Vs0":45,"IAS.Vs":50,"IAS.Vfe":87,"IAS.Vno":122,"IAS.Vne":139,"IAS.Max":156,
@@ -581,7 +692,51 @@ function setEntry(fk, raw, gid) {
     const n = Number(raw);
     if (isFinite(n)) profile.values[fk] = toNative(n, gid);
   }
-  validate(); if (gid === "speeds") drawArc();
+  validate(); followHints(); if (gid === "speeds") drawArc();
+}
+
+// ---- cylinders (CYLPROF1, makerplane-data #393) ------------------------------
+// The group edits one shared band set per engine ("CHT1.x", every cylinder)
+// and the hottest-cylinder key fix-gateway computes from them (CHTMAX1). A
+// hottest-cylinder aux left blank is written from the every-cylinder value
+// (aircraft_ini.js withHottest), so its blank fields show that value. Each
+// shared key is followed by its hottest key: the schema's if it has one,
+// else the shared key's own entry renamed (EGTMAXe, which fix-gateway's
+// database has but its schema export does not list yet).
+function groupKeys(g) {
+  if (g.repeat !== "engine_cylinder") return g.keys;
+  const byKey = new Map(g.keys.map(k => [k.key, k])), out = [], used = new Set();
+  for (const k of g.keys) {
+    const m = /^(.+)ec$/.exec(k.key);
+    if (!m) continue;
+    const hot = byKey.get(m[1] + "MAXe")
+      || { ...k, key: m[1] + "MAXe", aux_meta: {} };
+    out.push({ ...k, every: m[1] }, { ...hot, hottest: m[1] });
+    used.add(k.key); used.add(hot.key);
+  }
+  return out.concat(g.keys.filter(k => !used.has(k.key)));
+}
+
+// The subhead and the line under it for a cylinder-group instance, or null.
+function cylinderHead(k, inst) {
+  const e = inst.match(/\d+$/)?.[0], n = profile.meta.cylinders, u = k.units ? ` \u2014 ${k.units}` : "";
+  if (k.every) return [`${k.every}, every cylinder (engine ${e})${u}`,
+    n > 1 ? `These values apply to each of cylinders 1 to ${n} (${inst}1 to ${inst}${n}).`
+          : `These values apply to cylinder 1 (${inst}1).`];
+  if (k.hottest) return [`Hottest cylinder (${inst})${u}`,
+    `fix-gateway computes ${inst} as the hottest of engine ${e}'s cylinders; a gauge bound `
+    + `to it uses these limits. A blank field is the same as every cylinder; enter a value `
+    + `to override it.`];
+  return null;
+}
+
+// A blank hottest-cylinder field shows the every-cylinder value it follows.
+function followHints() {
+  document.querySelectorAll("input[data-follows]").forEach(inp => {
+    const v = profile.values[inp.dataset.follows];
+    inp.placeholder = v != null ? fmt(toDisplay(v, inp.dataset.gid)) + " (same)" : "";
+    inp.title = "Blank: same as every cylinder" + (v != null ? ` (${fmt(v)})` : ", which is unset");
+  });
 }
 
 function settingField(fk, m, gid, units, whole) {
@@ -614,10 +769,12 @@ function fillCounts() {
   opt("cylinders", 28, profile.meta.cylinders);
   $("speedunit").value = profile.meta.speed_unit;
   $("barounit").value = profile.meta.baro_unit;
+  $("category").value = profile.meta.category;
   $("twinspeeds").value = profile.meta.twin_speeds ? "1" : "0";
   $("registration").value = profile.meta.registration || "";
   $("icaoaddr").value = profile.meta.icao_address || "";
   fillIntercom();
+  fillPerformance();
 }
 
 function render() {
@@ -630,14 +787,17 @@ function render() {
     if (g.id === "aoa")
       card.innerHTML += `<p class="sub">Placeholder — values firm up with the AOA/OnSpeed integration.</p>`;
     if (g.id === "fuel") card.append(...fuelEditor());
-    for (const k of g.keys) {
+    for (const k of groupKeys(g)) {
       for (const inst of instances(k.key, g.repeat)) {
         const sh = document.createElement("div"); sh.className = "subhead";
         const tank = g.repeat === "tank" && profile.meta.fuel.tanks.find(t => "FUELQ" + t.slot === inst);
-        sh.textContent = (tank ? `${inst} — ${tank.label}`
+        const cyl = cylinderHead(k, inst);
+        sh.textContent = cyl ? cyl[0] : (tank ? `${inst} — ${tank.label}`
           : `${inst} — ${k.label.replace(/%e|%c|%t/g, s => inst.match(/\d+/) || "")}`)
           + (k.units ? ` (${k.units}${isSpeed(g.id) ? ", entered as " + profile.meta.speed_unit : ""})` : "");
         card.appendChild(sh);
+        if (cyl) { const p = document.createElement("p"); p.className = "sub"; p.textContent = cyl[1];
+                   card.appendChild(p); }
         const grid = document.createElement("div"); grid.className = "grid";
         // A tank's Min/Max are written from its capacity and unusable fuel.
         const auxList = isSpeed(g.id)
@@ -652,6 +812,7 @@ function render() {
           const lab = document.createElement("label"); lab.textContent = aux;
           const inp = document.createElement("input");
           inp.type = "number"; inp.step = "any"; inp.dataset.fk = fk; inp.dataset.gid = g.id;
+          if (k.hottest) inp.dataset.follows = inst.replace("MAX", "") + "." + aux;
           const v = profile.values[fk];
           if (v != null) inp.value = fmt(toDisplay(v, g.id));
           inp.addEventListener("input", () => setEntry(fk, inp.value, g.id));
@@ -668,7 +829,7 @@ function render() {
     }
     root.appendChild(card);
   }
-  validate(); drawArc();
+  validate(); followHints(); drawArc();
 }
 
 // The Fuel card's tank list: label, role, slot, feeds, capacity, unusable, and
@@ -789,9 +950,12 @@ function validate() {
   // Values are in native units, as stored; the unit conversion is monotonic.
   hard.push(...chainErrors(V, "IAS", AIRSPEED_CHAIN, mark),
             ...chainErrors(V, "IAS", VFE_CHAIN, mark));
-  const insts = new Set(Object.keys(V).map(k => k.split(".")[0]));
+  // Bands as aircraft.ini carries them: a blank hottest-cylinder aux follows
+  // the every-cylinder value (CYLPROF1), so an override is ordered against it.
+  const B = withHottest(V);
+  const insts = new Set(Object.keys(B).map(k => k.split(".")[0]));
   for (const i of insts)
-    if (i !== "IAS") hard.push(...chainErrors(V, i, BAND_CHAIN, mark));
+    if (i !== "IAS") hard.push(...chainErrors(B, i, BAND_CHAIN, mark));
   // aux_meta settings: outside [min, max] is a hard error. Compared at the
   // displayed precision, so the converted bound itself (115.08 mph) passes.
   let vgnd = null;
@@ -826,6 +990,8 @@ function validate() {
   $("intercom-out").textContent = intercomStatus(profile.meta);
   $("icstations").classList.toggle("err", ic.length > 0);
   hard.push(...ic);
+  // Performance: the same rules the save checks.
+  hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k).classList.add("err")));
   // Fuel system: the same errors the server refuses, and its warnings.
   const fuel = fuelCheck(profile.meta, V);
   hard.push(...fuel.errors); errs.push(...fuel.warnings);
@@ -868,7 +1034,7 @@ function drawArc() {
 // The compiler is /aircraft_ini.js, the one GET /device/config runs (ACINI1),
 // loaded at boot. Its comments are '#': fix-gateway reads any other line
 // holding an '=' as a key.
-let buildAircraftIni = null;
+let buildAircraftIni = null, withHottest = v => v;
 
 function buildIni() {
   return buildAircraftIni(profile, [
@@ -895,7 +1061,7 @@ function importIni(text) {
 // ---- boot / io ------------------------------------------------------------------
 async function boot() {
   try { ({ labelFitError } = await import("/fuel_label.js")); } catch (_) { /* server still checks */ }
-  try { ({ buildAircraftIni } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
+  try { ({ buildAircraftIni, withHottest } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
@@ -1020,8 +1186,11 @@ $("icmixer").addEventListener("change", e => {
   if (profile.meta.intercom) profile.meta.intercom.mixer = e.target.value;
   validate();
 });
+for (const [k] of PERF_FIELDS)
+  $("perf-" + k).addEventListener("input", e => { setPerformance(profile.meta, k, e.target.value); validate(); });
 $("speedunit").addEventListener("change", e => { profile.meta.speed_unit = e.target.value; render(); });
 $("barounit").addEventListener("change", e => { profile.meta.baro_unit = e.target.value; });
+$("category").addEventListener("change", e => { profile.meta.category = e.target.value; });
 $("twinspeeds").addEventListener("change", e => { profile.meta.twin_speeds = e.target.value === "1"; render(); });
 // Stored as typed-normalized text; blank removes the key (= not set).
 for (const [id, key, norm] of [["registration", "registration", normalizeRegistration],

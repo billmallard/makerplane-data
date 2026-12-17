@@ -17,6 +17,8 @@ import sqlite3
 import zipfile
 from pathlib import Path
 
+from . import packmeta
+
 
 def _cell(v) -> str:
     # One line per cell: a pipe or newline would break the markdown table.
@@ -79,9 +81,12 @@ def artifact_report(title: str, path: str | os.PathLike, *,
         return "\n".join(md)
     md.append(f"**Built file:** `{p.name}` -- {p.stat().st_size:,} B, "
               f"sha256 `{_sha256(p)}`\n")
-    if zipfile.is_zipfile(p):
+    box = packmeta.container(p)
+    if box == "zip":
         with zipfile.ZipFile(p) as z:
             md.append(f"zip, {len(z.namelist()):,} member(s)\n")
+    elif box == "json":
+        md.append("one JSON document\n")
     else:
         try:
             counts = sqlite_counts(p)

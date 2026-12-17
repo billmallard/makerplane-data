@@ -57,21 +57,37 @@ to FIX-Gateway appears on the form without a change here.
 | Cylinders per engine | 1 to 28 |
 | Airspeed entry unit | knots (default), mph, km/h |
 | Altimeter setting units | inHg (default), hPa / mb |
+| Aircraft category | Fixed-wing (default), Rotorcraft |
 | Twin / turbine speeds | Hide or show Vmc, V1 and V2 |
 
 Values are stored in the FIX database's own units. The airspeed entry unit only
 converts what you type (1 kt = 1.15078 mph = 1.852 km/h), so a POH in mph can be
-entered as printed. The altimeter unit is also sent to the aircraft's displays
-(below).
+entered as printed. The altimeter unit and the aircraft category are also sent
+to the aircraft's displays (below); a fixed-wing display leaves heliports off
+its nearest-airport list. A profile saved before the category existed loads as
+fixed-wing.
 
 ### The groups
 
 The groups come from the schema: **Airspeeds** (`IAS`), **Engine** per engine
 (tach, manifold pressure, oil pressure and temperature, fuel flow and
 pressure), **Cylinders** per engine (CHT and EGT bands, set once and applied
-to every cylinder), **Fuel tanks**, **Electrical** (volts, amps), **Air /
+to every cylinder, and the hottest-cylinder keys described below), **Fuel tanks**, **Electrical** (volts, amps), **Air /
 environment** (OAT, CAT) and **AOA**, which is a placeholder until the AOA
 integration settles its values. The only engine type today is piston.
+
+The Cylinders group has two sections per engine for each of CHT and EGT.
+**CHT, every cylinder (engine 1)** is one band set that applies to each of
+cylinders 1 to the profile's count. **Hottest cylinder (CHTMAX1)** sets the
+limits of the key FIX-Gateway computes as the hottest of those cylinders; a
+gauge bound to it uses them. A blank hottest-cylinder field takes the
+every-cylinder value, and shows it greyed out as "(same)". Type a value to
+override that one limit; clear it to follow again. The page and the save
+check the order of the limits as they will be written, so an override that
+lands above the alarm it sits beside blocks Save. EGTMAX1 gets the same
+section even where the schema does not list it.
+
+![The Cylinders group on 4 cylinders: CHT and EGT every-cylinder sections, each followed by its hottest-cylinder section showing the followed values](images/configurator/aircraft_cylinders.png)
 
 ![The Airspeeds group filled from the Cessna 170B template, with the arc preview: Vs0 45, Vs 50, Vfe 87, Vno 122, Vne 139](images/configurator/aircraft_speeds.png)
 
@@ -137,6 +153,42 @@ The address goes to every paired display of the aircraft with its next
 `preferences.yaml.custom`. FIX-Gateway's stratux connection uses it when its
 own `ownship_address` setting is blank; see [[Pairing and Config Delivery]].
 
+### Intercom
+
+The **Intercom** card sets the audio panel's **Headset stations**, 1 to 8.
+Station 1 is the pilot and station 2 the copilot; the rest are passengers.
+**Audio mixer** is `None yet (no audio hardware)` (`none`), `ICOM1 audio
+panel` (`icom1`) or `X-Plane (sim bench)` (`xplane`). A new section starts at
+4 stations and `none`. **No intercom section**, the default, leaves the
+aircraft's audio unmanaged. Volumes, alert levels and squelch are set from
+the audio panel in flight, not here
+([`configurator/public/intercom.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/intercom.js)).
+
+With its next `pyefis-data config-pull --maintenance`, each paired display
+turns on FIX-Gateway's `audio` plugin with that mixer and sets its headset
+station count. Removing the section turns the plugin off again; see
+[[Pairing and Config Delivery]].
+
+### Performance
+
+The **Performance** card holds five numbers for in-flight features. Every
+field is optional: blank means unset, and none has a default. Take each from
+the POH, or from flight testing for an experimental amateur-built aircraft.
+They are saved as `meta.performance` in the profile
+([`configurator/src/aircraft_profile.ts`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/src/aircraft_profile.ts)).
+
+| Field | Key | Unit |
+|---|---|---|
+| Best-glide speed, clean | `best_glide_kt` | Entered in the airspeed entry unit, stored in knots |
+| Glide ratio, clean | `glide_ratio` | N, for N:1 |
+| Reserve | `reserve_min` | Minutes of fuel you plan to land with |
+| Minimum runway length | `min_runway_ft` | Feet |
+| Descent rate | `descent_fpm` | Feet per minute |
+
+Only the minimum runway length reaches the display today: pyEfis dims
+nearest airports whose longest runway is shorter. The others are saved with
+the profile.
+
 ## Checks
 
 The form marks problems as you type. Errors show as `Fix before saving: …` and
@@ -151,8 +203,14 @@ Saving checks the whole profile again on the server:
 - **Every other gauge:** `Min ≤ lowAlarm ≤ lowWarn ≤ highWarn ≤ highAlarm ≤ Max`.
 - **Units:** the speed unit is `kt`, `mph` or `kph`; the altimeter unit `inHg` or
   `hPa`.
+- **Category:** `fixed_wing` or `rotorcraft`.
+- **Performance:** each field set is a number above 0, no other field is
+  present, and the best-glide speed is at least Vs and at most Vno, where
+  those are set.
 - **Values:** every value is a number.
 - **Ownship:** the rules above.
+- **Intercom:** stations a whole number from 1 to 8, and the mixer one of
+  `none`, `icom1` or `xplane`.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
@@ -201,7 +259,8 @@ A paired display installs the same file itself (below). By hand: copy it to
 last under `initialization files` in FIX-Gateway's `default.yaml`.
 FIX-Gateway loads init files in order, later ones overriding earlier ones, so
 the profile overrides the shipped defaults without changing them. Cylinder
-bands are written out for every cylinder (`CHT11`, `CHT12`, ...).
+bands are written out for every cylinder (`CHT11`, `CHT12`, ...), and to
+`CHTMAX1`/`EGTMAX1` for each limit the profile does not set there itself.
 
 **With config-pull.** The profile's values ride every paired display's pull
 as `aircraft.ini` (without the dated header). The boot pull only stages it.
@@ -212,11 +271,16 @@ FIX-Gateway does not stay up. A key the aircraft's database does not have is
 refused, by line, and nothing is installed. Fuel tanks are the exception:
 when the file names a tank slot above FIX-Gateway's tank count (`FUELQ5` on
 the stock three tanks, say), the install first raises the count to match. It
-never lowers it. See [[Pairing and Config Delivery]].
+never lowers it. When the profile has cylinder bands, FIX-Gateway's cylinder
+count is set to the profile's cylinders per engine, up or down, so the engine
+screens draw one bar per cylinder; an older FIX-Gateway only has it raised,
+and the pull says so. See [[Pairing and Config Delivery]].
 
-Three more things ride the same pull outside the file: the **altimeter
-setting unit**, which every screen starts in; the **ownship address**; and
-the **label and slot of each tank** a panel gauge is bound to. See
+More rides the same pull outside the file: the **altimeter setting unit**,
+which every screen starts in; the **aircraft category**; the **minimum runway
+length**; the **ownship address**; the **intercom**; the **label and slot of
+each tank** a panel gauge is bound to; and the whole profile, written on the
+display as `aircraft_profile.json`. See
 [[Pairing and Config Delivery]].
 
 ## Further reading

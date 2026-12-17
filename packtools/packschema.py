@@ -13,7 +13,8 @@ keeps the original ``CREATE`` text, so inline DDL comments survive), ``PRAGMA
 table_info`` per table, and every index with its statement. Virtual tables
 (R-trees) are marked, and their shadow tables are listed under the virtual
 table rather than as tables of their own. For a zip pack (terrain): the
-member layout, grouped by name pattern, with counts. Both carry the
+member layout, grouped by name pattern, with counts. For a json pack (gnss):
+its top-level keys. All carry the
 ``pack_meta`` keys and ``schema_version``, and the pack id and cycle they
 came from.
 """
@@ -84,11 +85,21 @@ def _zip(path: Path) -> tuple[dict, list[str]]:
             "layout": [{"pattern": p, "count": n} for p, n in sorted(pats.items())]}, keys
 
 
+def _json(path: Path) -> tuple[dict, list[str]]:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    keys = sorted(doc.get(packmeta._JSON_META_KEY) or {})
+    return {"format": "json",
+            "keys": sorted(k for k in doc if k != packmeta._JSON_META_KEY)}, keys
+
+
+_CAPTURE = {"sqlite": _sqlite, "zip": _zip, "json": _json}
+
+
 def capture(path: str | Path) -> dict:
     """The format of one pack, as a ``pack-schema/1`` object."""
     path = Path(path)
     meta = packmeta.read(path)
-    body, keys = _zip(path) if zipfile.is_zipfile(path) else _sqlite(path)
+    body, keys = _CAPTURE[packmeta.kind_record(meta.kind).container](path)
     return {"schema": SCHEMA, "kind": meta.kind,
             "from": {"id": meta.id, "cycle": meta.cycle},
             "schema_version": str(meta.schema_version),

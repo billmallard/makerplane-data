@@ -133,11 +133,12 @@ QA accepted `ASP-001`..`004` (AER-7408), and the airspace kind has left
 implemented on the first-publish approval (AER-4495/AIRSP2): the nightly run
 builds it once the change reaches `main`.
 
-`ACC-001` has no airspace probe, because pyEfis has no airspace reader yet
-(CAP-204). It now has a declared exemption, `no-reader`. A build record shows
-`ACC-001` as `not-run` with that reason, never as `pass`, and the exemption
-ends when an airspace probe is registered (AIRSP4b). See the comment in
-`packtools/sources.py`.
+`ACC-001` opens the pack with pyEfis's own airspace reader
+(`pyefis.instruments.map.airspace_db`, AIRSP4) and asks for Class B sectors
+near the five US probe points (AIRSP4b, AER-7612). Until AIRSP4 there was no
+reader, and `ACC-001` was a declared `no-reader` exemption (AER-7394). That
+exemption is gone: a record written under it no longer clears the gate, and
+an airspace pack the reader cannot open fails `ACC-001` like any other kind.
 
 ### What the KBGR Class C discrepancy means for acceptance
 

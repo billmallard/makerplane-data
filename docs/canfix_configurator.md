@@ -60,7 +60,7 @@ is live data; its *capacity* is).
 |---|---|---|---|
 | **Airspeeds** | IAS | Vs, Vs0, Vfe, Vno, Vne, Va, Vx, Vy, Vmc, V1, V2, Min, Max | Arcs derive: white = Vs0..Vfe, green = Vs..Vno, yellow = Vno..Vne, red >= Vne. Va/Vx/Vy shown as bugs where supported. Vmc/V1/V2 hidden behind a "twin/turbine" toggle. |
 | **Engine (per engine)** | TACHx, MAPx, OILPx, OILTx | Min, Max, lowWarn, highWarn, lowAlarm, highAlarm | Repeated group per engine; the **engine-type provider** (section 6a) decides which parameters exist. |
-| **Cylinders (per engine)** | CHTxy, EGTxy, CHTMAXx | Min, Max, highWarn, highAlarm | Cylinder count is free-form (4/6 common, 8 rare, radials odd counts up to 28); one shared band set applied to all cylinders, per-cylinder override escape hatch later. |
+| **Cylinders (per engine)** | CHTxy, EGTxy, CHTMAXx | Min, Max, highWarn, highAlarm | Cylinder count is free-form (4/6 common, 8 rare, radials odd counts up to 28); one shared band set applied to all cylinders, per-cylinder override escape hatch later. CHTMAXx/EGTMAXx (the hottest cylinder) follow the shared set aux by aux unless the profile sets one (CYLPROF1). |
 | **Fuel** | FUELQx (capacity = Max, lowWarn, lowAlarm), FUELFx, FUELPx | Min, Max, warns/alarms | Tank count 1..8, one slot (`FUELQn`) per tank; capacity and unusable fuel set `FUELQn.Max = capacity - unusable` (section 6b). FUELQT derives (sum) — display only. |
 | **Electrical** | VOLT, CURRNT | Min, Max, lowWarn, highWarn, lowAlarm, highAlarm | 12 V / 24 V presets. |
 | **Air / misc** | OAT, CAT, AOA | bands; AOA calibration refs (Min/Max/0g/warn/stall as defined in database.yaml) | AOA numbers come from flight-test calibration — the form stores what the OnSpeed/AOA source needs displayed. |
@@ -124,6 +124,53 @@ Mirror the instrument-schema pattern (pyEfis generates
   a generic O-320 single, Rotax 912) + "import .ini" (paste an existing
   init_data file — parse the exact fixgw dialect) so nobody starts from
   a blank form.
+
+## 5a. Performance section (PERF1, AER-7736)
+
+Five numbers that planned in-flight features will read. Brief:
+`makerplane/briefs/aircraft_performance_profile.md` (maos-workspace), section
+1. It is a narrow section, not a ForeFlight-style performance profile: no
+cruise, climb or descent tables, because in flight the panel measures `GS`
+and fuel flow instead.
+
+Stored as `meta.performance` on the profile version, holding only the
+fields that are set. Every field is optional, blank means absent, and none
+has a default:
+
+| Field | Unit | What | Planned consumer |
+|---|---|---|---|
+| `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug) |
+| `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius) |
+| `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
+| `min_runway_ft` | ft | Shortest runway the pilot would accept in an emergency | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
+| `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
+
+The page's help text names the source: the POH, or flight test for an
+experimental amateur-built aircraft. For the reserve it cites 14 CFR
+91.151(a) (VFR) and 91.167 (IFR) by number and enforces neither: those are
+preflight requirements on the pilot, and the field records the pilot's own
+number.
+
+The PUT refuses (422) a `meta.performance` that is not an object, carries a
+field not in the table, holds a field that is not a number above 0, or puts
+`best_glide_kt` below `IAS.Vs` or above `IAS.Vno` (inclusive; each bound is
+checked when it is set). `performanceErrors()` in `src/aircraft_profile.ts`;
+`public/aircraft.html` carries a copy, and
+`test/performance_profile.test.mjs` holds the two equal over one table.
+
+**Delivered: `min_runway_ft` only.** NRSTRWY1 (AER-7839,
+billmallard/pyEfis#778) serves it in the served config's `preferences:`
+block as `nearest: {min_runway_ft: N}`, in whole feet rounded up (runway
+lengths are whole feet, so this dims exactly the runways the stored value
+would), and omits it when unset; `pyefis-data config-pull` merges it into
+`preferences.yaml.custom` with the bookkeeping it uses for `units`
+(docs/panel_config_format.md, "Aircraft preferences block"). It is a display
+preference, not a FIX key. The other four fields reach no served block,
+`aircraft.ini` or FIX key, and no `IAS` aux slot is added (a best-glide `Vg`
+slot is GLIDE1's proposal, and a FIX contract change). Delivery is each
+consumer's own item. `test/performance_profile.test.mjs` asserts that only
+`nearest` is added to the served preferences, and that the `fixgw:` block
+and `aircraft.ini` are unchanged.
 
 ## 6. UI
 
@@ -289,9 +336,17 @@ above:
   config-pull (#302) added to `variables.yaml` is removed. The ini's dry run
   passes the same `variables:` to `database.init`, and the intercom is
   written first. Lowering is safe: only the `audio` plugin writes the
-  per-station keys, and it drops a saved station above `h`. `t` and `c`
-  still edit `variables.yaml` and so freeze it; moving them to the same
-  `variables:` block is a follow-up.
+  per-station keys, and it drops a saved station above `h`.
+- Where `t` and `c` go (AER-7525). On a fixgw with #408's override they go
+  in the same `variables:` block of `preferences.yaml.custom`, as marked
+  lines, and `variables.yaml` is not edited, so fixgw keeps updating it. A
+  `variables.yaml` an earlier config-pull edited, which differs from fixgw's
+  `variables.yaml.dist` only in `t`, `c` and the #302 `h:` line, is handed
+  back: its counts move into the preferences, so fixgw's values do not
+  change, and the shipped copy is written with fixgw's unedited mtime mark.
+  Any other difference is someone's edit and stays. On an older fixgw the
+  counts are edited in `variables.yaml`, as before. Rollback restores
+  `variables.yaml` with its mtime.
 
 This makes the last un-versioned deployed state (fixgw config's
 aircraft numbers) versioned, signed and reproducible.
@@ -339,6 +394,19 @@ None of this is a first-pass deliverable; it shapes naming and file
 formats now (self-describing `aircraft.ini` header, profile JSON as
 the canonical artifact, schema from fix-gateway) so the local-server
 future does not require a migration.
+
+**Delivered (WEB5, makerplane-data#334):** the active profile now rides on
+every served config as a `profile:` document with its schema version,
+profile version and sha256, and config-pull installs it as
+`<pyEfis config dir>/aircraft_profile.json` (default
+`~/makerplane/pyefis/config/aircraft_profile.json`). That file is where an
+on-aircraft reader takes the profile from; format and rules in
+`panel_config_format.md`, "The aircraft profile document". Its JSON
+Schema is `aircraft_profile.schema.json` (`aircraft_profile_schema.md`).
+The params
+schema is not delivered: fix-gateway exports it itself
+(`src/fixgw/tools/export_param_schema.py`), so the device makes its own
+copy.
 
 ## 9. Phases
 

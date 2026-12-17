@@ -89,6 +89,19 @@ def test_stock_minisign_rejects_swapped_trusted_comment(signed):
     assert r.returncode != 0
 
 
+def test_stock_minisign_rejects_missing_global_signature(signed):
+    # A three-line file with a forged trusted comment: both verifiers refuse.
+    manifest, pubfile, _sk = signed
+    sig = manifest.with_name(manifest.name + ".minisig")
+    lines = sig.read_text(encoding="ascii").splitlines()
+    forged = "\n".join([lines[0], lines[1], "trusted comment: generated 2099-01-01"]) + "\n"
+    sig.write_text(forged, encoding="ascii")
+    r = _verify(manifest, pubfile)
+    assert r.returncode != 0
+    with pytest.raises(ValueError):
+        signing.verify(manifest.read_bytes(), forged, pubfile.read_text(encoding="ascii"))
+
+
 def test_stock_minisign_rejects_other_key(signed, tmp_path):
     manifest, _pubfile, _sk = signed
     _other, other_pub = signing.generate_keypair()

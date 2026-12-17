@@ -71,12 +71,14 @@
       <button class="btn" id="open" disabled>Open</button>
       <span class="sub" id="size"></span>
     </div>
-    <p class="sub">Airports, navaids, obstacles and procedures. Water and roads are too large to load whole; a mode that reads them in pieces is planned.</p>
+    <p class="sub">Airports, navaids, obstacles and procedures are downloaded whole. Water and roads are too large for that: they are
+      read a piece at a time, as each query needs them, and are checked differently (step 2 says how).</p>
   </section>
 
   <section>
     <h2>2. Trust checks</h2>
     <ol class="trust" id="trust"><li>Not started.</li></ol>
+    <p class="disclaimer" id="unchecked" hidden></p>
   </section>
 
   <section id="qsec" hidden>
@@ -101,6 +103,10 @@
       (<a href="https://github.com/billmallard/makerplane-data/blob/main/keys/minisign.pub">keys/minisign.pub</a>) with your browser's own Ed25519,
       then downloads the pack and checks its size and SHA-256 against the signed entry. Only then does SQLite
       (<a href="https://sql.js.org">sql.js</a>, loaded by hash from cdnjs) open it, with writes switched off.
+      Water and roads are read in pieces over HTTP Range by SQLite's own WebAssembly build
+      (<a href="https://sqlite.org/wasm">sqlite-wasm</a>, loaded by hash from jsDelivr). For those the page checks the
+      size, the SQLite header and the pack's own pack_meta against the signed entry, and pins every read to one copy of
+      the file, but it does not compute the SHA-256.
       Links that open a place in a pack: <a href="https://github.com/billmallard/makerplane-data/blob/main/docs/pack_inspector.md">pack_inspector.md</a>.</p>
   </section>
 </main>
@@ -113,6 +119,7 @@
 
 <script type="module">
 import * as core from "./assets/inspect-core.js";
+import { CHUNK } from "./assets/inspect-range.js";
 
 const WASM_URL = "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.15.2/sql-wasm.wasm";
 const WASM_SRI = "sha512-poUwHTW6wTcTKmWR3qxhosFqBza22xPGm1yvxyFK0sOtpFC0c6DXkkowpk4AtyneRZPhrCMJb2/IbPDnr1xgtw==";
@@ -120,7 +127,8 @@ const WASM_SRI = "sha512-poUwHTW6wTcTKmWR3qxhosFqBza22xPGm1yvxyFK0sOtpFC0c6DXkko
 const $ = (id) => document.getElementById(id);
 const subtle = crypto.subtle;
 const loc = core.parseLocator(location.search);
-let manifest = null, entry = null, db = null, tables = {};
+let manifest = null, entry = null, db = null, tables = {}, worker = null;
+const ranged = () => core.RANGE_KINDS.includes(entry.kind);
 
 function step(text, cls = "ok") {
   const li = document.createElement("li");
@@ -157,27 +165,28 @@ async function start() {
   manifest = signed.manifest;
   step(`Catalog signature is good against the published key (signed: "${signed.trusted}").`);
   const today = new Date().toISOString().slice(0, 10);
-  const opts = core.sqliteEntries(manifest);
+  const opts = core.openableEntries(manifest);
   const sel = $("pick");
   sel.innerHTML = "";
   for (const p of opts) {
     const o = document.createElement("option");
     o.value = p.id + "\t" + p.cycle;
-    o.textContent = `${p.id} ${p.cycle}` + (p.effective ? ` (effective ${p.effective})` : "");
+    o.textContent = `${p.id} ${p.cycle}` + (p.effective ? ` (effective ${p.effective})` : "") +
+      (core.RANGE_KINDS.includes(p.kind) ? ", read in pieces" : "");
     sel.append(o);
   }
   sel.disabled = false; $("open").disabled = false;
   sel.onchange = showSize;
   $("open").onclick = () => open(false);
   const want = core.pickEntry(manifest, loc.pack || (opts[0] || {}).id, loc.cycle, today);
-  if (want && core.SQLITE_KINDS.includes(want.kind)) sel.value = want.id + "\t" + want.cycle;
+  if (want && core.OPENABLE_KINDS.includes(want.kind)) sel.value = want.id + "\t" + want.cycle;
   showSize();
   if (!loc.pack) return;
   if (!want) return step(`The link names ${loc.pack} ${loc.cycle}`.trim() +
                          ", which is not in the signed catalog.", "bad");
-  if (!core.SQLITE_KINDS.includes(want.kind))
+  if (!core.OPENABLE_KINDS.includes(want.kind))
     return step(`${want.id} is a ${want.kind} pack; this page opens only ` +
-                core.SQLITE_KINDS.join(", ") + ".", "bad");
+                core.OPENABLE_KINDS.join(", ") + ".", "bad");
   open(true);
 }
 
@@ -200,12 +209,14 @@ async function open(fromLocator) {
   $("open").disabled = true;
   $("qsec").hidden = $("rsec").hidden = true;
   [...$("trust").children].slice(1).forEach((li) => li.remove());
+  $("unchecked").hidden = true;
   if (db) { db.close(); db = null; }
   entry = current();
   if (fromLocator && loc.sha256 && loc.sha256 !== entry.sha256)
     return fail(`The link names sha256 ${loc.sha256}, but the signed catalog lists ` +
                 `${entry.sha256} for ${entry.id} ${entry.cycle}. Not opening a different pack.`);
   step(`Catalog entry: ${entry.id} ${entry.cycle}, ${entry.bytes} bytes, sha256 ${entry.sha256}.`);
+  if (ranged()) return openRanged(fromLocator);
   const dl = step(`Downloading ${mb(entry.bytes)}...`, "");
   let bytes;
   try {
@@ -235,6 +246,56 @@ async function open(fromLocator) {
   const t = db.exec("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
   for (const [name] of (t[0] || { values: [] }).values)
     tables[name] = db.exec(`SELECT name FROM pragma_table_info(?)`, [name])[0].values.map((r) => r[0]);
+  ready(fromLocator);
+}
+
+// The range path (inspect-range.js, in a worker): no download, no sha256.
+// Each check the worker passes is shown as a step; then the page states
+// what was not checked.
+function ask(msg) {
+  return new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }) => {
+      if (data.type === "step") step(rangeStep(data));
+      else if (data.type === "done") resolve(data);
+      else reject(new Error(data.message));
+    };
+    worker.postMessage(msg);
+  });
+}
+
+function rangeStep(s) {
+  switch (s.check) {
+    case "engine": return `Query engine: SQLite ${s.version} (WebAssembly), loaded by hash from jsDelivr.`;
+    case "range": return `The server answers byte ranges for this pack, and its copy is ${s.bytes} bytes, ` +
+      `the signed size. Every later read is pinned to this copy (ETag ${s.etag}); if the file changes ` +
+      "on the server, the next read fails.";
+    case "header": return `SQLite header: ${s.pages} pages of ${s.pageSize} bytes = ${s.pages * s.pageSize} ` +
+      "bytes, the signed size.";
+    case "pack_meta": return `The pack's own header (pack_meta) agrees with the signed entry: ${s.fields.join(", ")}.`;
+    case "open": return "Opened read-only (immutable, PRAGMA query_only).";
+  }
+  return JSON.stringify(s);
+}
+
+async function openRanged(fromLocator) {
+  if (!worker) worker = new Worker("assets/inspect-range-worker.js", { type: "module" });
+  const note = $("unchecked");
+  note.textContent = `Not checked: this pack is ${mb(entry.bytes)}, too large to download whole, so the page reads it ` +
+    `in ${CHUNK / 1024} KB pieces as each query needs them and never computes its SHA-256. The checks above do ` +
+    "not prove the bytes are the signed ones: a copy of the same size, with the same header and pack_meta but different " +
+    "rows, would pass them. Only the pieces a query reads are fetched; the rest of the file is never seen. To check " +
+    `the whole file, download it and compare its SHA-256 with ${entry.sha256}.`;
+  note.hidden = false;
+  const wait = step("Starting the query engine...", "");
+  let opened;
+  try { opened = await ask({ op: "open", entry, base: location.href }); }
+  catch (e) { wait.remove(); return fail("Range read: " + e.message + ". Not opened."); }
+  wait.remove();
+  tables = opened.tables;
+  ready(fromLocator);
+}
+
+function ready(fromLocator) {
   $("tables").textContent = "Tables: " + Object.entries(tables)
     .map(([n, c]) => `${n} (${c.join(", ")})`).join("; ");
   const chips = $("canned"); chips.textContent = "";
@@ -252,36 +313,61 @@ async function open(fromLocator) {
   run();
 }
 
+function show(columns, rows, more, ms, extra = "") {
+  const table = document.createElement("table");
+  table.className = "grid";
+  const head = table.insertRow();
+  for (const c of columns) { const th = document.createElement("th"); th.textContent = c; head.append(th); }
+  for (const row of rows) {
+    const tr = table.insertRow();
+    for (const v of row) {
+      const td = tr.insertCell();
+      if (v === null) { td.className = "null"; td.textContent = "NULL"; }
+      else if (v instanceof Uint8Array) td.textContent = `<blob ${v.length} bytes>`;
+      else if (typeof v === "object" && "blob" in v) td.textContent = `<blob ${v.blob} bytes>`;
+      else td.textContent = String(v);
+    }
+  }
+  $("result").append(table);
+  const n = rows.length;
+  $("status").textContent = `${n} row${n === 1 ? "" : "s"}` +
+    (more ? ` (first ${core.MAX_ROWS} shown)` : "") + `, ${ms.toFixed(0)} ms` + extra;
+}
+
+function showError(e) {
+  const p = document.createElement("p"); p.className = "err"; p.textContent = e.message;
+  $("result").append(p); $("status").textContent = "";
+}
+
+async function runRanged(sql) {
+  $("run").disabled = true; $("status").textContent = "Running...";
+  const t0 = performance.now();
+  try {
+    const r = await ask({ op: "query", sql, maxRows: core.MAX_ROWS });
+    show(r.columns, r.rows, r.more, performance.now() - t0,
+         `, fetched ${(r.fetched / 1024).toFixed(0)} KB in ${r.requests} request${r.requests === 1 ? "" : "s"}`);
+  } catch (e) { showError(e); }
+  finally { $("run").disabled = false; }
+}
+
 function run() {
+  if (ranged() && $("run").disabled) return;  // one range query at a time
   const sql = $("sql").value;
   $("share").href = core.locatorUrl(entry, { q: sql });
   const out = $("result"); out.textContent = ""; $("rsec").hidden = false;
+  if (ranged()) return runRanged(sql);
   let stmt;
   try {
     stmt = db.prepare(sql);
-    const t0 = performance.now(), table = document.createElement("table");
-    table.className = "grid";
-    const head = table.insertRow();
-    for (const c of stmt.getColumnNames()) { const th = document.createElement("th"); th.textContent = c; head.append(th); }
-    let n = 0, more = false;
+    const t0 = performance.now(), rows = [];
+    let more = false;
     while (stmt.step()) {
-      if (n === core.MAX_ROWS) { more = true; break; }
-      const tr = table.insertRow();
-      for (const v of stmt.get()) {
-        const td = tr.insertCell();
-        if (v === null) { td.className = "null"; td.textContent = "NULL"; }
-        else if (v instanceof Uint8Array) td.textContent = `<blob ${v.length} bytes>`;
-        else td.textContent = String(v);
-      }
-      n++;
+      if (rows.length === core.MAX_ROWS) { more = true; break; }
+      rows.push(stmt.get());
     }
-    out.append(table);
-    $("status").textContent = `${n} row${n === 1 ? "" : "s"}` +
-      (more ? ` (first ${core.MAX_ROWS} shown)` : "") + `, ${(performance.now() - t0).toFixed(0)} ms`;
-  } catch (e) {
-    const p = document.createElement("p"); p.className = "err"; p.textContent = e.message;
-    out.append(p); $("status").textContent = "";
-  } finally { if (stmt) stmt.free(); }
+    show(stmt.getColumnNames(), rows, more, performance.now() - t0);
+  } catch (e) { showError(e); }
+  finally { if (stmt) stmt.free(); }
 }
 
 $("run").onclick = () => run();

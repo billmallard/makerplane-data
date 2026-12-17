@@ -249,8 +249,9 @@ export async function claimDevice(
 
 // Look up a device by its token hash (for the device-token-authed config pull),
 // joined to its latest config version + R2 key (null if it has no config yet)
-// and its project's active aircraft profile JSON (null if none) -- the device
-// preferences (#108) ride on the served config.
+// and its project's active aircraft profile JSON and version (null if none) --
+// the device preferences (#108) and the profile document (WEB5) ride on the
+// served config.
 export async function deviceByTokenHash(
   db: D1Database,
   tokenHash: string,
@@ -263,7 +264,10 @@ export async function deviceByTokenHash(
               c.yaml_r2_key AS yaml_r2_key,
               (SELECT a.json FROM aircraft_profiles a
                 WHERE a.project_id = d.project_id AND a.active = 1
-                ORDER BY a.version DESC LIMIT 1) AS profile_json
+                ORDER BY a.version DESC LIMIT 1) AS profile_json,
+              (SELECT a.version FROM aircraft_profiles a
+                WHERE a.project_id = d.project_id AND a.active = 1
+                ORDER BY a.version DESC LIMIT 1) AS profile_version
          FROM devices d
          LEFT JOIN configs c
                 ON c.device_id = d.id

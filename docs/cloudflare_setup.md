@@ -263,7 +263,6 @@ manifest: 5 pack(s), 5 new, signed + uploaded
 | `airports-conus` | `navdata` | AIRAC (current+next) | NASR `{date}_APT_CSV.zip` | `build_airport_db.py` |
 | `navaids-conus` | `navaids` | AIRAC (current+next) | NASR `{date}_NAV/FIX/AWY/HPF_CSV.zip` (four archives) | `build_navaid_db.py --nasr-dir` |
 | `obstacles-conus` | `obstacles` | DOF (current only) | `DAILY_DOF_CSV.ZIP` | `build_obstacle_db.py` |
-| `cifp-conus` | `cifp` | AIRAC | CIFP zip | deferred (GPL indexer) |
 
 `navaids-conus` is the model for **multi-archive sources**: `Source.url_for`
 returns a tuple of URLs and the runner extracts every archive into one input

@@ -618,9 +618,10 @@ def test_osm_region_wording_when_every_region_grew(tmp_path):
 def test_kinds_without_an_accepted_catalogue_are_declared_ungated(tmp_path):
     # AER-4102: rivers, cifp and plates have no content check beyond the
     # common ones and no device probe. A record may be emitted, but it must
-    # not count as a gate. gnss (RAIM1) is a json pack with the common checks
-    # only. airspace left on QA's acceptance of ASP-001..004 (AER-7408).
-    assert set(report.UNGATED) == {"rivers", "cifp", "plates", "gnss"}
+    # not count as a gate. gnss (RAIM1) and magmodel (MAGVAR2a) are json packs
+    # with the common checks only. airspace left on QA's acceptance of
+    # ASP-001..004 (AER-7408).
+    assert set(report.UNGATED) == {"rivers", "cifp", "plates", "gnss", "magmodel"}
     pack = _hwy_pack(tmp_path / "r.pack", "r1", {CA: 5})
     packmeta.embed_sqlite(pack, PackMeta(id="rivers-conus", kind="rivers", cycle="r1",
                                          attribution="OSM", license="ODbL-1.0"))
@@ -842,7 +843,7 @@ def test_sources_check_looks_at_each_sources_edition_and_sha256(tmp_path):
 
 
 def test_wording_names_what_the_checks_do_not_cover():
-    cat = {c.id: c for c in report.catalogue("navdata", is_zip=False)}
+    cat = {c.id: c for c in report.catalogue("navdata")}
     assert "integrity_check" in cat["SQL-001"].cannot_catch
     acc = cat["ACC-001"].cannot_catch
     assert "Denver" in acc and "Alaska" in acc and "Hawaii" in acc

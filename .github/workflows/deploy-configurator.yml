@@ -1,7 +1,8 @@
 name: deploy-configurator
 
-# Phase 3 of docs/environments.md (section 6): a push to an env branch deploys
-# the configurator Worker and applies D1 migrations to that branch's environment.
+# Phase 3 of docs/environments.md (section 6): a push to an env branch
+# applies D1 migrations to that branch's environment, then deploys the configurator
+# Worker (migrate first: see the comment on the migrate step).
 #   dev -> dev env, qa -> qa env, main -> prod (the wrangler top-level default).
 # Promotion is just the merge: dev -> qa -> main each re-triggers this on the
 # target branch (re-deploy from the promoted source). The job SKIPS with a warning
@@ -42,18 +43,39 @@ jobs:
           else d=""; m=""; e="(none)"; fi
           { echo "deploy=$d"; echo "migrate=$m"; echo "env=$e"; } >> "$GITHUB_OUTPUT"
 
-      - name: Deploy Worker + apply D1 migrations (env=${{ steps.map.outputs.env }})
+      # Migrate FIRST, then deploy (CFGDEPLOY1). The other order leaves a window
+      # where the new Worker serves against the old schema (0.8.0: ~2 s in prod
+      # before devices.aural/node_id existed). Migrate-first is only safe because
+      # every migration is ADDITIVE, which the old Worker never notices; a drop or
+      # rename would break the old Worker in the same window instead. The rule and
+      # how a contracting change ships (two releases): configurator/CLAUDE.md.
+      # Separate steps: a failed migration fails the job and the deploy step never
+      # runs, so the live Worker is left untouched.
+      - name: Apply D1 migrations (env=${{ steps.map.outputs.env }})
+        id: migrate
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
             echo "::warning::CLOUDFLARE_API_TOKEN not set - skipping deploy (env=${{ steps.map.outputs.env }}). See docs/environments.md section 6."
+            echo "go=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -z "${{ steps.map.outputs.deploy }}" ]; then
+          if [ -z "${{ steps.map.outputs.migrate }}" ]; then
             echo "branch ${{ github.ref_name }} maps to no environment; nothing to do."
+            echo "go=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          npm run ${{ steps.map.outputs.deploy }}
           npm run ${{ steps.map.outputs.migrate }}
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Worker (env=${{ steps.map.outputs.env }})
+        if: steps.migrate.outputs.go == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          npm run ${{ steps.map.outputs.deploy }}

@@ -9,11 +9,15 @@
 #
 # terrain_shading.py is plain numpy, so it is imported straight from the
 # checkout; the SVS GL shader generates its GLSL constants and band rule from
-# the same module. The vertex lighting constants (AMBIENT, DIFFUSE, SLOPE_EXAG
-# and the sun direction) live only in svs_gl.py's GLSL source, so they are
-# read out of that file's text rather than re-typed here. Nothing is copied.
+# the same module. SLOPE_EXAG and the sun direction live only in svs_gl.py's
+# GLSL source, so they are read out of that file's text rather than re-typed
+# here. Nothing is copied.
 #
-#   PYEFIS=/path/to/pyEfis   # billmallard/pyEfis dev with #563
+# AER-8191 (SVSNIGHT1, pyEfis #870): the day lighting moved into the module
+# (DAY_AMBIENT / DAY_DIFFUSE, generated into the vertex shader), beside the
+# scene palettes, the dimmer law and scene_light(), which this now dumps too.
+#
+#   PYEFIS=/path/to/pyEfis   # billmallard/pyEfis with SVSNIGHT1
 #   python3 tools/svs_shading_oracle.py $PYEFIS > test/fixtures/svs_shading_pyefis.json
 
 import importlib.util
@@ -45,17 +49,36 @@ sun = re.search(r"vec3 sun_dir = normalize\(vec3\(([^)]*)\)\);", gl)
 if not sun:
     raise SystemExit("svs_gl.py: sun_dir not found")
 # The fragment shader must still take the band rule and the floor from the
-# module, and the vertex shader must still light as AMBIENT + DIFFUSE * diff;
-# otherwise this fixture no longer describes what the glass paints.
+# module, the vertex shader must still light as ambient + diffuse * diff (the
+# scene's, and the day's for alert terrain), alert terrain must still keep
+# the day light, gain and haze, and the overlays and the sky must still take
+# the scene light (SVSNIGHT1); otherwise this fixture no longer describes
+# what the glass paints.
 for needle in ("int terrain_band(float clr, float elev)",
                "float hazard_light(int band, float lit)",
                "base = hypso(elev_ft);",
                "lit = hazard_light(band, lit);",
-               "v_intensity = AMBIENT + DIFFUSE * diff;",
+               "v_lit_scene = u_ambient + u_diffuse * diff;",
+               "v_lit_day   = DAY_AMBIENT + DAY_DIFFUSE * diff;",
+               "terrain_shading.glsl_light_constants() + _VERT_BODY",
                "float diff = clamp(dot(normal, sun_dir), 0.0, 1.0);",
-               "vec3 normal = vec3(-dE / mag, -dN / mag, 1.0 / mag);"):
+               "vec3 normal = vec3(-dE / mag, -dN / mag, 1.0 / mag);",
+               "    if (water > 0.5) return false;\n    return band > BAND_NONE;",
+               "    if (alert) return v_lit_day;\n    return v_lit_scene;",
+               "    if (alert) return 1.0;\n    return u_scene_gain;",
+               "    if (alert) return DAY_HAZE;\n    return u_haze_color;",
+               "base *= color_gain(alert);",
+               "shaded = mix(shaded, haze_color(alert), fog);",
+               "c = mix(c, u_haze_color, fog);",
+               "gl.glBlendFunc(gl.GL_DST_COLOR, gl.GL_ZERO)",
+               "(55/255.0, 55/255.0, 55/255.0, 1.0)),",
+               "self._scene_rgba((245/255.0, 245/255.0,"):
     if needle not in gl:
         raise SystemExit("svs_gl.py changed: %r not found" % needle)
+light_glsl = ts.glsl_light_constants()
+for name, val in (("DAY_AMBIENT", ts.DAY_AMBIENT), ("DAY_DIFFUSE", ts.DAY_DIFFUSE)):
+    if "const float %s = %r;" % (name, float(val)) not in light_glsl:
+        raise SystemExit("glsl_light_constants: %s not generated" % name)
 
 rev = subprocess.run(["git", "-C", str(PYEFIS), "rev-parse", "HEAD"],
                      capture_output=True, text=True).stdout.strip()
@@ -94,6 +117,20 @@ for bnd in (ts.BAND_NONE, ts.BAND_CAUTION, ts.BAND_WARNING, ts.BAND_CONFLICT):
     for lit in (0.35, 0.5, 0.69, 0.7, 0.71, 0.9, 1.0):
         lights.append([bnd, lit, float(ts.hazard_light(np.array([bnd]), np.array([lit]))[0])])
 
+# SVSNIGHT1: palette names as the option arrives (YAML strings, odd case,
+# unknown values), dimmer levels past both ends, and scene_light over both.
+scene_names = [[v, ts.scene_palette(v)] for v in
+               (None, "", "day", "night", "Night", "NIGHT", "dusk", "0")]
+dims = [None, -10.0, 0.0, 0.5, 12.5, 25.0, 50.0, 75.0, 99.9, 100.0, 150.0]
+dim_gains = [[d, ts.dim_gain(d)] for d in dims]
+scene_lights = []
+for name in ("day", "night", "dusk"):
+    for d in dims:
+        L = ts.scene_light(name, d)
+        scene_lights.append([name, d, {"gain": L["gain"], "ambient": L["ambient"],
+                                       "diffuse": L["diffuse"], "sky": list(L["sky"]),
+                                       "haze": list(L["haze"])}])
+
 json.dump({
     "generator": "configurator/tools/svs_shading_oracle.py",
     "pyefis_rev": rev,
@@ -108,8 +145,14 @@ json.dump({
         "AIRPORT_GATE_AGL_FT": ts.AIRPORT_GATE_AGL_FT,
         "NO_FIELD_ELEV_GATE_FT": ts.NO_FIELD_ELEV_GATE_FT,
         "DEFAULT_SHADING": ts.DEFAULT_SHADING,
-        "AMBIENT": glsl_float("AMBIENT"),
-        "DIFFUSE": glsl_float("DIFFUSE"),
+        "AMBIENT": ts.DAY_AMBIENT,
+        "DIFFUSE": ts.DAY_DIFFUSE,
+        "DAY_HAZE": list(ts.DAY_HAZE),
+        "SCENE_PALETTES": {k: {"gain": v["gain"], "ambient": v["ambient"],
+                               "diffuse": v["diffuse"], "sky": list(v["sky"])}
+                           for k, v in ts.SCENE_PALETTES.items()},
+        "DEFAULT_SCENE_PALETTE": ts.DEFAULT_SCENE_PALETTE,
+        "DIM_FLOOR": ts.DIM_FLOOR,
         "SLOPE_EXAG": glsl_float("SLOPE_EXAG"),
         "SUN_DIR": [float(x) for x in sun.group(1).split(",")],
     },
@@ -118,5 +161,8 @@ json.dump({
     "gate": gates,
     "shading_mode": modes,
     "hazard_light": lights,
+    "scene_palette": scene_names,
+    "dim_gain": dim_gains,
+    "scene_light": scene_lights,
 }, sys.stdout, indent=1)
 sys.stdout.write("\n")

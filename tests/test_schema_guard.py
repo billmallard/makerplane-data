@@ -18,8 +18,8 @@ from packtools import signing
 from packtools.manifest import Manifest
 from packtools.run_cyclical import CyclicalRunner, PipelineFailure
 from packtools.schema_guard import (CONTRACTS, DEFAULT, NULL_GUARD, SCHEMAS_DIR,
-                                     Contract, SchemaGuard, SchemaGuardError,
-                                     _structure_rows)
+                                     Contract, RecordContract, SchemaGuard,
+                                     SchemaGuardError, _layout_columns, _structure_rows)
 from packtools.sources import SOURCES
 from packtools.upload import LocalStore
 from tests.gatefake import STANDIN, standin_reporter
@@ -382,12 +382,17 @@ def test_no_summary_written_off_actions(tmp_path, monkeypatch):
 
 def test_real_contracts_self_consistent():
     """Every required/enum column in the real CONTRACTS exists in the committed
-    snapshot for its file -- catches a snapshot/contract typo at test time."""
+    snapshot for its file -- catches a snapshot/contract typo at test time.
+    The fixed-width (CIFP) contracts are checked in test_schema_guard_records."""
     for contract in CONTRACTS.values():
+        if isinstance(contract, RecordContract):
+            continue
         cols_by_file: dict[str, set[str]] = {}
         for snap in contract.structure_snapshots:
             for csv_file, col, *_ in _structure_rows(SCHEMAS_DIR / snap):
                 cols_by_file.setdefault(csv_file, set()).add(col)
+        for fname, snap in contract.layouts.items():
+            cols_by_file[fname[:-4]] = {c.name for c in _layout_columns(SCHEMAS_DIR / snap)}
         for fname, required in contract.required_columns.items():
             have = cols_by_file.get(fname[:-4], set())
             assert required <= have, (
@@ -432,6 +437,21 @@ def test_airports_contract_refuses_apt_base_without_icao_id(tmp_path):
     assert "ICAO_ID" in str(e.value)
 
 
+def test_airports_contract_refuses_apt_base_without_site_type_code(tmp_path):
+    """NRSTHELI1: build_airport_db reads APT_BASE.SITE_TYPE_CODE into
+    airports.site_type, and pyEfis leaves heliports off a fixed-wing
+    aircraft's nearest list by it. If a NASR cycle dropped or renamed it, the
+    pack would ship without the facility type and heliports would come back
+    on every fixed-wing list with no alarm."""
+    guard = SchemaGuard()
+    guard._check_headers(CONTRACTS["airports"], _airports_input(tmp_path / "ok"))
+    with pytest.raises(SchemaGuardError) as e:
+        guard._check_headers(CONTRACTS["airports"],
+                             _airports_input(tmp_path / "bad", drop={"SITE_TYPE_CODE"}))
+    assert "APT_BASE.csv" in str(e.value)
+    assert "SITE_TYPE_CODE" in str(e.value)
+
+
 def test_navaids_contract_guards_hpf_holds():
     """HOLDFIX3: the navaids pack takes its published holds from the NASR HPF
     zip, so the guard must require the columns the holds tables are built from
@@ -450,6 +470,28 @@ def test_navaids_contract_guards_hpf_holds():
     enums = contract.enum_columns["HPF_BASE.csv"]
     assert enums["TURN_DIRECTION"] == {"L", "R"}
     assert enums["AZIMUTH"] == {"RAD", "CRS", "BRG", "RNAV"}
+
+
+@pytest.mark.parametrize("col", ["MAG_VARN", "MAG_VARN_HEMIS", "MAG_VARN_YEAR"])
+def test_navaids_contract_refuses_nav_base_without_declination(tmp_path, col):
+    """BRF21 (AER-7942): build_navaid_db reads NAV_BASE's MAG_VARN,
+    MAG_VARN_HEMIS and MAG_VARN_YEAR into navaids.declination / declination_year
+    with .get(). If a NASR cycle dropped or renamed one, every VOR would ship
+    with no station declination and pyEfis would refuse every radial-defined
+    waypoint as an old pack, with no alarm at build time."""
+    def navaids_input(sub, drop=()):
+        idir = tmp_path / sub
+        idir.mkdir()
+        for fname, cols in CONTRACTS["navaids"].required_columns.items():
+            _write_csv(idir / fname, sorted(set(cols) - set(drop)), [])
+        return idir
+
+    guard = SchemaGuard()
+    guard._check_headers(CONTRACTS["navaids"], navaids_input("ok"))
+    with pytest.raises(SchemaGuardError) as e:
+        guard._check_headers(CONTRACTS["navaids"], navaids_input("bad", {col}))
+    assert "NAV_BASE.csv" in str(e.value)
+    assert col in str(e.value)
 
 
 def test_navaids_holds_floors_refuse_a_truncated_hpf(tmp_path):
