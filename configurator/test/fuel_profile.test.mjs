@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { extractConst, extractFunction } from "./support/extract.mjs";
 import { labelFitError } from "../public/fuel_label.js";
 import { buildAircraftIni } from "../public/aircraft_ini.js";
-import { fuelCheck as serverFuelCheck, TANK_CEILING, TANK_LABEL_MAX, FUEL_ROLES }
+import { fuelCheck as serverFuelCheck, tankRedDepth, TANK_CEILING, TANK_LABEL_MAX, FUEL_ROLES }
   from "../src/fuel_profile.ts";
 import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 
@@ -26,7 +26,7 @@ const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
 const pick = (f, name) => { try { return f(SRC, name); } catch { return ""; } };
 const CONSTS = ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX"];
 const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues",
-  "syncTankValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "tankRedDepth", "syncTankValues", "syncTankBand", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "buildIni"];
 // buildIni reads the page's globals: the project label, the saved version,
 // today's date and the profile. Stub all four so two compiles can be compared.
@@ -139,6 +139,46 @@ test("the tank writes FUELQn.Min/Max: Max = capacity - unusable", () => {
   assert.equal(p.values["FUELQ1.Min"], undefined);
 });
 
+// FUELT2 (fix-gateway#579): the red band below the usable-fuel zero, where
+// unusable exceeds the greater of 1 gal or 5 % of capacity (14 CFR 25.1553).
+test("the tank writes FUELQn.redDepth only when the rule gives a band", () => {
+  const p = load(THREE), t = p.meta.fuel.tanks[0];
+  t.capacity = 40; t.unusable = 3;
+  page.syncTankValues(t, p.values);
+  assert.equal(p.values["FUELQ1.redDepth"], 3);
+  assert.equal(checkAircraftProfilePut({ profile: p }).ok, true);
+  assert.match(page.ini(p), /^FUELQ1\.redDepth = 3$/m);
+  t.unusable = 2;                                   // exactly 5 %: no band
+  page.syncTankValues(t, p.values);
+  assert.equal(p.values["FUELQ1.redDepth"], undefined);
+  assert.doesNotMatch(page.ini(p), /redDepth/);
+  t.unusable = 3; page.syncTankValues(t, p.values);
+  t.capacity = null; t.unusable = 0;                // no capacity: no band either
+  page.syncTankValues(t, p.values);
+  assert.equal(p.values["FUELQ1.redDepth"], undefined);
+});
+
+test("the page's band rule is the server's", () => {
+  for (const [cap, unu] of [[40, 2], [40, 2.01], [10, 0.8], [10, 1], [10, 1.01], [60, 3], [70, 3.5],
+                            [30.5, 1.525], [200, 10], [200, 10.5]])
+    assert.equal(page.tankRedDepth(cap, unu), tankRedDepth(cap, unu), `${cap} gal, ${unu} unusable`);
+  // Exactly 5 % is not a band, even where 0.05 * capacity rounds off.
+  for (const cap of [20, 30, 60, 70, 30.5, 41.3]) assert.equal(tankRedDepth(cap, cap / 20), 0, `${cap} gal`);
+});
+
+test("a profile saved before the band gains it on load, and nothing else changes", () => {
+  const saved = { meta: { engines: 1, tanks: 2, fuel: { schema: 2, tanks: [
+      tk("tk_00000001", "Tank 1", 1, { capacity: 40, unusable: 3 }),
+      tk("tk_00000002", "Tank 2", 2, { capacity: 40, unusable: 1 })] } },
+    values: { "FUELQ1.Min": 0, "FUELQ1.Max": 37, "FUELQ2.Min": 0, "FUELQ2.Max": 39 } };
+  assert.ok(serverFuelCheck(saved.meta, saved.values).errors
+    .some(e => /^Tank 1: FUELQ1\.redDepth must be the unusable fuel \(3\)/.test(e)), "the old save now fails the rule");
+  const p = load(saved);
+  assert.deepEqual(p.values, { ...saved.values, "FUELQ1.redDepth": 3 });
+  assert.equal(checkAircraftProfilePut({ profile: p }).ok, true);
+  assert.deepEqual(load(p), p, "a second load is a no-op");
+});
+
 test("a rewire moves the tank's values to its new slot", () => {
   const p = load(THREE), t3 = p.meta.fuel.tanks[2];
   page.setTankSlot(p.meta, p.values, t3.id, 5);
@@ -217,6 +257,21 @@ const CASES = [
     { "FUELQ1.Max": 40 }, /FUELQ1\.Max must be capacity - unusable \(39\)/, null],
   ["Max is capacity - unusable", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 1 })]),
     { "FUELQ1.Max": 39, "FUELQ1.Min": 0 }, null, null],
+  // The red band (FUELT2): unusable above the greater of 1 gal or 5 % of capacity.
+  ["unusable at exactly 5 % of capacity: no band", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 2 })]),
+    { "FUELQ1.Max": 38, "FUELQ1.Min": 0 }, null, null],
+  ["unusable just above 5 % of capacity: a band", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 2.01 })]),
+    { "FUELQ1.Max": 37.99, "FUELQ1.Min": 0, "FUELQ1.redDepth": 2.01 }, null, null],
+  ["a small tank: above 5 % but under the 1 gal floor, no band",
+    fuelMeta([tk("a", "A", 1, { capacity: 10, unusable: 0.8 })]),
+    { "FUELQ1.Max": 9.2, "FUELQ1.Min": 0 }, null, null],
+  ["a band the rule calls for is missing", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 2.01 })]),
+    { "FUELQ1.Max": 37.99, "FUELQ1.Min": 0 },
+    /^A: FUELQ1\.redDepth must be the unusable fuel \(2\.01\), which exceeds/, null],
+  ["a band of the wrong depth", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 3 })]),
+    { "FUELQ1.Max": 37, "FUELQ1.Min": 0, "FUELQ1.redDepth": 2 }, /FUELQ1\.redDepth must be the unusable fuel \(3\)/, null],
+  ["a band under the 1 gal floor", fuelMeta([tk("a", "A", 1, { capacity: 10, unusable: 0.8 })]),
+    { "FUELQ1.Max": 9.2, "FUELQ1.Min": 0, "FUELQ1.redDepth": 0.8 }, /^A: FUELQ1\.redDepth must be left out/, null],
   ["too many tanks", fuelMeta(Array.from({ length: 9 }, (_, i) => tk("t" + i, "T" + i, (i % 8) + 1))), {},
     /at most 8 fuel tanks/, null],
   ["an engine fed by no tank", fuelMeta([tk("a", "A", 1)], 2), {}, null, /^engine 2 is fed by no tank$/],

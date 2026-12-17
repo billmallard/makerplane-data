@@ -247,6 +247,7 @@ function normalizeProfile(p) {
   if (!BARO_UNITS.includes(p.meta.baro_unit)) p.meta.baro_unit = "inHg";
   if (!AIRCRAFT_CATEGORIES.includes(p.meta.category)) p.meta.category = "fixed_wing";
   migrateFuel(p.meta, p.values, newTankId);
+  for (const t of p.meta.fuel.tanks) if (t && typeof t === "object") syncTankBand(t, p.values);
   return p;
 }
 
@@ -256,8 +257,8 @@ function normalizeProfile(p) {
 // or Right is ever defaulted), and a slot, the n of the FUELQn its sender
 // writes. Order in the list only decides how tanks are shown. FUELQn.Min/Max
 // are written from the tank (Max = capacity - unusable) whenever the tank is
-// edited; loading never rewrites values, so a migrated profile compiles to the
-// same aircraft.ini.
+// edited; loading rewrites no value but FUELQn.redDepth, so a migrated profile
+// (unusable 0, no band) compiles to the same aircraft.ini.
 const FUEL_ROLES = ["main", "aux", "tip", "header", "transfer"];
 // Copies of src/fuel_profile.ts: the UI ceiling, and the text-box ceiling on
 // a label. The real label limit is labelFitError, loaded at boot.
@@ -315,14 +316,34 @@ function adoptTankValues(meta, values) {
   }
 }
 
+// Copy of tankRedDepth() in src/fuel_profile.ts: the red band's depth below
+// FUELQn.Min, the unusable fuel when it exceeds the greater of 1 gal or 5 % of
+// capacity (14 CFR 25.1553), else 0 for no band.
+function tankRedDepth(cap, unu) {
+  return unu > Math.max(1, cap / 20) ? unu : 0;
+}
+
 // The tank -> its FUELQn.Min/Max (Max = capacity - unusable: the gauge reads
-// usable fuel, brief D2). No capacity, no Min/Max.
+// usable fuel, brief D2) and its FUELQn.redDepth, written only when the tank
+// has a red band. No capacity, none of the three.
 function syncTankValues(t, values) {
   const k = "FUELQ" + t.slot;
   if (typeof t.capacity === "number" && t.capacity > 0) {
     values[k + ".Min"] = 0;
     values[k + ".Max"] = Math.round((t.capacity - (t.unusable || 0)) * 1e6) / 1e6;
-  } else { delete values[k + ".Min"]; delete values[k + ".Max"]; }
+    syncTankBand(t, values);
+  } else { delete values[k + ".Min"]; delete values[k + ".Max"]; delete values[k + ".redDepth"]; }
+}
+
+// The tank -> its FUELQn.redDepth alone. Load runs this, not syncTankValues, so
+// a profile saved before the band existed gains it (and nothing else changes)
+// at the next save.
+function syncTankBand(t, values) {
+  const cap = t.capacity, unu = t.unusable || 0;
+  if (typeof cap !== "number" || !(cap > 0) || typeof unu !== "number") return;
+  const red = tankRedDepth(cap, unu);
+  if (red) values["FUELQ" + t.slot + ".redDepth"] = red;
+  else delete values["FUELQ" + t.slot + ".redDepth"];
 }
 
 // A new tank takes the lowest free slot and a neutral "Tank n" label.
@@ -411,6 +432,13 @@ function fuelCheck(meta, values) {
       const max = V[`FUELQ${t.slot}.Max`];
       if (typeof max !== "number" || Math.abs(max - (cap - unu)) > 1e-6)
         errors.push(`${n}: FUELQ${t.slot}.Max must be capacity - unusable (${cap - unu})`);
+      const red = V[`FUELQ${t.slot}.redDepth`], want = tankRedDepth(cap, unu);
+      if (want && (typeof red !== "number" || Math.abs(red - want) > 1e-6))
+        errors.push(`${n}: FUELQ${t.slot}.redDepth must be the unusable fuel (${want}), `
+          + "which exceeds the greater of 1 gal or 5 % of capacity");
+      else if (!want && red !== undefined)
+        errors.push(`${n}: FUELQ${t.slot}.redDepth must be left out: the unusable fuel `
+          + "does not exceed the greater of 1 gal or 5 % of capacity");
     }
   });
   // Edges, once every id is known.

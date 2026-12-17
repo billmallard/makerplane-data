@@ -48,6 +48,8 @@ profile the save accepts, except three differences.
 - A tank label fits every stock pyEfis tank bar (`public/fuel_label.js`).
 - With a capacity, `FUELQ<slot>.Max` is `capacity - unusable`; `unusable`
   is below the capacity, and above 0 only with one.
+- With a capacity, `FUELQ<slot>.redDepth` is `unusable` when that exceeds
+  the greater of 1 gal or 5 % of the capacity, and absent otherwise.
 - A feed names an engine within `meta.engines`, or a tank that exists and
   is not the feeding tank.
 - `meta.performance.best_glide_kt` lies within `[IAS.Vs, IAS.Vno]`.
