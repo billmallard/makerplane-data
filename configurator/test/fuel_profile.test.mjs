@@ -26,7 +26,7 @@ const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
 const pick = (f, name) => { try { return f(SRC, name); } catch { return ""; } };
 const CONSTS = ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX"];
 const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues",
-  "tankRedDepth", "syncTankValues", "syncTankBand", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "buildIni"];
 // buildIni reads the page's globals: the project label, the saved version,
 // today's date and the profile. Stub all four so two compiles can be compared.
@@ -101,7 +101,7 @@ test("a schema-1 profile with no fuel array migrates as the old page showed it",
   assert.deepEqual(load({ meta: {} }).meta.fuel, { schema: 2, tanks: [] });
 });
 
-test("a migrated profile compiles to a byte-identical aircraft.ini", () => {
+test("a migrated profile compiles to the same aircraft.ini, plus the FUELQT total", () => {
   // c170b-style values, cylinder bands, and FUELQ4 left behind when the old
   // count was lowered from 4 to 3 (it still compiled; it still must).
   const old = clone(THREE);
@@ -111,7 +111,11 @@ test("a migrated profile compiles to a byte-identical aircraft.ini", () => {
   const before = page.ini(clone(old));
   const migrated = page.normalizeProfile(clone(old));
   assert.equal(migrated.meta.fuel.schema, 2, "the comparison is across a real migration");
-  assert.equal(page.ini(migrated), before);
+  // The tanks' Max values became capacities (10 + 15 + 5), so the migrated
+  // profile also writes the total gauge's range (FUELT1). Nothing else moves.
+  const after = page.ini(migrated), total = "\nFUELQT.Max = 30\nFUELQT.Min = 0\n";
+  assert.ok(after.includes(total), after);
+  assert.equal(after.replace(total, ""), before);
   assert.match(before, /^FUELQ3\.Max = 5$/m);
   // It saves, too: the leftover FUELQ4 is a warning, not a refusal.
   const r = checkAircraftProfilePut({ profile: migrated });
@@ -257,6 +261,16 @@ const CASES = [
     { "FUELQ1.Max": 40 }, /FUELQ1\.Max must be capacity - unusable \(39\)/, null],
   ["Max is capacity - unusable", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 1 })]),
     { "FUELQ1.Max": 39, "FUELQ1.Min": 0 }, null, null],
+  // FUELT1: FUELQT.Max is the sum of the capacities (not usable), or unset.
+  ["FUELQT.Max not the capacity sum", fuelMeta([tk("a", "A", 1, { capacity: 42, unusable: 1 }),
+      tk("b", "B", 2, { capacity: 42, unusable: 1 })]),
+    { "FUELQ1.Max": 41, "FUELQ2.Max": 41, "FUELQT.Max": 82 },
+    /^total: FUELQT\.Max must be the sum of the tank capacities \(84\)$/, null],
+  ["FUELQT.Max is the capacity sum", fuelMeta([tk("a", "A", 1, { capacity: 42, unusable: 1 }),
+      tk("b", "B", 2, { capacity: 42, unusable: 1 })]),
+    { "FUELQ1.Max": 41, "FUELQ2.Max": 41, "FUELQT.Min": 0, "FUELQT.Max": 84 }, null, null],
+  ["no total while a tank has no capacity", fuelMeta([tk("a", "A", 1, { capacity: 42 }), tk("b", "B", 2)]),
+    { "FUELQ1.Max": 42, "FUELQT.Max": 42 }, null, null],
   // The red band (FUELT2): unusable above the greater of 1 gal or 5 % of capacity.
   ["unusable at exactly 5 % of capacity: no band", fuelMeta([tk("a", "A", 1, { capacity: 40, unusable: 2 })]),
     { "FUELQ1.Max": 38, "FUELQ1.Min": 0 }, null, null],

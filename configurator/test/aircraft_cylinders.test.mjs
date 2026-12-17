@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAircraftIni, withHottest } from "../public/aircraft_ini.js";
+import { buildAircraftIni, withFuelTotal, withHottest } from "../public/aircraft_ini.js";
 import { extractConst, extractFunction } from "./support/extract.mjs";
 import { aircraftProfileErrors } from "./support/profile_schema.mjs";
 import { labelFitError } from "../public/fuel_label.js";
@@ -87,8 +87,8 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
-  "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
+  "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 const NEW = new Set();
 const pick = (names, get) => names.map((n) => {
@@ -99,14 +99,14 @@ const BODY = pick(CONSTS, extractConst) + "\n" + pick(FUNCS, extractFunction);
 function page(meta = {}, values = {}, schema = SCHEMA) {
   const document = makeDom();
   const $ = (id) => document.getElementById(id);
-  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "withHottest",
+  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
      let savedVersion = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,
-  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, withHottest);
+  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, withHottest, withFuelTotal);
   Object.assign(api.profile.meta, meta);
   Object.assign(api.profile.values, values);
   // The real schema carries the Fuel card, which needs the normalized meta.fuel.
