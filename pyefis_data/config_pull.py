@@ -117,13 +117,16 @@ variables.yaml is edited, as before. Every file is snapshotted with the
 others (variables.yaml with its mtime) and put back on rollback.
 
 **Headset stations** (AUD3, makerplane-data#294): the ``fixgw:`` block may
-carry ``intercom: {stations, mixer}``, the profile's intercom section.
+carry ``intercom: {stations, mixer}``, the profile's intercom section, and
+in it an optional ``aux_duck_db`` (AUD3b).
 fix-gateway has the per-station audio keys (AUD1RX..AUD<h>RX and the rest)
 only for stations up to ``h``. The install writes three marked lines into
 fix-gateway's preferences.yaml.custom: ``variables: h`` (fix-gateway #408
 applies it over ``database/variables.yaml``), ``enabled: AUDIO: true`` (load
 the ``audio`` plugin) and ``audio_mixer`` (the plugin's mixer, fix-gateway
-#407). ``variables.yaml`` itself is never edited: fix-gateway stops updating
+#407). A section with ``aux_duck_db`` adds a fourth, ``audio_aux_duck``
+(fix-gateway AUD0e, ``AUDAUXDUCK``); without it nothing is written and the
+gateway's default holds. ``variables.yaml`` itself is never edited: fix-gateway stops updating
 a shipped file once it is edited. The ``h:`` line an earlier config-pull
 added there is removed. The file is edited as text and re-parsed, as for the
 ownship line, and the lines need a fix-gateway that has the plugin and the
@@ -254,6 +257,9 @@ _INI_CYL = re.compile(r"(?:CHT|EGT)[1-9](\d+)(\.[A-Za-z0-9]+)? =")
 # (doc/audio_panel_keys.md sections 2.1 and 5.3).
 _INTERCOM_MAX = 8
 _INTERCOM_MIXERS = ("none", "icom1", "xplane")
+# AUDAUXDUCK's range as fix-gateway ships it (AUD0e, doc/plugins/audio.md
+# "Configuration"), the optional ``aux_duck_db`` (AUD3b).
+_INTERCOM_AUX_DUCK = (10, 15)
 # The comment on the ``h:`` line makerplane-data #302 added to variables.yaml,
 # so the install can recognise that line and remove it.
 _VARS_H_COMMENT = "Headset stations (set by pyefis-data config-pull from the aircraft profile)"
@@ -1756,12 +1762,13 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
 
 def _served_intercom(block):
     """The ``intercom`` section of a served ``fixgw:`` block (AUD3), as
-    ``{"stations": 1..8, "mixer": "none"|"icom1"|"xplane"}``.
+    ``{"stations": 1..8, "mixer": "none"|"icom1"|"xplane"}``, plus
+    ``"aux_duck_db": 10..15`` when the section sets it (AUD3b).
 
     None when the block is absent or carries no section (the profile does
     not manage the audio panel); ``(_MALFORMED, reason)`` when it is not a
-    mapping of an in-range whole ``stations`` and a known ``mixer``. Never
-    raises."""
+    mapping of an in-range whole ``stations``, a known ``mixer`` and, when
+    present, an in-range whole ``aux_duck_db``. Never raises."""
     if block is None:
         return None
     if not isinstance(block, dict):
@@ -1776,13 +1783,20 @@ def _served_intercom(block):
         return (_MALFORMED, f"intercom stations is not a whole number from 1 to {_INTERCOM_MAX}")
     if ic.get("mixer") not in _INTERCOM_MIXERS:
         return (_MALFORMED, f"intercom mixer is not one of {', '.join(_INTERCOM_MIXERS)}")
-    return {"stations": n, "mixer": ic["mixer"]}
+    out = {"stations": n, "mixer": ic["mixer"]}
+    if "aux_duck_db" in ic:
+        d, (lo, hi) = ic["aux_duck_db"], _INTERCOM_AUX_DUCK
+        if not (isinstance(d, int) and not isinstance(d, bool) and lo <= d <= hi):
+            return (_MALFORMED, f"intercom aux_duck_db is not a whole number from {lo} to {hi}")
+        out["aux_duck_db"] = d
+    return out
 
 
 # The lines config-pull owns in fix-gateway's preferences.yaml.custom for the
 # intercom (AUD3; fix-gateway connections/audio.yaml and #408): the station
 # count as a ``variables:`` override, the ``audio`` plugin's enable flag and
-# its mixer. Each carries this mark, so a reader can tell them from the
+# its mixer, and the AUX duck depth when the profile sets one (AUD3b). Each
+# carries this mark, so a reader can tell them from the
 # builder's own lines.
 _IC_MARK = "# AUD3: set by pyefis-data config-pull from the aircraft profile"
 
@@ -1890,8 +1904,10 @@ def _text_drop_child(text: str, section: str, key: str) -> str | None:
 
 def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
     """The preferences mapping ``doc`` with the intercom lines set to
-    ``want`` ({stations, mixer}), or, for None, with the ones config-pull
-    recorded writing (``ours``) removed where they still hold that value."""
+    ``want`` ({stations, mixer[, aux_duck_db]}), or, for None, with the ones
+    config-pull recorded writing (``ours``) removed where they still hold
+    that value. The ``audio_aux_duck`` line config-pull wrote goes the same
+    way when ``want`` no longer sets a depth; one it did not write stays."""
     new = dict(doc)
     def child(section):
         v = new.get(section)
@@ -1900,6 +1916,10 @@ def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
         new["variables"] = dict(child("variables"), h=want["stations"])
         new["enabled"] = dict(child("enabled"), AUDIO=True)
         new["audio_mixer"] = want["mixer"]
+        if "aux_duck_db" in want:
+            new["audio_aux_duck"] = want["aux_duck_db"]
+        elif ours and "aux_duck_db" in ours and new.get("audio_aux_duck") == ours["aux_duck_db"]:
+            new.pop("audio_aux_duck", None)
         return new
     if not ours:
         return new
@@ -1914,6 +1934,8 @@ def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
                 new.pop(section, None)
     if new.get("audio_mixer") == ours.get("mixer"):
         new.pop("audio_mixer", None)
+    if "aux_duck_db" in ours and new.get("audio_aux_duck") == ours["aux_duck_db"]:
+        new.pop("audio_aux_duck", None)
     return new
 
 
@@ -1929,12 +1951,16 @@ def _intercom_text(text: str, doc: dict, want: dict | None, ours: dict | None) -
                      lambda t: _text_set_child(t, "enabled", "AUDIO", "true"),
                      lambda t: _text_set_top(t, "audio_mixer", f'"{want["mixer"]}"')):
             new = step(new) if new is not None else None
+        if "aux_duck_db" in want and new is not None:
+            new = _text_set_top(new, "audio_aux_duck", str(want["aux_duck_db"]))
     else:
         for section, key in (("variables", "h"), ("enabled", "AUDIO")):
             if key in (doc.get(section) or {}) and key not in (target.get(section) or {}):
                 new = _text_drop_child(new, section, key) if new is not None else None
         if "audio_mixer" in doc and "audio_mixer" not in target:
             new = _text_drop_top(new, "audio_mixer") if new is not None else None
+    if "audio_aux_duck" in doc and "audio_aux_duck" not in target:
+        new = _text_drop_top(new, "audio_aux_duck") if new is not None else None
     if new is None:
         return None
     try:
@@ -2041,7 +2067,8 @@ def _ours_intercom(cd: Path) -> dict | None:
 def _apply_intercom(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
     """Bring fix-gateway's audio panel to the served intercom section (AUD3):
     in its preferences.yaml.custom, ``variables: h`` (the station count),
-    ``enabled: AUDIO: true`` (load the ``audio`` plugin) and ``audio_mixer``.
+    ``enabled: AUDIO: true`` (load the ``audio`` plugin) and ``audio_mixer``,
+    plus ``audio_aux_duck`` when the section sets ``aux_duck_db`` (AUD3b).
     A profile with no section removes the lines config-pull wrote. Staged
     outside maintenance mode, written in it. Returns ``{"state": ...,
     "changed": bool}`` plus ``stations`` and ``mixer`` when the profile has a
@@ -2061,7 +2088,9 @@ def _apply_intercom(cd: Path, fcd: Path | None, block, maintenance: bool) -> dic
         return dict(res, skipped="no fix-gateway config dir")
     cur = _custom_doc(fcd)
     stale = _drop_stale_h(_read_text(fcd / _VARS_REL)) != _read_text(fcd / _VARS_REL)
-    if cur is not None and not stale and served is not None and _intercom_now(cur[1]) == served:
+    if (cur is not None and not stale and served is not None
+            and _intercom_now(cur[1]) is not None
+            and _intercom_doc(cur[1], served, ours) == cur[1]):
         _update_record(cd, "fixgw_intercom_pending", None)
         if ours != served:
             _update_record(cd, "fixgw_intercom", served)

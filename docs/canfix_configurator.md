@@ -331,7 +331,10 @@ above:
   `intercom:`. The install writes it into fixgw's `preferences.yaml.custom`,
   not into `variables.yaml`: `variables: {h: <stations>}` (fix-gateway #408
   applies it over `variables.yaml` by name), `enabled: {AUDIO: true}` and
-  `audio_mixer` (fix-gateway #407). An edited shipped file is never updated
+  `audio_mixer` (fix-gateway #407), plus `audio_aux_duck` when the section
+  sets the optional `aux_duck_db` (AUD3b: 10 to 15 dB, fix-gateway AUD0e's
+  `AUDAUXDUCK`; absent, nothing is written and fixgw's 12 dB holds). An
+  edited shipped file is never updated
   by fixgw again (`server.create_config_dir`), so the `h:` line an earlier
   config-pull (#302) added to `variables.yaml` is removed. The ini's dry run
   passes the same `variables:` to `database.init`, and the intercom is

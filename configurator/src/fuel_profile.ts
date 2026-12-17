@@ -22,6 +22,15 @@ export const TANK_LABEL_MAX = 12;
 
 type Msgs = { errors: string[]; warnings: string[] };
 
+// The depth (gal) of a tank's red band below FUELQn.Min, or 0 for no band:
+// unusable fuel, when it exceeds the greater of 1 gal or 5 % of the whole-tank
+// capacity (14 CFR 25.1553; Bill's ruling on fix-gateway#579). Strictly above,
+// since the rule says "exceeds". cap / 20 is the correctly rounded quotient, so
+// an unusable typed at exactly 5 % compares equal; 0.05 * cap need not.
+export function tankRedDepth(cap: number, unu: number): number {
+  return unu > Math.max(1, cap / 20) ? unu : 0;
+}
+
 // Every rule meta.fuel breaks. errors refuse the save (422); warnings are
 // shown on the page and still save. A missing meta.fuel, or a schema-1
 // positional array from a page loaded before schema 2, is not checked: the
@@ -77,6 +86,13 @@ export function fuelCheck(meta: any, values: any): Msgs {
       const max = V[`FUELQ${t.slot}.Max`];
       if (typeof max !== "number" || Math.abs(max - (cap - unu)) > 1e-6)
         errors.push(`${n}: FUELQ${t.slot}.Max must be capacity - unusable (${cap - unu})`);
+      const red = V[`FUELQ${t.slot}.redDepth`], want = tankRedDepth(cap, unu);
+      if (want && (typeof red !== "number" || Math.abs(red - want) > 1e-6))
+        errors.push(`${n}: FUELQ${t.slot}.redDepth must be the unusable fuel (${want}), `
+          + "which exceeds the greater of 1 gal or 5 % of capacity");
+      else if (!want && red !== undefined)
+        errors.push(`${n}: FUELQ${t.slot}.redDepth must be left out: the unusable fuel `
+          + "does not exceed the greater of 1 gal or 5 % of capacity");
     }
   });
   // FUELQT, the total gauge (FUELT1): Max is the sum of the capacities, not

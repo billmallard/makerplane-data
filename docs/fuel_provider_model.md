@@ -106,6 +106,18 @@ pre-Amendment-64 Part 23). **This is a decision for Bill (section 10, D2)**,
 because it fixes what a `FUELQn` value means. The sender calibration has to
 agree with it, and that is installation work outside this repo.
 
+**The red band** (FUELT2, fix-gateway#579). Bill ruled that the gauge shows
+"a red band where unusable exceeds the greater of 1 gal or 5 % of capacity"
+(14 CFR 25.1337(b)(1), 25.1553). The profile carries it as
+`FUELQn.redDepth = unusable`, the band's depth in gal below `FUELQn.Min`,
+written when `unusable > max(1, capacity / 20)` and left out otherwise
+(strictly above: at exactly 5 %, or at 1 gal, there is no band). The
+configurator alone applies the rule; fix-gateway only defines the aux and
+pyEfis only draws it. A save whose `redDepth` disagrees with the rule is
+refused, as for `Max`. Loading a profile writes `redDepth` from its tanks,
+so a profile saved before the band gains it at its next save; no other value
+changes on load. `redDepth` is deliberately not an Aircraft Parameters field.
+
 `FUELQT` stays derived and display-only (guardrail). It is the sum of the
 profile's tanks (row F7), and no tank and no reference can name it as a tank.
 Its limits are the profile's, though (FUELT1, makerplane-data #408): when

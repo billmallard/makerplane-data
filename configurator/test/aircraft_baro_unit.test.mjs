@@ -19,7 +19,8 @@ const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
 // helpers come along.
 const { normalizeProfile } = new Function(
   ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING"].map(n => extractConst(SRC, n)).join("\n") + "\n"
-  + ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues"]
+  + ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues", "tankRedDepth",
+     "syncTankBand"]
       .map(n => extractFunction(SRC, n)).join("\n")
   + "\nreturn { normalizeProfile };")();
 

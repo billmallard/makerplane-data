@@ -57,7 +57,7 @@ function makeDom() {
   const root = new El("body"), byId = {};
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
-                    "ownship-out", "icstations", "icmixer", "intercom-out", "perf-vg-unit",
+                    "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "perf-vg-unit",
                     "perf-best_glide_kt", "perf-glide_ratio", "perf-reserve_min",
                     "perf-min_runway_ft", "perf-descent_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input",
@@ -90,7 +90,7 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
-  "adoptTankValues", "syncTankValues", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
+  "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 // Helpers FUELT1 introduced are skipped when absent, so the same test run
