@@ -604,6 +604,56 @@ def test_evaluate_as_part_of_a_longer_string_is_installed(tmp_path):
     assert _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["title"] == "evaluate fuel"
 
 
+def _described(type_, text):
+    import base64
+    import hashlib
+    raw = text.encode("utf-8")
+    return {type_: {"sha256": hashlib.sha256(raw).hexdigest(),
+                    "base64": base64.b64encode(raw).decode("ascii")}}
+
+
+def test_a_screen_including_a_served_description_is_refused(tmp_path):
+    # SERVINC1: the screen names no module, but pyEfis merges the include
+    # over it, and config-pull writes this description verbatim to
+    # instruments/managed_user.gauge.yaml -- so the module and the evaluate
+    # action would arrive from the file, out of _code_in_config's sight.
+    bad = _doc("PANEL")
+    del bad["screens"]["PANEL"]["module"]
+    bad["screens"]["PANEL"]["include"] = "../instruments/managed_user.gauge.yaml"
+    bad["instrument_descriptions"] = _described("user.gauge", yaml.safe_dump({
+        "module": "antigravity",
+        "instruments": [{"type": "button", "options": {"config": {"conditions": [
+            {"when": True, "actions": [{"Evaluate": "print(1)"}]}]}}}]}))
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_list_item_including_a_file_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["screens"]["PANEL"]["instruments"].append({"include": "other.yaml"})
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_non_string_include_is_refused(tmp_path):
+    bad = _doc("PANEL")
+    bad["screens"]["PANEL"]["include"] = [{"x": 1}]
+    _install_then_refuse(tmp_path, bad)
+
+
+def test_a_preference_token_include_is_installed(tmp_path):
+    cd = _config_dir(tmp_path)
+    doc = _doc("PANEL")
+    doc["screens"]["PANEL"]["include"] = ["HMI_ENCODER_BUTTONS"]
+    config_pull.install_config(yaml.safe_dump(doc), cd=cd)
+    assert "HMI_ENCODER_BUTTONS" in _read(cd, "screens/managed.yaml")["PFD_AI_ONLY"]["include"]
+
+
+def test_the_installers_own_vfr_db_include_is_installed(tmp_path):
+    cd = _config_dir(tmp_path)
+    doc = _doc("PANEL")
+    doc["screens"]["PANEL"]["include"] = ["screens/virtualvfr_db.yaml"]
+    assert config_pull.install_config(yaml.safe_dump(doc), cd=cd)["screens"] == 1
+
+
 def test_a_yaml_alias_cycle_is_walked_without_recursing_forever(tmp_path):
     text = yaml.safe_dump(_doc("PANEL")) + "loop: &a [*a]\n"
     cd = _config_dir(tmp_path)
