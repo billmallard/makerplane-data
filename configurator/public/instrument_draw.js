@@ -11,7 +11,7 @@
 //                      GPL-3.0-or-later, as editor.html is (docs/LICENSE-AUDIT.md).
 //   evaluate           (description, options, state, span) -> display list.
 //                      Pure: no DOM, no clock, no randomness.
-//   paintSvg           display list -> SVG nodes, a switch over the seven op
+//   paintSvg           display list -> SVG nodes, a switch over the eight op
 //                      kinds. Nodes come from createElementNS and text from
 //                      textContent, never from a parsed string (B8).
 //
@@ -827,6 +827,24 @@ export function rnd(x) {
   return v === 0 ? 0 : v;
 }
 
+// Round to 0.00001, half up, with no negative zero: a gradient matrix's
+// linear entries.
+export function rnd5(x) {
+  const v = Math.floor(x * 100000 + 0.5) / 100000;
+  return v === 0 ? 0 : v;
+}
+
+// A curve's `d` in span pixels keeps the description's grammar: no number
+// past five integer digits (pyEfis docs/instrument_art_spec.md section 4).
+export const MAX_D_NUMBER = 99999.99;
+
+// A rounded span coordinate as written in a curve's `d`: toFixed(2), then
+// trailing zeros and a bare point dropped.
+export function dNumber(v) {
+  if (Math.abs(v) > MAX_D_NUMBER) throw new EvaluationLimit(`a curve point at ${v} px is past ${MAX_D_NUMBER}`);
+  return v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
 // `v` with `decimals` digits after the point, the integer part zero-padded so
 // the whole is `intDigits` digits plus the point and decimals wide. A minus
 // sign counts in the width (`-05` for `000`); a value that rounds to zero has
@@ -1052,7 +1070,8 @@ class Ops {
     for (const [k, v] of Object.entries(body)) if (v !== null && v !== undefined) b[k] = v;
     if (kind !== "text" && !("fill" in b) && !("stroke" in b)) return;   // draws nothing
     if (kind === "text" && !("fill" in b)) return;
-    if (!("stroke" in b)) { delete b.width; delete b.dash; }
+    if (!("stroke" in b)) for (const k of ["width", "dash", "cap", "join"]) delete b[k];
+    if (!("fill" in b)) delete b.fill_rule;
     b.from = where;
     if (this.ops.length >= MAX_OPS) throw new EvaluationLimit(`more than ${MAX_OPS} display-list ops`);
     this.ops.push({ [kind]: b });
@@ -1085,7 +1104,7 @@ function textOp(ops, fr, body, text, fill, font, where) {
     }
   }
   const p = fr.pt(x, y);
-  ops.add("text", { x: p[0], y: p[1], text, font, size: fr.len(size), fill, anchor }, where);
+  ops.add("text", { x: p[0], y: p[1], text, font, size: fr.len(size), fill, anchor, weight: body.weight }, where);
 }
 
 // Evaluate one valid description. args: {options, state, span: [w, h] or
@@ -1119,6 +1138,7 @@ export function evaluate(doc, args = {}) {
   const visible = (body, groups) => [...groups, body].every((b) => !hasOwn(b, "visible_if") || switches[b.visible_if] === true);
 
   const ops = new Ops();
+  artOps(ops, doc, base, colours, switches, fontFamily);
   for (const [where, kind, body, layer, groups] of walk(doc)) {
     if (layer === "on_fail" && !anyLost) continue;
     if (!visible(body, groups)) continue;
@@ -1180,6 +1200,83 @@ export function evaluate(doc, args = {}) {
   return { format: DISPLAY_LIST_FORMAT, width: rnd(width), height: rnd(height), ops: ops.ops };
 }
 
+// ---------------------------------------------------------------------------
+// Art (pyEfis docs/instrument_art_spec.md sections 3 and 4)
+// ---------------------------------------------------------------------------
+
+// The art ops, before every other op, each `from: art[i]`. Art binds to
+// nothing: no state, no option but the layer's visible_if, no theme.
+function artOps(ops, doc, base, colours, switches, fontFamily) {
+  const art = doc.art;
+  if (!art) return;
+  if (hasOwn(art, "visible_if") && switches[art.visible_if] !== true) return;
+  const gradients = art.gradients || {};
+  art.draw.forEach((el, i) => {
+    const [kind, body] = Object.entries(el)[0];
+    const col = (field) => artPaint(body[field], gradients, base);
+    if (kind === "text" && col("fill") === null) return;
+    staticOp(ops, base, kind, body, col, colours, `art[${i}]`, fontFamily, false);
+  });
+}
+
+// A literal art colour, lower-case; null for anything else, or for red or
+// amber (B6 at run time: the validator has already refused them).
+function artColour(value) {
+  if (!(typeof value === "string" && ART_HEX.test(value))) return null;
+  return isRedOrAmber(value.slice(0, 7)) ? null : value.toLowerCase();
+}
+
+function artPaint(value, gradients, base) {
+  if (typeof value === "string" && value.startsWith(GRADIENT_PREFIX)) {
+    const grad = get(gradients, value.slice(GRADIENT_PREFIX.length));
+    return grad ? gradientPaint(grad, base) : null;
+  }
+  return artColour(value);
+}
+
+// A gradient paint in span pixels. Without a matrix its points and radius map
+// like any other; with one, they stay in gradient space and the matrix
+// becomes the span transform times the file's matrix (SVG's order, linear
+// entries to 0.00001, translation to 0.01).
+function gradientPaint(grad, base) {
+  const stops = grad.stops.map(([off, c]) => [off, artColour(c)]);
+  if (stops.some(([, c]) => c === null)) return null;
+  const out = {};
+  const m = grad.matrix;
+  if (m === undefined || m === null) {
+    if (hasOwn(grad, "linear")) {
+      const [x1, y1, x2, y2] = grad.linear;
+      out.linear = [...base.pt(x1, y1), ...base.pt(x2, y2)];
+    } else {
+      const [cx, cy, r] = grad.radial;
+      out.radial = [...base.pt(cx, cy), base.len(r)];
+    }
+  } else {
+    const key = hasOwn(grad, "linear") ? "linear" : "radial";
+    out[key] = grad[key].map(rnd);
+    const [A, B, C, D, E, F] = base.m, [a, b, c, d, e, f] = m;
+    out.matrix = [rnd5(A * a + B * b), rnd5(D * a + E * b), rnd5(A * c + B * d), rnd5(D * c + E * d),
+      rnd(A * e + B * f + C), rnd(D * e + E * f + F)];
+  }
+  out.stops = stops;
+  return out;
+}
+
+// `d` with every point mapped to span pixels, in the same grammar.
+function curveD(fr, d) {
+  const toks = d.split(" ");
+  const out = [];
+  for (let i = 0; i < toks.length;) {
+    const cmd = toks[i++];
+    out.push(cmd);
+    for (let k = 0; k < (CURVE_COMMAND_POINTS[cmd] || 0); k++, i += 2) {
+      const [x, y] = fr.pt(Number(toks[i]), Number(toks[i + 1]));
+      out.push(dNumber(x), dNumber(y));
+    }
+  }
+  return out.join(" ");
+}
+
 function staticOp(ops, fr, kind, body, col, colours, where, fontFamily, alert) {
   let fill = col("fill");
   const stroke = col("stroke");
@@ -1207,6 +1304,9 @@ function staticOp(ops, fr, kind, body, col, colours, where, fontFamily, alert) {
     const c = fr.pt(body.cx, body.cy);
     ops.add("arc", { cx: c[0], cy: c[1], r: fr.len(body.r), start: rnd(body.start + fr.rotation), sweep: rnd(body.sweep),
       ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "curve") {
+    ops.add("curve", { d: curveD(fr, body.d), fill, ...strokeFields(fr, body, stroke),
+      cap: body.cap ?? "butt", join: body.join ?? "miter", fill_rule: body.fill_rule ?? "nonzero" }, where);
   } else if (kind === "text") {
     if (fill === null) fill = colours.state("ink.primary");   // a text op always has a fill
     if (alert) fill = colours.state("state.warning");
@@ -1284,22 +1384,49 @@ export function previewState(kind, value, aux) {
 }
 
 // ---------------------------------------------------------------------------
-// Paint: display list -> SVG nodes. A switch over the seven op kinds, no
+// Paint: display list -> SVG nodes. A switch over the eight op kinds, no
 // logic. B8: every node from createElementNS, every text through textContent.
 // ---------------------------------------------------------------------------
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ANCHOR = { start: "start", middle: "middle", end: "end" };
 
-// SVG wants #rrggbb plus a separate opacity; the display list carries #rrggbbaa.
-function paint(node, attr, colour) {
-  if (!colour) { node.setAttribute(attr, "none"); return; }
+// SVG wants #rrggbb plus a separate opacity; the display list carries
+// #rrggbbaa. A stop's opacity is stop-opacity, not stop-color-opacity.
+function colourAttrs(node, attr, colour) {
   node.setAttribute(attr, colour.slice(0, 7));
-  if (colour.length === 9) node.setAttribute(`${attr}-opacity`, String(rnd(parseInt(colour.slice(7), 16) / 255)));
+  const opacity = attr === "stop-color" ? "stop-opacity" : `${attr}-opacity`;
+  if (colour.length === 9) node.setAttribute(opacity, String(rnd(parseInt(colour.slice(7), 16) / 255)));
 }
 
-function stroke(node, op) {
-  paint(node, "stroke", op.stroke);
+// One gradient paint as a <linearGradient> or <radialGradient> in user space
+// (span pixels), pad spread and the focal point at the centre, SVG's defaults.
+function gradientNode(el, g, id) {
+  const linear = hasOwn(g, "linear");
+  const node = el(linear ? "linearGradient" : "radialGradient");
+  node.setAttribute("id", id);
+  node.setAttribute("gradientUnits", "userSpaceOnUse");
+  const names = linear ? ["x1", "y1", "x2", "y2"] : ["cx", "cy", "r"];
+  names.forEach((k, i) => node.setAttribute(k, String((linear ? g.linear : g.radial)[i])));
+  if (g.matrix) node.setAttribute("gradientTransform", `matrix(${g.matrix.join(" ")})`);
+  for (const [offset, colour] of g.stops) {
+    const stop = el("stop");
+    stop.setAttribute("offset", String(offset));
+    colourAttrs(stop, "stop-color", colour);
+    node.appendChild(stop);
+  }
+  return node;
+}
+
+// Fill or stroke: none, a colour, or a gradient through `defs` (painter state).
+function paint(node, attr, colour, defs) {
+  if (!colour) { node.setAttribute(attr, "none"); return; }
+  if (typeof colour === "string") { colourAttrs(node, attr, colour); return; }
+  node.setAttribute(attr, `url(#${defs.add(colour)})`);
+}
+
+function stroke(node, op, defs) {
+  paint(node, "stroke", op.stroke, defs);
   if (op.stroke) node.setAttribute("stroke-width", String(op.width ?? 1));
   if (op.dash && op.dash.length) node.setAttribute("stroke-dasharray", op.dash.join(" "));
 }
@@ -1317,6 +1444,10 @@ function arcPath(cx, cy, r, start, sweep) {
   return `M ${x0} ${y0} A ${r} ${r} 0 ${large} ${cwFlag} ${x1} ${y1}`;
 }
 
+// Gradient ids are unique per page: several painted instruments share one
+// document's id space.
+let _paintSerial = 0;
+
 // Paint one display list into a new <svg> owned by `document`.
 export function paintSvg(list, document) {
   const el = (name) => document.createElementNS(SVG_NS, name);
@@ -1324,6 +1455,17 @@ export function paintSvg(list, document) {
   svg.setAttribute("viewBox", `0 0 ${list.width} ${list.height}`);
   svg.setAttribute("width", String(list.width));
   svg.setAttribute("height", String(list.height));
+  // A <defs> only when an op uses a gradient, first so every url() resolves.
+  const prefix = `idg${++_paintSerial}-`;
+  const defs = {
+    node: null, n: 0,
+    add(g) {
+      if (!this.node) this.node = svg.appendChild(el("defs"));
+      const id = `${prefix}${this.n++}`;
+      this.node.appendChild(gradientNode(el, g, id));
+      return id;
+    },
+  };
   for (const entry of list.ops) {
     const [kind, op] = Object.entries(entry)[0];
     let node;
@@ -1331,34 +1473,45 @@ export function paintSvg(list, document) {
       case "circle":
         node = el("circle");
         node.setAttribute("cx", String(op.cx)); node.setAttribute("cy", String(op.cy)); node.setAttribute("r", String(op.r));
-        paint(node, "fill", op.fill); stroke(node, op);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
         break;
       case "rect":
         node = el("rect");
         for (const k of ["x", "y"]) node.setAttribute(k, String(op[k]));
         node.setAttribute("width", String(op.w)); node.setAttribute("height", String(op.h));
         if (op.rx) node.setAttribute("rx", String(op.rx));
-        paint(node, "fill", op.fill); stroke(node, op);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
         break;
       case "line":
         node = el("line");
         for (const k of ["x1", "y1", "x2", "y2"]) node.setAttribute(k, String(op[k]));
-        stroke(node, op);
+        stroke(node, op, defs);
         break;
       case "polyline":
         node = el("polyline");
         node.setAttribute("points", pointsAttr(op.points));
-        node.setAttribute("fill", "none"); stroke(node, op);
+        node.setAttribute("fill", "none"); stroke(node, op, defs);
         break;
       case "polygon":
         node = el("polygon");
         node.setAttribute("points", pointsAttr(op.points));
-        paint(node, "fill", op.fill); stroke(node, op);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
+        break;
+      case "curve":
+        node = el("path");
+        node.setAttribute("d", op.d);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
+        if (op.fill) node.setAttribute("fill-rule", op.fill_rule ?? "nonzero");
+        if (op.stroke) {
+          node.setAttribute("stroke-linecap", op.cap ?? "butt");
+          node.setAttribute("stroke-linejoin", op.join ?? "miter");
+          node.setAttribute("stroke-miterlimit", "4");
+        }
         break;
       case "arc":
         node = el("path");
         node.setAttribute("d", arcPath(op.cx, op.cy, op.r, op.start, op.sweep));
-        node.setAttribute("fill", "none"); stroke(node, op);
+        node.setAttribute("fill", "none"); stroke(node, op, defs);
         break;
       case "text":
         node = el("text");
@@ -1366,7 +1519,8 @@ export function paintSvg(list, document) {
         node.setAttribute("font-family", op.font);
         node.setAttribute("font-size", String(op.size));
         node.setAttribute("text-anchor", ANCHOR[op.anchor] || "start");
-        paint(node, "fill", op.fill);
+        if (op.weight === "bold") node.setAttribute("font-weight", "bold");
+        paint(node, "fill", op.fill, defs);
         node.textContent = op.text;
         break;
       default:
@@ -1377,44 +1531,3 @@ export function paintSvg(list, document) {
   }
   return svg;
 }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            bute("rx", String(op.rx));
-        paint(node, "fill", op.fill); stroke(node, op);
-        break;
-      case "line":
-        node = el("line");
-        for (const k of ["x1", "y1", "x2", "y2"]) node.setAttribute(k, String(op[k]));
-        stroke(node, op);
-        break;
-      case "polyline":
-        node = el("polyline");
-        node.setAttribute("points", pointsAttr(op.points));
-        node.setAttribute("fill", "none"); stroke(node, op);
-        break;
-      case "polygon":
-        node = el("polygon");
-        node.setAttribute("points", pointsAttr(op.points));
-        paint(node, "fill", op.fill); stroke(node, op);
-        break;
-      case "arc":
-        node = el("path");
-        node.setAttribute("d", arcPath(op.cx, op.cy, op.r, op.start, op.sweep));
-        node.setAttribute("fill", "none"); stroke(node, op);
-        break;
-      case "text":
-        node = el("text");
-        node.setAttribute("x", String(op.x)); node.setAttribute("y", String(op.y));
-        node.setAttribute("font-family", op.font);
-        node.setAttribute("font-size", String(op.size));
-        node.setAttribute("text-anchor", ANCHOR[op.anchor] || "start");
-        paint(node, "fill", op.fill);
-        node.textContent = op.text;
-        break;
-      default:
-        continue;
-    }
-    if (op.from) node.setAttribute("data-from", op.from);
-    svg.appendChild(node);
-  }
-  return svg;
-}
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             
