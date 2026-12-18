@@ -45,6 +45,35 @@ jobs:
           node --test tests/inspector/*.test.mjs
       - name: Pipeline dry-run (no network, no secrets)
         run: python -m packtools.run_cyclical --dry-run --date 2026-06-14
+      # PUBKIND1 (AER-8411): the production publish path, run for real against
+      # a local store, with a kind this checkout knows and main does not. The
+      # check reads main itself (git fetch), so the refusal names main's commit.
+      - name: Publish refuses a kind main does not know (dry run, no secrets)
+        run: |
+          python - <<'EOF'
+          import sys, tempfile
+          from pathlib import Path
+          from packtools import packmeta, signing
+          from packtools.publish import KindNotOnMain, publish
+          from packtools.upload import LocalStore
+          from tests.test_gate import GEN, _pack
+          probe = packmeta.Kind("pubkind-probe", "sqlite", "community", None,
+                                install=("pubkind-probe", "probe.sqlite"))
+          packmeta.KIND_RECORDS[probe.name] = probe          # on this checkout only
+          packmeta.KINDS = tuple(packmeta.KIND_RECORDS)
+          tmp = Path(tempfile.mkdtemp())
+          store = LocalStore(tmp / "r2")
+          entry, path = _pack(tmp, id="pubkind-probe-conus", kind=probe.name, cycle="261218")
+          sk, _ = signing.generate_keypair()   # never reached: the refusal comes first
+          try:
+              publish(store, sk, [(entry, path)], generated=GEN, sign=signing.sign)
+          except KindNotOnMain as e:
+              print(f"PUBLISH REFUSED: {e}")
+              assert store.list_keys("") == [], store.list_keys("")
+              print("nothing written to the store")
+              sys.exit(0)
+          sys.exit("a kind main does not know was published")
+          EOF
 
   configurator-test:
     # Node-side tests for the editor (public/editor.html has no build step --
