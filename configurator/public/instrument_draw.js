@@ -570,6 +570,7 @@ function* checkS1(doc) {
     yield refusal("S1", "scale.range", "from and to are the same");
   if (isPlainObject(scale.angle) && pyEqual(scale.angle.sweep, 0))
     yield refusal("S1", "scale.angle.sweep", "a sweep of 0 draws nothing");
+  yield* scalePointsRefusals(scale.points);
   if (kind === null) return;
   for (const [path, elKind, body] of elementsOf(doc)) {
     const where = fmtPath(path);
@@ -583,6 +584,29 @@ function* checkS1(doc) {
     } else if (elKind === "fill_bar" && kind !== "axis") {
       yield refusal("S1", where, "fill_bar needs an axis scale");
     }
+  }
+}
+
+// `scale.points` (INS17): a mapping that only ever moves forward along the
+// scale, and stays on it. A value or position out of order would fold the
+// scale back on itself, so one printed numeral would have two pointer
+// positions.
+function* scalePointsRefusals(points) {
+  if (!Array.isArray(points)) return;
+  const pairs = points.filter((p) => Array.isArray(p) && p.length === 2 && p.every((x) => isType(x, "number")));
+  if (pairs.length !== points.length) return; // the schema pass refuses the malformed pair
+  for (const [i, [, f]] of pairs.entries())
+    if (!(f >= 0 && f <= 1))
+      yield refusal("S1", fmtPath(["scale", "points", i, 1]),
+        `position ${repr(f)} is off the scale: a fraction from 0 to 1`);
+  for (let i = 1; i < pairs.length; i++) {
+    const [[v0, f0], [v1, f1]] = [pairs[i - 1], pairs[i]];
+    if (!(v1 > v0))
+      yield refusal("S1", fmtPath(["scale", "points", i, 0]),
+        `value ${repr(v1)} does not follow ${repr(v0)}: values strictly ascending`);
+    if (!(f1 > f0))
+      yield refusal("S1", fmtPath(["scale", "points", i, 1]),
+        `position ${repr(f1)} does not follow ${repr(f0)}: positions strictly ascending`);
   }
 }
 
@@ -988,6 +1012,8 @@ class Scale {
     this.ok = !ends.includes(null) && this.frm !== this.to;
     if (!this.ok) return;
     this.lo = Math.min(...ends); this.hi = Math.max(...ends);
+    // INS17: [value, fraction] breakpoints, or null for the linear map.
+    this.points = hasOwn(sc, "points") ? sc.points.map(([v, f]) => [v, f]) : null;
     if (sc.angle) {
       this.kind = "angle";
       this.start = sc.angle.start; this.sweep = sc.angle.sweep;
@@ -1001,7 +1027,21 @@ class Scale {
       [this.nx, this.ny] = n ? [-dy / n, dx / n] : [0, 0];
     }
   }
-  t(v) { const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t; }
+  t(v) {
+    if (this.points !== null) return this.piecewise(v);
+    const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t;
+  }
+  // The fraction of the scale for `v`, linear between breakpoints and along
+  // the end segment past either end. `clamp` pins the value to the range
+  // first, as the linear map pins it at the end stop.
+  piecewise(v) {
+    if (this.clamp) v = Math.min(this.hi, Math.max(this.lo, v));
+    const pts = this.points;
+    let i = 1;
+    while (i < pts.length - 1 && v > pts[i][0]) i++;
+    const [[v0, f0], [v1, f1]] = [pts[i - 1], pts[i]];
+    return f0 + (v - v0) * (f1 - f0) / (v1 - v0);
+  }
   angle(v) { return this.start + this.t(v) * this.sweep; }
   at(v, offset = 0) {
     const t = this.t(v);
