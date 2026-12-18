@@ -36,7 +36,31 @@ on:
         default: true
 
 jobs:
+  # ORG-023 (Bill, 2026-12-18): agents may publish to production, but they
+  # never retract or edit the live manifest. Undoing a publish is a human or
+  # session dispatch, so the agent that published a pack is not the one that
+  # quietly un-publishes it. This job fails, with the reason, for a dispatch
+  # by the agents' GitHub App, and `admin` runs only after it passes, so the
+  # signing secrets are never handed to an agent-started run.
+  human-dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse a dispatch by the agents' GitHub App
+        env:
+          ACTOR:      ${{ github.actor }}
+          TRIGGERING: ${{ github.triggering_actor }}
+        run: |
+          for a in "$ACTOR" "$TRIGGERING"; do
+            case "$a" in
+              aerocommons-agents\[bot\]|*\[bot\])
+                echo "::error::manifest-admin is a human or session dispatch (ORG-023); refused for $a. Ask on your issue for a retraction instead."
+                exit 1 ;;
+            esac
+          done
+          echo "dispatched by $ACTOR (triggering: $TRIGGERING)"
+
   admin:
+    needs: human-dispatch
     # CERT16 (AER-5994): MINISIGN_SECRET_KEY lives in the `signing`
     # Environment, which only main can deploy to, so a run on any other
     # branch never receives it. docs/signing_key.md.
