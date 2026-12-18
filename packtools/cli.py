@@ -1031,16 +1031,23 @@ def cmd_make_charts(args) -> int:
 
     if args.upload_test and not args.sign_test:
         raise SystemExit("--upload-test needs --sign-test")
+    if not args.airports and not args.skip_registration:
+        raise SystemExit("make-charts needs --airports PACK for the registration check (SECT5), "
+                         "or --skip-registration to build without it")
+    if args.airports and args.skip_registration:
+        raise SystemExit("--airports and --skip-registration contradict each other")
     date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
     cur, nxt = cycles.current_and_next("vfr", today=date)
     cycle = nxt if args.edition == "next" else cur
     try:
         result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
                                  only_regions=args.region or None, only_charts=args.charts or None,
-                                 jobs=args.jobs, keep_downloads=args.keep_downloads)
+                                 jobs=args.jobs, keep_downloads=args.keep_downloads,
+                                 airports=args.airports)
     except make_charts.ChartsBuildError as e:
         if args.report:
-            Path(args.report).write_text(json.dumps({"problems": e.problems}, indent=1) + "\n")
+            Path(args.report).write_text(
+                json.dumps(e.report or {"problems": e.problems}, indent=1) + "\n")
         print("make-charts: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
         return 1
     if args.report:
@@ -1055,6 +1062,30 @@ def cmd_make_charts(args) -> int:
             label = "+".join(sorted(p.region for p in result.packs)) or "none"
             make_charts.upload_test(R2Store.from_env(args.bucket), result.packs, files, tag, label)
     return 0
+
+
+def cmd_chart_registration(args) -> int:
+    """Re-run the SECT5 registration measurement on a built charts pack,
+    for every chart its index names. Exit 1 if a chart fails the gate."""
+    import zipfile
+
+    from . import chart_registration as reg
+    from . import vfr_crops
+
+    with zipfile.ZipFile(args.pack) as z:
+        charts = json.loads(z.read("charts_index.json"))["charts"]
+    results = reg.measure(reg.zip_reader(args.pack), vfr_crops.load(), args.airports, charts)
+    block = reg.report(results)
+    for f, r in block["charts"].items():
+        print(f"{f}: {r['found']} of {r['candidates']} found"
+              + (f", median {r['median_m']} m ({r['median_src_px']} source px), "
+                 f"p90 {r['p90_m']} m" if r["found"] else ""))
+    if args.json:
+        Path(args.json).write_text(json.dumps(block, indent=1) + "\n")
+    problems = reg.problems(results)
+    for p in problems:
+        print(f"FAIL {p}", file=sys.stderr)
+    return 1 if problems else 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1451,7 +1482,18 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--upload-test", action="store_true",
                     help="upload packs + test catalog under R2 test-fixtures/charts/ (R2_* env)")
     mc.add_argument("--bucket", default="makerplane-data")
+    mc.add_argument("--airports", help="airports pack (NASR, airports-conus) for the "
+                    "registration check (SECT5; packtool fetch-pack airports-conus)")
+    mc.add_argument("--skip-registration", action="store_true",
+                    help="build without the registration check; the report says it did not run")
     mc.set_defaults(func=cmd_make_charts)
+
+    cr = sub.add_parser("chart-registration", help="measure a built charts pack's "
+                        "registration: NASR airports against the tiles (SECT5)")
+    cr.add_argument("pack", help="a charts-<region> pack")
+    cr.add_argument("--airports", required=True, help="airports pack (NASR, airports-conus)")
+    cr.add_argument("--json", help="write the per-chart measurements here")
+    cr.set_defaults(func=cmd_chart_registration)
 
     vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
                         "against the crop table (SECT3; needs rasterio)")

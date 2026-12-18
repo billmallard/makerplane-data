@@ -311,3 +311,14 @@ def test_a_window_on_a_tile_the_build_did_not_make_is_not_counted():
     assert reg.read_window(read, "sec", 2, -10, 0, 20, 20)[2] is False
     assert reg.read_window(read, "sec", 2, 0, 0, 20, 20)[2] is True
 
+
+# --- the command line -----------------------------------------------------------------
+
+def test_make_charts_needs_airports_or_an_explicit_skip():
+    from packtools import cli
+    parser = cli.build_parser()
+    for argv, msg in ((["make-charts"], "needs --airports"),
+                      (["make-charts", "--airports", "a.pack", "--skip-registration"], "contradict")):
+        args = parser.parse_args(argv)
+        with pytest.raises(SystemExit, match=msg):
+            args.func(args)
