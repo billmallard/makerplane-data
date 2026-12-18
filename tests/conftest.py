@@ -40,3 +40,16 @@ def untrusted_signer():
     signing.ALLOW_UNTRUSTED_SIGNER = True
     yield
     signing.ALLOW_UNTRUSTED_SIGNER = False
+
+
+@pytest.fixture(autouse=True)
+def kinds_on_main():
+    """Answer the publish path's kinds-on-main check (PUBKIND1) with this
+    build's own ``KINDS`` at a fake commit, so no test reads or fetches the
+    checkout's ``origin/main``. tests/test_pubkind1.py swaps in other answers.
+    Set directly, like ``untrusted_signer``. Yields the fake commit."""
+    from packtools import packmeta, publish
+    sha = "0" * 40
+    publish.main_kinds = lambda: (sha, frozenset(packmeta.KINDS))
+    yield sha
+    publish.main_kinds = publish.read_main_kinds
