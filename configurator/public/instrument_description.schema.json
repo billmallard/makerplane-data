@@ -192,6 +192,15 @@
         },
         "clamp": {
           "type": "boolean"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 2,
+          "maxItems": 32,
+          "description": "A piecewise-linear mapping (INS17): [value, position] pairs, values and positions strictly ascending, each position a fraction of the scale from 0 (angle.start, or the axis's first point) to 1 (start + sweep, or the second point). Absent, the mapping is linear over range."
         }
       },
       "additionalProperties": false,
