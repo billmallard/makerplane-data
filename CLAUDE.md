@@ -171,7 +171,10 @@ placeholder).
   `packmeta.KIND_RECORDS` (container, labels, builder, gate, device install
   route; `tests/test_kinds.py` fails on a kind-keyed table that names a kind
   the record lacks) on `dev` first, then promote to `qa`/`main`, then publish.
-  The publish gate refuses a kind whose record has no device install route. AER-1935
+  The publish gate refuses a kind whose record has no device install route,
+  and the production publish refuses, before signing, a kind not in `KINDS`
+  on `origin/main`, naming main's commit (PUBKIND1, `packtools.publish`;
+  `test-fixtures/` builds are not affected). AER-1935
   also hardened the client itself as defense-in-depth — an unrecognized kind
   is now dropped, not fatal, and can no longer poison the manifest cache — but
   that is a safety net, not a reason to skip the merge-order rule.

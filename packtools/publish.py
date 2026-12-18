@@ -16,12 +16,20 @@ compare-and-set: the manifest is put only if it is still the version that
 was read (``If-Match`` on its ETag, ``If-None-Match: *`` for the first
 one). A writer that lost the race re-reads, re-applies its edit to what is
 live now, re-signs and retries, so neither side's entries are dropped.
+
+PUBKIND1: a pack whose kind is not in ``packmeta.KINDS`` on ``main`` is
+refused before anything is signed (:func:`check_kinds_on_main`). The
+updater a device runs ships from ``main``; a kind it does not know never
+reaches the device, and before AER-1935 it lost the device every pack.
+Test builds under ``test-fixtures/`` never come through here.
 """
 
 from __future__ import annotations
 
+import ast
 import json
 import random
+import subprocess
 import time
 from pathlib import Path
 
@@ -32,6 +40,86 @@ from .upload import PreconditionFailed
 
 MANIFEST_KEY = _gate.MANIFEST_KEY
 SIG_KEY = _gate.SIG_KEY
+
+
+class KindNotOnMain(_gate.GateError):
+    """A pack's kind is not in ``packmeta.KINDS`` on ``main``, or ``main``
+    could not be read to tell. Nothing was signed or written. A
+    ``GateError``, so every publish caller already reports it as a refusal."""
+
+
+#: The branch the device updater ships from, and the file that names its kinds.
+MAIN_BRANCH = "main"
+PACKMETA_PATH = "packtools/packmeta.py"
+
+
+def kinds_in_source(src: str) -> frozenset[str]:
+    """The kind names in a ``packmeta.py`` source: the first argument of
+    every ``Kind(...)`` in the ``KIND_RECORDS`` assignment. Parsed, not run:
+    it is another commit's code."""
+    for node in ast.walk(ast.parse(src)):
+        targets = (node.targets if isinstance(node, ast.Assign)
+                   else [node.target] if isinstance(node, ast.AnnAssign) else [])
+        if not any(isinstance(t, ast.Name) and t.id == "KIND_RECORDS" for t in targets):
+            continue
+        names = {c.args[0].value for c in ast.walk(node.value)
+                 if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+                 and c.func.id == "Kind" and c.args and isinstance(c.args[0], ast.Constant)
+                 and isinstance(c.args[0].value, str)}
+        if names:
+            return frozenset(names)
+    raise KindNotOnMain(f"no Kind(...) records in KIND_RECORDS in {PACKMETA_PATH}")
+
+
+def read_main_kinds(root: str | Path | None = None, *, log=print) -> tuple[str, frozenset[str]]:
+    """``(sha, kinds)``: the commit ``origin/main`` is at and the kinds its
+    ``packmeta.py`` records. Fetches ``main`` first (one commit deep in a
+    shallow clone, as CI and the terrain container check out). A failed
+    fetch falls back to the ``origin/main`` already here, which can only be
+    older and so know fewer kinds; no ``origin/main`` at all refuses."""
+    root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    ref = f"origin/{MAIN_BRANCH}"
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(root), *a], capture_output=True, text=True)
+
+    shallow = git("rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+    fetch = git("fetch", "--quiet", "--no-tags", *(["--depth=1"] if shallow else []), "origin",
+                f"+refs/heads/{MAIN_BRANCH}:refs/remotes/{ref}")
+    if fetch.returncode:
+        log(f"kinds on main: fetching {ref} failed ({fetch.stderr.strip() or fetch.returncode}); "
+            f"using the {ref} already in {root}")
+    sha = git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    if sha.returncode:
+        raise KindNotOnMain(f"cannot read {ref} in {root} to check pack kinds against it "
+                            "(not a git checkout, or no origin); nothing signed")
+    sha = sha.stdout.strip()
+    src = git("show", f"{sha}:{PACKMETA_PATH}")
+    if src.returncode:
+        raise KindNotOnMain(f"cannot read {PACKMETA_PATH} at {ref} {sha}: "
+                            f"{src.stderr.strip()}; nothing signed")
+    return sha, kinds_in_source(src.stdout)
+
+
+#: What :func:`check_kinds_on_main` asks. tests/conftest.py replaces it, so
+#: a test does not depend on this checkout's ``origin/main``.
+main_kinds = read_main_kinds
+
+
+def check_kinds_on_main(entries, *, log=print) -> None:
+    """Refuse (:class:`KindNotOnMain`) unless every entry's kind is in
+    ``packmeta.KINDS`` on ``main``. Names the kind and the ``main`` commit."""
+    kinds = sorted({e.kind for e in entries})
+    if not kinds:
+        return
+    sha, on_main = main_kinds()
+    missing = [k for k in kinds if k not in on_main]
+    if missing:
+        raise KindNotOnMain(
+            f"pack kind {', '.join(missing)} is not in packmeta.KINDS on {MAIN_BRANCH} "
+            f"({sha}): the device updater does not know it yet. Merge it to dev, promote "
+            f"it to {MAIN_BRANCH}, then publish (CLAUDE.md, AER-1935); nothing signed")
+    log(f"kinds on {MAIN_BRANCH} ({sha[:12]}): {', '.join(kinds)} known")
 
 
 class ManifestConflict(RuntimeError):
@@ -52,7 +140,14 @@ def sign_and_put(store, secret, m: Manifest, *, previous: dict, sign, comment: s
     ``etag`` is the version ``previous`` was read at (``None``: there was no
     manifest). The manifest is put only if that is still the live version,
     else :class:`packtools.upload.PreconditionFailed` and nothing is written.
-    Use :func:`commit`, which retries; this is its single write."""
+    Use :func:`commit`, which retries; this is its single write.
+
+    An entry new relative to ``previous`` whose kind ``main`` does not know
+    is refused (:func:`check_kinds_on_main`); one already listed is not, so
+    a retract or backfill still runs."""
+    listed = {(p.get("id"), p.get("cycle")) for p in previous.get("packs", [])}
+    check_kinds_on_main([p for p in m.packs if (p.id, p.cycle) not in listed],
+                        log=lambda _msg: None)
     validate(m.to_obj(), previous=previous, retro=retro)
     raw = m.to_bytes()
     sig = sign(raw, secret, trusted_comment=comment)
@@ -172,7 +267,9 @@ def publish(store, secret, pairs: list[tuple[PackEntry, str | Path]], *,
     All or nothing: every pack is reported on first. If the gate refuses
     any of them, their ``rejected`` records are uploaded and
     :class:`packtools.gate.GateRefused` is raised before any pack, accepted
-    record or manifest is written."""
+    record or manifest is written. Before all of that, a kind ``main``
+    does not know refuses the lot (:class:`KindNotOnMain`)."""
+    check_kinds_on_main([entry for entry, _ in pairs], log=log)
     opts = gate or _gate.Options()
     state = read_live(store, secret)
     live = state[0]

@@ -11,7 +11,7 @@
 //                      GPL-3.0-or-later, as editor.html is (docs/LICENSE-AUDIT.md).
 //   evaluate           (description, options, state, span) -> display list.
 //                      Pure: no DOM, no clock, no randomness.
-//   paintSvg           display list -> SVG nodes, a switch over the seven op
+//   paintSvg           display list -> SVG nodes, a switch over the eight op
 //                      kinds. Nodes come from createElementNS and text from
 //                      textContent, never from a parsed string (B8).
 //
@@ -43,6 +43,13 @@ export const MAX_FILE_BYTES = 64 * 1024;
 export const MAX_ELEMENTS = 256;
 export const MAX_GROUP_DEPTH = 4;
 
+// The art limits (pyEfis docs/instrument_art_spec.md section 7). A file with
+// `art` may be larger; the schema holds the element, gradient and stop counts
+// and the length of one curve's `d`, and checkB5 counts the points.
+export const MAX_ART_FILE_BYTES = 256 * 1024;
+export const MAX_CURVE_POINTS = 4096;
+export const MAX_FILE_CURVE_POINTS = 16384;
+
 // Field names an author might reach for that belong to a banned vocabulary.
 // The schema refuses every unknown field anyway; this only decides which rule
 // the refusal names.
@@ -55,17 +62,23 @@ export const CLOSURE_VOCABULARY = {
   B4: new Set(["bitmap", "file", "font_file", "font_url", "href", "image",
     "images", "import", "imports", "include", "includes", "path", "raster",
     "src", "svg", "uri", "url", "$ref"]),
-  B7: new Set(["bad", "fail", "fail_look", "flags", "hide_fail",
+  // The value-bound primitives are here so that one named in `art.draw`
+  // (which binds to nothing) is refused under B7, as in `on_fail`.
+  B7: new Set(["bad", "fail", "fail_look", "fill_bar", "flags", "hide_fail",
     "ignore_quality", "old", "on_bad", "on_never", "on_old", "on_stale",
-    "on_valid", "quality", "show_fail", "stale", "suppress_fail", "valid"]),
+    "on_valid", "pointer", "quality", "readout", "show_fail", "stale",
+    "suppress_fail", "valid"]),
 };
 
 const COMMON_OPTION_NAMES = new Set(["font_family", "font_percent"]);
-export const STATIC_KINDS = ["circle", "rect", "line", "polyline", "polygon", "arc", "text"];
+export const STATIC_KINDS = ["circle", "rect", "line", "polyline", "polygon", "arc", "text", "curve"];
 export const VALUE_BOUND_KINDS = ["pointer", "fill_bar", "readout"];
 const COLOR_FIELDS = ["fill", "stroke"];
 const BAND = "band";
 const RED_AMBER_TOKENS = new Set(["state.warning", "state.caution"]);
+const GRADIENT_PREFIX = "gradient.";
+// Points per path command: a coordinate pair is one point.
+export const CURVE_COMMAND_POINTS = { M: 1, L: 1, Q: 2, C: 3 };
 
 // ---------------------------------------------------------------------------
 // Small helpers that keep Python's semantics where JS differs.
@@ -215,15 +228,31 @@ function usesAlias(text, jsyaml, schema) {
   return found;
 }
 
+function refuseSize(bytes, art) {
+  const limit = art ? MAX_ART_FILE_BYTES : MAX_FILE_BYTES;
+  if (bytes.length <= limit) return [];
+  return [refusal("B5", "", `${bytes.length} bytes, at most ${limit}${art ? " even with art" : ""}`)];
+}
+
 // Parse a description: a string or UTF-8 bytes. Returns {doc, refusals}; doc
-// is null when the text cannot be read as one plain mapping.
+// is null when the text cannot be read as one plain mapping. A file over 64
+// KiB is read only as far as finding its `art` block: one that is not a plain
+// mapping with `art` is refused under B5 exactly as before art existed.
 export function parse(input, jsyaml) {
-  let bytes = null;
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input)
+    : (input instanceof Uint8Array ? input : new Uint8Array(input));
+  const big = refuseSize(bytes, true);
+  if (big.length) return { doc: null, refusals: big };
+  const out = parseBytes(input, bytes, jsyaml);
+  if (!(isPlainObject(out.doc) && hasOwn(out.doc, "art"))) {
+    const size = refuseSize(bytes, false);
+    if (size.length) return { doc: null, refusals: size };
+  }
+  return out;
+}
+
+function parseBytes(input, bytes, jsyaml) {
   let text = input;
-  if (typeof input !== "string") bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  else bytes = new TextEncoder().encode(input);
-  if (bytes.length > MAX_FILE_BYTES)
-    return { doc: null, refusals: [refusal("B5", "", `${bytes.length} bytes, at most ${MAX_FILE_BYTES}`)] };
   if (typeof input !== "string") {
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch (e) { return { doc: null, refusals: [refusal("S1", "", `not UTF-8: ${e.message}`)] }; }
@@ -255,7 +284,7 @@ export function parse(input, jsyaml) {
 const ANNOTATIONS = ["$schema", "$id", "$comment", "title", "description", "x-rule"];
 const ASSERTIONS = ["$defs", "$ref", "type", "enum", "const", "minLength",
   "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
-  "exclusiveMaximum", "items", "minItems", "maxItems", "properties", "required",
+  "exclusiveMaximum", "items", "prefixItems", "minItems", "maxItems", "properties", "required",
   "additionalProperties", "propertyNames", "minProperties", "maxProperties",
   "anyOf", "oneOf"];
 export const SUPPORTED_KEYWORDS = new Set([...ANNOTATIONS, ...ASSERTIONS]);
@@ -273,7 +302,7 @@ export function checkSchemaKeywords(schema) {
       for (const [name, sub] of Object.entries(node[key] || {})) visit(sub, `${path}/${key}/${name}`);
     for (const key of ["items", "additionalProperties", "propertyNames"])
       if (hasOwn(node, key)) visit(node[key], `${path}/${key}`);
-    for (const key of ["anyOf", "oneOf"])
+    for (const key of ["anyOf", "oneOf", "prefixItems"])
       (node[key] || []).forEach((sub, i) => visit(sub, `${path}/${key}/${i}`));
   };
   visit(schema, "#");
@@ -364,8 +393,13 @@ class Walker {
       this.fail(out, node, "minLength", path, `shorter than ${node.minLength} characters`);
     if (hasOwn(node, "maxLength") && n > node.maxLength)
       this.fail(out, node, "maxLength", path, `${n} characters, at most ${node.maxLength}`);
-    if (hasOwn(node, "pattern") && !regex(node.pattern).test(inst))
-      this.fail(out, node, "pattern", path, `${repr(inst)} does not match ${node.pattern}`);
+    if (hasOwn(node, "pattern") && !regex(node.pattern).test(inst)) {
+      // A curve's d can run to 90112 characters and its grammar to 700: name
+      // both briefly.
+      const shown = n <= 64 ? repr(inst) : `${repr([...inst].slice(0, 48).join(""))}... (${n} characters)`;
+      const grammar = node.pattern.length <= 100 ? node.pattern : "its grammar (see the schema's description)";
+      this.fail(out, node, "pattern", path, `${shown} does not match ${grammar}`);
+    }
   }
 
   number(node, inst, path, out) {
@@ -383,8 +417,10 @@ class Walker {
       this.fail(out, node, "minItems", path, `${inst.length} items, at least ${node.minItems}`);
     if (hasOwn(node, "maxItems") && inst.length > node.maxItems)
       this.fail(out, node, "maxItems", path, `${inst.length} items, at most ${node.maxItems}`);
+    const prefix = node.prefixItems || [];
+    prefix.forEach((sub, i) => { if (i < inst.length) this.walk(sub, inst[i], [...path, i], out); });
     if (hasOwn(node, "items"))
-      inst.forEach((item, i) => this.walk(node.items, item, [...path, i], out));
+      inst.forEach((item, i) => { if (i >= prefix.length) this.walk(node.items, item, [...path, i], out); });
   }
 
   object(node, inst, path, out) {
@@ -477,7 +513,47 @@ function elementsOf(doc) {
   return out;
 }
 
+const artOf = (doc) => (isPlainObject(doc.art) ? doc.art : {});
+
+// [path, kind, body] for every well-formed element of art.draw.
+function artElementsOf(doc) {
+  const draw = artOf(doc).draw;
+  const out = [];
+  (Array.isArray(draw) ? draw : []).forEach((el, i) => {
+    if (!(isPlainObject(el) && Object.keys(el).length === 1)) return;
+    const [kind, body] = Object.entries(el)[0];
+    if (isPlainObject(body)) out.push([["art", "draw", i, kind], kind, body]);
+  });
+  return out;
+}
+
+const gradientsOf = (doc) => (isPlainObject(artOf(doc).gradients) ? artOf(doc).gradients : {});
+
+// [path, body] for every curve: in draw, on_fail and art.
+function curvesOf(doc) {
+  const out = [];
+  for (const [path, kind, body] of elementsOf(doc)) if (kind === "curve") out.push([path, body]);
+  for (const [path, kind, body] of artElementsOf(doc)) if (kind === "curve") out.push([path, body]);
+  return out;
+}
+
+// The coordinate pairs in a curve's `d`: one for M and L, two for Q, three
+// for C. Command letters only, so it reads a malformed `d` too.
+export function curvePoints(d) {
+  if (typeof d !== "string") return 0;
+  let n = 0;
+  for (const ch of d) n += CURVE_COMMAND_POINTS[ch] || 0;
+  return n;
+}
+
 function* checkS1(doc) {
+  for (const [name, grad] of Object.entries(gradientsOf(doc))) {
+    const stops = isPlainObject(grad) ? grad.stops : undefined;
+    const offsets = Array.isArray(stops)
+      ? stops.filter((st) => Array.isArray(st) && st.length && typeof st[0] === "number").map((st) => st[0]) : [];
+    if (offsets.some((b, i) => i > 0 && b < offsets[i - 1]))
+      yield refusal("S1", fmtPath(["art", "gradients", name, "stops"]), "stop offsets must ascend");
+  }
   const names = (Array.isArray(doc.options) ? doc.options : [])
     .filter(isPlainObject).map((o) => o.name);
   const key = (n) => (n === undefined || n === null ? "None" : String(n));
@@ -494,6 +570,7 @@ function* checkS1(doc) {
     yield refusal("S1", "scale.range", "from and to are the same");
   if (isPlainObject(scale.angle) && pyEqual(scale.angle.sweep, 0))
     yield refusal("S1", "scale.angle.sweep", "a sweep of 0 draws nothing");
+  yield* scalePointsRefusals(scale.points);
   if (kind === null) return;
   for (const [path, elKind, body] of elementsOf(doc)) {
     const where = fmtPath(path);
@@ -507,6 +584,29 @@ function* checkS1(doc) {
     } else if (elKind === "fill_bar" && kind !== "axis") {
       yield refusal("S1", where, "fill_bar needs an axis scale");
     }
+  }
+}
+
+// `scale.points` (INS17): a mapping that only ever moves forward along the
+// scale, and stays on it. A value or position out of order would fold the
+// scale back on itself, so one printed numeral would have two pointer
+// positions.
+function* scalePointsRefusals(points) {
+  if (!Array.isArray(points)) return;
+  const pairs = points.filter((p) => Array.isArray(p) && p.length === 2 && p.every((x) => isType(x, "number")));
+  if (pairs.length !== points.length) return; // the schema pass refuses the malformed pair
+  for (const [i, [, f]] of pairs.entries())
+    if (!(f >= 0 && f <= 1))
+      yield refusal("S1", fmtPath(["scale", "points", i, 1]),
+        `position ${repr(f)} is off the scale: a fraction from 0 to 1`);
+  for (let i = 1; i < pairs.length; i++) {
+    const [[v0, f0], [v1, f1]] = [pairs[i - 1], pairs[i]];
+    if (!(v1 > v0))
+      yield refusal("S1", fmtPath(["scale", "points", i, 0]),
+        `value ${repr(v1)} does not follow ${repr(v0)}: values strictly ascending`);
+    if (!(f1 > f0))
+      yield refusal("S1", fmtPath(["scale", "points", i, 1]),
+        `position ${repr(f1)} does not follow ${repr(f0)}: positions strictly ascending`);
   }
 }
 
@@ -526,6 +626,17 @@ function* checkB1(doc, ctx) {
       }
     }
   }
+  const ref = artOf(doc).visible_if;
+  if (typeof ref === "string" && optionKind(doc, ref) !== "boolean")
+    yield refusal("B1", "art.visible_if", `${repr(ref)} is not a declared boolean option`);
+  const gradients = gradientsOf(doc);
+  for (const [path, , body] of artElementsOf(doc))
+    for (const field of COLOR_FIELDS) {
+      const value = body[field];
+      if (typeof value === "string" && value.startsWith(GRADIENT_PREFIX)
+          && !hasOwn(gradients, value.slice(GRADIENT_PREFIX.length)))
+        yield refusal("B1", fmtPath([...path, field]), `${repr(value)} names no gradient in art.gradients`);
+    }
   for (const [, [i, o]] of optionsOf(doc)) {
     const d = o.default;
     if (o.kind === "color" && typeof d === "string" && !d.startsWith("#") && !ctx.tokens.has(d))
@@ -564,6 +675,15 @@ function* checkB5(doc) {
       yield refusal("B5", fmtPath(path), `groups nest ${depth} deep, at most ${MAX_GROUP_DEPTH}`);
   }
   if (count > MAX_ELEMENTS) yield refusal("B5", "draw", `${count} elements in all, at most ${MAX_ELEMENTS}`);
+  let total = 0;
+  for (const [path, body] of curvesOf(doc)) {
+    const n = curvePoints(body.d);
+    total += n;
+    if (n > MAX_CURVE_POINTS)
+      yield refusal("B5", fmtPath([...path, "d"]), `${n} points, at most ${MAX_CURVE_POINTS} in one curve`);
+  }
+  if (total > MAX_FILE_CURVE_POINTS)
+    yield refusal("B5", "", `${total} curve points in the file, at most ${MAX_FILE_CURVE_POINTS}`);
 }
 
 // Python's colorsys.rgb_to_hsv.
@@ -592,6 +712,12 @@ export function isRedOrAmber(hex) {
 }
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
+const ART_HEX = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/;
+
+// A literal #rrggbb or #rrggbbaa in B6's window, whatever its alpha.
+const isRedOrAmberLiteral = (v) => typeof v === "string" && ART_HEX.test(v) && isRedOrAmber(v.slice(0, 7));
+
+const ART_B6 = "in art, red and amber are refused: a limit marking comes from the key's limits (the family's bands), never from the picture";
 
 function redOrAmberReason(doc, value, ctx) {
   if (typeof value !== "string") return null;
@@ -624,6 +750,18 @@ function* checkB6(doc, ctx) {
       if (reason)
         yield refusal("B6", where, `${reason}; outside on_fail, red and amber come only from the key's limits (bands, or fill: band)`);
     }
+  for (const [path, , body] of artElementsOf(doc))
+    for (const field of COLOR_FIELDS)
+      if (isRedOrAmberLiteral(body[field]))
+        yield refusal("B6", fmtPath([...path, field]), `${body[field]} is red or amber; ${ART_B6}`);
+  for (const [name, grad] of Object.entries(gradientsOf(doc))) {
+    const stops = isPlainObject(grad) ? grad.stops : undefined;
+    for (const [i, stop] of (Array.isArray(stops) ? stops : []).entries()) {
+      const value = Array.isArray(stop) && stop.length > 1 ? stop[1] : undefined;
+      if (isRedOrAmberLiteral(value))
+        yield refusal("B6", fmtPath(["art", "gradients", name, "stops", i]), `${value} is red or amber; ${ART_B6}`);
+    }
+  }
 }
 
 function* checkB9(doc, ctx) {
@@ -711,6 +849,24 @@ export class EvaluationLimit extends Error {}
 export function rnd(x) {
   const v = Math.floor(x * 100 + 0.5) / 100;
   return v === 0 ? 0 : v;
+}
+
+// Round to 0.00001, half up, with no negative zero: a gradient matrix's
+// linear entries.
+export function rnd5(x) {
+  const v = Math.floor(x * 100000 + 0.5) / 100000;
+  return v === 0 ? 0 : v;
+}
+
+// A curve's `d` in span pixels keeps the description's grammar: no number
+// past five integer digits (pyEfis docs/instrument_art_spec.md section 4).
+export const MAX_D_NUMBER = 99999.99;
+
+// A rounded span coordinate as written in a curve's `d`: toFixed(2), then
+// trailing zeros and a bare point dropped.
+export function dNumber(v) {
+  if (Math.abs(v) > MAX_D_NUMBER) throw new EvaluationLimit(`a curve point at ${v} px is past ${MAX_D_NUMBER}`);
+  return v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
 
 // `v` with `decimals` digits after the point, the integer part zero-padded so
@@ -856,6 +1012,8 @@ class Scale {
     this.ok = !ends.includes(null) && this.frm !== this.to;
     if (!this.ok) return;
     this.lo = Math.min(...ends); this.hi = Math.max(...ends);
+    // INS17: [value, fraction] breakpoints, or null for the linear map.
+    this.points = hasOwn(sc, "points") ? sc.points.map(([v, f]) => [v, f]) : null;
     if (sc.angle) {
       this.kind = "angle";
       this.start = sc.angle.start; this.sweep = sc.angle.sweep;
@@ -869,7 +1027,21 @@ class Scale {
       [this.nx, this.ny] = n ? [-dy / n, dx / n] : [0, 0];
     }
   }
-  t(v) { const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t; }
+  t(v) {
+    if (this.points !== null) return this.piecewise(v);
+    const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t;
+  }
+  // The fraction of the scale for `v`, linear between breakpoints and along
+  // the end segment past either end. `clamp` pins the value to the range
+  // first, as the linear map pins it at the end stop.
+  piecewise(v) {
+    if (this.clamp) v = Math.min(this.hi, Math.max(this.lo, v));
+    const pts = this.points;
+    let i = 1;
+    while (i < pts.length - 1 && v > pts[i][0]) i++;
+    const [[v0, f0], [v1, f1]] = [pts[i - 1], pts[i]];
+    return f0 + (v - v0) * (f1 - f0) / (v1 - v0);
+  }
   angle(v) { return this.start + this.t(v) * this.sweep; }
   at(v, offset = 0) {
     const t = this.t(v);
@@ -938,7 +1110,8 @@ class Ops {
     for (const [k, v] of Object.entries(body)) if (v !== null && v !== undefined) b[k] = v;
     if (kind !== "text" && !("fill" in b) && !("stroke" in b)) return;   // draws nothing
     if (kind === "text" && !("fill" in b)) return;
-    if (!("stroke" in b)) { delete b.width; delete b.dash; }
+    if (!("stroke" in b)) for (const k of ["width", "dash", "cap", "join"]) delete b[k];
+    if (!("fill" in b)) delete b.fill_rule;
     b.from = where;
     if (this.ops.length >= MAX_OPS) throw new EvaluationLimit(`more than ${MAX_OPS} display-list ops`);
     this.ops.push({ [kind]: b });
@@ -971,7 +1144,7 @@ function textOp(ops, fr, body, text, fill, font, where) {
     }
   }
   const p = fr.pt(x, y);
-  ops.add("text", { x: p[0], y: p[1], text, font, size: fr.len(size), fill, anchor }, where);
+  ops.add("text", { x: p[0], y: p[1], text, font, size: fr.len(size), fill, anchor, weight: body.weight }, where);
 }
 
 // Evaluate one valid description. args: {options, state, span: [w, h] or
@@ -1005,6 +1178,7 @@ export function evaluate(doc, args = {}) {
   const visible = (body, groups) => [...groups, body].every((b) => !hasOwn(b, "visible_if") || switches[b.visible_if] === true);
 
   const ops = new Ops();
+  artOps(ops, doc, base, colours, switches, fontFamily);
   for (const [where, kind, body, layer, groups] of walk(doc)) {
     if (layer === "on_fail" && !anyLost) continue;
     if (!visible(body, groups)) continue;
@@ -1066,6 +1240,83 @@ export function evaluate(doc, args = {}) {
   return { format: DISPLAY_LIST_FORMAT, width: rnd(width), height: rnd(height), ops: ops.ops };
 }
 
+// ---------------------------------------------------------------------------
+// Art (pyEfis docs/instrument_art_spec.md sections 3 and 4)
+// ---------------------------------------------------------------------------
+
+// The art ops, before every other op, each `from: art[i]`. Art binds to
+// nothing: no state, no option but the layer's visible_if, no theme.
+function artOps(ops, doc, base, colours, switches, fontFamily) {
+  const art = doc.art;
+  if (!art) return;
+  if (hasOwn(art, "visible_if") && switches[art.visible_if] !== true) return;
+  const gradients = art.gradients || {};
+  art.draw.forEach((el, i) => {
+    const [kind, body] = Object.entries(el)[0];
+    const col = (field) => artPaint(body[field], gradients, base);
+    if (kind === "text" && col("fill") === null) return;
+    staticOp(ops, base, kind, body, col, colours, `art[${i}]`, fontFamily, false);
+  });
+}
+
+// A literal art colour, lower-case; null for anything else, or for red or
+// amber (B6 at run time: the validator has already refused them).
+function artColour(value) {
+  if (!(typeof value === "string" && ART_HEX.test(value))) return null;
+  return isRedOrAmber(value.slice(0, 7)) ? null : value.toLowerCase();
+}
+
+function artPaint(value, gradients, base) {
+  if (typeof value === "string" && value.startsWith(GRADIENT_PREFIX)) {
+    const grad = get(gradients, value.slice(GRADIENT_PREFIX.length));
+    return grad ? gradientPaint(grad, base) : null;
+  }
+  return artColour(value);
+}
+
+// A gradient paint in span pixels. Without a matrix its points and radius map
+// like any other; with one, they stay in gradient space and the matrix
+// becomes the span transform times the file's matrix (SVG's order, linear
+// entries to 0.00001, translation to 0.01).
+function gradientPaint(grad, base) {
+  const stops = grad.stops.map(([off, c]) => [off, artColour(c)]);
+  if (stops.some(([, c]) => c === null)) return null;
+  const out = {};
+  const m = grad.matrix;
+  if (m === undefined || m === null) {
+    if (hasOwn(grad, "linear")) {
+      const [x1, y1, x2, y2] = grad.linear;
+      out.linear = [...base.pt(x1, y1), ...base.pt(x2, y2)];
+    } else {
+      const [cx, cy, r] = grad.radial;
+      out.radial = [...base.pt(cx, cy), base.len(r)];
+    }
+  } else {
+    const key = hasOwn(grad, "linear") ? "linear" : "radial";
+    out[key] = grad[key].map(rnd);
+    const [A, B, C, D, E, F] = base.m, [a, b, c, d, e, f] = m;
+    out.matrix = [rnd5(A * a + B * b), rnd5(D * a + E * b), rnd5(A * c + B * d), rnd5(D * c + E * d),
+      rnd(A * e + B * f + C), rnd(D * e + E * f + F)];
+  }
+  out.stops = stops;
+  return out;
+}
+
+// `d` with every point mapped to span pixels, in the same grammar.
+function curveD(fr, d) {
+  const toks = d.split(" ");
+  const out = [];
+  for (let i = 0; i < toks.length;) {
+    const cmd = toks[i++];
+    out.push(cmd);
+    for (let k = 0; k < (CURVE_COMMAND_POINTS[cmd] || 0); k++, i += 2) {
+      const [x, y] = fr.pt(Number(toks[i]), Number(toks[i + 1]));
+      out.push(dNumber(x), dNumber(y));
+    }
+  }
+  return out.join(" ");
+}
+
 function staticOp(ops, fr, kind, body, col, colours, where, fontFamily, alert) {
   let fill = col("fill");
   const stroke = col("stroke");
@@ -1093,6 +1344,9 @@ function staticOp(ops, fr, kind, body, col, colours, where, fontFamily, alert) {
     const c = fr.pt(body.cx, body.cy);
     ops.add("arc", { cx: c[0], cy: c[1], r: fr.len(body.r), start: rnd(body.start + fr.rotation), sweep: rnd(body.sweep),
       ...strokeFields(fr, body, stroke) }, where);
+  } else if (kind === "curve") {
+    ops.add("curve", { d: curveD(fr, body.d), fill, ...strokeFields(fr, body, stroke),
+      cap: body.cap ?? "butt", join: body.join ?? "miter", fill_rule: body.fill_rule ?? "nonzero" }, where);
   } else if (kind === "text") {
     if (fill === null) fill = colours.state("ink.primary");   // a text op always has a fill
     if (alert) fill = colours.state("state.warning");
@@ -1170,22 +1424,49 @@ export function previewState(kind, value, aux) {
 }
 
 // ---------------------------------------------------------------------------
-// Paint: display list -> SVG nodes. A switch over the seven op kinds, no
+// Paint: display list -> SVG nodes. A switch over the eight op kinds, no
 // logic. B8: every node from createElementNS, every text through textContent.
 // ---------------------------------------------------------------------------
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ANCHOR = { start: "start", middle: "middle", end: "end" };
 
-// SVG wants #rrggbb plus a separate opacity; the display list carries #rrggbbaa.
-function paint(node, attr, colour) {
-  if (!colour) { node.setAttribute(attr, "none"); return; }
+// SVG wants #rrggbb plus a separate opacity; the display list carries
+// #rrggbbaa. A stop's opacity is stop-opacity, not stop-color-opacity.
+function colourAttrs(node, attr, colour) {
   node.setAttribute(attr, colour.slice(0, 7));
-  if (colour.length === 9) node.setAttribute(`${attr}-opacity`, String(rnd(parseInt(colour.slice(7), 16) / 255)));
+  const opacity = attr === "stop-color" ? "stop-opacity" : `${attr}-opacity`;
+  if (colour.length === 9) node.setAttribute(opacity, String(rnd(parseInt(colour.slice(7), 16) / 255)));
 }
 
-function stroke(node, op) {
-  paint(node, "stroke", op.stroke);
+// One gradient paint as a <linearGradient> or <radialGradient> in user space
+// (span pixels), pad spread and the focal point at the centre, SVG's defaults.
+function gradientNode(el, g, id) {
+  const linear = hasOwn(g, "linear");
+  const node = el(linear ? "linearGradient" : "radialGradient");
+  node.setAttribute("id", id);
+  node.setAttribute("gradientUnits", "userSpaceOnUse");
+  const names = linear ? ["x1", "y1", "x2", "y2"] : ["cx", "cy", "r"];
+  names.forEach((k, i) => node.setAttribute(k, String((linear ? g.linear : g.radial)[i])));
+  if (g.matrix) node.setAttribute("gradientTransform", `matrix(${g.matrix.join(" ")})`);
+  for (const [offset, colour] of g.stops) {
+    const stop = el("stop");
+    stop.setAttribute("offset", String(offset));
+    colourAttrs(stop, "stop-color", colour);
+    node.appendChild(stop);
+  }
+  return node;
+}
+
+// Fill or stroke: none, a colour, or a gradient through `defs` (painter state).
+function paint(node, attr, colour, defs) {
+  if (!colour) { node.setAttribute(attr, "none"); return; }
+  if (typeof colour === "string") { colourAttrs(node, attr, colour); return; }
+  node.setAttribute(attr, `url(#${defs.add(colour)})`);
+}
+
+function stroke(node, op, defs) {
+  paint(node, "stroke", op.stroke, defs);
   if (op.stroke) node.setAttribute("stroke-width", String(op.width ?? 1));
   if (op.dash && op.dash.length) node.setAttribute("stroke-dasharray", op.dash.join(" "));
 }
@@ -1203,6 +1484,10 @@ function arcPath(cx, cy, r, start, sweep) {
   return `M ${x0} ${y0} A ${r} ${r} 0 ${large} ${cwFlag} ${x1} ${y1}`;
 }
 
+// Gradient ids are unique per page: several painted instruments share one
+// document's id space.
+let _paintSerial = 0;
+
 // Paint one display list into a new <svg> owned by `document`.
 export function paintSvg(list, document) {
   const el = (name) => document.createElementNS(SVG_NS, name);
@@ -1210,6 +1495,17 @@ export function paintSvg(list, document) {
   svg.setAttribute("viewBox", `0 0 ${list.width} ${list.height}`);
   svg.setAttribute("width", String(list.width));
   svg.setAttribute("height", String(list.height));
+  // A <defs> only when an op uses a gradient, first so every url() resolves.
+  const prefix = `idg${++_paintSerial}-`;
+  const defs = {
+    node: null, n: 0,
+    add(g) {
+      if (!this.node) this.node = svg.appendChild(el("defs"));
+      const id = `${prefix}${this.n++}`;
+      this.node.appendChild(gradientNode(el, g, id));
+      return id;
+    },
+  };
   for (const entry of list.ops) {
     const [kind, op] = Object.entries(entry)[0];
     let node;
@@ -1217,34 +1513,45 @@ export function paintSvg(list, document) {
       case "circle":
         node = el("circle");
         node.setAttribute("cx", String(op.cx)); node.setAttribute("cy", String(op.cy)); node.setAttribute("r", String(op.r));
-        paint(node, "fill", op.fill); stroke(node, op);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
         break;
       case "rect":
         node = el("rect");
         for (const k of ["x", "y"]) node.setAttribute(k, String(op[k]));
         node.setAttribute("width", String(op.w)); node.setAttribute("height", String(op.h));
         if (op.rx) node.setAttribute("rx", String(op.rx));
-        paint(node, "fill", op.fill); stroke(node, op);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
         break;
       case "line":
         node = el("line");
         for (const k of ["x1", "y1", "x2", "y2"]) node.setAttribute(k, String(op[k]));
-        stroke(node, op);
+        stroke(node, op, defs);
         break;
       case "polyline":
         node = el("polyline");
         node.setAttribute("points", pointsAttr(op.points));
-        node.setAttribute("fill", "none"); stroke(node, op);
+        node.setAttribute("fill", "none"); stroke(node, op, defs);
         break;
       case "polygon":
         node = el("polygon");
         node.setAttribute("points", pointsAttr(op.points));
-        paint(node, "fill", op.fill); stroke(node, op);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
+        break;
+      case "curve":
+        node = el("path");
+        node.setAttribute("d", op.d);
+        paint(node, "fill", op.fill, defs); stroke(node, op, defs);
+        if (op.fill) node.setAttribute("fill-rule", op.fill_rule ?? "nonzero");
+        if (op.stroke) {
+          node.setAttribute("stroke-linecap", op.cap ?? "butt");
+          node.setAttribute("stroke-linejoin", op.join ?? "miter");
+          node.setAttribute("stroke-miterlimit", "4");
+        }
         break;
       case "arc":
         node = el("path");
         node.setAttribute("d", arcPath(op.cx, op.cy, op.r, op.start, op.sweep));
-        node.setAttribute("fill", "none"); stroke(node, op);
+        node.setAttribute("fill", "none"); stroke(node, op, defs);
         break;
       case "text":
         node = el("text");
@@ -1252,7 +1559,8 @@ export function paintSvg(list, document) {
         node.setAttribute("font-family", op.font);
         node.setAttribute("font-size", String(op.size));
         node.setAttribute("text-anchor", ANCHOR[op.anchor] || "start");
-        paint(node, "fill", op.fill);
+        if (op.weight === "bold") node.setAttribute("font-weight", "bold");
+        paint(node, "fill", op.fill, defs);
         node.textContent = op.text;
         break;
       default:
