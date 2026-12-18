@@ -22,7 +22,7 @@ import pytest
 from packtools import chart_registration as reg
 from packtools import make_charts as mc
 from packtools.cycles import vfr_cycle
-from packtools.vfr_crops import Crop, CropTable, CORNERS, Lcc, RasterInfo
+from packtools.vfr_crops import Crop, CropTable, CORNERS, Lcc, Mask, RasterInfo
 
 CYCLE = vfr_cycle(dt.date(2026, 12, 12))
 LCC = Lcc(lat_0=39.0, lon_0=-105.0, lat_1=38.0, lat_2=40.0)
@@ -42,7 +42,7 @@ def raster() -> RasterInfo:
     return RasterInfo(SIZE, SIZE, (-SIZE * PX / 2, PX, 0.0, SIZE * PX / 2, 0.0, -PX), LCC)
 
 
-def crop_of(r: RasterInfo, product: str) -> Crop:
+def crop_of(r: RasterInfo, product: str, masks=()) -> Crop:
     quad = ((100, 100), (1100, 100), (1100, 1100), (100, 1100))
     if product == "sectional":
         corners = {c: r.pixel_to_latlon(*p) for c, p in zip(CORNERS, quad)}
@@ -51,7 +51,7 @@ def crop_of(r: RasterInfo, product: str) -> Crop:
         corners = dict(zip(CORNERS, quad))
         name, suffix = "Test", "TAC"
     return Crop(name=name, product=product, file=f"{name} {suffix}.tif", zip=f"{name}_{suffix}",
-                corners=corners, raster=r)
+                corners=corners, raster=r, masks=tuple(masks))
 
 
 #: Airport sites on the raster, source pixels: a 4 x 4 grid inside the
@@ -130,9 +130,9 @@ def draw_runways(sites, shift=(0.0, 0.0), half=11.0, core=4.0, runway_px=12.0) -
     return band
 
 
-def build(tmp_path, band, product="sectional", airports="default", warp=None, **kw):
+def build(tmp_path, band, product="sectional", airports="default", masks=(), **kw):
     r = raster()
-    crop = crop_of(r, product)
+    crop = crop_of(r, product, masks)
     table = CropTable(reviewed_editions=["2026-10-29"], crops={crop.file: crop})
     if airports == "default":
         airports = tmp_path / "apt.sqlite"
@@ -193,6 +193,25 @@ def test_a_pipeline_regression_fails_the_gate(tmp_path, monkeypatch):
     assert all("registration" in p for p in e.value.problems)
     block = e.value.report["registration"]["charts"]["Test SEC.tif"]
     assert block["median_north_m"] == pytest.approx(-600, abs=PX / 2)   # drawn 600 m south
+
+
+def test_airports_scattered_off_nasr_fail_on_the_median(tmp_path):
+    """Each disc 3 px (600 m) off, east, west, north or south in turn: no
+    common offset, so only the median residual can catch it."""
+    moves = [(3, 0), (-3, 0), (0, 3), (0, -3)]
+    drawn = [(c + moves[i % 4][0], r + moves[i % 4][1]) for i, (c, r) in enumerate(SITES)]
+    with pytest.raises(mc.ChartsBuildError) as e:
+        build(tmp_path, draw_discs(drawn))
+    assert len(e.value.problems) == 1 and "median NASR-to-drawn" in e.value.problems[0]
+
+
+def test_an_airport_under_a_mask_is_not_measured(tmp_path):
+    """A masked inset is transparent in the tiles; its airports are not the
+    chart's to judge. The mask covers the first column of four sites."""
+    mask = Mask("inset", 250, 250, 350, 900)
+    result = build(tmp_path, draw_discs(SITES), masks=[mask])
+    block = result.report["registration"]["charts"]["Test SEC.tif"]
+    assert block["candidates"] == len(SITES) - 4 and block["found"] == len(SITES) - 4
 
 
 def test_a_chart_too_far_off_to_find_fails(tmp_path):
