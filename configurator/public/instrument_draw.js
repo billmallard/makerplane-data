@@ -43,6 +43,13 @@ export const MAX_FILE_BYTES = 64 * 1024;
 export const MAX_ELEMENTS = 256;
 export const MAX_GROUP_DEPTH = 4;
 
+// The art limits (pyEfis docs/instrument_art_spec.md section 7). A file with
+// `art` may be larger; the schema holds the element, gradient and stop counts
+// and the length of one curve's `d`, and checkB5 counts the points.
+export const MAX_ART_FILE_BYTES = 256 * 1024;
+export const MAX_CURVE_POINTS = 4096;
+export const MAX_FILE_CURVE_POINTS = 16384;
+
 // Field names an author might reach for that belong to a banned vocabulary.
 // The schema refuses every unknown field anyway; this only decides which rule
 // the refusal names.
@@ -55,17 +62,23 @@ export const CLOSURE_VOCABULARY = {
   B4: new Set(["bitmap", "file", "font_file", "font_url", "href", "image",
     "images", "import", "imports", "include", "includes", "path", "raster",
     "src", "svg", "uri", "url", "$ref"]),
-  B7: new Set(["bad", "fail", "fail_look", "flags", "hide_fail",
+  // The value-bound primitives are here so that one named in `art.draw`
+  // (which binds to nothing) is refused under B7, as in `on_fail`.
+  B7: new Set(["bad", "fail", "fail_look", "fill_bar", "flags", "hide_fail",
     "ignore_quality", "old", "on_bad", "on_never", "on_old", "on_stale",
-    "on_valid", "quality", "show_fail", "stale", "suppress_fail", "valid"]),
+    "on_valid", "pointer", "quality", "readout", "show_fail", "stale",
+    "suppress_fail", "valid"]),
 };
 
 const COMMON_OPTION_NAMES = new Set(["font_family", "font_percent"]);
-export const STATIC_KINDS = ["circle", "rect", "line", "polyline", "polygon", "arc", "text"];
+export const STATIC_KINDS = ["circle", "rect", "line", "polyline", "polygon", "arc", "text", "curve"];
 export const VALUE_BOUND_KINDS = ["pointer", "fill_bar", "readout"];
 const COLOR_FIELDS = ["fill", "stroke"];
 const BAND = "band";
 const RED_AMBER_TOKENS = new Set(["state.warning", "state.caution"]);
+const GRADIENT_PREFIX = "gradient.";
+// Points per path command: a coordinate pair is one point.
+export const CURVE_COMMAND_POINTS = { M: 1, L: 1, Q: 2, C: 3 };
 
 // ---------------------------------------------------------------------------
 // Small helpers that keep Python's semantics where JS differs.
@@ -215,15 +228,31 @@ function usesAlias(text, jsyaml, schema) {
   return found;
 }
 
+function refuseSize(bytes, art) {
+  const limit = art ? MAX_ART_FILE_BYTES : MAX_FILE_BYTES;
+  if (bytes.length <= limit) return [];
+  return [refusal("B5", "", `${bytes.length} bytes, at most ${limit}${art ? " even with art" : ""}`)];
+}
+
 // Parse a description: a string or UTF-8 bytes. Returns {doc, refusals}; doc
-// is null when the text cannot be read as one plain mapping.
+// is null when the text cannot be read as one plain mapping. A file over 64
+// KiB is read only as far as finding its `art` block: one that is not a plain
+// mapping with `art` is refused under B5 exactly as before art existed.
 export function parse(input, jsyaml) {
-  let bytes = null;
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input)
+    : (input instanceof Uint8Array ? input : new Uint8Array(input));
+  const big = refuseSize(bytes, true);
+  if (big.length) return { doc: null, refusals: big };
+  const out = parseBytes(input, bytes, jsyaml);
+  if (!(isPlainObject(out.doc) && hasOwn(out.doc, "art"))) {
+    const size = refuseSize(bytes, false);
+    if (size.length) return { doc: null, refusals: size };
+  }
+  return out;
+}
+
+function parseBytes(input, bytes, jsyaml) {
   let text = input;
-  if (typeof input !== "string") bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  else bytes = new TextEncoder().encode(input);
-  if (bytes.length > MAX_FILE_BYTES)
-    return { doc: null, refusals: [refusal("B5", "", `${bytes.length} bytes, at most ${MAX_FILE_BYTES}`)] };
   if (typeof input !== "string") {
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch (e) { return { doc: null, refusals: [refusal("S1", "", `not UTF-8: ${e.message}`)] }; }
@@ -255,7 +284,7 @@ export function parse(input, jsyaml) {
 const ANNOTATIONS = ["$schema", "$id", "$comment", "title", "description", "x-rule"];
 const ASSERTIONS = ["$defs", "$ref", "type", "enum", "const", "minLength",
   "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum",
-  "exclusiveMaximum", "items", "minItems", "maxItems", "properties", "required",
+  "exclusiveMaximum", "items", "prefixItems", "minItems", "maxItems", "properties", "required",
   "additionalProperties", "propertyNames", "minProperties", "maxProperties",
   "anyOf", "oneOf"];
 export const SUPPORTED_KEYWORDS = new Set([...ANNOTATIONS, ...ASSERTIONS]);
@@ -273,7 +302,7 @@ export function checkSchemaKeywords(schema) {
       for (const [name, sub] of Object.entries(node[key] || {})) visit(sub, `${path}/${key}/${name}`);
     for (const key of ["items", "additionalProperties", "propertyNames"])
       if (hasOwn(node, key)) visit(node[key], `${path}/${key}`);
-    for (const key of ["anyOf", "oneOf"])
+    for (const key of ["anyOf", "oneOf", "prefixItems"])
       (node[key] || []).forEach((sub, i) => visit(sub, `${path}/${key}/${i}`));
   };
   visit(schema, "#");
@@ -364,8 +393,13 @@ class Walker {
       this.fail(out, node, "minLength", path, `shorter than ${node.minLength} characters`);
     if (hasOwn(node, "maxLength") && n > node.maxLength)
       this.fail(out, node, "maxLength", path, `${n} characters, at most ${node.maxLength}`);
-    if (hasOwn(node, "pattern") && !regex(node.pattern).test(inst))
-      this.fail(out, node, "pattern", path, `${repr(inst)} does not match ${node.pattern}`);
+    if (hasOwn(node, "pattern") && !regex(node.pattern).test(inst)) {
+      // A curve's d can run to 90112 characters and its grammar to 700: name
+      // both briefly.
+      const shown = n <= 64 ? repr(inst) : `${repr([...inst].slice(0, 48).join(""))}... (${n} characters)`;
+      const grammar = node.pattern.length <= 100 ? node.pattern : "its grammar (see the schema's description)";
+      this.fail(out, node, "pattern", path, `${shown} does not match ${grammar}`);
+    }
   }
 
   number(node, inst, path, out) {
@@ -383,8 +417,10 @@ class Walker {
       this.fail(out, node, "minItems", path, `${inst.length} items, at least ${node.minItems}`);
     if (hasOwn(node, "maxItems") && inst.length > node.maxItems)
       this.fail(out, node, "maxItems", path, `${inst.length} items, at most ${node.maxItems}`);
+    const prefix = node.prefixItems || [];
+    prefix.forEach((sub, i) => { if (i < inst.length) this.walk(sub, inst[i], [...path, i], out); });
     if (hasOwn(node, "items"))
-      inst.forEach((item, i) => this.walk(node.items, item, [...path, i], out));
+      inst.forEach((item, i) => { if (i >= prefix.length) this.walk(node.items, item, [...path, i], out); });
   }
 
   object(node, inst, path, out) {
@@ -477,7 +513,47 @@ function elementsOf(doc) {
   return out;
 }
 
+const artOf = (doc) => (isPlainObject(doc.art) ? doc.art : {});
+
+// [path, kind, body] for every well-formed element of art.draw.
+function artElementsOf(doc) {
+  const draw = artOf(doc).draw;
+  const out = [];
+  (Array.isArray(draw) ? draw : []).forEach((el, i) => {
+    if (!(isPlainObject(el) && Object.keys(el).length === 1)) return;
+    const [kind, body] = Object.entries(el)[0];
+    if (isPlainObject(body)) out.push([["art", "draw", i, kind], kind, body]);
+  });
+  return out;
+}
+
+const gradientsOf = (doc) => (isPlainObject(artOf(doc).gradients) ? artOf(doc).gradients : {});
+
+// [path, body] for every curve: in draw, on_fail and art.
+function curvesOf(doc) {
+  const out = [];
+  for (const [path, kind, body] of elementsOf(doc)) if (kind === "curve") out.push([path, body]);
+  for (const [path, kind, body] of artElementsOf(doc)) if (kind === "curve") out.push([path, body]);
+  return out;
+}
+
+// The coordinate pairs in a curve's `d`: one for M and L, two for Q, three
+// for C. Command letters only, so it reads a malformed `d` too.
+export function curvePoints(d) {
+  if (typeof d !== "string") return 0;
+  let n = 0;
+  for (const ch of d) n += CURVE_COMMAND_POINTS[ch] || 0;
+  return n;
+}
+
 function* checkS1(doc) {
+  for (const [name, grad] of Object.entries(gradientsOf(doc))) {
+    const stops = isPlainObject(grad) ? grad.stops : undefined;
+    const offsets = Array.isArray(stops)
+      ? stops.filter((st) => Array.isArray(st) && st.length && typeof st[0] === "number").map((st) => st[0]) : [];
+    if (offsets.some((b, i) => i > 0 && b < offsets[i - 1]))
+      yield refusal("S1", fmtPath(["art", "gradients", name, "stops"]), "stop offsets must ascend");
+  }
   const names = (Array.isArray(doc.options) ? doc.options : [])
     .filter(isPlainObject).map((o) => o.name);
   const key = (n) => (n === undefined || n === null ? "None" : String(n));
@@ -526,6 +602,17 @@ function* checkB1(doc, ctx) {
       }
     }
   }
+  const ref = artOf(doc).visible_if;
+  if (typeof ref === "string" && optionKind(doc, ref) !== "boolean")
+    yield refusal("B1", "art.visible_if", `${repr(ref)} is not a declared boolean option`);
+  const gradients = gradientsOf(doc);
+  for (const [path, , body] of artElementsOf(doc))
+    for (const field of COLOR_FIELDS) {
+      const value = body[field];
+      if (typeof value === "string" && value.startsWith(GRADIENT_PREFIX)
+          && !hasOwn(gradients, value.slice(GRADIENT_PREFIX.length)))
+        yield refusal("B1", fmtPath([...path, field]), `${repr(value)} names no gradient in art.gradients`);
+    }
   for (const [, [i, o]] of optionsOf(doc)) {
     const d = o.default;
     if (o.kind === "color" && typeof d === "string" && !d.startsWith("#") && !ctx.tokens.has(d))
@@ -564,6 +651,15 @@ function* checkB5(doc) {
       yield refusal("B5", fmtPath(path), `groups nest ${depth} deep, at most ${MAX_GROUP_DEPTH}`);
   }
   if (count > MAX_ELEMENTS) yield refusal("B5", "draw", `${count} elements in all, at most ${MAX_ELEMENTS}`);
+  let total = 0;
+  for (const [path, body] of curvesOf(doc)) {
+    const n = curvePoints(body.d);
+    total += n;
+    if (n > MAX_CURVE_POINTS)
+      yield refusal("B5", fmtPath([...path, "d"]), `${n} points, at most ${MAX_CURVE_POINTS} in one curve`);
+  }
+  if (total > MAX_FILE_CURVE_POINTS)
+    yield refusal("B5", "", `${total} curve points in the file, at most ${MAX_FILE_CURVE_POINTS}`);
 }
 
 // Python's colorsys.rgb_to_hsv.
@@ -592,6 +688,12 @@ export function isRedOrAmber(hex) {
 }
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
+const ART_HEX = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/;
+
+// A literal #rrggbb or #rrggbbaa in B6's window, whatever its alpha.
+const isRedOrAmberLiteral = (v) => typeof v === "string" && ART_HEX.test(v) && isRedOrAmber(v.slice(0, 7));
+
+const ART_B6 = "in art, red and amber are refused: a limit marking comes from the key's limits (the family's bands), never from the picture";
 
 function redOrAmberReason(doc, value, ctx) {
   if (typeof value !== "string") return null;
@@ -624,6 +726,18 @@ function* checkB6(doc, ctx) {
       if (reason)
         yield refusal("B6", where, `${reason}; outside on_fail, red and amber come only from the key's limits (bands, or fill: band)`);
     }
+  for (const [path, , body] of artElementsOf(doc))
+    for (const field of COLOR_FIELDS)
+      if (isRedOrAmberLiteral(body[field]))
+        yield refusal("B6", fmtPath([...path, field]), `${body[field]} is red or amber; ${ART_B6}`);
+  for (const [name, grad] of Object.entries(gradientsOf(doc))) {
+    const stops = isPlainObject(grad) ? grad.stops : undefined;
+    for (const [i, stop] of (Array.isArray(stops) ? stops : []).entries()) {
+      const value = Array.isArray(stop) && stop.length > 1 ? stop[1] : undefined;
+      if (isRedOrAmberLiteral(value))
+        yield refusal("B6", fmtPath(["art", "gradients", name, "stops", i]), `${value} is red or amber; ${ART_B6}`);
+    }
+  }
 }
 
 function* checkB9(doc, ctx) {
