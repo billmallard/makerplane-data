@@ -44,7 +44,10 @@ is written:
 - **palette**: every native tile, decoded from the bytes that ship, uses only
   colours from the palettes of the charts that drew it. Each chart and each
   edition has its own palette (the FAA re-colours entries between editions,
-  brief §1.4), so this is checked per tile, not against a fixed list.
+  brief §1.4), so this is checked per tile, not against a fixed list;
+- **registration** (SECT5, :mod:`chart_registration`): per chart, where the
+  native tiles draw NASR's airports against where NASR puts them. It runs
+  on the composited tiles, before the coarse levels and any pack.
 
 **Not published.** The ``charts`` kind is not recorded in
 ``packmeta.KIND_RECORDS`` yet; recording it and the first publish are SECT6,
@@ -113,8 +116,11 @@ INTERIOR_MARGIN_PX = 2.0
 class ChartsBuildError(RuntimeError):
     """One or more build checks failed. ``problems`` lists every one."""
 
-    def __init__(self, problems: list[str]):
+    def __init__(self, problems: list[str], report: dict | None = None):
         self.problems = problems
+        #: The build report as far as it got, when a check after the first
+        #: step fails (the registration measurements, SECT5).
+        self.report = report
         super().__init__(f"{len(problems)} chart build problem(s):\n  " + "\n  ".join(problems))
 
 
@@ -616,6 +622,30 @@ def build_coarse(native: list[TileKey], tree: str | Path, *, jobs: int = 1) -> l
     return [k for r in results for k in r]
 
 
+def check_registration(charts: list[ChartTiles], table: CropTable, tree: str | Path,
+                       airports: str | Path | None, *, log=print) -> dict:
+    """SECT5: NASR airports against the native tiles in ``tree``, per chart
+    (:mod:`chart_registration`). Returns the report block; raises
+    :class:`ChartsBuildError` carrying it when a chart fails the gate."""
+    from . import chart_registration as reg
+    if airports is None:
+        log("registration: NOT RUN (no airports pack)")
+        return {"not_run": "no airports pack was given"}
+    t0 = time.monotonic()
+    results = reg.measure(reg.tree_reader(tree), table, airports, [ct.crop.file for ct in charts])
+    block = reg.report(results)
+    block["airports"] = Path(airports).name
+    for f, r in sorted(block["charts"].items()):
+        log(f"  registration {f}: {r['found']} of {r['candidates']} found"
+            + (f", median {r['median_m']} m, p90 {r['p90_m']} m" if r["found"] else ""))
+    problems = reg.problems(results)
+    log(f"registration: {len(results)} chart(s), {len(problems)} problem(s) "
+        f"({time.monotonic() - t0:.0f} s)")
+    if problems:
+        raise ChartsBuildError(problems, {"registration": block})
+    return block
+
+
 # --------------------------------------------------------------------------
 # step 4: one zip per region
 
@@ -749,11 +779,17 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
         table: CropTable | None = None, regions_path: str | Path | None = None,
         only_regions: list[str] | None = None, only_charts: list[str] | None = None,
         jobs: int = 0, keep_downloads: bool = False, downloader=None, reader=None,
-        projection_check=None, log=print) -> BuildResult:
+        projection_check=None, airports: str | Path | None = None,
+        log=print) -> BuildResult:
     """Build ``charts-<region>`` packs for one edition. Any failed build check
     raises :class:`ChartsBuildError` after every chart has been tried, and no
     pack is written. ``only_charts`` (a smoke build) tags the packs
     ``<cycle>-partial``, so a partial pack can never pass for a whole one.
+
+    ``airports`` is an airports pack (NASR, ``airports-conus``) for the
+    registration check (SECT5, :mod:`chart_registration`). Without it the
+    check does not run and the report says so; ``packtool make-charts``
+    requires it unless told to skip.
 
     ``reader`` and ``projection_check`` stand in for :func:`read_chart` and
     :func:`projection_problems` in tests."""
@@ -838,6 +874,11 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
         f"composited; {stats['truecolour_tiles']} truecolour "
         f"({stats['truecolour_bytes']:,} B); palette check passed "
         f"({time.monotonic() - t0:.0f} s)")
+    try:
+        report["registration"] = check_registration(charts, table, tree, airports, log=log)
+    except ChartsBuildError as e:
+        e.report = {**report, **(e.report or {}), "problems": e.problems}
+        raise
     t0 = time.monotonic()
     coarse = build_coarse(list(contributors), tree, jobs=jobs)
     log(f"coarse: {len(coarse)} tiles ({time.monotonic() - t0:.0f} s)")
