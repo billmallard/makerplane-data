@@ -66,6 +66,15 @@ jobs:
           df -h .
       - run: pip install -e .[charts,build]
 
+      # The registration check (SECT5) measures each chart's airports
+      # against NASR. The airports pack is the published one, verified
+      # through the signed manifest like any pack a build consumes.
+      - name: NASR airports (registration check)
+        id: airports
+        run: |
+          mkdir -p work
+          echo "path=$(packtool fetch-pack airports-conus --dest work/airports | tail -n1)" >> "$GITHUB_OUTPUT"
+
       - name: Build (packtool make-charts)
         id: build
         env:
@@ -76,8 +85,10 @@ jobs:
           REGION:  ${{ matrix.region }}
           CHARTS:  ${{ inputs.charts }}
           UPLOAD:  ${{ inputs.upload_test }}
+          AIRPORTS: ${{ steps.airports.outputs.path }}
         run: |
-          args=(--edition "$EDITION" --region "$REGION" -j 0 --report work/charts-report.json --sign-test)
+          args=(--edition "$EDITION" --region "$REGION" -j 0 --report work/charts-report.json --sign-test
+                --airports "$AIRPORTS")
           if [ -n "$CHARTS" ]; then IFS=',' read -ra c <<< "$CHARTS"; args+=(--charts "${c[@]}"); fi
           if [ "$UPLOAD" = "true" ]; then args+=(--upload-test); fi
           mkdir -p work
@@ -105,14 +116,35 @@ jobs:
           if not p.exists():
               print("No build report: the build stopped before writing one (see the log)."); raise SystemExit
           r = json.loads(p.read_text())
+          def registration(r):
+              g = r.get("registration") or {}
+              if not g.get("charts"):
+                  print(f"\nRegistration: not run ({g.get('not_run', 'no measurement')})."); return
+              m, o = g["limit_median_m"], g["limit_offset_m"]
+              print(f"\nRegistration (SECT5): NASR airports against the built tiles. A judged chart "
+                    f"(at least {g['min_candidates']} airports measurable here) fails over a median of "
+                    f"{m['sectional']:.0f} m (Sectional) or {m['tac']:.0f} m (TAC), a median offset of "
+                    f"{o['sectional']:.0f} m or {o['tac']:.0f} m, or under {g['min_found_fraction']:.0%} "
+                    f"found.\n")
+              print("| Chart | Judged | Found | Median m | p90 m | Median offset E, N m |\n"
+                    "|---|---|---:|---:|---:|---|")
+              for f, c in sorted(g["charts"].items()):
+                  j = "yes" if c["judged"] else "too few here"
+                  if c["found"]:
+                      print(f"| {f} | {j} | {c['found']} of {c['candidates']} | {c['median_m']} "
+                            f"| {c['p90_m']} | {c['median_east_m']:+}, {c['median_north_m']:+} |")
+                  else:
+                      print(f"| {f} | {j} | 0 of {c['candidates']} | | | |")
           if r.get("problems"):
-              print("**FAIL**, no pack written:\n"); print("\n".join(f"- {x}" for x in r["problems"])); raise SystemExit
+              print("**FAIL**, no pack written:\n"); print("\n".join(f"- {x}" for x in r["problems"]))
+              registration(r); raise SystemExit
           print(f"Edition {r['edition']} ({r['cycle']}): {len(r['charts'])} chart(s), "
                 f"{r['native_tiles']} native tiles ({r['seam_tiles']} on a seam, "
                 f"{r['truecolour_tiles']} truecolour), {r['coarse_tiles']} coarse tiles.\n")
           print("| Chart | Tiles | Floor | Seconds |\n|---|---:|---:|---:|")
           for f, c in sorted(r["charts"].items()):
               print(f"| {f} | {c['tiles']} | {c['floor']} | {c['seconds']} |")
+          registration(r)
           print("\n| Pack | Bytes | sha256 |\n|---|---:|---|")
           for k in r["packs"]:
               print(f"| {k['file']} | {k['bytes']:,} | `{k['sha256']}` |")
