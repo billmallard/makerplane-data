@@ -1012,6 +1012,8 @@ class Scale {
     this.ok = !ends.includes(null) && this.frm !== this.to;
     if (!this.ok) return;
     this.lo = Math.min(...ends); this.hi = Math.max(...ends);
+    // INS17: [value, fraction] breakpoints, or null for the linear map.
+    this.points = hasOwn(sc, "points") ? sc.points.map(([v, f]) => [v, f]) : null;
     if (sc.angle) {
       this.kind = "angle";
       this.start = sc.angle.start; this.sweep = sc.angle.sweep;
@@ -1025,7 +1027,21 @@ class Scale {
       [this.nx, this.ny] = n ? [-dy / n, dx / n] : [0, 0];
     }
   }
-  t(v) { const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t; }
+  t(v) {
+    if (this.points !== null) return this.piecewise(v);
+    const t = (v - this.frm) / (this.to - this.frm); return this.clamp ? Math.min(1, Math.max(0, t)) : t;
+  }
+  // The fraction of the scale for `v`, linear between breakpoints and along
+  // the end segment past either end. `clamp` pins the value to the range
+  // first, as the linear map pins it at the end stop.
+  piecewise(v) {
+    if (this.clamp) v = Math.min(this.hi, Math.max(this.lo, v));
+    const pts = this.points;
+    let i = 1;
+    while (i < pts.length - 1 && v > pts[i][0]) i++;
+    const [[v0, f0], [v1, f1]] = [pts[i - 1], pts[i]];
+    return f0 + (v - v0) * (f1 - f0) / (v1 - v0);
+  }
   angle(v) { return this.start + this.t(v) * this.sweep; }
   at(v, offset = 0) {
     const t = this.t(v);
