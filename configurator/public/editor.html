@@ -3691,6 +3691,8 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       el.appendChild(buildComRadio(inst));
     } else if (inst.type === "nav_radio") {
       el.appendChild(buildNavRadio(inst));
+    } else if (inst.type === "audio_panel") {
+      el.appendChild(buildAudioPanel(inst));
     } else if (inst.type === "ap_annunciator") {
       el.appendChild(buildApAnnunciator(inst));
     } else if (inst.type === "cas_window" || inst.type === "cas_marker") {
@@ -5064,6 +5066,8 @@ const COLOR_PROP_TOKENS = {
   annunciator: { bg_color: "surface.base", status_color: "state.valid", advisory_color: "ink.primary",
     info_color: "accent", off_color: "ink.muted", caution_color: "state.caution", warning_color: "state.warning" },
   ap_annunciator: { active_color: "", armed_color: "", warning_color: "", background_color: "" },
+  audio_panel: { text_color: "ink.primary", label_color: "ink.muted", lamp_color: "state.valid", mode_color: "",
+    caution_color: "state.caution", key_color: "surface.raised", line_color: "line.border", bg_color: "surface.base" },
   autopilot_panel: { active_color: "state.valid", armed_color: "ink.primary", caution_color: "state.caution",
     key_color: "surface.raised", level_color: "", text_color: "ink.primary", muted_color: "ink.muted",
     line_color: "line.border", target_color: "nav.reference", bg_color: "surface.base" },
@@ -7234,6 +7238,136 @@ function buildNavRadio(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
   return svgFromString(crSvg(crGeom(inst.options || {}, meta.preview || {}, w, h, NR_KIND)));
+}
+
+// --- the audio panel twin (AER-8480) ------------------------------------------
+// pyEfis instruments/audio.AudioPanel (`audio_panel`, AUD4), drawn in device
+// pixels from inst.options and the schema's preview block: the seat shown,
+// the intercom mode, the lamps, the audio path and the levels. On the device
+// every look comes from the AUD0 state keys; here it is the preview's, fresh
+// (the NO DATA look is not shown). The geometry and paint are ports of
+// _cell, _parts, _font and paintEvent; the tests pin them against what the
+// real widget paints (tools/audio_panel_oracle.py).
+// AudioPanel.__init__'s colours, for a prop the theme leaves unset.
+const AU_COLORS = { text_color: "#ffffff", label_color: "#aaaaaa", lamp_color: "#00ff00", mode_color: "#4d8dff", caution_color: "#ffaa00", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
+// Qt's metrics for AudioPanel's fit_to_mask masks, per rounded pixel size 1..400
+// (tools/autopilot_panel_metrics.py from the oracle's fixture, AU_FONT_METRICS).
+const AU_FONT_METRICS = {"masks":["FLOOR +20","SET BY CREW"],"o":21,"families":{"DejaVu Sans Condensed":{"em":[5.20801,6.08413],"d":["FFEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE","HEFEGEFFFFFGEFFDFDDDFFDEFDDFGFFEEEFFEGEEEFDEFECDFEDFEEDEFEGDEEGEFFEEFFEDGCEFFEFEDDHDEFGDEGEFFGDEHEEEFDEFDEFECEGDEEFDFGEEGEEEHEFEECFFDEFEEDFEFFEEFFEGFFEFFEFEDDEFEEDFDEEEFDFEDFFFEEFEFEFDFCDFEEDEFCFEEDFEEFFFEFEEHEDEFDCFFDDFCDFEEDFDEFFEGEDEHEDDGBDFDDEEFCGDEEFFFGDFFHEEHEDEDFDFDEEEEEFDFEDFFFDEGEFEFEEDEEEEDEEDGDEDFDDEFFDFDFGEFEFDDFEEEEDEFDEDFDEFDFFEEEHDFEFCFEDEEDDDGCFDDDFEDFFEDFGDGEDDEECFEDEFDDFEDDFFCFFE","HEHEEDDEGDDFDFDFGCDEFGEFEDFEDEEDDDEEEGDFFDEFGCEDFBEHDEDFDFEEFEGEGEDEDDDFEFEGFDEDFFEFDFECFDEFEFEEEFDHCDFDFCFEEEFGEFDFEFEDFEEDEEDEFDDFFFFFECDFCFEEEEGEGDDEEGEGEFBFDDGEFCFDEFFEDECFEECDEDFHFDDEEDGFEEEEDFDECFFEHEFDFDEFEECFDFEFDEFDFDGFDFECDEEEEFEFEEDFEFEEFBFDEGEFEFDEDGBEIDGCECCEFFFGCFEEEEFCEFDEFEEDFFDFFDEHEFDEDCDEFEFDECDGEGCFDDDFGDECFEEFDDEFGGEDBDDEGFEFDEFDGBEGDEEFDDCFDFHCFDFEFGDEDECGEEDEFDFFDEEEFEFEDFDD"]},"DejaVu Sans":{"em":[5.79437,6.76953],"d":["FFEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE","GEFEEEEFFEFEDFFDCDEFFDEEEDFEDFEDEGEDGEFDDEEFDDEFEEBFFEDFFEEDEFFECFGFEFEECDEEFDCEGFECDFCEFFFEFEFFEDDGEDEDFDEEEEEDFGFFCFFDDFEEGEDDFDDFEDEFEFCEFEEFEDGEFEFFCFEEEDDEEFFCEECFFEEDEFGEEEFGEECEFCDGDEECFFCDEFFDEFFGCDFFEFDEGCDCFEDEEFFFDEECFDGFDEFFGDCEEDEDEGEEDDFCEFEGFDEFDFEEFEFEEFCDFECFCEFEEDFEEFEEDGEGFCEDDFDDFEFDEEEDFEFFCFEFGCEFFDEDEFCEEFEDEFFDCDGEDGDFGDEFFDDDFFDDCFEDEDEGDEFFDDEEGDFDGHCECEDDEEFDFDFDDFDFEEEF","GCFFDFDGGCHEDFCEEEEFFDFGEEHEDFGDEFCEFEFDEGFGCEFBEGCFCDEDEDDFEEEDEDDFEDEFEFDDFFDFEEDDEEEEDGGCGDDHEEEEECFFCFEDGEEFFEGGDGGDCFDEEFEFHDFFDHDDHDDEDEBEECFEDGDDEEEEEDDFCEFFDDFEEECGFCFFDEDDFEFBFGDFDEGDDGDDDFFEFEFGEDFEEFEEFEDEGDEFFFFFDEECEECEDEDDECEFDFEEFDFCCFDDFCEEDEEFDEGEDDEDFFDEECEFDEDGFEGAFGBFGDGEFFDFDEGDFEDFEEGFEEFFFCDFDDFDDCDEDFECGECHCDFDEEEDBFFBGECGFDFDDGFDDFDCFECEFDFGCFGDGDEHDEDEFBEGDGFDHEEFEEFEEFFD"]}}};
+// LAYOUT: [key, row, column, span] on a 6 x 5 grid.
+const AU_LAYOUT = [["seat", 0, 0, 1], ["mode", 0, 1, 1], ["iso", 0, 2, 1], ["alerts", 0, 3, 1], ["path", 0, 4, 2],
+  ["mic1", 1, 0, 1], ["com1", 1, 1, 1], ["mic2", 1, 2, 1], ["com2", 1, 3, 1], ["aux", 1, 4, 1],
+  ["nav1", 2, 0, 1], ["nav2", 2, 1, 1], ["adf", 2, 2, 1], ["mkr", 2, 3, 1],
+  ["vol", 3, 0, 1], ["vol-", 3, 1, 1], ["vol+", 3, 2, 1], ["alrtv", 3, 3, 1], ["alrtv-", 3, 4, 1], ["alrtv+", 3, 5, 1],
+  ["sql", 4, 0, 1], ["sql-", 4, 1, 1], ["sql+", 4, 2, 1], ["auxv", 4, 3, 1], ["auxv-", 4, 4, 1], ["auxv+", 4, 5, 1]];
+// The switch lamps: key -> [centre text, preview field]; the mics light at their value.
+const AU_LAMPS = { iso: ["ISO", "iso"], alerts: ["ALERTS", "alerts"], com1: ["COM 1", "com1"], com2: ["COM 2", "com2"],
+  nav1: ["NAV 1", "nav1"], nav2: ["NAV 2", "nav2"], adf: ["ADF", "adf"], mkr: ["MKR", "mkr"], aux: ["AUX", "aux"] };
+const AU_MICS = { mic1: ["MIC 1", 1], mic2: ["MIC 2", 2] };
+const AU_LEVELS = { vol: ["VOLUME", "volume"], alrtv: ["ALERT LEVEL", "alert_level"], sql: ["SQUELCH", "squelch"], auxv: ["AUX LEVEL", "aux_level"] };
+const AU_PATH_CAUTIONS = ["ANALOG", "UNKNOWN", "PENDING"];
+// level_text: dB, the squelch step, and the alert level above the floor.
+function auLevelText(level, v) {
+  const n = crRound(Number(v));
+  if (level === "sql") return String(n);
+  if (level === "alrtv") return n <= 0 ? "FLOOR" : `FLOOR +${n}`;
+  return `${n} dB`;
+}
+function auGeom(o, pv, w, h) {
+  o = o || {}; pv = pv || {};
+  const col = (k) => apColor(o[k] || AU_COLORS[k]);
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const scale = fontScale(o.font_percent);
+  // station: the option held to 1..8, then to the installation's stations.
+  const count = Math.max(0, crRadioId(pv.stations == null ? 4 : pv.stations));
+  const opt = Math.max(1, Math.min(8, crRadioId(o.station == null ? 1 : o.station)));
+  const seat = count < 1 ? 1 : Math.min(opt, count), crew = seat === 1 || seat === 2;
+  // _cell and _parts
+  const pad = Math.max(2, Math.min(w, h) * 0.015);
+  const cw = (w - pad * 7) / 6, ch = (h - pad * 6) / 5;
+  const cell = (row, c, span) => ({ x: pad + c * (cw + pad), y: pad + row * (ch + pad), w: cw * span + pad * (span - 1), h: ch });
+  const parts = (r) => {
+    const centre = { x: r.x, y: r.y + r.h * 0.08, w: r.w, h: r.h * 0.52 };
+    return [centre, { x: r.x, y: centre.y + centre.h, w: r.w, h: r.h * 0.32 }];
+  };
+  // _font: two sizes, fitted to one key.
+  const [c0, k0] = parts(cell(0, 0, 1));
+  const ptCentre = apFitToMask(Math.max(1, c0.w * 0.88), Math.max(1, c0.h * 0.8), "FLOOR +20", family, AU_FONT_METRICS);
+  const ptCaption = apFitToMask(Math.max(1, k0.w * 0.88), Math.max(1, k0.h * 0.8), "SET BY CREW", family, AU_FONT_METRICS);
+  const text = (s, r, pt, color, bold) => {
+    const px = Math.max(1, pt * scale) * 96 / 72, m = apFontMetrics(family, px, AU_FONT_METRICS);
+    return { text: s, rect: r, px, family, color, bold, anchor: "middle",
+      x: r.x + r.w / 2, baseline: r.y + (r.h - (m.ascent + m.descent)) / 2 + m.ascent };
+  };
+  // _paint_text: the centre, and the caption under it (a sign sits mid-key).
+  const texts = (r, s, color, caption, capColor) => {
+    let [centre, cap] = parts(r);
+    if (!caption) centre = { x: r.x, y: r.y + r.h / 2 - centre.h / 2, w: r.w, h: centre.h };
+    const out = [text(s, centre, ptCentre, color, true)];
+    if (caption) out.push(text(caption, cap, ptCaption, capColor || col("label_color"), false));
+    return out;
+  };
+  // _face
+  const face = (r, border, fill) => {
+    const lw = Math.max(1, r.h * 0.03);
+    return { rect: crAdj(r, lw / 2, lw / 2, -lw / 2, -lw / 2), radius: Math.min(r.w, r.h) * 0.12, lw, line: border,
+      fill: fill || col("key_color") };
+  };
+  // _paint_key
+  const key = (id, r, s, caption, look) => {
+    if (look === "lit" || look === "fixed")
+      return { id, look, face: face(r, col("lamp_color"), col("lamp_color")), texts: texts(r, s, col("bg_color"), caption, col("bg_color")) };
+    if (look === "dark")
+      return { id, look, face: face(r, col("line_color")), texts: texts(r, s, col("text_color"), caption, col("label_color")) };
+    return { id, look, face: face(r, col("label_color")), texts: texts(r, s, col("label_color"), caption, col("label_color")) };
+  };
+  const words = { lit: "ON", dark: "OFF", fixed: "ALWAYS ON", disabled: "CREW ONLY" };
+  const keys = [];
+  for (const [id, row, c, span] of AU_LAYOUT) {
+    const r = cell(row, c, span);
+    if (id === "seat") {
+      keys.push(key(id, r, `SEAT ${seat}`, { 1: "PILOT", 2: "COPILOT" }[seat] || "PASSENGER", "dark"));
+    } else if (id === "mode") {
+      const name = ["ISO", "CREW", "ALL"].includes(pv.mode) ? pv.mode : "ALL";
+      keys.push({ id, look: crew ? "dark" : "disabled", face: face(r, col(crew ? "line_color" : "label_color")),
+        texts: texts(r, name, col("mode_color"), crew ? "MODE" : "SET BY CREW") });
+    } else if (id === "path") {
+      const p = String(pv.path || "NONE");
+      const color = AU_PATH_CAUTIONS.includes(p) ? "caution_color" : p === "NONE" ? "label_color" : "text_color";
+      keys.push({ id, look: null, face: null, texts: texts(r, p, col(color), "AUDIO PATH") });
+    } else if (AU_MICS[id]) {
+      const look = !crew ? "disabled" : crRound(Number(pv.mic)) === AU_MICS[id][1] ? "lit" : "dark";
+      keys.push(key(id, r, AU_MICS[id][0], words[look], look));
+    } else if (AU_LAMPS[id]) {
+      const look = id === "alerts" && crew ? "fixed" : crBool(pv[AU_LAMPS[id][1]], false) ? "lit" : "dark";
+      keys.push(key(id, r, AU_LAMPS[id][0], words[look], look));
+    } else if (AU_LEVELS[id]) {
+      keys.push({ id, look: null, face: null, texts: texts(r, auLevelText(id, pv[AU_LEVELS[id][1]]), col("text_color"), AU_LEVELS[id][0]) });
+    } else {
+      keys.push(key(id, r, id.slice(-1), "", "dark"));
+    }
+  }
+  return { w, h, bg: col("bg_color"), seat, keys };
+}
+function auSvg(g) {
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`,
+    `<rect x="0" y="0" width="${g.w}" height="${g.h}" fill="${apEsc(g.bg[0])}" fill-opacity="${g.bg[1]}"/>`];
+  for (const k of g.keys) {
+    out.push(`<g class="au-key" data-key="${k.id}"${k.look ? ` data-state="${k.look}"` : ""}>`);
+    if (k.face) {
+      const f = k.face;
+      out.push(apRectSvg(f.rect, f.radius, `fill="${apEsc(f.fill[0])}" fill-opacity="${f.fill[1]}" stroke="${apEsc(f.line[0])}"` +
+        ` stroke-opacity="${f.line[1]}" stroke-width="${f.lw}"`));
+    }
+    for (const t of k.texts) out.push(crTextSvg(t));
+    out.push("</g>");
+  }
+  out.push("</svg>");
+  return out.join("\n");
+}
+function buildAudioPanel(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(auSvg(auGeom(inst.options || {}, meta.preview || {}, w, h)));
 }
 
 // --- the autopilot mode annunciator twin (AER-6286) --------------------------
