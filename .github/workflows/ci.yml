@@ -97,8 +97,12 @@ jobs:
           path: _pyefis
           sparse-checkout: |
             conformance/instrument_description
+            src/pyefis/__init__.py
+            src/pyefis/editor/__init__.py
+            src/pyefis/editor/instrument_description.py
             src/pyefis/editor/instrument_description.schema.json
             src/pyefis/editor/instrument_display_list.schema.json
+            src/pyefis/screens/__init__.py
             src/pyefis/screens/color_tokens.py
           sparse-checkout-cone-mode: false
       - run: npm ci
@@ -110,6 +114,19 @@ jobs:
       - name: Instrument descriptions against pyEfis dev's corpus
         run: node tools/instrument_conformance.mjs "$GITHUB_WORKSPACE/_pyefis"
         working-directory: configurator
+      # INS15: every face the SVG converter's corpus accepts, put into a
+      # description, is accepted by pyEfis dev's own validator, the format's
+      # authority (pyEfis docs/instrument_art_spec.md section 9).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Converted SVG faces against pyEfis dev's validator
+        working-directory: configurator
+        run: |
+          pip install pyyaml
+          node tools/svg_art_roundtrip.mjs --out "$RUNNER_TEMP/svg_art"
+          PYTHONPATH="$GITHUB_WORKSPACE/_pyefis/src" python -m pyefis.editor.instrument_description \
+            --shipped-types-from "$RUNNER_TEMP/svg_art/shipped.json" "$RUNNER_TEMP"/svg_art/*.yaml
 
   dco:
     # Every commit in a PR must carry a Signed-off-by line (Developer

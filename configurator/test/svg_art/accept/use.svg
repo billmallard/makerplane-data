@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
+  <defs>
+    <circle id="dot" cx="0" cy="0" r="2" fill="#404040"/>
+    <g id="pair"><rect x="0" y="0" width="4" height="4"/><use href="#dot" x="10"/></g>
+  </defs>
+  <use href="#dot" x="10" y="10"/>
+  <use xlink:href="#pair" x="20" y="20" fill="#808080"/>
+</svg>

@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="glass" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="40">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.25"/>
+    </radialGradient>
+    <linearGradient id="one" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#204060"/></linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="40" fill="url(#glass)"/>
+  <rect x="0" y="0" width="10" height="10" fill="url(#one)"/>
+  <text x="10px" y="0.25in" font-family="sans-serif" font-size="8" fill="#ffffff">ok</text>
+</svg>

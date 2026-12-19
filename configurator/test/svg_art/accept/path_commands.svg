@@ -1,0 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+  <path d="M 10 10 L 20 10 l 0 10 H 30 h 5 V 30 v -5 C 40 20 45 20 50 25 c 5 5 10 5 15 0 S 75 20 80 25 s 5 5 10 0 Q 95 20 100 25 q 5 5 10 0 T 120 25 t 10 0 z m 0 50 A 10 10 0 0 1 30 60 a 10 10 0 0 0 20 0 Z" fill="none" stroke="#000000"/>
+</svg>
