@@ -1,5 +1,5 @@
 {
- "pyefis_commit": "64576a006d94f40fb5b309757030340024ccdf22",
+ "pyefis_commit": "ec514dec8677c1f8241bc450ad21d9e60d1a93b0",
  "shipped_theme_colors": {},
  "tokens": [
   {
@@ -134,6 +134,16 @@
   "atitude_indicator": {
    "symbol_color": "nav.ownship",
    "horizon_heading_color": "ink.primary"
+  },
+  "audio_panel": {
+   "text_color": "ink.primary",
+   "label_color": "ink.muted",
+   "lamp_color": "state.valid",
+   "mode_color": "",
+   "caution_color": "state.caution",
+   "key_color": "surface.raised",
+   "line_color": "line.border",
+   "bg_color": "surface.base"
   },
   "autopilot_panel": {
    "active_color": "state.valid",
