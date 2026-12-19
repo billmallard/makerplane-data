@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 100 100">
+<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M 0 0 L 4 4" stroke="#000000"/></pattern></defs>
+<rect id="r" width="10" height="10" fill="url(#hatch)"/>
+</svg>

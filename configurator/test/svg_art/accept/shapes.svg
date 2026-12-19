@@ -1,0 +1,12 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+  <rect x="10" y="10" width="20" height="10" rx="3" fill="#808080"/>
+  <rect x="40" y="10" width="20" height="10" rx="3" ry="5" fill="#808080"/>
+  <circle cx="80" cy="15" r="5" fill="#808080"/>
+  <ellipse cx="100" cy="15" rx="5" ry="5" fill="#808080"/>
+  <ellipse cx="120" cy="15" rx="10" ry="5" fill="#808080"/>
+  <line x1="10" y1="40" x2="60" y2="40" stroke="#000000" fill="#ffffff"/>
+  <polyline points="10,50 20,60 30,50" fill="#cccccc" stroke="#000000"/>
+  <polygon points="40 50 50 60 60 50" fill="#cccccc"/>
+  <rect x="70" y="50" width="0" height="10" fill="#000000"/>
+</svg>

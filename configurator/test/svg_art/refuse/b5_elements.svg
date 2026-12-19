@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 100 100">
+<defs><circle id="l0" cx="1" cy="1" r="1" fill="#000000"/><g id="l1"><use href="#l0"/><use href="#l0"/><use href="#l0"/><use href="#l0"/><use href="#l0"/></g><g id="l2"><use href="#l1"/><use href="#l1"/><use href="#l1"/><use href="#l1"/><use href="#l1"/></g><g id="l3"><use href="#l2"/><use href="#l2"/><use href="#l2"/><use href="#l2"/><use href="#l2"/></g><g id="l4"><use href="#l3"/><use href="#l3"/><use href="#l3"/><use href="#l3"/><use href="#l3"/></g></defs>
+<use href="#l4"/><use href="#l4" x="5"/>
+</svg>
