@@ -44,7 +44,7 @@ import { editorSource, extractConst, extractFunction } from "../test/support/ext
 // added here, so a type never lands in the static state unnoticed.
 export const PLACEHOLDER_ONLY = [
   "about", "checklist", "data_status", "flight_plan", "fuel_load", "listbox",
-  "nav_status", "weather_page", "weston",
+  "nav_status", "weather_page", "weston", "xpdr",
 ];
 
 const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "CR_COLORS", "NR_COLORS", "AU_COLORS", "VALUE_TEXT_DEFAULTS",
