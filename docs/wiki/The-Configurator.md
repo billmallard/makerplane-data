@@ -347,6 +347,22 @@ stores it beside the panel, so it comes back when the editor opens the
 design and reaches the device with its next pull. A design whose described
 instrument has no file on the page is not saved.
 
+**Face art** (INS15). A described instrument's properties carry **Add art from
+SVG...**: an SVG face, drawn in Inkscape for example, becomes the file's `art`,
+a picture drawn under the live parts. The face is converted in the browser
+(pyEfis `docs/instrument_art_spec.md` section 2 is what it accepts) and the SVG
+itself is never kept or sent: only the converted art is saved, in the file. A
+face outside the subset is refused with the rule and the element that stopped
+it, and nothing changes. A converted face is previewed under the live parts,
+live and failed side by side, with what the converter did (the font of each
+text, the canvas scaling) and a reminder: art never moves, so a needle, a
+painted limit arc or a printed value left in it would lie, and on a failed
+gauge a painted needle is the only needle. Red and amber are refused in art: a
+limit marking comes from the key's limits. A device whose pyEfis cannot draw
+art shows `INVALID INSTRUMENT` in place of the gauge, and the panel names the
+release it needs. Until a released pyEfis draws art, the upload is offered on
+the dev and qa configurators only.
+
 The instrument list, options and pictures come from pyEfis, not from this
 repository. To add or change an instrument, change pyEfis and regenerate its
 editor assets; see [[Configurator Internals]].

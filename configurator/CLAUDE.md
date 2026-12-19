@@ -137,6 +137,18 @@ Vanilla JS, no build step. Key internals:
   id) and stores it in R2 beside the YAML (`v<n>.instruments.json`);
   `GET /api/devices/:id/instruments` brings it back on load, and the served
   config carries it as `instrument_descriptions:` for config-pull to install.
+- **Face art** (INS15, pyEfis `docs/instrument_art_spec.md`): a described
+  instrument's properties offer **Add art from SVG...**. `public/svg_art.js`
+  (the only SVG converter) turns the SVG into the file's `art` block in the
+  browser, or refuses it naming the rule (SVG1-SVG4, B1, B2, B4, B5, B6, B8)
+  and the element; `withArt` appends the block to the builder's own text and
+  reads it back. The SVG is never stored or sent. Its corpus is
+  `test/svg_art/` (`manifest.json`; hand-worked expected values, the two
+  public-domain faces); `tools/svg_art_roundtrip.mjs` puts every accepted case
+  in a description for both validators (CI runs pyEfis dev's). `ART_MIN_PYEFIS`
+  in editor.html is null until a released pyEfis draws art: until then the
+  upload is not offered on the production host. Set it when that release is
+  cut.
 - Other features in the same file: layers/z-order (a tab_section's children
   too, and dragging an instrument into or out of a tab, `moveIntoTab`/
   `moveOutOfTab`), screen-size + DPI targeting,
