@@ -31,10 +31,13 @@ const fresh = () => JSON.parse(RAW);
 // undeclared. fuel_load is listed placeholder-only ahead of the fixture
 // (pyEfis #896 adds the type, AER-8199), so it notes as undeclared too.
 // xpdr is listed the same way (pyEfis #919 adds the type, AER-8494) until
-// its twin lands (makerplane-data #422).
-const AHEAD = ["com_radio", "nav_radio", "fuel_load", "xpdr"];
+// its twin lands (makerplane-data #422). audio_panel is twinned ahead of
+// the fixture as nav_radio was (pyEfis #931 adds the type, AER-8480), its
+// entry from the audio_panel oracle's fixture.
+const AHEAD = ["com_radio", "nav_radio", "fuel_load", "xpdr", "audio_panel"];
 const COM_RADIO = JSON.parse(readFileSync(new URL("./fixtures/com_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const NAV_RADIO = JSON.parse(readFileSync(new URL("./fixtures/nav_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
+const AUDIO_PANEL = JSON.parse(readFileSync(new URL("./fixtures/audio_panel_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
 const SRC = editorSource();
 const TOOL = fileURLToPath(new URL("../tools/schema_twin_check.mjs", import.meta.url));
@@ -99,7 +102,7 @@ test("com_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   let s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(nav_radio|fuel_load|xpdr):/.test(n)) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(nav_radio|fuel_load|xpdr|audio_panel):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
@@ -114,7 +117,7 @@ test("nav_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   let s = fresh();
   s.instruments.nav_radio = structuredClone(NAV_RADIO);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|fuel_load|xpdr):/.test(n)) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|fuel_load|xpdr|audio_panel):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   assert.ok(!PLACEHOLDER_ONLY.includes("nav_radio"));
   s = fresh();
@@ -124,6 +127,22 @@ test("nav_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   s = fresh();
   s.instruments.nav_radio = { ...structuredClone(NAV_RADIO), options: {} };
   only(checkSchemaTwins(s, SRC), /^NR_COLORS\.[a-z_]+: nav_radio declares no default for it/);
+});
+
+test("audio_panel has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
+  let s = fresh();
+  s.instruments.audio_panel = structuredClone(AUDIO_PANEL);
+  const r = checkSchemaTwins(s, SRC);
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|xpdr):/.test(n)) },
+    { errors: [], warnings: [], notes: [] });
+  assert.ok(!PLACEHOLDER_ONLY.includes("audio_panel"));
+  s = fresh();
+  s.instruments.audio_panel = structuredClone(AUDIO_PANEL);
+  s.instruments.audio_panel.options.mode_color.default = "#4d8d00";
+  only(checkSchemaTwins(s, SRC), /^AU_COLORS\.mode_color "#4d8dff" != audio_panel default "#4d8d00"/);
+  s = fresh();
+  s.instruments.audio_panel = { ...structuredClone(AUDIO_PANEL), options: {} };
+  only(checkSchemaTwins(s, SRC), /^AU_COLORS\.[a-z_]+: audio_panel declares no default for it/);
 });
 
 test("a new colour option the twin does not know, and a value_text default that moves", () => {
