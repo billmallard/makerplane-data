@@ -88,6 +88,22 @@
   .pal-item svg { width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
   .pal-described { margin: 0 0 6px; }
   .pal-described .refused { font-size: 11px; color: #f85149; margin: 4px 0; white-space: pre-line; }
+  .art-control .art-note { font-size: 11px; color: #e3b341; margin: 4px 0; }
+  .art-control button { margin: 2px 6px 2px 0; }
+  .art-back { position: fixed; inset: 0; background: rgba(1,4,9,.72); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .art-dialog { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px 18px; width: min(680px, 94vw); max-height: 92vh; overflow: auto; color: #c9d1d9; font-size: 13px; }
+  .art-dialog h2 { font-size: 15px; margin: 0 0 10px; color: #e6edf3; }
+  .art-dialog .art-previews { display: flex; gap: 14px; justify-content: center; margin: 6px 0 10px; }
+  .art-dialog figure { margin: 0; text-align: center; }
+  .art-dialog figure svg { background: #000; border-radius: 4px; display: block; }
+  .art-dialog figcaption { font-size: 12px; color: #8b949e; margin-top: 4px; }
+  .art-dialog ul { margin: 4px 0 8px; padding-left: 18px; }
+  .art-dialog li { margin: 3px 0; }
+  .art-dialog .art-refusals li { color: #f85149; }
+  .art-dialog .art-refusals b { color: #ff7b72; }
+  .art-dialog .art-reminder { border-left: 3px solid #e3b341; padding: 4px 10px; background: #2b2111; color: #e3b341; margin: 8px 0; }
+  .art-dialog .art-release { color: #8b949e; }
+  .art-dialog .art-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .pal-item .lbl { font-size: 12px; color: #e6edf3; }
   .pal-group { position: relative; width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
   .pal-group img { position: absolute; object-fit: fill; }
@@ -3357,6 +3373,7 @@ async function loadInstrumentDraw() {
     state.instrumentDraw = { mod, schema, displayList };
   } catch (_) { state.instrumentDraw = null; return; }   // no described instruments
   state.shippedTypes = Object.keys(state.schema.instruments);
+  try { state.svgArt = await import("/svg_art.js"); } catch (_) { state.svgArt = null; }   // no face art
 }
 
 // Check a description (text or bytes) and register it when valid. Returns the
@@ -3451,6 +3468,177 @@ function describedTypesIn(doc) {
   };
   walk(doc);
   return [...out].sort();
+}
+
+// --- face art (INS15) --------------------------------------------------------
+// A builder's SVG face becomes the description's `art` block (pyEfis
+// docs/instrument_art_spec.md). /svg_art.js converts it in the browser, or
+// refuses it naming the rule and the element; only the converted art is kept,
+// in the description's text, and the SVG is dropped. The preview shows the
+// art under the live parts, live and failed side by side, because a needle
+// left in the art is only caught by eye (spec section 6).
+// The first pyEfis release that draws art (INS13 and INS14). Until there is
+// one, the upload is offered on the dev and qa tiers only, never to builders
+// on the production configurator (spec section 10); set it when the release
+// is cut, and the message names it.
+const ART_MIN_PYEFIS = null;
+const ART_PROD_HOST = "pyefis.aerocommons.org";
+
+function artUploadOffered(host) {
+  return ART_MIN_PYEFIS !== null || host !== ART_PROD_HOST;
+}
+
+function artReleaseNote() {
+  return ART_MIN_PYEFIS
+    ? `Face art needs pyEfis ${ART_MIN_PYEFIS} or later on the device. An older pyEfis shows `
+      + "INVALID INSTRUMENT in place of this gauge."
+    : "Face art needs a pyEfis release that draws art (pyEfis INS13 and INS14), and none is "
+      + "released yet. Until the device runs one, it shows INVALID INSTRUMENT in place of this gauge.";
+}
+
+// Convert an SVG and place its art in a described type's file. Returns
+// {refusals: [{rule, element, message}]} or {text, doc, report, art}: the
+// new file, checked by the same validator as any upload. Nothing changes.
+function prepareArt(type, bytes, name, sha256) {
+  const D = state.instrumentDraw, A = state.svgArt;
+  const entry = state.described[type];
+  const conv = A.convertSvg(bytes, { canvas: entry.doc.canvas, name, sha256 });
+  if (!conv.ok) return { refusals: conv.refusals };
+  let text;
+  try { text = A.withArt(entry.text, conv.art, window.jsyaml); }
+  catch (e) { return { refusals: [{ rule: "S1", element: "(file)", message: e.message }] }; }
+  const { doc, refusals } = D.mod.validateText(text, {
+    jsyaml: window.jsyaml, schema: D.schema, tokens: COLOR_TOKENS.map((t) => t[0]), shippedTypes: state.shippedTypes });
+  if (refusals.length)
+    return { refusals: refusals.map((r) => ({ rule: r.rule, element: r.path || "(file)", message: r.message })) };
+  return { text, doc, report: conv.report, art: conv.art };
+}
+
+// The report's lines: counts, the canvas scaling, each font substitution.
+function artReportLines(report, canvas) {
+  const c = report.counts;
+  const out = [`${c.elements} elements, ${c.points} path points, ${c.gradients} gradients, ${c.texts} texts.`];
+  if (report.scaled) {
+    const f = report.scaled.from;
+    out.push(`The face's ${f.width} x ${f.height} canvas is scaled by ${report.scaled.scale} into the `
+      + `instrument's ${canvas.width} x ${canvas.height}, centred.`);
+  }
+  for (const sub of report.substitutions)
+    out.push(`${sub.from}: drawn ${sub.to ? `in ${sub.to}` : "in the instrument's font"} `
+      + `(${sub.count} text${sub.count === 1 ? "" : "s"}, ${sub.elements.join(", ")}${sub.count > sub.elements.length ? ", ..." : ""}).`);
+  return out;
+}
+
+// A described doc evaluated against the sample key and painted.
+function artPreviewSvg(doc, preview, inst) {
+  const D = state.instrumentDraw;
+  const scale = 260 / Math.max(doc.canvas.width, doc.canvas.height);
+  const span = { width: Math.round(doc.canvas.width * scale), height: Math.round(doc.canvas.height * scale) };
+  const st = D.mod.previewState(preview, DESCRIBED_SAMPLE.value, DESCRIBED_SAMPLE.aux);
+  const o = (inst && inst.options) || {};
+  const svg = D.mod.paintSvg(D.mod.evaluate(doc, {
+    options: o, state: Object.fromEntries(Object.keys(doc.inputs).map((n) => [n, st])), span,
+    tokens: COLOR_TOKENS.map(([name, value]) => ({ name, value })),
+    theme: themeColors(activeThemePreferences()), font: o.font_family,
+  }), document);
+  svg.setAttribute("data-preview", preview);
+  return svg;
+}
+
+async function sha256Hex(bytes) {
+  const d = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function closeArtDialog() {
+  const back = document.querySelector(".art-back");
+  if (back) back.remove();
+}
+
+// The upload's dialog: refused (rule, element, why) or the preview, the
+// report and the release note, with Use / Cancel.
+function showArtDialog(type, inst, fileName, result) {
+  closeArtDialog();
+  const mk = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const back = mk("div", { className: "art-back" });
+  const box = mk("div", { className: "art-dialog" });
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  back.appendChild(box);
+  back.addEventListener("click", (e) => { if (e.target === back) closeArtDialog(); });
+  const actions = mk("div", { className: "art-actions" });
+  if (result.refusals) {
+    box.append(mk("h2", { textContent: `Face art refused: ${fileName}` }),
+      mk("p", { textContent: "Nothing was changed. Fix these in your SVG editor and upload it again:" }));
+    const ul = mk("ul", { className: "art-refusals" });
+    for (const r of result.refusals.slice(0, 12)) {
+      const li = mk("li", {}, mk("b", { textContent: `${r.rule} ` }), `${r.element}: ${r.message}`);
+      li.title = state.svgArt.RULES[r.rule] || state.instrumentDraw.mod.RULES[r.rule] || "";
+      ul.appendChild(li);
+    }
+    if (result.refusals.length > 12) ul.appendChild(mk("li", { textContent: `... ${result.refusals.length - 12} more` }));
+    box.appendChild(ul);
+    actions.appendChild(mk("button", { textContent: "Close", onclick: closeArtDialog }));
+  } else {
+    box.append(mk("h2", { textContent: `Face art: ${fileName}` }),
+      mk("p", { textContent: "The converted art under the live parts, as the device draws them. On fail the art "
+        + "stays, the pointer goes and the family's fail look is drawn over it." }));
+    box.appendChild(mk("div", { className: "art-previews" },
+      mk("figure", {}, artPreviewSvg(result.doc, "live", inst), mk("figcaption", { textContent: `Live (sample value ${DESCRIBED_SAMPLE.value})` })),
+      mk("figure", {}, artPreviewSvg(result.doc, "failed", inst), mk("figcaption", { textContent: "Failed" }))));
+    box.appendChild(mk("ul", {}, ...artReportLines(result.report, result.doc.canvas).map((l) => mk("li", { textContent: l }))));
+    box.appendChild(mk("p", { className: "art-reminder", textContent: result.report.reminder }));
+    box.appendChild(mk("p", { className: "art-release", textContent: artReleaseNote() }));
+    actions.append(mk("button", { textContent: "Cancel", onclick: closeArtDialog }),
+      mk("button", { textContent: "Use this art", onclick: () => {
+        const refusals = addDescription(result.text);
+        if (refusals.length) { showArtDialog(type, inst, fileName, { refusals: refusals.map((r) => ({ rule: r.rule, element: r.path || "(file)", message: r.message })) }); return; }
+        closeArtDialog();
+        setStatus(`Face art from ${fileName} added to ${state.described[type].doc.label}: save to keep it.`);
+        renderCanvas(); renderProps();
+      } }));
+  }
+  box.appendChild(actions);
+  document.body.appendChild(back);
+}
+
+// The properties panel's Face art section for a described instrument.
+function describedArtControl(inst) {
+  const entry = state.described[inst.type];
+  if (!entry) return null;
+  const has = !!entry.doc.art;
+  const offered = state.svgArt && artUploadOffered(location.hostname);
+  if (!has && !offered) return null;
+  const wrap = document.createElement("div"); wrap.className = "art-control";
+  wrap.appendChild(Object.assign(document.createElement("h3"), { textContent: "Face art" }));
+  if (has) {
+    const src = entry.doc.art.source;
+    wrap.appendChild(Object.assign(document.createElement("p"), { className: "cond-help",
+      textContent: `${entry.doc.art.draw.length} art elements${src && src.name ? ` from ${src.name}` : ""}, drawn under the live parts.` }));
+    wrap.appendChild(Object.assign(document.createElement("p"), { className: "art-note", textContent: artReleaseNote() }));
+  }
+  if (offered) {
+    const file = Object.assign(document.createElement("input"), { type: "file", accept: ".svg,image/svg+xml", hidden: true });
+    file.addEventListener("change", async () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      showArtDialog(inst.type, inst, f.name, prepareArt(inst.type, bytes, f.name, await sha256Hex(bytes)));
+    });
+    const add = Object.assign(document.createElement("button"), { textContent: has ? "Replace art from SVG..." : "Add art from SVG..." });
+    add.title = "An SVG face, converted to the description's art. The SVG itself is not kept.";
+    add.addEventListener("click", () => file.click());
+    wrap.append(add, file);
+  }
+  if (has) {
+    const rm = Object.assign(document.createElement("button"), { textContent: "Remove art" });
+    rm.addEventListener("click", () => {
+      try { addDescription(state.svgArt.withoutArt(entry.text, window.jsyaml)); }
+      catch (e) { setStatus(e.message); return; }
+      renderCanvas(); renderProps();
+    });
+    if (state.svgArt) wrap.appendChild(rm);
+  }
+  return wrap;
 }
 
 // --- palette ----------------------------------------------------------------
@@ -4486,7 +4674,11 @@ function renderProps() {
       p.appendChild(f);
     }
   }
-  if (meta.described) p.appendChild(describedPreviewControl());
+  if (meta.described) {
+    p.appendChild(describedPreviewControl());
+    const art = describedArtControl(inst);
+    if (art) p.appendChild(art);
+  }
   if (inst.type === "horizontal_situation_indicator") p.appendChild(hsiBrgPreviewControl());
   // only where the served pyEfis schema has the option (SVSNIGHT1): an older
   // device does not follow the dimmer, so its preview must not either
