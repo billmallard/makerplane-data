@@ -50,6 +50,20 @@ export const MAX_ART_FILE_BYTES = 256 * 1024;
 export const MAX_CURVE_POINTS = 4096;
 export const MAX_FILE_CURVE_POINTS = 16384;
 
+// The drawing-cost limits (pyEfis docs/instrument_art_spec.md section 7.1,
+// INS19), in canvas sides: draw and on_fail together are drawn every frame,
+// art once per span. The same constants as pyEfis's COST_*.
+export const MAX_FRAME_COST = 144;
+export const MAX_ART_COST = 256;
+const COST_WIDTH = 0.3;
+const COST_DENSITY = 0.03;
+const COST_DENSITY_MAX = 100;
+const COST_POINT = 0.001;
+const COST_GLYPH = 0.05;
+const COST_GLYPH_SIZE = 0.2;
+const COST_BANDS = 5;
+const COST_AUX_LABEL = 6;
+
 // Field names an author might reach for that belong to a banned vocabulary.
 // The schema refuses every unknown field anyway; this only decides which rule
 // the refusal names.
@@ -667,6 +681,232 @@ function* checkB3(doc) {
       yield refusal("B3", fmtPath(path), `${repr(name)} is not a declared input`);
 }
 
+// B5's drawing cost, the twin of pyEfis's drawing_cost: the same lengths,
+// in the same order, with the square root written out. An element the cost
+// cannot read (MALFORMED) adds nothing; the schema pass refuses it.
+const MALFORMED = Symbol("malformed");
+const CURVE_NUMBER = /^-?[0-9]{1,5}(\.[0-9]{1,2})?$/;
+
+function costNum(value) {
+  if (!isType(value, "number")) throw MALFORMED;
+  return value;
+}
+
+function costField(body, key, fallback) {
+  if (!hasOwn(body, key)) {
+    if (fallback === undefined) throw MALFORMED;
+    return fallback;
+  }
+  return costNum(body[key]);
+}
+
+function costPoints(value) {
+  if (!(Array.isArray(value) && value.length)) throw MALFORMED;
+  return value.map((p) => {
+    if (!(Array.isArray(p) && p.length === 2)) throw MALFORMED;
+    return [costNum(p[0]), costNum(p[1])];
+  });
+}
+
+function dist(x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function extent(points) {
+  if (!points.length) return 0;
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+}
+
+function pathCost(side, strokeLen, fillLen, segments, width, dash, ext) {
+  let pieces = 0;
+  if (width > 0 && dash && dash.length) {
+    let period = 0;
+    for (const d of dash) period += Math.max(d, MIN_DASH * width);
+    pieces = strokeLen * dash.length / (2 * period);
+  }
+  const outline = (2 * strokeLen + fillLen + COST_WIDTH * width * segments
+    + 2 * width * pieces) / side;
+  const reach = (ext + width) / side;
+  const density = reach > 0 ? Math.min(outline / reach, COST_DENSITY_MAX) : 0;
+  return outline * (1 + COST_DENSITY * density) + COST_POINT * (segments + pieces);
+}
+
+const textCost = (side, glyphs, size) => glyphs * (COST_GLYPH + COST_GLYPH_SIZE * size / side);
+
+function curveGeometry(d, filled) {
+  if (typeof d !== "string") throw MALFORMED;
+  const toks = d.split(" ");
+  let i = 0, length = 0, segments = 0, start = null, cur = null;
+  const pts = [];
+  const close = () => { if (start !== null) length += dist(cur[0], cur[1], start[0], start[1]); };
+  while (i < toks.length) {
+    const cmd = toks[i];
+    i++;
+    if (cmd === "Z") {
+      if (start !== null) {
+        length += dist(cur[0], cur[1], start[0], start[1]);
+        segments++;
+        cur = start;
+      }
+      continue;
+    }
+    if (!hasOwn(CURVE_COMMAND_POINTS, cmd) || i + 2 * CURVE_COMMAND_POINTS[cmd] > toks.length
+        || (cmd !== "M" && cur === null)) throw MALFORMED;
+    const coords = [];
+    for (let k = 0; k < CURVE_COMMAND_POINTS[cmd]; k++) {
+      const x = toks[i], y = toks[i + 1];
+      if (!(CURVE_NUMBER.test(x) && CURVE_NUMBER.test(y))) throw MALFORMED;
+      coords.push([Number(x), Number(y)]);
+      i += 2;
+    }
+    pts.push(...coords);
+    if (cmd === "M") {
+      if (filled) close();
+      start = cur = coords[0];
+      continue;
+    }
+    for (const p of coords) {
+      length += dist(cur[0], cur[1], p[0], p[1]);
+      cur = p;
+    }
+    segments++;
+  }
+  if (filled) close();
+  return [length, segments, extent(pts)];
+}
+
+function costRange(scale) {
+  const rng = isPlainObject(scale.range) ? scale.range : {};
+  return isType(rng.from, "number") && isType(rng.to, "number") ? [rng.from, rng.to] : null;
+}
+
+function labelGlyphs(scale, decimals) {
+  const frac = decimals ? Math.trunc(decimals) + 1 : 0;
+  const rng = costRange(scale);
+  if (rng === null) return COST_AUX_LABEL + frac;
+  const [lo, hi] = rng;
+  return String(Math.trunc(Math.max(Math.abs(lo), Math.abs(hi)))).length
+    + (Math.min(lo, hi) < 0 ? 1 : 0) + frac;
+}
+
+function marks(scale, every) {
+  if (!(every > 0)) throw MALFORMED;
+  const rng = costRange(scale);
+  if (rng === null) return MAX_MARKS;
+  return Math.min(MAX_MARKS, Math.floor(Math.abs(rng[1] - rng[0]) / every + 1e-9) + 1);
+}
+
+function costText(value) {
+  if (typeof value !== "string") throw MALFORMED;
+  return strLen(value);
+}
+
+function elementCost(side, scale, kind, body) {
+  const stroked = hasOwn(body, "stroke") && costField(body, "width", 1) > 0;
+  const width = stroked ? costField(body, "width", 1) : 0;
+  const filled = hasOwn(body, "fill");
+  let dash = null;
+  if (stroked && hasOwn(body, "dash")) {
+    if (!Array.isArray(body.dash)) throw MALFORMED;
+    dash = body.dash.map(costNum);
+  }
+  const path = (strokeLen, fillLen, segments, ext) =>
+    pathCost(side, stroked ? strokeLen : 0, filled ? fillLen : 0, segments, width, dash, ext);
+
+  if (kind === "line") {
+    const p = [[costField(body, "x1"), costField(body, "y1")], [costField(body, "x2"), costField(body, "y2")]];
+    return path(dist(p[0][0], p[0][1], p[1][0], p[1][1]), 0, 1, extent(p));
+  }
+  if (kind === "polyline" || kind === "polygon" || kind === "pointer") {
+    const p = costPoints(body[kind === "pointer" ? "shape" : "points"]);
+    let length = 0;
+    for (let k = 1; k < p.length; k++) length += dist(p[k - 1][0], p[k - 1][1], p[k][0], p[k][1]);
+    if (kind === "polyline") return path(length, 0, p.length - 1, extent(p));
+    length += dist(p[p.length - 1][0], p[p.length - 1][1], p[0][0], p[0][1]);
+    return path(length, length, p.length, extent(p));
+  }
+  if (kind === "rect") {
+    const w = costField(body, "w"), h = costField(body, "h");
+    return path(2 * (w + h), 2 * (w + h), 4, Math.max(w, h));
+  }
+  if (kind === "circle") {
+    const r = costField(body, "r");
+    return path(2 * Math.PI * r, 2 * Math.PI * r, 1, 2 * r);
+  }
+  if (kind === "arc") {
+    const r = costField(body, "r");
+    return path(r * Math.abs(costField(body, "sweep")) * Math.PI / 180, 0, 1, 2 * r);
+  }
+  if (kind === "curve") {
+    const [length, segments, ext] = curveGeometry(body.d, filled);
+    return path(length, length, segments, ext);
+  }
+  if (kind === "text" || kind === "readout") {
+    const size = costField(body, "size");
+    const glyphs = kind === "text" ? costText(body.text) : costText(body.mask) + 1;
+    let cost = textCost(side, glyphs, size);
+    // The evaluator's frame, drawn with width 1.
+    if (body.box === true) {
+      const w = size * (CHAR_ADVANCE * glyphs + 2 * BOX_PAD);
+      cost += pathCost(side, 2 * (w + BOX_HEIGHT * size), 0, 4, 1, null, w);
+    }
+    return cost;
+  }
+  if (kind === "ticks") {
+    const length = costField(body, "length");
+    return marks(scale, costField(body, "every"))
+      * pathCost(side, length, 0, 1, costField(body, "width", 1), null, length);
+  }
+  if (kind === "tick_labels")
+    return marks(scale, costField(body, "every"))
+      * textCost(side, labelGlyphs(scale, costField(body, "decimals", 0)), costField(body, "size"));
+  if (kind !== "bands" && kind !== "fill_bar") return 0;
+  const w = costField(body, "width");
+  if (kind === "bands" && isPlainObject(scale.angle)) {
+    const r = costField(body, "r");
+    return pathCost(side, r * Math.abs(costField(scale.angle, "sweep")) * Math.PI / 180, 0,
+      COST_BANDS, w, null, 2 * r);
+  }
+  if (!isPlainObject(scale.axis)) throw MALFORMED;
+  const a = scale.axis;
+  const length = dist(costField(a, "x1"), costField(a, "y1"), costField(a, "x2"), costField(a, "y2"));
+  if (kind === "bands")
+    return pathCost(side, 0, 2 * length + 2 * COST_BANDS * w, COST_BANDS, 0, null, Math.max(length, w));
+  return pathCost(side, 0, 2 * (length + w), 4, 0, null, Math.max(length, w));
+}
+
+// B5's drawing cost in canvas sides: { frame: draw and on_fail, art }, or
+// null when the canvas or scale is not readable.
+export function drawingCost(doc) {
+  const canvas = doc.canvas, scale = doc.scale;
+  if (!isPlainObject(canvas)) return null;
+  let side;
+  try {
+    side = Math.max(costField(canvas, "width"), costField(canvas, "height"));
+  } catch (e) {
+    if (e === MALFORMED) return null;
+    throw e;
+  }
+  if (!(side > 0 && isPlainObject(scale))) return null;
+  const total = (elements) => {
+    let cost = 0;
+    for (const [kind, body] of elements) {
+      try {
+        cost += elementCost(side, scale, kind, body);
+      } catch (e) {
+        if (e !== MALFORMED) throw e;
+      }
+    }
+    return cost;
+  };
+  return {
+    frame: total(elementsOf(doc).map(([, kind, body]) => [kind, body])),
+    art: total(artElementsOf(doc).map(([, kind, body]) => [kind, body])),
+  };
+}
+
 function* checkB5(doc) {
   let count = 0;
   for (const [path, kind, , , depth] of elementsOf(doc)) {
@@ -684,6 +924,13 @@ function* checkB5(doc) {
   }
   if (total > MAX_FILE_CURVE_POINTS)
     yield refusal("B5", "", `${total} curve points in the file, at most ${MAX_FILE_CURVE_POINTS}`);
+  const cost = drawingCost(doc);
+  if (cost === null) return;
+  if (cost.frame > MAX_FRAME_COST)
+    yield refusal("B5", "draw",
+      `drawing cost ${cost.frame.toFixed(1)} canvas sides each frame (draw and on_fail), at most ${MAX_FRAME_COST}`);
+  if (cost.art > MAX_ART_COST)
+    yield refusal("B5", "art", `drawing cost ${cost.art.toFixed(1)} canvas sides, at most ${MAX_ART_COST}`);
 }
 
 // Python's colorsys.rgb_to_hsv.
@@ -836,6 +1083,9 @@ export const DEFAULT_FONT = "DejaVu Sans Condensed";
 // At most this many ticks or labels per element, and ops in all, so a bad aux
 // range cannot make a paint unbounded (B5 at run time).
 export const MAX_MARKS = 128;
+// The painter's smallest dash entry, a fraction of the stroke width (pyEfis
+// paint.py MIN_DASH); drawingCost counts dashes at this length.
+export const MIN_DASH = 0.01;
 export const MAX_OPS = 4096;
 // The fail and old look's dim for the limit bands: the band colour at this alpha.
 export const DIM_ALPHA = "66";
