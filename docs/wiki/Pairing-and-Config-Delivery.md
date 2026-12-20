@@ -85,7 +85,8 @@ active aircraft profile and its devices
       category: fixed_wing   # or rotorcraft
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  the profile holds any parameter value, or it has an Intercom section:
+  the profile holds any parameter value, or it has an Intercom section or a
+  transponder VFR code:
 
   ```yaml
   fixgw:
@@ -94,6 +95,8 @@ active aircraft profile and its devices
       stations: 4                # headset stations, 1 to 8
       mixer: none                # none, icom1 or xplane
       aux_duck_db: 12            # optional: AUX (music) duck, 10 to 15 dB
+    xpdr:
+      vfr_code: "1200"           # always quoted, four digits 0-7
     aircraft_ini_sha256: "8f2bc3d6..."
     aircraft_ini: |
       # aircraft.ini -- compiled by the pyEfis configurator ...
@@ -263,6 +266,20 @@ shipped files are never modified, and every write is atomic.
   dry run in it, and put back with the file. A profile with no Intercom
   section removes the lines config-pull wrote, unless they were changed by
   hand.
+- **Transponder VFR code:** the `fixgw:` block's `xpdr:` section (the
+  aircraft profile's Transponder card) sets the code the transponder's VFR
+  key sets. It is a setting of fix-gateway's X-Plane transponder adapter, not
+  a FIX key, so config-pull writes it as `vfr_code` in the `xpdr:` block of
+  fix-gateway's `connections/xplane.yaml`: that one line, quoted (an
+  unquoted `0017` reads as the octal number 15) and marked, keeping every
+  other line. A copy fix-gateway still marks as shipped whose adapter is off
+  (`enabled: false`) is left alone, since the code does nothing there and an
+  edit would stop fix-gateway updating the file; turned on in a shipped copy,
+  the code is written and the pull warns that fix-gateway no longer updates
+  it. A file without an `xpdr:` block (a fix-gateway older than XPDR1) keeps
+  the change staged. Staged outside maintenance mode, written in it, and put
+  back with the file on a rollback. A profile with no code puts back the
+  line config-pull replaced, unless it was changed by hand.
 - **Display roles:** a served `nodeID` or `AuralEnabled` is written to
   `main/managed.yaml`, which includes the device's own main config (the base
   `preferences.yaml` `MAIN_CONFIG`, else `main/default.yaml`) and then sets
@@ -334,7 +351,10 @@ profile: removed ...` or `aircraft profile not installed: ...`), `display role: 
 tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
 intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations
 (variables: h), mixer <mixer>`, `intercom: removed from the profile; ...`,
-`intercom (...) is staged ...` or `intercom not applied: ...`), what happened
+`intercom (...) is staged ...` or `intercom not applied: ...`), the
+transponder (`transponder: the VFR key sets <code> ...`, `transponder: VFR
+code removed from the profile; ...`, `transponder (...) is staged ...` or
+`transponder VFR code not applied: ...`), what happened
 to `aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel
 tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
 fix-gateway's cylinder count at <n> ...`, `aircraft.ini ... is staged ...` or

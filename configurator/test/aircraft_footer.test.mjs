@@ -28,6 +28,7 @@ const PROFILE = JSON.stringify({
   schema_version: 1,
   meta: {
     baro_unit: "hPa", registration: "N825V", intercom: { stations: 4, mixer: "none" },
+    transponder: { vfr_code: "1200" },
     fuel: { schema: 2, tanks: [
       { id: "tk_l", label: "L MAIN", role: "main", slot: 1, feeds: [], capacity: 20, unusable: 0 },
     ] },

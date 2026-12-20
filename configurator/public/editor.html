@@ -3881,6 +3881,8 @@ function buildInstrumentTwin(el, inst, meta, ci, depth) {
       el.appendChild(buildNavRadio(inst));
     } else if (inst.type === "audio_panel") {
       el.appendChild(buildAudioPanel(inst));
+    } else if (inst.type === "xpdr") {
+      el.appendChild(buildXpdr(inst));
     } else if (inst.type === "ap_annunciator") {
       el.appendChild(buildApAnnunciator(inst));
     } else if (inst.type === "cas_window" || inst.type === "cas_marker") {
@@ -5289,6 +5291,9 @@ const COLOR_PROP_TOKENS = {
   vsi_pfd: { vs_bug_color: "" },
   virtual_vfr: { symbol_color: "nav.ownship", horizon_heading_color: "ink.primary",
     svs_road_color: "", svs_road_casing_color: "" },
+  xpdr: { active_color: "ink.primary", edit_color: "nav.reference", lamp_color: "state.valid", label_color: "ink.muted",
+    caution_color: "state.caution", warning_color: "state.warning", key_color: "surface.raised",
+    line_color: "line.border", bg_color: "surface.base" },
 };
 
 // Panel themes the configurator can offer. A theme is the preferences the
@@ -7560,6 +7565,226 @@ function buildAudioPanel(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
   return svgFromString(auSvg(auGeom(inst.options || {}, meta.preview || {}, w, h)));
+}
+
+// --- the transponder twin (AER-8562) ------------------------------------------
+// pyEfis instruments/radio/xpdr.Transponder (`xpdr`, XPDR3), drawn in device
+// pixels from inst.options and the schema's preview block: the code, the
+// mode, the REPLY and ADS-B lamps, the IDENT key, the altitude, the flight ID
+// and the special series. On the device every one is the transponder's
+// report (the XPDR1 keys); here it is the preview's, fresh. A `flags` map
+// beside the preview fields ("fail", "old", "bad" or "missing" per field,
+// `cmd: "missing"` for a gateway with no XPDRCMD) gives the IFLAG looks; the
+// schema's preview never carries one, so the editor shows the fresh look.
+// The code entry (keypad, knob cursor, a sent code) is the head's own run-time
+// state and is not drawn. The geometry and paint are ports of _layout,
+// key_rects, _font and paintEvent; the tests pin them against what the real
+// widget paints (tools/xpdr_oracle.py).
+// Transponder.__init__'s colours, for a prop the theme leaves unset.
+const XP_COLORS = { active_color: "#ffffff", edit_color: "#00ffff", lamp_color: "#00ff00", label_color: "#aaaaaa", caution_color: "#ffaa00", warning_color: "#ff0000", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
+// Qt's metrics for the head's fit_to_mask masks, per rounded pixel size 1..400
+// (tools/autopilot_panel_metrics.py from the oracle's fixture, XP_FONT_METRICS).
+const XP_FONT_METRICS = {"masks":["XPDR","REPLY","0000","RESERVED","STBY","PA 00000","IDENT"],"o":20,"families":{"DejaVu Sans Condensed":{"em":[2.47678,2.65335,2.289,4.7804,2.23262,4.24071,2.74868],"d":["DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD","FCEDDDDDECEDDECDDCDDDECEDDEDDDCDDDDEDDCECDDDDDEDEDDDECDDECDEDDDCDECEDEDDEDDECDDCDDDECEDDECDECDEDECEDDDCCECDFDECEDDDDCECDEDDDDDCDCDEDDEDDDDDDDDDDDCEDDCDDDEDEDDCEDDCEDDDDDDCDEDDCEDDEDDDCDDDDDDDCEDDEDDDEDDDECECDDDCEDDCDECEDDDDDEDDEDDCDDCDDDEDDEDDDDDCEDDDECECDCDEDEDDDECEDDCDDDDDDDDCEDDDEDDDDDDDDDDCDDDCECDDDDDEDDDDCECDDDDDDDCDECEDDDDDEDDCDECDECECDEDDDDECDFCEDDDDCDCECDECEDDDECDCEDDEDDDCDDCCDEDDEDDDDDDCC","FDFCECDDECEEDEDEEDDDDEDDFDDDDCEDECDDDEDEEDDDEDEDFBEEDEDDDCDEEDEDEDDEDDEDDDEDEDDCECEEDECDECEEDEDDEDDEDCECEDEDEDCEDEDEDDDDECFDDDDCEDDEDDDDDDDECDEDEDECECDDEEDECECDECEDEDECFCDDDDDDEDDDDDDEDCDDEDEDECEDDEDDDDDEEDECDCDDEEDDDDDDEDDDECEEDDCCDDDEEDDCEDDEDCDDEDEDDDCEDDEDCDCDFCFCDCDDEECECDDDDDDCEDDDECDCEDDEECDECECDECDDECECEBDEDEDECDDDEDDCDCEDDDDCECEDDECDEDDEDDDCECEDECCDDCDDEDDDECEDCDCDEDDEDCDCDCEDDDDDDDEDDDCD","FCECEBDFCECEBDFCECEBDFCECDBDFCECDBDFCECDBDFCECDBDFCECDBDFCECDBDFCECDBDECECDFDECECDFDECECDFDECECDFDECECDFDECEBDFDECEBDFDECEBDFDECEBDFDECEBDFDECEBDFDECEBDFCECEBDFCECEBDFCECEBDFCECEBDFCECEBDFCECEBDFCECDBDFCECDBDFCECDBDFCECDBDFCECDBDFCECDBDFCECDBDECECDFDECECDFDECECDFDECECDFDECECDFDECECDFDECEBDFDECEBDFDECEBDFDECEBDFDECEBDFDECEBDFCECEBDFCECEBDFCECEBDFCECEBDFCECEBDFCECEBDFCECDBDFCECDBDFCECDBDFCECDBDFCECD","GBFDDCDGEDCEBEDDFBECEGCFCEDDBDDCEBEDDECFCDCEFCDCECCFDEBDEDFEEDECDECFBECDDCEEDDDCEECECEBCGBEECDCFDEEFBDDCFBDDDFBFEDDDFEDCECDCCFCECDDDEDEDEBDFDDBECCEFEDDCEFDECDBCFDEEDCDBEEDFCDADFCDECCDDEDDECFEDEBDDDECEDCDFEECDFCDFDEBDDDCDEEDCECEFCEBEBCFEDCDCEEDFDEBDFCDDECDEDECFCFBDFBEDDBDDDECFBEDCGCECCECECDCEDEECFAEGDEBECCBEEDCCFBDFDFBEACFCDDDBDEDFCDBEGCEDDBCFDEBECEEDGCEDCCCDCDCECDECFBDECFCECDCDEDDBFBDGCFCEDCFDDCCC","FDECEDDDECCDCEDDDDDCEEEDDDEBDCDECDDECDCEDDFDFBDCDCCEDDCEDECDFDEEDDCCDCDDDEDDDEDDEEDCDCECDCDFCEDECDDECCECECDDDCDEEDDEDECDCDDDDDDCECEDDFDEDDCCCDEDECEDDDDFCEEDCDCDCDEDECDDECECEDCECEBDCDEDEDECEDEDCECDDDDCCDEEEDEDDDDCCDDDDECECDEDFCEDDBDCDECECEDDDDCDEEECDCDCDEDDDDDECECEECECDCDCDEDEDECEDDDCECDDDDDCDEDEDEDDDDCDDDDCECECDCDEDEDFBDCDECECDDDDECDEEECDCCCDEEDDDDECECDECECDCDCDEDFCECEDDDDECDDECDCDCDEDEDDDFBDDDDCE","GDFBECDEDEBDBEEDECDBDGCEBDCCFCFBDBEFDFCDADECEBEBDFDECDBCECECDBDFCFBEADFCEBDGCEDECCGEFDEBDFCFCEBDHCFDFACFDECEBEFDFDEBDGCECEBCGDECECDGDECEADGCECFBDGDECDBCFDECEBDFCFCFBCGCECEBCFDECFBDECECDACGDEDECCGCEBDBDFCFCEADGCEBEACFDECDBDFDEDDACGBEBEACGCECEBDECDCEFDFCECEGCGCDCDGBFCEBEFDGCEBEECFCDCEGCFDECCFCEBECEFCGCEBEFBFCEBDFDECDCEFDEBDBDGBFBECDGCFCDBDECFBEBEECFCEBDFCECDCCFCFBECEEBFBDADFBFCECDFDEBCBDECFCDBDGBFAD","EDEDCDEDCEDDCEDDDDDCEEDDDEDCDDDDDEDDDECEDDDDDDECDDDEDDDECDEDDDECDEDDCEDDCEDDCDDCDEEDDEDCEDDDDDDECEDDCEDDECDDDDDECECDDDDDCDECDDDDCCDDCEEDCEDDCEDDCDEDDDECDFCDDDCDDDECDDDCDDCDCECDDDCDCCEDCDEDCDECEDDDEEDECEECEEDCEDDDDEDDDECCEDECEDDCEDCDDDDEDDDCDECDEDCDFCEDDDEDDECDDDCDEDECDDDCDEDDCEDCEDCCEDDDDDDBEECCEDCEEDCEDDDCEDCCECDEDDDDCDDCECECDEDCDDCDEDDDCDDCDECCEEDCFCDDDDDCDECDEDDDECDCDDCEDDCEDDDDDCDEECDECCEDDECD"]},"DejaVu Sans":{"em":[2.75307,2.96509,2.54552,5.31955,2.48789,4.72303,3.05584],"d":["EDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD","ECDDCDDDCDECDDDDDDDDDCECCDEDCDEDDDDECCEDDCDEDDDDEDDDDEDDDDDDDCEDDDEDDDECDDDEDCEECCDECDCDEDCDECCEDCDDDEDDDECDECCEDDDDDDECDECDDDDEDCDECDCEEDDDEDCEDCDDEDCEDECDEDCDDEDCEDDCDDDDDDEDDDDDDDCDECDDDDDDDDDCEDCDEDCDDDDDDEDCDEDCECDDDDDCDDECDEDDEDDDEDDDDDDDDDDDDECDDDDCDECDCDECDDEDCEDCDDDDCDDECDEDCDDDDECDECDECDDDDEECDFCDDDDDCDEDCEECDEDCDDDECCEDCCEDDDDDECDDDCDDDDDDDDDDDDCDDDEDDDDDDCECDDEECDEDDCDEDCDEDCEDDDDDDDDD","FCECCDCDDDECCDCEDEDDECEDDDDDCDEDDDCDDCECDCDFCEEDEECDDEEDDCDDDDDDCDCDDDDDEDDDEDEECDDDDEBDDDECECCDCDDCEDDEDEEDFCDDDEDECDDCCEDDCDDCFCEECECEEDECDECDECDCDDCECDCCCEDDEDDDECEEDDCECDFDECCDDCDDDDDECEEDDEDDDDECDDCEDDDCCDDDDDDCECDEEECECDDCEDDDDDDCECCEBDDEECEDDEDDECDDDEDDBDECDCECCDCDEDDDCECEEDEBDDCDEDCDDDCECCDCEDEDEDDEDDEECCDEDDECDCCDDEDCCEDEDDFCDDDDDEDCDDCEDDDCDCDCDCCDEEDEEDCEDDECDCDDCEDDDBCEDDEDECECDFDDDDDD","ECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDFCEBDECDECDF","GBDGBECDECDDCFBCFCDFCDGCDDDDBDFCDCCEBCFCDFCFDBEBDFBDCEDCEEBEFCFCBEECEDDEDDCEFCEGBECBDDCEEEEDFBDFCDFBDCCDCEDCEECEDDFDDFECBCDBDFCEFCEDBEDFFCEBDEBDFBDFEECDEDDDCEACEDDEDDFDDCEFCCFCCCCDCDEDEEDFCDFCDEBCCDCCFDCFDDEDDFCCEDCBDCCEECFECECDDCEECEBDEBEECEEEFBEDBEDBEBCEDEDDEEEEBDFADFBDCBEDBDDGDDGACFADFCDFDDCDECEDDEBCFCCFCDECDCDFCEFCDBCDBEFCEECFBCFCEFDDBDDBEDBEGCEDCFDDEDCBDFBDFBEFBEDBECFECEBDEADFCDFDECDECDDBECBE","FCEDDEDDFCECDEDDDCEDDCEDDEFCDCDDDDCDDCEBDFDEDDDCDECECDEDDDCEDECEDCDECDCDDDDCDFCECDECDEDDDDECECDEEDDDDCDDDDCDECDCEDDECDFBDDCECDEDEDDFCEDDEDCEDDCDDDDDDEDDCEDCDDCEBDDDDCEEDEDDFBDECDDCEDECDEDDDDEDDDDCCDECECDEDDCEEDDECECDEDDDDEDECDEDCECDCEDDDCDECECDEDDBDECDFCEDDEDDDDEDEBCDDCEDDCEDDDCDECEBDDCDDDECDFCEDDEDECCECDEDDDCEDDCEDDDDCDCDDDDCDDDECDFDEDDDCDECECDEDDDCEDECDDCDECDCDDDDCDFDEDDECDEDDCDECEDDEEDDDDCDDDDC","FCEFCFBCDBEECDFCEBCFCDFBDFBEADFBDFCEFDFACEBDECDFEEBDFCCFBDFCEACFBDFDEFDDADEBCFCDFCEBDFBCFCDEDEAEFBDFCDFCDBDECCFDDGDEBDEADFBDGCEBDECEFCCFDDADEBDGBDHCDBCEBDECDFDDBEFBDFBDGCDCCECDFCEFCEACFBDFBEGCDCDDCCECEFCFBCFBDGBDFBEBCDCEECEFDFABEBCFCDGBECDECEECEECFACFBDFCDGDDBCECDECEFDFACGACEBDFDDBDECDEDEECEABFBCGCDGDEBCEBDECEEDEADFCCGCCFCDBDEBDFCEFCFACEBCFCCGDDBDECCEBDGBEACFBDGCDGCDADDBEFCDGCECCFBCFBCGCDBDFBEFCEF","EEDDDECDECCDDDCDDCEDDCEDDDDDDCDDDCCEDCEDEDDECCDCDECDDDDDEDCEEDDCDCDDDDDDEDDDEDDFCCCDDCDEDDEDECDEEDCDECCEDDDDEDDDDEEDDDDCDDDDDDDEECEECECDDCDDDDCDECDEDEDECCDDCECDCDEDDDEEDDCDCCEECDDECDEDDEDECCDDDDDECCEDDEDEDDCCDDCEDDDDDDEDDDEDBDDDDDDECDDEECDFDCDDDCDDCEDDEDDEDEDDCDECCCECCEECDDEDDDCDDCDCCDDDEDEDDEDCDCDCDDCDDDEDDDEDDDDCCDEBDDDDDDEDDEEDBDECDDDDDDECEDDEEDDCDDDCDEDCDEECEEEDCDDCDCEECDEDDDEEDDDCECCDDDDDECDD"]}}};
+// XPDRMODE's numbers, the mode keys left to right, and XPDRSPECIAL's series
+// to [word, warning colour (true) or caution (7777)].
+const XP_MODES = { OFF: 0, STBY: 1, ON: 2, ALT: 3, GND: 4, TEST: 5 };
+const XP_MODE_KEYS = ["STBY", "ON", "ALT", "OFF"];
+const XP_SPECIAL_WORDS = { 1: ["HIJACK", true], 2: ["RADIO", true], 3: ["EMERG", true], 4: ["RESERVED", false] };
+// int() of a key's value: a whole number, or null.
+function xpInt(v) {
+  if (typeof v === "number") return Number.isFinite(v) ? Math.trunc(v) : null;
+  if (typeof v === "boolean") return Number(v);
+  return typeof v === "string" && /^\s*[+-]?\d+\s*$/.test(v) ? parseInt(v, 10) : null;
+}
+// code_text: a reported code as four digits 0-7, or null when it is not one.
+function xpCodeText(v) {
+  const n = xpInt(v);
+  if (n == null || n < 0) return null;
+  const t = String(n).padStart(4, "0");
+  return t.length !== 4 || [...t].some((c) => c > "7") ? null : t;
+}
+function xpGeom(o, pv, w, h) {
+  o = o || {}; pv = pv || {};
+  const col = (k) => apColor(o[k] || XP_COLORS[k]);
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const scale = fontScale(o.font_percent);
+  const showAdsb = crBool(o.show_adsb, true);
+  // Each field's report: an empty altitude is a key nobody writes (old).
+  const flags = { ...(pv.flags || {}) };
+  if (!flags.altitude && String(pv.altitude == null ? "" : pv.altitude).trim() === "") flags.altitude = "old";
+  const gone = (f) => ["fail", "old", "missing"].includes(flags[f]);
+  const bad = (f) => flags[f] === "bad";
+  const fresh = (f) => !gone(f) && !bad(f);
+  const cmd = flags.cmd !== "missing";
+  // _font: one fit per rounded box size, mask and scale, as the widget caches it.
+  const cache = new Map();
+  const font = (r, mask, sc) => {
+    const k = `${crRound(r.w)},${crRound(r.h)},${mask},${sc}`;
+    if (!cache.has(k)) cache.set(k, apFitToMask(Math.max(1, r.w * sc), Math.max(1, r.h * 0.8 * sc), mask, family, XP_FONT_METRICS));
+    return cache.get(k);
+  };
+  const text = (s, r, pt, color, bold, anchor = "middle") => {
+    const px = Math.max(1, pt * scale) * 96 / 72, m = apFontMetrics(family, px, XP_FONT_METRICS);
+    return { text: s, rect: r, px, family, color, bold, anchor,
+      x: anchor === "middle" ? r.x + r.w / 2 : r.x, baseline: r.y + (r.h - (m.ascent + m.descent)) / 2 + m.ascent };
+  };
+  // lamp_state: on or off from a fresh report, stale otherwise.
+  const lampState = (f) => (fresh(f) ? (crBool(pv[f], false) ? "on" : "off") : "stale");
+  // special(): XPDRSPECIAL's series 0-4 when fresh, else null (stale).
+  const special = (() => {
+    if (!fresh("special")) return null;
+    const v = pv.special == null || pv.special === "" ? 0 : xpInt(pv.special);
+    return v != null && v >= 0 && v <= 4 ? v : null;
+  })();
+  const mode = fresh("mode") && Object.hasOwn(XP_MODES, pv.mode) ? pv.mode : null;
+  // _layout
+  const pad = Math.max(2, Math.min(w, h) * 0.03);
+  const inner = { x: pad, y: pad, w: w - 2 * pad, h: h - 2 * pad };
+  const header = { x: inner.x, y: inner.y, w: inner.w, h: inner.h * 0.14 };
+  const midTop = header.y + header.h + pad, midH = inner.h * 0.44, codeW = inner.w * 0.56;
+  const code = { x: inner.x, y: midTop, w: codeW, h: midH * 0.72 };
+  const word = { x: inner.x, y: code.y + code.h, w: codeW, h: midH * 0.28 };
+  const side = { x: code.x + code.w + pad, y: midTop, w: inner.x + inner.w - (code.x + code.w) - pad, h: midH };
+  const keysTop = midTop + midH + pad;
+  const keys = { x: inner.x, y: keysTop, w: inner.w, h: inner.y + inner.h - keysTop };
+  const g = { w, h, bg: col("bg_color"), lamps: [], label: null, code: null, word: null, side: [], keys: [] };
+  // _paint_header: the lamps from the right, the label left of them.
+  {
+    const r = header, named = [["reply", "REPLY"]];
+    if (showAdsb) named.push(["adsb", "ADS-B"]);
+    const lampW = Math.min(r.h * 3.2, r.w * 0.26), gap = r.h * 0.3;
+    let x = r.x + r.w;
+    for (const [f, name] of [...named].reverse()) {
+      x -= lampW;
+      const lr = { x, y: r.y + r.h * 0.08, w: lampW, h: r.h * 0.84 };
+      const look = lampState(f), radius = lr.h * 0.25, lw = Math.max(1, lr.h * 0.07);
+      const pt = font(crAdj(lr, lr.w * 0.12, 0, -lr.w * 0.12, 0), "REPLY", 1);
+      // _paint_lamp: filled when on, outlined when off, dashed muted when stale.
+      const tc = look === "on" ? col("bg_color") : look === "off" ? col("lamp_color") : col("label_color");
+      g.lamps.push({ field: f, name, look, radius, lw, rect: look === "on" ? lr : crAdj(lr, lw / 2, lw / 2, -lw / 2, -lw / 2),
+        fill: look === "on" ? col("lamp_color") : null, line: look === "on" ? null : tc, dashed: look === "stale",
+        label: text(name, lr, pt, tc, true) });
+      x -= gap;
+    }
+    const lr = { x: r.x, y: r.y, w: Math.max(1, x - r.x), h: r.h };
+    g.label = text("XPDR", lr, font({ x: lr.x, y: lr.y, w: Math.min(lr.w, r.w * 0.3), h: r.h }, "XPDR", 0.9),
+      col("label_color"), true, "start");
+  }
+  // _paint_code: the readout box, the code centred, the at-rest edit icon.
+  {
+    const report = gone("code") ? null : xpCodeText(pv.code);
+    let s, color;
+    if (report == null) [s, color] = ["XXXX", col("warning_color")];
+    else if (bad("code")) [s, color] = [report, col("caution_color")];
+    else if (XP_SPECIAL_WORDS[special]) [s, color] = [report, col(XP_SPECIAL_WORDS[special][1] ? "warning_color" : "caution_color")];
+    else [s, color] = [report, col("active_color")];
+    const m = 4.5, box = crAdj(code, m, m, -m, -m);   // edit_focus.inset_for_marks
+    // draw_readout_panel sets the border's alpha to READOUT_BORDER_ALPHA,
+    // whatever alpha the colour carries; fill_alpha 1.0 is opaque black.
+    g.code = { rect: box, radius: 0.145 * box.h, stroke: [col(bad("code") ? "caution_color" : "line_color")[0], 0.85],
+      strokeW: Math.max(1, box.h * 0.04), look: report == null ? "removed" : bad("code") ? "bad" : "fresh",
+      text: text(s, box, font(box, "0000", 0.8), color, false) };
+    if (crBool(o.touch_edit, true) && cmd) {
+      const ic = editIconGeom({ x: box.x - code.x, y: box.y - code.y, w: box.w, h: box.h }, code.w);
+      g.code.icon = { ...ic, x: ic.x + code.x, y: ic.y + code.y };
+    }
+  }
+  // _paint_word: the special word, nothing for none, the dashed tile when stale.
+  if (special == null) {
+    const r = word, tile = { x: r.x + r.w / 2 - r.w * 0.3, y: r.y + r.h * 0.12, w: r.w * 0.6, h: r.h * 0.76 };
+    g.word = { stale: true, rect: tile, lw: Math.max(1, tile.h * 0.07), radius: tile.h * 0.25, line: col("label_color") };
+  } else if (special !== 0) {
+    const [s, warn] = XP_SPECIAL_WORDS[special];
+    g.word = { stale: false, text: text(s, word, font(word, "RESERVED", 0.9), col(warn ? "warning_color" : "caution_color"), true) };
+  }
+  // _paint_side: the mode, then the altitude and the flight ID when shown.
+  {
+    const r = side, third = r.h / 3;
+    const modeR = { x: r.x, y: r.y, w: r.w, h: third * 1.3 };
+    const altR = { x: r.x, y: modeR.y + modeR.h, w: r.w, h: third * 0.85 };
+    const idR = { x: r.x, y: altR.y + altR.h, w: r.w, h: third * 0.85 };
+    const ok = !gone("mode") && Object.hasOwn(XP_MODES, pv.mode);
+    g.side.push({ which: "mode", t: text(ok ? pv.mode : "XXX", modeR, font(modeR, "STBY", 0.9),
+      col(!ok ? "warning_color" : bad("mode") ? "caution_color" : "active_color"), true) });
+    let alt = "";
+    if (crBool(o.show_altitude, true) && !gone("altitude")) {
+      const n = Number(pv.altitude);
+      if (String(pv.altitude).trim() !== "" && Number.isFinite(n)) alt = `PA ${crRound(n)}`;
+    }
+    const fid = crBool(o.show_flight_id, true) && !gone("flight_id") ? String(pv.flight_id || "").trim() : "";
+    for (const [which, s, rr] of [["altitude", alt, altR], ["flight_id", fid, idR]]) {
+      if (!s) continue;
+      g.side.push({ which, t: text(s, rr, font(rr, "PA 00000", 0.9), col(bad(which) ? "caution_color" : "label_color"), false) });
+    }
+  }
+  // key_rects and _paint_key: IDENT and VFR, then the mode keys.
+  {
+    const gap = Math.max(2, keys.h * 0.06), rowH = (keys.h - gap) / 2;
+    [["IDENT", "VFR"], XP_MODE_KEYS].forEach((row, i) => {
+      const top = keys.y + i * (rowH + gap), cellW = (keys.w - gap * (row.length - 1)) / row.length;
+      row.forEach((label, j) => {
+        const r = { x: keys.x + j * (cellW + gap), y: top, w: cellW, h: rowH };
+        // key_state: IDENT from XPDRIDENT, a mode key from XPDRMODE, VFR never.
+        const state = label === "IDENT" ? lampState("ident")
+          : XP_MODE_KEYS.includes(label) ? (fresh("mode") ? (mode === label ? "on" : "off") : "stale") : "off";
+        const radius = Math.min(r.w, r.h) * 0.15, lw = Math.max(1, r.h * 0.04);
+        const pt = font(crAdj(r, r.w * 0.1, 0, -r.w * 0.1, 0), "IDENT", 0.8);
+        if (state === "on" && cmd) {
+          g.keys.push({ label, state, radius, lw, rect: r, fill: col("lamp_color"), line: null, dashed: false,
+            text: text(label, r, pt, col("bg_color"), true) });
+        } else {
+          const line = col(cmd ? "line_color" : "label_color");
+          g.keys.push({ label, state, radius, lw, rect: crAdj(r, lw / 2, lw / 2, -lw / 2, -lw / 2), fill: col("key_color"),
+            line: state === "stale" ? col("label_color") : line, dashed: state === "stale", text: text(label, r, pt, line, true) });
+        }
+      });
+    });
+  }
+  return g;
+}
+// QPen(colour, width): a square cap and a bevel join; DashLine is 4 on, 2 off
+// in pen widths.
+function xpStroke(line, lw, dashed) {
+  return `stroke="${apEsc(line[0])}" stroke-opacity="${line[1]}" stroke-width="${lw}" stroke-linecap="square" stroke-linejoin="bevel"` +
+    (dashed ? ` stroke-dasharray="${4 * lw} ${2 * lw}"` : "");
+}
+// Text as Qt draws it: a left-aligned run starts on the whole pixel.
+function xpTextSvg(t) {
+  const x = t.anchor === "start" ? Math.floor(t.x + 1e-6) : t.x;
+  return `<text x="${x}" y="${t.baseline}" text-anchor="${t.anchor}" xml:space="preserve" font-family="${apEsc(t.family)}" font-size="${t.px}"` +
+    `${t.bold ? ' font-weight="bold"' : ""} fill="${apEsc(t.color[0])}" fill-opacity="${t.color[1]}">${apEsc(t.text)}</text>`;
+}
+function xpSvg(g) {
+  const fillOf = (c) => (c ? `fill="${apEsc(c[0])}" fill-opacity="${c[1]}"` : 'fill="none"');
+  const out = [`<svg viewBox="0 0 ${g.w} ${g.h}" class="gauge-svg">`,
+    `<rect x="0" y="0" width="${g.w}" height="${g.h}" fill="${apEsc(g.bg[0])}" fill-opacity="${g.bg[1]}"/>`];
+  for (const l of g.lamps) {
+    out.push(`<g class="xp-lamp" data-lamp="${l.name}" data-state="${l.look}">`,
+      apRectSvg(l.rect, l.radius, l.fill ? fillOf(l.fill) : `fill="none" ${xpStroke(l.line, l.lw, l.dashed)}`), xpTextSvg(l.label), "</g>");
+  }
+  out.push(xpTextSvg(g.label));
+  const c = g.code;
+  out.push(`<g class="xp-code" data-state="${c.look}">`,
+    apRectSvg(c.rect, c.radius, `fill="#000000" ${xpStroke(c.stroke, c.strokeW, false)}`), xpTextSvg(c.text));
+  if (c.icon) out.push(editIconSvg(c.icon));
+  out.push("</g>");
+  if (g.word && g.word.stale) {
+    const t = g.word;
+    out.push(`<g class="xp-word" data-state="stale">`, apRectSvg(t.rect, t.radius, `fill="none" ${xpStroke(t.line, t.lw, true)}`), "</g>");
+  } else if (g.word) out.push(`<g class="xp-word" data-state="on">`, xpTextSvg(g.word.text), "</g>");
+  for (const s of g.side) out.push(`<g class="xp-side" data-field="${s.which}">`, xpTextSvg(s.t), "</g>");
+  for (const k of g.keys) {
+    out.push(`<g class="xp-key" data-key="${k.label}" data-state="${k.state}">`,
+      apRectSvg(k.rect, k.radius, k.line ? `${fillOf(k.fill)} ${xpStroke(k.line, k.lw, k.dashed)}` : fillOf(k.fill)),
+      xpTextSvg(k.text), "</g>");
+  }
+  out.push("</svg>");
+  return out.join("\n");
+}
+function buildXpdr(inst) {
+  const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
+  const { w, h } = mapDevicePx(inst);
+  return svgFromString(xpSvg(xpGeom(inst.options || {}, meta.preview || {}, w, h)));
 }
 
 // --- the autopilot mode annunciator twin (AER-6286) --------------------------

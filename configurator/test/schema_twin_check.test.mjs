@@ -30,14 +30,17 @@ const fresh = () => JSON.parse(RAW);
 // its entry from the nav_radio oracle's fixture, so it too notes as
 // undeclared. fuel_load is listed placeholder-only ahead of the fixture
 // (pyEfis #896 adds the type, AER-8199), so it notes as undeclared too.
-// xpdr is listed the same way (pyEfis #919 adds the type, AER-8494) until
-// its twin lands (makerplane-data #422). audio_panel is twinned ahead of
-// the fixture as nav_radio was (pyEfis #931 adds the type, AER-8480), its
-// entry from the audio_panel oracle's fixture.
+// audio_panel is twinned ahead of the fixture as nav_radio was (pyEfis #931
+// adds the type, AER-8480), its entry from the audio_panel oracle's
+// fixture. xpdr was listed placeholder-only ahead of the fixture (pyEfis
+// #919, AER-8494) until its twin landed (makerplane-data #422, AER-8562);
+// it is now twinned ahead of the fixture the same way, its entry from the
+// xpdr oracle's fixture (pyEfis #935).
 const AHEAD = ["com_radio", "nav_radio", "fuel_load", "xpdr", "audio_panel"];
 const COM_RADIO = JSON.parse(readFileSync(new URL("./fixtures/com_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const NAV_RADIO = JSON.parse(readFileSync(new URL("./fixtures/nav_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const AUDIO_PANEL = JSON.parse(readFileSync(new URL("./fixtures/audio_panel_pyefis.json", import.meta.url), "utf8")).schema_entry;
+const XPDR = JSON.parse(readFileSync(new URL("./fixtures/xpdr_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
 const SRC = editorSource();
 const TOOL = fileURLToPath(new URL("../tools/schema_twin_check.mjs", import.meta.url));
@@ -145,6 +148,22 @@ test("audio_panel has a twin: pyEfis's entry passes, and its colour defaults are
   only(checkSchemaTwins(s, SRC), /^AU_COLORS\.[a-z_]+: audio_panel declares no default for it/);
 });
 
+test("xpdr has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
+  let s = fresh();
+  s.instruments.xpdr = structuredClone(XPDR);
+  const r = checkSchemaTwins(s, SRC);
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|audio_panel):/.test(n)) },
+    { errors: [], warnings: [], notes: [] });
+  assert.ok(!PLACEHOLDER_ONLY.includes("xpdr"));
+  s = fresh();
+  s.instruments.xpdr = structuredClone(XPDR);
+  s.instruments.xpdr.options.edit_color.default = "#00ff80";
+  only(checkSchemaTwins(s, SRC), /^XP_COLORS\.edit_color "#00ffff" != xpdr default "#00ff80"/);
+  s = fresh();
+  s.instruments.xpdr = { ...structuredClone(XPDR), options: {} };
+  only(checkSchemaTwins(s, SRC), /^XP_COLORS\.[a-z_]+: xpdr declares no default for it/);
+});
+
 test("a new colour option the twin does not know, and a value_text default that moves", () => {
   let s = fresh();
   s.instruments.autopilot_panel.options.glow_color = { type: "color", default: "#ff00ff" };
@@ -186,12 +205,15 @@ test("fuel_load is placeholder-only: a schema declaring it with no twin passes",
   assert.ok(checkSchemaTwins(s, SRC).notes.includes("fuel_load: on PLACEHOLDER_ONLY, but the schema no longer declares it"));
 });
 
-test("xpdr is placeholder-only: a schema declaring it with no twin passes", () => {
+test("xpdr has left PLACEHOLDER_ONLY: the twin draws it, and a dispatch without it is an error", () => {
   const s = fresh();
-  s.instruments.xpdr = { label: "Transponder", options: {} };
+  s.instruments.xpdr = structuredClone(XPDR);
+  assert.ok(twinTypes(SRC, s).has("xpdr"));
   assert.deepEqual(checkSchemaTwins(s, SRC).errors, []);
-  delete s.instruments.xpdr;
-  assert.ok(checkSchemaTwins(s, SRC).notes.includes("xpdr: on PLACEHOLDER_ONLY, but the schema no longer declares it"));
+  const fn = extractFunction(SRC, "buildInstrumentTwin");
+  const src = SRC.replace(fn, fn.replace('} else if (inst.type === "xpdr") {\n      el.appendChild(buildXpdr(inst));\n', ""));
+  assert.notEqual(src, SRC);
+  only(checkSchemaTwins(s, src), /^xpdr: no twin and not on PLACEHOLDER_ONLY/);
 });
 
 test("weather_page is placeholder-only: a schema declaring it with no twin passes", () => {

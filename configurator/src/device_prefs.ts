@@ -36,6 +36,11 @@
 // its headset station count `h` and, when given, its AUX duck depth
 // (`audio_aux_duck`, AUD3b), in fix-gateway's preferences.yaml.custom.
 //
+// The transponder section (XPDR4, public/transponder.js) rides there too, as
+// `xpdr: {vfr_code: "dddd"}`, quoted so a code with leading zeros stays the
+// code. config-pull writes it as `vfr_code` in the `xpdr:` block of
+// fix-gateway's connections/xplane.yaml, the code the VFR key sets.
+//
 // The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
 // section 8a) rides as a top-level `profile:` block: the active version's
 // JSON document with its schema version, version number and sha256.
@@ -50,6 +55,7 @@ import { resolveAircraftRefs } from "./aircraft_refs.ts";
 import { FALLBACK_REFS, type RefTable } from "../public/aircraft_refs.js";
 import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
 import { deviceIntercom, type Intercom } from "../public/intercom.js";
+import { deviceTransponder, type Transponder } from "../public/transponder.js";
 import { injectMainRoles, type MainRoles } from "./device_roles.ts";
 import { DESCRIPTIONS_BLOCK, descriptionsBlock } from "./instrument_descriptions.ts";
 import { AIRCRAFT_CATEGORIES } from "./aircraft_profile.ts";
@@ -117,11 +123,13 @@ export function devicePreferences(profile: unknown): DevicePreferences {
 // holds at least one value. A profile with no values sends no file, and the
 // device keeps whatever it has (an absent key means "not managed", the way
 // an absent block always has). The intercom section when the profile has
-// one. {} when none applies -- never throws.
+// one, and the transponder's VFR code when the profile sets it. {} when none
+// applies -- never throws.
 export interface DeviceFixgw {
   ownship_address?: string;
   aircraft_ini?: string;
   intercom?: Intercom;
+  xpdr?: Transponder;
 }
 
 // The delivered file's header. No date or profile version: either would make
@@ -145,6 +153,8 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   if (aircraftIniLines(doc).length) out.aircraft_ini = buildAircraftIni(doc, AIRCRAFT_INI_HEADER);
   const intercom = deviceIntercom((doc as { meta?: unknown }).meta);
   if (intercom !== null) out.intercom = intercom;
+  const xpdr = deviceTransponder((doc as { meta?: unknown }).meta);
+  if (xpdr !== null) out.xpdr = xpdr;
   return out;
 }
 
@@ -265,7 +275,7 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
-    || fixgw.intercom !== undefined;
+    || fixgw.intercom !== undefined || fixgw.xpdr !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
     return { body: panel, etag: `"v${version}"` };
@@ -296,6 +306,9 @@ export async function serveDeviceConfig(
         + `    mixer: ${fixgw.intercom.mixer}\n`
         + (fixgw.intercom.aux_duck_db !== undefined
           ? `    aux_duck_db: ${fixgw.intercom.aux_duck_db}\n` : "");
+    // Quoted: YAML 1.1 reads an unquoted 0017 as the octal number 15.
+    if (fixgw.xpdr !== undefined)
+      body += `  xpdr:\n    vfr_code: "${fixgw.xpdr.vfr_code}"\n`;
     if (fixgw.aircraft_ini !== undefined) {
       // A literal block: the compiler ends the file in one newline and never a
       // blank line, which is exactly what `|` (clip) reads back.

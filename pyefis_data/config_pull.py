@@ -265,6 +265,18 @@ _INTERCOM_AUX_DUCK = (10, 15)
 _VARS_H_COMMENT = "Headset stations (set by pyefis-data config-pull from the aircraft profile)"
 
 
+# The X-Plane transponder adapter's VFR code (XPDR4; fix-gateway
+# plugins/xplane/xpdr.py, doc/transponder_control_spec.md section 6): the
+# code its VFR verb sets, ``vfr_code`` in the ``xpdr:`` block of the
+# ``xplane:`` connection. Not a FIX key and not a preference, so it is written
+# in the connection file itself, on the one line, marked. Written quoted:
+# fix-gateway's SafeLoader reads an unquoted 0017 as the octal number 15.
+_XPLANE_REL = "connections/xplane.yaml"
+_XPLANE_BACKUP = "fixgw/xplane.yaml"
+_XPDR_MARK = "# XPDR4: set by pyefis-data config-pull from the aircraft profile"
+_XPDR_CODE = re.compile(r"[0-7]{4}")
+
+
 def _vars_line(key: str) -> re.Pattern:
     return re.compile(r"([ \t]+" + key + r"[ \t]*:[ \t]*)(\d+)([ \t]*(#.*)?)$")
 
@@ -777,7 +789,8 @@ def snapshot(cd: Path | None = None, fcd: Path | None = None) -> None:
 
 def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
     """Add the fix-gateway files config-pull writes (preferences.yaml.custom,
-    init_data/aircraft.ini, default.yaml, database/variables.yaml) to the
+    init_data/aircraft.ini, default.yaml, database/variables.yaml,
+    connections/xplane.yaml) to the
     snapshot: each one's text (and mtime, which fix-gateway reads as its
     edited mark), or an ``absent`` marker when there is none, so rollback
     can remove a file the failed install created. Nothing when fix-gateway
@@ -785,7 +798,8 @@ def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
     if fcd is None or not fcd.is_dir():
         return
     for rel, saved in ((_FIXGW_CUSTOM, _FIXGW_BACKUP), (_INI_REL, _INI_BACKUP),
-                       (_FIXGW_MAIN, _MAIN_BACKUP), (_VARS_REL, _VARS_BACKUP)):
+                       (_FIXGW_MAIN, _MAIN_BACKUP), (_VARS_REL, _VARS_BACKUP),
+                       (_XPLANE_REL, _XPLANE_BACKUP)):
         src = fcd / rel
         dst = bk / saved
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -2149,6 +2163,294 @@ def install_pending_intercom(cd: Path | None = None, fcd: Path | None = None) ->
     return res
 
 
+def _served_xpdr(block):
+    """The ``xpdr`` section of a served ``fixgw:`` block (XPDR4), as
+    ``{"vfr_code": "dddd"}``. None when the block is absent or carries no
+    section (the profile does not manage the code); ``(_MALFORMED, reason)``
+    when it is not a mapping of a four-digit 0-7 string. Never raises."""
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    x = block.get("xpdr")
+    if x is None:
+        return None
+    if not isinstance(x, dict):
+        return (_MALFORMED, "xpdr is not a mapping")
+    code = x.get("vfr_code")
+    if not (isinstance(code, str) and _XPDR_CODE.fullmatch(code)) or set(x) != {"vfr_code"}:
+        return (_MALFORMED, "xpdr vfr_code is not four digits 0-7")
+    return {"vfr_code": code}
+
+
+def _xpdr_lines(lines: list[str]) -> tuple[int, int, list[int]] | None:
+    """Where the ``xpdr:`` block of the ``xplane:`` connection sits in
+    xplane.yaml's ``lines``: (its header's index, the index of its last
+    child line, the indices of its ``vfr_code:`` lines). None when there is
+    no such block, or more than one, or it is not a plain block mapping
+    with children (a flow form, a value on the header line)."""
+    tops = _top_header(lines, "xplane")
+    if len(tops) != 1:
+        return None
+    kids, _ = _block_children(lines, tops[0])
+    if not kids:
+        return None
+    ind = lambda i: len(lines[i]) - len(lines[i].lstrip(" \t"))
+    child = ind(kids[0])
+    heads = [i for i in kids if ind(i) == child
+             and re.match(r"[ \t]+xpdr[ \t]*:", lines[i])]
+    if len(heads) != 1:
+        return None
+    h = heads[0]
+    if not re.match(r"[ \t]+xpdr[ \t]*:[ \t]*(#.*)?$", lines[h].rstrip("\r\n")):
+        return None
+    under = []
+    for i in kids[kids.index(h) + 1:]:
+        if ind(i) <= child:
+            break
+        under.append(i)
+    if not under:
+        return None
+    grand = ind(under[0])
+    if any(ind(i) < grand for i in under):
+        return None
+    codes = [i for i in under if ind(i) == grand
+             and re.match(r"[ \t]+vfr_code[ \t]*:", lines[i])]
+    return h, under[-1], codes
+
+
+def _xplane_doc(text: str | None):
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text and text.strip() else None
+    except Exception:
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _xpdr_block(doc) -> dict | None:
+    x = doc.get("xplane") if isinstance(doc, dict) else None
+    x = x.get("xpdr") if isinstance(x, dict) else None
+    return x if isinstance(x, dict) else None
+
+
+def _xpdr_code_of(value) -> str | None:
+    """A ``vfr_code`` value as fix-gateway's adapter reads it (``int()``,
+    then four digits 0-7), as the code string; None when it reads none."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    code = "%04d" % n if 0 <= n <= 7777 else ""
+    return code if _XPDR_CODE.fullmatch(code) else None
+
+
+def _xpdr_now(fcd: Path) -> dict | None:
+    """The X-Plane transponder adapter's settings in fix-gateway's
+    connections/xplane.yaml: ``{"enabled": bool, "code": "dddd" | None,
+    "line": the vfr_code line or None}``. None when the file or its
+    ``xpdr:`` block cannot be read."""
+    text = _read_text(fcd / _XPLANE_REL)
+    blk = _xpdr_block(_xplane_doc(text))
+    at = _xpdr_lines(text.splitlines(keepends=True)) if blk is not None else None
+    if at is None or len(at[2]) > 1:
+        return None
+    line = text.splitlines(keepends=True)[at[2][0]] if at[2] else None
+    return {"enabled": blk.get("enabled", False) is True,
+            "code": _xpdr_code_of(blk.get("vfr_code", 1200)), "line": line}
+
+
+def _xpdr_text(text: str, line: str | None) -> str | None:
+    """xplane.yaml ``text`` with the ``xpdr:`` block's ``vfr_code:`` line
+    replaced by ``line`` (added after the block's last line when there is
+    none), or removed for None, keeping every other line and comment. None
+    when the block cannot be edited safely or the result would not re-parse
+    to the same mapping with only that one value changed."""
+    import yaml
+    lines = text.splitlines(keepends=True)
+    at = _xpdr_lines(lines)
+    if at is None or len(at[2]) > 1:
+        return None
+    _h, last, codes = at
+    if line is not None and not line.endswith("\n"):
+        line += "\n"
+    if codes:
+        if line is None:
+            del lines[codes[0]]
+        else:
+            lines[codes[0]] = line
+    elif line is not None:
+        if not lines[last].endswith("\n"):
+            lines[last] += "\n"
+        lines.insert(last + 1, line)
+    new = "".join(lines)
+    old_doc, new_doc = _xplane_doc(text), _xplane_doc(new)
+    if old_doc is None or new_doc is None:
+        return None
+    want = yaml.safe_load(line.strip()) if line is not None else {}
+    if not isinstance(want, dict) or set(want) - {"vfr_code"}:
+        return None
+    import copy
+    target = copy.deepcopy(old_doc)
+    blk = _xpdr_block(target)
+    blk.pop("vfr_code", None)
+    blk.update(want)
+    return new if new_doc == target else None
+
+
+def _xpdr_line_for(text: str, code: str) -> str:
+    """The marked ``vfr_code:`` line for ``code``, at the indent of the
+    ``xpdr:`` block's children in ``text`` (which _xpdr_lines must find)."""
+    lines = text.splitlines(keepends=True)
+    h, last, _codes = _xpdr_lines(lines)
+    first = next(l for l in lines[h + 1:last + 1]
+                 if l.strip() and not l.lstrip().startswith("#"))
+    indent = first[:len(first) - len(first.lstrip(" \t"))]
+    return f'{indent}vfr_code: "{code}"  {_XPDR_MARK}\n'
+
+
+def _xpdr_idle(fcd: Path, now: dict) -> str | None:
+    """Why the code is not written although the profile sets one: the
+    adapter is off in a copy fix-gateway still marks as shipped. The code
+    does nothing there, and an edit would stop fix-gateway updating the
+    file. None when it may be written."""
+    path = fcd / _XPLANE_REL
+    try:
+        unedited = os.path.getmtime(path) == _FIXGW_UNEDITED
+    except OSError:
+        return None
+    if unedited and not now["enabled"]:
+        return (f"the X-Plane transponder adapter is off ({path} as shipped, "
+                "xpdr: enabled: false); the code is written once it is on")
+    return None
+
+
+def _xpdr_ours_now(ours: dict | None, now: dict | None) -> bool:
+    """True when the ``vfr_code:`` line is still the one config-pull wrote."""
+    return (ours is not None and now is not None and now["line"] is not None
+            and _XPDR_MARK in now["line"] and now["code"] == ours["vfr_code"])
+
+
+def pending_xpdr(cd: Path | None = None) -> dict | None:
+    """The VFR code change staged for maintenance mode: ``{"vfr_code":
+    "dddd"}`` to set, ``{"off": True}`` to put back the line config-pull
+    replaced, or None. Never raises."""
+    p = _load_record(cd or config_dir()).get("fixgw_xpdr_pending")
+    if isinstance(p, dict) and p.get("off") is True:
+        return {"off": True}
+    if isinstance(p, dict) and not isinstance(_served_xpdr({"xpdr": p}), tuple):
+        return _served_xpdr({"xpdr": p})
+    return None
+
+
+def _ours_xpdr(cd: Path) -> dict | None:
+    """What config-pull last wrote: ``{"vfr_code": ..., "was": the line it
+    replaced or None, "was_sha256", "unedited": bool}``."""
+    rec = _load_record(cd).get("fixgw_xpdr")
+    return rec if isinstance(rec, dict) and isinstance(rec.get("vfr_code"), str) else None
+
+
+def _apply_xpdr(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
+    """Bring the X-Plane transponder adapter's VFR code to the served
+    ``xpdr`` section (XPDR4): ``vfr_code`` in the ``xpdr:`` block of
+    fix-gateway's connections/xplane.yaml. A profile with no section puts
+    back the line config-pull replaced. Staged outside maintenance mode,
+    written in it. Returns ``{"state": ..., "changed": bool}`` plus
+    ``vfr_code`` when the profile has a section, and a ``skipped`` reason
+    when nothing could be done. ``state`` is None (not managed),
+    ``unchanged``, ``pending``, ``installed`` or ``removed``."""
+    served = _served_xpdr(block)
+    if isinstance(served, tuple):
+        return {"state": None, "changed": False, "skipped": served[1]}
+    ours = _ours_xpdr(cd)
+    if served is None and ours is None:
+        if pending_xpdr(cd) is not None:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+        return {"state": None, "changed": False}
+    res = {"state": None, "changed": False, **(served or {})}
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    now = _xpdr_now(fcd)
+    if served is not None and now is not None:
+        if now["code"] == served["vfr_code"]:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+            return dict(res, state="unchanged")
+        idle = _xpdr_idle(fcd, now)
+        if idle:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+            return dict(res, skipped=idle)
+    if served is None and not _xpdr_ours_now(ours, now):
+        # The line is no longer the one config-pull wrote: someone's edit.
+        _update_record(cd, "fixgw_xpdr_pending", None)
+        _update_record(cd, "fixgw_xpdr", None)
+        return res
+    _update_record(cd, "fixgw_xpdr_pending", served or {"off": True})
+    if not maintenance:
+        return dict(res, state="pending")
+    return dict(res, **install_pending_xpdr(cd, fcd))
+
+
+def install_pending_xpdr(cd: Path | None = None, fcd: Path | None = None) -> dict:
+    """Write the staged VFR code into fix-gateway's connections/xplane.yaml
+    (maintenance mode only -- the caller decides that). Same result shape
+    as _apply_xpdr. A file without an ``xpdr:`` block (a fix-gateway older
+    than XPDR1, or a copy edited before it), or one that cannot be edited
+    safely, keeps the change staged. A copy fix-gateway still marks unedited
+    whose adapter is off is left alone: the code does nothing there, and an
+    edit would stop fix-gateway updating the file."""
+    cd = cd or config_dir()
+    fcd = fcd or fixgw_config_dir()
+    want = pending_xpdr(cd)
+    if want is None:
+        return {"state": None, "changed": False}
+    on = "off" not in want
+    res = {"state": "pending", "changed": False, **(want if on else {})}
+    path = fcd / _XPLANE_REL
+    text = _read_text(path)
+    now = _xpdr_now(fcd) if text is not None else None
+    if now is None:
+        return dict(res, skipped=f"{path} has no xpdr: block config-pull can edit "
+                                 "(fix-gateway XPDR1 ships one)")
+    ours = _ours_xpdr(cd)
+    if on:
+        idle = _xpdr_idle(fcd, now)
+        if idle:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+            return dict(res, state=None, skipped=idle)
+        new = _xpdr_text(text, _xpdr_line_for(text, want["vfr_code"]))
+    elif not _xpdr_ours_now(ours, now):
+        _update_record(cd, "fixgw_xpdr_pending", None)
+        _update_record(cd, "fixgw_xpdr", None)
+        return {"state": None, "changed": False}
+    else:
+        new = _xpdr_text(text, ours.get("was"))
+    if new is None:
+        return dict(res, skipped=f"could not edit {path} safely")
+    unedited = os.path.getmtime(path) == _FIXGW_UNEDITED
+    changed = new != text
+    if changed:
+        _durable_write(path, new)
+    if on:
+        # A line config-pull wrote before, for another code: keep what it replaced.
+        keep = ours is not None and now["line"] is not None and _XPDR_MARK in now["line"]
+        _update_record(cd, "fixgw_xpdr", {
+            "vfr_code": want["vfr_code"],
+            "was": ours.get("was") if keep else now["line"],
+            "was_sha256": ours.get("was_sha256") if keep else _ini_sha(text),
+            "unedited": bool(ours.get("unedited")) if keep else unedited})
+    else:
+        if ours.get("unedited") and _ini_sha(new) == ours.get("was_sha256"):
+            os.utime(path, (_FIXGW_UNEDITED, _FIXGW_UNEDITED))   # shipped again
+        _update_record(cd, "fixgw_xpdr", None)
+    _update_record(cd, "fixgw_xpdr_pending", None)
+    res = dict(res, state="installed" if on else "removed", changed=changed)
+    if on and changed and unedited:
+        res["warning"] = (f"{path} was as fix-gateway shipped it; now edited, "
+                          "fix-gateway no longer updates it (it writes the shipped "
+                          "copy beside it as xplane.yaml.dist)")
+    return res
+
+
 def _clear_managed_includes(inc: dict, boot: str) -> None:
     """Drop any include keys a prior install (single OR multi) added, so the two
     shapes can switch cleanly and a shrinking screen set leaves no stale entries.
@@ -2254,6 +2556,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
     lets a served aircraft.ini and headset station count be installed;
     without it they are only staged. Returns a summary dict (always with
     ``boot_screen`` + ``screens``, ``intercom`` from _apply_intercom,
+    ``xpdr`` from _apply_xpdr,
     ``aircraft_ini`` from _apply_aircraft_ini and ``variables`` from
     hand_back_variables). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
@@ -2294,6 +2597,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
     # Before aircraft.ini: its dry run builds fix-gateway's database on the
     # preferences' ``variables:``, and h decides which station keys exist.
     summary["intercom"] = _apply_intercom(cd, fcd, doc.get("fixgw"), maintenance)
+    summary["xpdr"] = _apply_xpdr(cd, fcd, doc.get("fixgw"), maintenance)
     summary["aircraft_ini"] = _apply_aircraft_ini(cd, fcd, doc.get("fixgw"), maintenance)
     # After it: an install that already handed variables.yaml back leaves nothing.
     summary["variables"] = (hand_back_variables(fcd) if maintenance and fcd is not None
@@ -2701,7 +3005,7 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
     default.yaml first, so it never lists an aircraft.ini that is then
     removed, then aircraft.ini, then variables.yaml, so the tank and
     cylinder counts only drop once no file names the higher slots, then
-    preferences.yaml.custom.
+    connections/xplane.yaml, then preferences.yaml.custom.
     Returns True if any file changed, so the caller knows to restart
     fix-gateway."""
     cd = cd or config_dir()
@@ -2711,6 +3015,7 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
     for rel, saved_rel, write in ((_FIXGW_MAIN, _MAIN_BACKUP, _durable_write),
                                   (_INI_REL, _INI_BACKUP, _durable_write),
                                   (_VARS_REL, _VARS_BACKUP, _durable_write),
+                                  (_XPLANE_REL, _XPLANE_BACKUP, _durable_write),
                                   (_FIXGW_CUSTOM, _FIXGW_BACKUP, _atomic_write)):
         path = fcd / rel
         saved = bk / saved_rel
@@ -2718,12 +3023,12 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
             text = saved.read_text("utf-8")
             if not path.exists() or path.read_text("utf-8") != text:
                 write(path, text)
-                if rel == _VARS_REL:            # and its edited mark with it
+                if rel in (_VARS_REL, _XPLANE_REL):   # and its edited mark with it
                     st = saved.stat()
                     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
                 changed = True
         elif (bk / (saved_rel + ".absent")).exists() and path.exists() \
-                and rel not in (_FIXGW_MAIN, _VARS_REL):   # config-pull never creates these
+                and rel not in (_FIXGW_MAIN, _VARS_REL, _XPLANE_REL):   # config-pull never creates these
             path.unlink()
             changed = True
     return changed

@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { extractConst, extractFunction } from "./support/extract.mjs";
 import { labelFitError } from "../public/fuel_label.js";
 import * as IC from "../public/intercom.js";
+import * as XP from "../public/transponder.js";
 
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
@@ -74,10 +75,10 @@ function makeDom() {
   const root = new El("body"), byId = {};
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
-                    "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "perf-vg-unit",
+                    "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "xpdrvfr", "xpdr-out", "perf-vg-unit",
                     "perf-best_glide_kt", "perf-glide_ratio", "perf-reserve_min",
                     "perf-min_runway_ft", "perf-descent_fpm"]) {
-    const e = new El({ groups: "div", registration: "input", icaoaddr: "input",
+    const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
                        || (id.startsWith("perf-") ? "input" : "select")); e.id = id; byId[id] = e; root.append(e);
   }
@@ -104,12 +105,12 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "performanceErrors", "perfToDisplay",
+  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 // Helpers this change introduced are skipped when absent, so the same test
 // run against the pre-change page fails on behaviour, not on extraction.
 const NEW = new Set(["groupKeys", "cylinderHead", "followHints", "PERF_FIELDS", "performanceErrors", "perfToDisplay", "fillPerformance",
-  "fillIntercom", "intercomStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
+  "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
   "N_LETTERS", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress", "ownshipStatus",
   "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "newTankId", "migrateFuel", "adoptTankValues",
   "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",
@@ -123,14 +124,14 @@ const BODY = pick(CONSTS, extractConst) + "\n" + pick(FUNCS, extractFunction);
 function page(meta = {}, values = {}, schema = SCHEMA) {
   const document = makeDom();
   const $ = (id) => document.getElementById(id);
-  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "withHottest", "withFuelTotal",
+  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
      let savedVersion = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,
-  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, withHottest, withFuelTotal);
+  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, XP, withHottest, withFuelTotal);
   Object.assign(api.profile.meta, meta);
   Object.assign(api.profile.values, values);
   api.render();
