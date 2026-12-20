@@ -141,6 +141,20 @@
       fix-gateway's default.</p>
     <p class="help" id="intercom-out"></p>
   </div>
+  <div class="card">
+    <h2>Transponder</h2>
+    <p class="sub">The code the transponder's VFR key sets. The code, the mode
+      and IDENT are the pilot's in flight, not settings here.</p>
+    <div class="counts">
+      <div class="field"><label>VFR code</label>
+        <input id="xpdrvfr" maxlength="4" inputmode="numeric" autocomplete="off"
+               spellcheck="false" placeholder="1200"></div>
+    </div>
+    <p class="help">Four digits, each 0 to 7. 1200 is the US VFR code; AIM
+      4-1-20 names 1202, 1255 and 1277 for some other flights. Blank leaves
+      fix-gateway's 1200.</p>
+    <p class="help" id="xpdr-out"></p>
+  </div>
   <div class="card" id="performance">
     <h2>Performance</h2>
     <p class="sub">Five numbers that planned in-flight features will read:
@@ -200,6 +214,11 @@
     (<code>audio_aux_duck</code>), in fix-gateway's
     <code>preferences.yaml.custom</code>, in maintenance mode only. With no
     intercom section it turns the plugin off again.</span>
+    <span data-device-pull="xpdr">The transponder's VFR code: config-pull
+    writes it as <code>vfr_code</code> in the <code>xpdr:</code> block of
+    fix-gateway's <code>connections/xplane.yaml</code>, in maintenance mode
+    only, when the X-Plane transponder adapter is on. With the code blank it
+    puts back the code that was there before.</span>
     <span data-device-pull="tank">The fuel tanks' labels and slots, for
     every gauge the panel binds to a tank.</span></p>
 </main>
@@ -549,6 +568,22 @@ function intercomStatus(meta) {
     + (Number.isInteger(ic.aux_duck_db) ? ` AUX ducks ${ic.aux_duck_db} dB under radio traffic.` : "");
 }
 
+// ---- transponder (XPDR4) --------------------------------------------------------
+// The rules are /transponder.js, loaded at boot like /intercom.js. Until it
+// loads the server still checks.
+let XP = { TRANSPONDER_VFR_DEFAULT: "1200", transponderErrors: () => [] };
+
+function fillTransponder() {
+  const t = profile.meta.transponder;
+  $("xpdrvfr").value = t && typeof t.vfr_code === "string" ? t.vfr_code : "";
+}
+
+function transponderStatus(meta) {
+  const t = meta.transponder;
+  if (!t) return `No VFR code set: the VFR key sets fix-gateway's ${XP.TRANSPONDER_VFR_DEFAULT}.`;
+  return `The VFR key sets ${t.vfr_code}.`;
+}
+
 // ---- performance (PERF1) -------------------------------------------------------
 // Copy of PERF_FIELDS and performanceErrors() in src/aircraft_profile.ts;
 // test/performance_profile.test.mjs holds the two equal, message for message,
@@ -857,6 +892,7 @@ function fillCounts() {
   $("registration").value = profile.meta.registration || "";
   $("icaoaddr").value = profile.meta.icao_address || "";
   fillIntercom();
+  fillTransponder();
   fillPerformance();
 }
 
@@ -1100,6 +1136,11 @@ function validate() {
   $("intercom-out").textContent = intercomStatus(profile.meta);
   $("icstations").classList.toggle("err", ic.length > 0);
   hard.push(...ic);
+  // Transponder: the same rules the save checks.
+  const xp = XP.transponderErrors(profile.meta);
+  $("xpdr-out").textContent = xp.length ? "" : transponderStatus(profile.meta);
+  $("xpdrvfr").classList.toggle("err", xp.length > 0);
+  hard.push(...xp);
   // Performance: the same rules the save checks.
   hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k).classList.add("err")));
   // Fuel system: the same errors the server refuses, and its warnings.
@@ -1174,6 +1215,7 @@ async function boot() {
   try { ({ labelFitError } = await import("/fuel_label.js")); } catch (_) { /* server still checks */ }
   try { ({ buildAircraftIni, withHottest, withFuelTotal } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
+  try { XP = await import("/transponder.js"); } catch (_) { /* server still checks */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
   $("schema-ver").textContent = "v" + s.schema_version + ", " + s.generated;
@@ -1302,6 +1344,13 @@ $("icauxduck").addEventListener("change", e => {
   if (!profile.meta.intercom) return;
   if (!e.target.value) delete profile.meta.intercom.aux_duck_db;
   else profile.meta.intercom.aux_duck_db = Number(e.target.value);
+  validate();
+});
+// Transponder: blank removes the section, so fix-gateway's code holds.
+$("xpdrvfr").addEventListener("input", e => {
+  const v = e.target.value.trim();
+  if (!v) delete profile.meta.transponder;
+  else profile.meta.transponder = { vfr_code: v };
   validate();
 });
 for (const [k] of PERF_FIELDS)

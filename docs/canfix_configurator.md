@@ -340,6 +340,14 @@ above:
   passes the same `variables:` to `database.init`, and the intercom is
   written first. Lowering is safe: only the `audio` plugin writes the
   per-station keys, and it drops a saved station above `h`.
+- The transponder VFR code (XPDR4, makerplane-data#422). Not from the ini
+  and not a FIX key (Architecture A1, AER-8341): the profile's
+  `meta.transponder.vfr_code` (four digits 0-7, as a string) rides in the
+  `fixgw:` block as `xpdr: {vfr_code: "dddd"}`. The install writes it as
+  `vfr_code` in the `xpdr:` block of fixgw's `connections/xplane.yaml`, the
+  X-Plane adapter's setting (fix-gateway `plugins/xplane/xpdr.py`, XPDR1),
+  quoted and marked. It does not edit a copy fixgw still marks as shipped
+  while the adapter there is off, so that file keeps its updates.
 - Where `t` and `c` go (AER-7525). On a fixgw with #408's override they go
   in the same `variables:` block of `preferences.yaml.custom`, as marked
   lines, and `variables.yaml` is not edited, so fixgw keeps updating it. A

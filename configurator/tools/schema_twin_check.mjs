@@ -19,7 +19,7 @@
 //     FD_STYLES (fd_style), _ALIGN_JUSTIFY (static_text alignment),
 //     AP_COLORS (autopilot_panel), AP_STRIP_COLORS (ap_annunciator),
 //     CR_COLORS (com_radio), NR_COLORS (nav_radio), AU_COLORS
-//     (audio_panel), VALUE_TEXT_DEFAULTS
+//     (audio_panel), XP_COLORS (xpdr), VALUE_TEXT_DEFAULTS
 //     (value_text), and a TEXT_DEFAULTS font where the schema states a
 //     per-type font_family default;
 //   * a type the schema declares with no twin that is not on PLACEHOLDER_ONLY,
@@ -44,10 +44,10 @@ import { editorSource, extractConst, extractFunction } from "../test/support/ext
 // added here, so a type never lands in the static state unnoticed.
 export const PLACEHOLDER_ONLY = [
   "about", "checklist", "data_status", "flight_plan", "fuel_load", "listbox",
-  "nav_status", "weather_page", "weston", "xpdr",
+  "nav_status", "weather_page", "weston",
 ];
 
-const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "CR_COLORS", "NR_COLORS", "AU_COLORS", "VALUE_TEXT_DEFAULTS",
+const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "CR_COLORS", "NR_COLORS", "AU_COLORS", "XP_COLORS", "VALUE_TEXT_DEFAULTS",
   "TEXT_DEFAULTS", "LIVE_TEXT", "LIVE_GAUGE", "SCHEMA_VERSION_MAX"];
 
 function editorConsts(src) {
@@ -127,6 +127,7 @@ export function checkSchemaTwins(schema, src = editorSource()) {
   sameDefaults("CR_COLORS", "com_radio", C.CR_COLORS, isColor);
   sameDefaults("NR_COLORS", "nav_radio", C.NR_COLORS, isColor);
   sameDefaults("AU_COLORS", "audio_panel", C.AU_COLORS, isColor);
+  sameDefaults("XP_COLORS", "xpdr", C.XP_COLORS, isColor);
   sameDefaults("VALUE_TEXT_DEFAULTS", "value_text", C.VALUE_TEXT_DEFAULTS, (k) => k in C.VALUE_TEXT_DEFAULTS);
 
   // --- text twins: one entry per live text type, its font the type's own ---
