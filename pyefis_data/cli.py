@@ -722,6 +722,24 @@ def _report_intercom(ic: dict) -> None:
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
 
 
+def _report_xpdr(xp: dict) -> None:
+    code = xp.get("vfr_code")
+    if xp.get("skipped"):
+        print(f"transponder VFR code not applied: {xp['skipped']}", file=sys.stderr)
+    elif xp.get("state") == "installed" and xp.get("changed"):
+        print(f"transponder: the VFR key sets {code} (vfr_code in fix-gateway's "
+              "connections/xplane.yaml)")
+    elif xp.get("state") == "removed" and xp.get("changed"):
+        print("transponder: VFR code removed from the profile; the line it replaced "
+              "is back")
+    if xp.get("warning"):
+        print(f"transponder: {xp['warning']}", file=sys.stderr)
+    if xp.get("state") == "pending":
+        what = f"VFR code {code}" if code is not None else "putting the VFR code back"
+        print(f"transponder ({what}) is staged; fix-gateway restarts only in "
+              f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
+
+
 def _restart_fixgw_checked(config_pull) -> bool:
     """Maintenance mode: restart fix-gateway and check it stays up. If it does
     not, put its previous files back and restart it on those. False when
@@ -791,12 +809,15 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool,
     fix-gateway and pyEfis after it. 0 unless fix-gateway refused one or a
     restart failed."""
     staged = config_pull.pending_intercom()
-    if config_pull.pending_ini() is None and staged is None \
+    staged_xp = config_pull.pending_xpdr()
+    if config_pull.pending_ini() is None and staged is None and staged_xp is None \
             and not (maintenance and config_pull.variables_to_hand_back()):
         return 0
     if not maintenance:
         if staged is not None:
             _report_intercom({"state": "pending", **{k: v for k, v in staged.items() if k != "off"}})
+        if staged_xp is not None:
+            _report_xpdr({"state": "pending", **{k: v for k, v in staged_xp.items() if k != "off"}})
         if config_pull.pending_ini() is not None:
             _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
         return 0
@@ -804,12 +825,14 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool,
     # The intercom first: the aircraft.ini dry run builds the database on h.
     ic = config_pull.install_pending_intercom()
     _report_intercom(ic)
+    xp = config_pull.install_pending_xpdr()
+    _report_xpdr(xp)
     ini = config_pull.install_pending_ini()
     _report_aircraft_ini(ini)
     back = config_pull.hand_back_variables()
     _report_hand_back(back)
-    if not (ini.get("changed") or ic.get("changed") or back.get("changed")):
-        return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
+    if not (ini.get("changed") or ic.get("changed") or xp.get("changed") or back.get("changed")):
+        return 1 if (ini.get("skipped") or ic.get("skipped") or xp.get("skipped")) else 0
     if no_restart:
         print("(skipped fix-gateway restart; --no-restart) restart it, then pyEfis, "
               "to apply its new config")
@@ -825,8 +848,8 @@ def cmd_config_pull(args) -> int:
 
     fix-gateway is restarted only with --maintenance: the aircraft is on the
     ground and a person said so (AVI-CON-4; Bill's ruling, AER-5973). Without
-    it a served aircraft.ini (ACINI1) and intercom section (AUD3) are
-    staged, not installed."""
+    it a served aircraft.ini (ACINI1), intercom section (AUD3) and
+    transponder VFR code (XPDR4) are staged, not installed."""
     import time
     from . import config_pull
     maintenance = bool(getattr(args, "maintenance", False))
@@ -936,6 +959,8 @@ def cmd_config_pull(args) -> int:
               else "fix-gateway ownship address: removed")
     ic = summary.get("intercom") or {}
     _report_intercom(ic)
+    xp = summary.get("xpdr") or {}
+    _report_xpdr(xp)
     ini = summary.get("aircraft_ini") or {}
     _report_aircraft_ini(ini)
     back = summary.get("variables") or {}
@@ -945,7 +970,8 @@ def cmd_config_pull(args) -> int:
               "address applies when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
     fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
-                                 or ic.get("changed") or back.get("changed"))
+                                 or ic.get("changed") or xp.get("changed")
+                                 or back.get("changed"))
     n = summary.get("screens", 1)
     if n > 1:
         print(f"installed panel config v{version} -- {n} screens "
