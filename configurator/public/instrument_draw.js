@@ -61,8 +61,6 @@ const COST_DENSITY_MAX = 100;
 const COST_POINT = 0.001;
 const COST_GLYPH = 0.05;
 const COST_GLYPH_SIZE = 0.2;
-const COST_MARKS = 128;
-const COST_DASH_MIN = 0.01;
 const COST_BANDS = 5;
 const COST_AUX_LABEL = 6;
 
@@ -725,7 +723,7 @@ function pathCost(side, strokeLen, fillLen, segments, width, dash, ext) {
   let pieces = 0;
   if (width > 0 && dash && dash.length) {
     let period = 0;
-    for (const d of dash) period += Math.max(d, COST_DASH_MIN * width);
+    for (const d of dash) period += Math.max(d, MIN_DASH * width);
     pieces = strokeLen * dash.length / (2 * period);
   }
   const outline = (2 * strokeLen + fillLen + COST_WIDTH * width * segments
@@ -796,8 +794,8 @@ function labelGlyphs(scale, decimals) {
 function marks(scale, every) {
   if (!(every > 0)) throw MALFORMED;
   const rng = costRange(scale);
-  if (rng === null) return COST_MARKS;
-  return Math.min(COST_MARKS, Math.floor(Math.abs(rng[1] - rng[0]) / every + 1e-9) + 1);
+  if (rng === null) return MAX_MARKS;
+  return Math.min(MAX_MARKS, Math.floor(Math.abs(rng[1] - rng[0]) / every + 1e-9) + 1);
 }
 
 function costText(value) {
@@ -849,10 +847,11 @@ function elementCost(side, scale, kind, body) {
     const size = costField(body, "size");
     const glyphs = kind === "text" ? costText(body.text) : costText(body.mask) + 1;
     let cost = textCost(side, glyphs, size);
-    // The evaluator's frame: 0.6 em per character, 0.2 em padding each
-    // side, 1.2 em high, width 1.
-    if (body.box === true)
-      cost += pathCost(side, size * (1.2 * glyphs + 3.2), 0, 4, 1, null, size * (0.6 * glyphs + 0.4));
+    // The evaluator's frame, drawn with width 1.
+    if (body.box === true) {
+      const w = size * (CHAR_ADVANCE * glyphs + 2 * BOX_PAD);
+      cost += pathCost(side, 2 * (w + BOX_HEIGHT * size), 0, 4, 1, null, w);
+    }
     return cost;
   }
   if (kind === "ticks") {
@@ -1084,6 +1083,9 @@ export const DEFAULT_FONT = "DejaVu Sans Condensed";
 // At most this many ticks or labels per element, and ops in all, so a bad aux
 // range cannot make a paint unbounded (B5 at run time).
 export const MAX_MARKS = 128;
+// The painter's smallest dash entry, a fraction of the stroke width (pyEfis
+// paint.py MIN_DASH); drawingCost counts dashes at this length.
+export const MIN_DASH = 0.01;
 export const MAX_OPS = 4096;
 // The fail and old look's dim for the limit bands: the band colour at this alpha.
 export const DIM_ALPHA = "66";
