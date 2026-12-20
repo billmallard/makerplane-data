@@ -1,5 +1,5 @@
 {
- "pyefis_commit": "ec514dec8677c1f8241bc450ad21d9e60d1a93b0",
+ "pyefis_commit": "9903da5c5c6e2f64f4f974639d931508c34b6983",
  "shipped_theme_colors": {},
  "tokens": [
   {
@@ -251,6 +251,17 @@
   },
   "vsi_pfd": {
    "vs_bug_color": ""
+  },
+  "xpdr": {
+   "active_color": "ink.primary",
+   "edit_color": "nav.reference",
+   "lamp_color": "state.valid",
+   "label_color": "ink.muted",
+   "caution_color": "state.caution",
+   "warning_color": "state.warning",
+   "key_color": "surface.raised",
+   "line_color": "line.border",
+   "bg_color": "surface.base"
   }
  },
  "preferences": {
