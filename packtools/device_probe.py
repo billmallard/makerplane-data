@@ -192,11 +192,65 @@ def probe_terrain(path):
     return True, [_q("terrain tiles present", 0)]
 
 
+def _chart_tile_key(member: str):
+    """``(tier, k, ty, tx)`` of a chart pack member ``sec/k2/N39W105/1_3.png``,
+    the inverse of pyEfis's ``chart_tiles.member_name``; None for any other
+    member."""
+    parts = member.split("/")
+    if len(parts) != 4 or not parts[1].startswith("k") or not parts[3].endswith(".png"):
+        return None
+    from packtools.regions import tile_sw_corner
+    k = int(parts[1][1:])
+    lat, lon = tile_sw_corner(parts[2])
+    i, j = (int(x) for x in parts[3][:-4].split("_"))
+    n = 1 << k
+    return parts[0], k, lat * n + i, lon * n + j
+
+
+def probe_charts(path):
+    """Open the pack with ``map.chart_tiles.ChartTiles``, laid out as the
+    device installs it (``<pack id>/current/charts.pack``). For every level
+    the pack carries, decode its largest tile (the one with the most chart
+    in it; the first in name order is an edge tile, mostly transparent),
+    then compose a window over that whole tile at its own pitch, as the
+    chart layer does, and count the pixels it draws. The reader decodes with
+    Qt, so the probe needs PyQt6."""
+    import numpy as np
+    m = _import_reader("pyefis.instruments.map.chart_tiles")
+    root = Path(tempfile.mkdtemp(prefix="probe-charts-"))
+    cur = root / "charts" / "probe" / "current"
+    cur.mkdir(parents=True)
+    (cur / "charts.pack").symlink_to(Path(path).resolve())
+    ct = m.ChartTiles(root / "charts")
+    if not ct.ready:
+        return False, []
+    with zipfile.ZipFile(path) as z:
+        best = {}
+        for info in z.infolist():
+            key = _chart_tile_key(info.filename)
+            if key is not None and info.file_size > best.get(key[:2], (-1, None))[0]:
+                best[key[:2]] = (info.file_size, key)
+    queries = []
+    for (tier, k), (_size, key) in sorted(best.items()):
+        tile = ct.tile(*key)
+        queries.append(_q(f"{tier} k={k} tile {m.member_name(*key)} decodes",
+                          0 if tile is None else 1))
+        n = 1 << k
+        step = 1.0 / (n * m.TILE)               # degrees per tile pixel
+        lats = (key[2] + 1) / n - (np.arange(m.TILE) + 0.5) * step
+        lons = key[3] / n + (np.arange(m.TILE) + 0.5) * step
+        drawn = int(np.count_nonzero(ct.compose(lats, lons, k)))
+        queries.append(_q(f"{tier} k={k} window over it draws pixels", drawn))
+    if not queries:
+        queries.append(_q("chart tiles present", 0))
+    return True, queries
+
+
 PROBES = {
     "navdata": probe_navdata, "airports": probe_airports, "navaids": probe_navaids,
     "obstacles": probe_obstacles, "procedures": probe_procedures,
     "highways": probe_highways, "water": probe_water, "terrain": probe_terrain,
-    "airspace": probe_airspace,
+    "airspace": probe_airspace, "charts": probe_charts,
 }
 
 

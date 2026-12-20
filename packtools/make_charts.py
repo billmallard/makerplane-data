@@ -49,11 +49,9 @@ is written:
   native tiles draw NASR's airports against where NASR puts them. It runs
   on the composited tiles, before the coarse levels and any pack.
 
-**Not published.** The ``charts`` kind is not recorded in
-``packmeta.KIND_RECORDS`` yet; recording it and the first publish are SECT6,
-Bill's decision. So nothing here touches the manifest or the publish gate.
-``pack_meta.json`` is written directly in ``PackMeta``'s shape, and a test
-build is signed with a throwaway key into :data:`TEST_PREFIX` only
+**Not published yet.** The ``charts`` kind is recorded in
+``packmeta.KIND_RECORDS`` (SECT6), but nothing here publishes. A test build
+is signed with a throwaway key into :data:`TEST_PREFIX` only
 (:func:`sign_test_catalog`). The production key never signs a test build: a
 catalog it signed could be replayed to devices as a newer manifest.
 """
@@ -77,18 +75,17 @@ import numpy as np
 from . import packmeta, signing
 from .cycles import Cycle
 from .regions import Region, load_regions, regions_for_tile
-from .sources import HELD_SOURCES, vfr_chart_zip_url
+from .sources import SOURCES, vfr_chart_zip_url
 from .vfr_crops import Crop, CropTable, RasterInfo, check_sheet
 
 #: Tile edge, pixels. 640 puts the Sectional (42.3 m) at k=2 and the TAC
 #: (21.2 m) at k=3 (brief §2.2).
 TILE = 640
 
-#: The pack kind the builder labels its packs with. Not in
-#: ``packmeta.KIND_RECORDS`` until SECT6.
+#: The pack kind the builder labels its packs with (``packmeta.KIND_RECORDS``).
 KIND = "charts"
 
-_SOURCE = HELD_SOURCES["charts-vfr"]
+_SOURCE = SOURCES["charts-vfr"]
 ATTRIBUTION = _SOURCE.attribution
 LICENSE = _SOURCE.license
 LICENSE_URL = "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/"
@@ -653,13 +650,14 @@ _ZIP_DATE = (1980, 1, 1, 0, 0, 0)     # fixed member times: same tiles, same byt
 
 
 def pack_meta(pack_id: str, cycle: Cycle) -> dict:
-    """``pack_meta.json`` in ``PackMeta.as_dict()``'s shape. Written directly
-    because ``PackMeta`` refuses a kind ``KIND_RECORDS`` lacks; SECT6 records
-    ``charts`` and this becomes ``packmeta.embed_zip``."""
-    return {"id": pack_id, "kind": KIND, "cycle": cycle.cycle,
-            "effective": cycle.effective.isoformat(), "expires": cycle.expires.isoformat(),
-            "attribution": ATTRIBUTION, "license": LICENSE, "license_url": LICENSE_URL,
-            "schema_version": packmeta.SCHEMA_VERSION}
+    """``pack_meta.json``, from :class:`packmeta.PackMeta`, so the kind is
+    checked against its record (SECT6). The pack writes it as a stored member
+    with the fixed time, not through ``packmeta.embed_zip``, which deflates
+    and stamps the clock: the same tiles must still give the same bytes."""
+    return packmeta.PackMeta(
+        id=pack_id, kind=KIND, cycle=cycle.cycle, effective=cycle.effective.isoformat(),
+        expires=cycle.expires.isoformat(), attribution=ATTRIBUTION, license=LICENSE,
+        license_url=LICENSE_URL).as_dict()
 
 
 @dataclass

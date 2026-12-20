@@ -155,6 +155,14 @@ KIND_RECORDS: dict[str, Kind] = {k.name: k for k in (
                  "device probe yet, and build-pack --upload refuses the kind (docs/magmodel.md)",
          label="Magnetic Model", report_label="Magnetic model",
          install=("magmodel", "magmodel.json")),
+    # SECT6 (AER-8563): FAA VFR Sectional and TAC tiles, one zip per
+    # regions.yaml region (packtools/make_charts.py, docs/charts.md). Region
+    # packs overlap, so each installs under its own id, as plates do, and
+    # stays a zip: pyEfis's chart layer reads <root>/charts/<pack id>/current/
+    # charts.pack in place (map/chart_tiles.py, SECT7).
+    Kind("charts", "zip", "federal", ("makerplane-data", "packtools/make_charts.py"),
+         label="VFR Charts", report_label="VFR charts",
+         install=("charts", "charts.pack"), per_provider=True, bulk=True),
 )}
 
 #: Recognised pack kinds, in record order.

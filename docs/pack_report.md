@@ -390,7 +390,11 @@ a separate pyEfis checkout (`--pyefis-src`, `PYEFIS_SRC_DIR`, or the
 or its reader cannot be imported (for terrain the SVS reader needs PyQt6),
 the check is `not-run` with the reason, and in a build record that blocks
 the publish. The terrain query requires the grid side the tile's size
-implies, not just a non-empty grid.
+implies, not just a non-empty grid. The charts probe (SECT6) installs the
+pack as the device does (`<pack id>/current/charts.pack`), opens it with
+`map.chart_tiles.ChartTiles`, decodes the largest tile of every level, and
+composes a window over it; the chart reader decodes PNGs with Qt, so this
+probe needs PyQt6 (`charts.yml` installs it in the publish job).
 
 ### The v1 check catalogue
 
@@ -425,6 +429,7 @@ Which checks apply:
 | obstacles | `XS-002` obstacle base against Copernicus terrain (v2) |
 | navdata, navaids, obstacles | `GLD-001` golden facts (v2) |
 | terrain | `TER-001` member layout and sizes; `TER-002` tiles inside the region; `TER-006` no native tile of the previous edition missing; `TER-003` water masks (AER-2287); `TER-004` sampled elevation range; v2: `TER-005` spot heights against field elevations, `TER-007` every Copernicus tile in the region present, `TER-008` void share of every native tile |
+| charts | `CHT-001` registration: per chart, NASR's airports against where the built tiles draw them, with the SECT5 limits, and at least one chart judged (needs `--airports`; docs/charts.md); `CHT-002` the tiles held per tier and level equal `charts_index.json`'s counts. Both blocking. SECT6 |
 | water, highways | `IDX-001` every R-tree indexes every row of its table, plus `rtreecheck` |
 | water, highways, rivers | `OSM-001` counts per region (#17); v2: `OSM-002` counts per state or province, `OSM-006` length or summed polygon area per state or province; `OSM-004` bounding boxes; `OSM-005` coverage map (`not-run`, TV5); highways also `OSM-003` schema version (AER-1715) |
 | rivers, cifp, airspace, plates | **Ungated** (`report.UNGATED`): the record is written with `gated: false`, and a build record of these kinds never clears the gate |

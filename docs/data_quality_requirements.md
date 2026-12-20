@@ -39,6 +39,7 @@ that kind's catalogue covers.
 |---|---|---|---|---|---|---|---|
 | airports | `GEO-001`, `XS-001` | none | `SQL-001`, `UNQ-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
 | airspace | `ASP-002`, `ASP-004` | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `ASP-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `ASP-001` |
+| charts | `CHT-001` | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | `CHT-002` | `PACK-001`, `ACC-001`, `CHT-002` |
 | cifp | none | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
 | gnss | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | none | `PACK-001`, `ACC-001` |
 | magmodel | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | none | `PACK-001`, `ACC-001` |
@@ -91,6 +92,7 @@ listed below.
 | procedures, cifp, airspace | FAA CIFP | federal (default) | as CIFP publishes (ARINC 424 field resolution) | AIRAC 28-day window |
 | obstacles | FAA DOF | federal (default) | DOF assigns each verified obstacle a horizontal and a vertical accuracy code (for example 1 = 20 ft horizontal, A = 3 ft vertical; [DOF README](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dof/media/DOF_README_11-20-2017.pdf)). The pack does not carry them | DOF 56-day window |
 | plates | FAA d-TPP | federal (default) | the plate PDFs as published | AIRAC 28-day window |
+| charts | FAA VFR raster charts (Sectional, TAC) | federal (default) | the GeoTIFF pixels, nearest palette index (42 m a pixel on a Sectional, 21 m on a TAC); CHT-001 measures airports against NASR (docs/charts.md) | VFR 56-day edition |
 | gnss | USCG NAVCEN (GPS almanac, NANUs) | federal (default) | the YUMA almanac and NANU times as published; NANU times to the minute | daily build, 14-day expiry (docs/gnss.md) |
 | magmodel | NOAA NCEI (World Magnetic Model, with the UK BGS) | federal (default) | the .COF coefficients verbatim; the build reproduces every NCEI test value to within 0.006 deg of declination | one pack per model, current for its five-year life (docs/magmodel.md) |
 | airports | OurAirports (Canada) | community (default) | none stated by the source | edition-tagged |
