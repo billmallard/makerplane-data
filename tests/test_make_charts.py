@@ -348,17 +348,15 @@ def test_a_build_packs_each_region_with_pack_meta_and_an_index(tmp_path):
     assert result.report["problems"] == [] and result.report["charts"]["Test SEC.tif"]["floor"] > 0
 
 
-def test_pack_meta_reads_back_once_the_kind_is_recorded(tmp_path, monkeypatch):
-    """SECT6 records ``charts``; until then PackMeta refuses it, and the
-    header written here has to be exactly what it will read."""
+def test_pack_meta_reads_back_as_the_recorded_kind(tmp_path):
+    """SECT6 recorded ``charts``: the header written here is exactly what
+    PackMeta reads back, and the device installs it per pack id."""
     result, _ = built(tmp_path)
     path = result.packs[0].path
-    with pytest.raises(ValueError, match="unknown pack kind 'charts'"):
-        packmeta.read_zip(path)
-    monkeypatch.setitem(packmeta.KIND_RECORDS, "charts",
-                        packmeta.Kind("charts", "zip", "federal", None, ungated="SECT6"))
     meta = packmeta.read_zip(path)
     assert meta.as_dict() == json.loads(zipfile.ZipFile(path).read("pack_meta.json"))
+    rec = packmeta.kind_record(meta.kind)
+    assert (rec.container, rec.install, rec.per_provider) == ("zip", ("charts", "charts.pack"), True)
 
 
 def test_a_rebuild_gives_the_same_bytes(tmp_path):

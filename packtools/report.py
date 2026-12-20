@@ -105,6 +105,10 @@ TER_VOID_MAX_FRACTION = 0.5
 #: The v2 checks are new and QA has not reviewed them (plan section 4.4), so
 #: none of them can stop a publish yet: they carry ``review`` (below) and
 #: publish_blockers passes over them. Removing ``review`` is QA's call.
+#: CHT-001's limits are about 1.5 times the worst judged chart of edition
+#: 2026-12-24 (docs/charts.md, "Registration").
+CHT_PROVISIONAL = ("limits set from one edition (2026-12-24), about 1.5 times its worst "
+                   "judged chart; QA has not reviewed them")
 V2_REVIEW = ("catalogue v2 (TV7): QA has not reviewed this check's definition or "
              "threshold, so it cannot stop a publish yet")
 #: XS-001 / TER-005: an airport whose field elevation differs from the
@@ -430,7 +434,7 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "water", "terrain", "airspace")
+                "highways", "water", "terrain", "airspace", "charts")
 
 
 # --- checks: sqlite ---------------------------------------------------------
@@ -1892,7 +1896,7 @@ def _probe_coverage() -> str:
             f"airports (Canada), {_names(d._CA_POINTS)}; water, {_names(d._WATER_POINTS)}; "
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
-            "mosaic level")
+            "mosaic level; charts, the first tile of each level and a window over it")
 
 
 _COMMON = [
@@ -1992,6 +1996,65 @@ _FEDERAL_GEO = [
           "A point moved to the wrong place inside the envelope; the envelope is a "
           "handful of boxes, not a coastline.", _c_envelope, provisional=PROVISIONAL),
 ]
+
+# --- checks: charts (SECT5, SECT6) --------------------------------------------
+
+def _c_cht_index(ctx):
+    """The pack holds exactly the tiles its ``charts_index.json`` counts, per
+    tier and level, and at least one native Sectional tile."""
+    with zipfile.ZipFile(ctx.path) as z:
+        try:
+            index = json.loads(z.read("charts_index.json"))
+        except (KeyError, ValueError) as e:
+            return ("fail", f"charts_index.json unreadable: {e}", "")
+        held: dict[str, int] = {}
+        for n in z.namelist():
+            parts = n.split("/")
+            if len(parts) == 4 and parts[3].endswith(".png"):
+                held[f"{parts[0]}/{parts[1]}"] = held.get(f"{parts[0]}/{parts[1]}", 0) + 1
+    want = {k: int(v) for k, v in (index.get("tiles") or {}).items()}
+    native = f"sec/k{(index.get('tiers') or {}).get('sec', {}).get('native', 2)}"
+    if held != want:
+        diff = sorted(f"{k}: {held.get(k, 0)} held, {want.get(k, 0)} indexed"
+                      for k in set(held) | set(want) if held.get(k, 0) != want.get(k, 0))
+        return ("fail", "; ".join(diff), "")
+    if not held.get(native):
+        return ("fail", f"no {native} tile", "")
+    return ("pass", ", ".join(f"{k} {v}" for k, v in sorted(held.items()))
+            + f"; {len(index.get('charts') or [])} chart(s)", "")
+
+
+def _c_cht_registration(ctx):
+    """SECT5's measurement on the built pack: per chart its index names,
+    NASR's airports against where the native tiles draw them
+    (packtools/chart_registration.py, docs/charts.md "Registration")."""
+    from . import chart_registration as reg
+    from . import vfr_crops
+    if ctx.airports is None:
+        return _not_run("Needs a NASR airports pack (--airports; charts.yml fetches "
+                        "airports-conus through the signed manifest) to place each "
+                        "chart's airports.", "no-airports")
+    with zipfile.ZipFile(ctx.path) as z:
+        charts = json.loads(z.read("charts_index.json"))["charts"]
+    results = reg.measure(reg.zip_reader(ctx.path), vfr_crops.load(), ctx.airports, charts)
+    block = reg.report(results)
+    try:
+        apts = packmeta.read(ctx.airports)
+        label = f"{apts.id} {apts.cycle}"
+    except (sqlite3.Error, KeyError, ValueError, OSError):
+        label = Path(ctx.airports).name          # a bare NASR sqlite, no pack_meta
+    ctx.metrics["CHT-001"] = dict(block, airports=label)
+    judged = [r for r in results.values() if reg.judged(r)]
+    bad = reg.problems(results)
+    worst = max((r.summary()["median_m"] for r in judged if r.found), default=None)
+    head = (f"{len(judged)} of {len(results)} chart(s) judged against {label}"
+            + (f"; worst judged median {worst:.0f} m" if worst is not None else ""))
+    if bad:
+        return ("fail", head + "; " + "; ".join(bad), "")
+    if not judged:
+        return ("fail", head + ": no chart has enough measurable airports to judge", "")
+    return ("pass", head, "")
+
 
 _KIND_CHECKS: dict[str, list[Check]] = {
     "obstacles": [
@@ -2186,6 +2249,26 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "voids in the mip levels and mosaic (only native tiles are read).",
               _c_ter_tile_void, "TV7"),
     ],
+    "charts": [
+        Check("CHT-002", "Every tile the chart index counts is in the pack", True,
+              "per tier and level, the PNG members equal charts_index.json's tile counts, "
+              "and there is at least one native Sectional tile",
+              "A tile that is present but wrong, and a tile the build never made: the "
+              "index is written from the same tile list as the members, so this catches "
+              "a truncated or altered pack, not a gap in coverage (the build's tile-count "
+              "floor does that, docs/charts.md).", _c_cht_index, "SECT6"),
+        Check("CHT-001", "Registration: each chart's airports where NASR puts them", True,
+              "per judged chart (at least 8 measurable airports): median residual at most "
+              "400 m on a Sectional and 250 m on a TAC, median offset at most 300 m and "
+              "200 m, at least 25% of candidates found; and at least one chart judged. "
+              "Needs an airports pack (--airports)",
+              "A whole-chart shift smaller than the offset limit less the chart's own FAA "
+              "offset (about 300 m on a Sectional, 200 m on a TAC), so a datum slip or a "
+              "half-pixel error; any chart with fewer than 8 measurable airports in this "
+              "pack, which is measured and reported but not judged; and anything away "
+              "from airport symbols, such as a mis-coloured tile or a wrong label.",
+              _c_cht_registration, "SECT5", provisional=CHT_PROVISIONAL),
+    ],
 }
 
 _OSM_CHECKS = [
@@ -2334,6 +2417,8 @@ PROTECTS = {
     "TER-005": ("accuracy",),
     "TER-007": ("completeness",),
     "TER-008": ("completeness",),
+    "CHT-001": ("accuracy",),
+    "CHT-002": ("completeness", "format"),
     "OSM-001": ("completeness",),
     "OSM-002": ("completeness",),
     "OSM-006": ("completeness",),

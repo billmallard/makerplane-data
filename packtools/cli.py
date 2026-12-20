@@ -1025,12 +1025,24 @@ def cmd_vfr_crops(args) -> int:
 
 
 def cmd_make_charts(args) -> int:
-    """Build per-region VFR chart packs (SECT4). Never publishes: a test
-    build is signed with a throwaway key and uploaded under the test prefix."""
+    """Build per-region VFR chart packs (SECT4). A test build is signed with a
+    throwaway key and uploaded under the test prefix; ``--upload`` gates each
+    pack and signs it into the live manifest with the production key (SECT6)."""
     from . import make_charts
 
     if args.upload_test and not args.sign_test:
         raise SystemExit("--upload-test needs --sign-test")
+    if args.upload:
+        # A test build never writes a production id, and the production key
+        # never signs a test catalog.
+        if args.sign_test or args.upload_test:
+            raise SystemExit("--upload publishes to the live manifest; it cannot be combined "
+                             "with --sign-test / --upload-test")
+        if args.charts:
+            raise SystemExit("--upload: a smoke build (--charts) is never published")
+        if args.skip_registration:
+            raise SystemExit("--upload needs the registration check (--airports)")
+        _require_device_reader(args)
     if not args.airports and not args.skip_registration:
         raise SystemExit("make-charts needs --airports PACK for the registration check (SECT5), "
                          "or --skip-registration to build without it")
@@ -1039,9 +1051,24 @@ def cmd_make_charts(args) -> int:
     date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
     cur, nxt = cycles.current_and_next("vfr", today=date)
     cycle = nxt if args.edition == "next" else cur
+    regions = args.region or None
+    store = secret = None
+    if args.upload:
+        from .upload import R2Store
+        store = R2Store.from_env(args.bucket)
+        secret = _load_secret(args)
+        # A published (id, cycle) is immutable: skip what is listed already,
+        # so a part-failed edition can be re-run.
+        listed = _published_at(store, secret, cycle.cycle)
+        keys = list(regions or make_charts.DEFAULT_REGIONS)
+        regions = [r for r in keys if f"charts-{r}" not in listed]
+        for r in sorted(set(keys) - set(regions)):
+            print(f"skip charts-{r} {cycle.cycle}: already published")
+        if not regions:
+            return 0
     try:
         result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
-                                 only_regions=args.region or None, only_charts=args.charts or None,
+                                 only_regions=regions, only_charts=args.charts or None,
                                  jobs=args.jobs, keep_downloads=args.keep_downloads,
                                  airports=args.airports)
     except make_charts.ChartsBuildError as e:
@@ -1052,6 +1079,19 @@ def cmd_make_charts(args) -> int:
         return 1
     if args.report:
         Path(args.report).write_text(json.dumps(result.report, indent=1) + "\n")
+    if args.upload:
+        opts = _gate_options(args, Path(args.out) / "reports")
+        opts.airports = Path(args.airports)
+        opts.sources = opts.sources or result.report.get("sources", [])
+        failed = make_charts.publish_packs(
+            store, secret, result.packs, url_base=args.url_base, gate=opts,
+            generated=_dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        if failed:
+            print(f"make-charts: {len(failed)} pack(s) not published: {', '.join(failed)}",
+                  file=sys.stderr)
+            return 1
+        print(f"published {len(result.packs)} chart pack(s) at {cycle.cycle}")
+        return 0
     print(f"built {len(result.packs)} chart pack(s) under {args.out}/packs (not published)")
     if args.sign_test:
         files = make_charts.sign_test_catalog(result.packs, cycle, Path(args.out) / "test-catalog")
@@ -1462,7 +1502,8 @@ def build_parser() -> argparse.ArgumentParser:
     wd.set_defaults(func=cmd_wmask_diff)
 
     mc = sub.add_parser("make-charts", help="build per-region FAA VFR chart packs "
-                        "(Sectional + TAC; SECT4; needs the [charts] extra). Never publishes")
+                        "(Sectional + TAC; SECT4; needs the [charts] extra); --upload "
+                        "publishes them (SECT6)")
     mc.add_argument("--edition", choices=("current", "next"), default="next",
                     help="which VFR edition, relative to --date (default: next, the one "
                          "the FAA posts about 20 days ahead)")
@@ -1486,6 +1527,22 @@ def build_parser() -> argparse.ArgumentParser:
                     "registration check (SECT5; packtool fetch-pack airports-conus)")
     mc.add_argument("--skip-registration", action="store_true",
                     help="build without the registration check; the report says it did not run")
+    mc.add_argument("--upload", action="store_true",
+                    help="gate each pack, upload it and sign it into the live manifest "
+                         "(R2_* env + the production key); regions already listed at this "
+                         "edition are skipped")
+    mc.add_argument("--url-base", default=_DEFAULT_URL_BASE)
+    mc.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
+    mc.add_argument("--note", action="append", metavar="CHECK_ID=TEXT",
+                    help="build note for a check that warns, written by a person for this "
+                         "edition ([PACK_ID:]CHECK_ID=TEXT; a warn without one refuses the publish)")
+    mc.add_argument("--notes-file", dest="notes_file",
+                    help="build notes: a JSON object or KEY=TEXT lines, same keys as --note")
+    mc.add_argument("--builder-ref", action="append", metavar="NAME=SHA",
+                    help="a builder checkout this run used, for the test record")
+    mc.add_argument("--pyefis-src", dest="pyefis_src",
+                    help="pyEfis checkout's src/ for device acceptance (ACC-001) "
+                         "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
     mc.set_defaults(func=cmd_make_charts)
 
     cr = sub.add_parser("chart-registration", help="measure a built charts pack's "

@@ -9,11 +9,13 @@ scheme is the one the SECT1 brief settled (`vfr_sectional_spike.md` §2,
 §3.3). This page records what the builder does, what it checks and what it
 measured.
 
-**Nothing here publishes.** The `charts` kind is not in
-`packmeta.KIND_RECORDS`. Recording it, the device install route and the
-first publish are SECT6, Bill's decision. A build is signed with a throwaway
-key and, if asked, uploaded under `test-fixtures/charts/` in R2. The
-production key and `manifest.json` are never touched.
+**Two modes.** By default a build is a test build: signed with a throwaway
+key and, if asked, uploaded under `test-fixtures/charts/` in R2; the
+production key and `manifest.json` are never touched. `--upload` (and
+`charts.yml` with `publish: true`) is the production publish: the `charts`
+kind is in `packmeta.KIND_RECORDS` (SECT6), and each region pack goes
+through the publish gate before it is signed into the manifest. See
+[Publishing](#publishing) and [On the device](#on-the-device).
 
 ## Running it
 
@@ -23,6 +25,8 @@ packtool make-charts --region us-central                    # next edition, ever
 packtool make-charts --edition current --region us-west -j 8 --report report.json
 packtool make-charts --region us-central --charts Denver "Denver TAC.tif"   # smoke: -partial tag
 packtool make-charts --region us-central --sign-test --upload-test          # test location, R2_* env
+packtool make-charts --region us-central --airports work/airports/airports-conus-2613.pack \
+    --pyefis-src ../pyEfis/src --upload                                    # PUBLISH: R2_* env + production key
 ```
 
 `--edition next` (the default) is the edition the FAA posts about 20 days
@@ -276,10 +280,14 @@ packtool chart-registration charts-us-west-261224.pack --airports work/airports/
 `make-charts` requires `--airports`, or `--skip-registration` to build
 without it. The build report then says the check did not run.
 
-**Not in the pack report yet.** `packtool report` refuses a kind that
-`packmeta.KIND_RECORDS` lacks, and `charts` is recorded only in SECT6. Until
-then the measurement lives in the build report (`--report`), and SECT6
-registers it as the `charts` kind's check in `report.py`.
+**In the pack report as `CHT-001`** (SECT6). `packtool report --airports`
+re-runs the same measurement on the pack, and the publish gate runs it on
+every region before it is signed. It is blocking: a judged chart over its
+limit fails it, and so does a pack in which no chart has enough measurable
+airports to judge, since that pack carries no registration evidence. It
+does not run without an airports pack, and a blocking check that does not
+run refuses the publish. Its limits carry `provisional` in the record until
+QA reviews them.
 
 ## The test location
 
@@ -309,11 +317,46 @@ curl -sO https://navdata.aerocommons.org/test-fixtures/charts/261224/us-central/
 minisign -Vm charts-test-catalog.json -p minisign.pub
 ```
 
+## Publishing
+
+SECT6. `packtool make-charts --upload` builds the regions, then for each
+region pack, one at a time: the publish gate writes its test record, the
+pack is uploaded and the manifest is re-signed with it. A refused region
+does not hold back the rest. `publish` first refuses the lot if
+`packmeta.KINDS` on `main` lacks `charts` (CLAUDE.md, AER-1935). A region
+already listed at the edition is skipped, so a part-failed run can be run
+again. A smoke build (`--charts`) is never published, and `--upload`
+cannot be combined with the test-location flags.
+
+The gate's checks for `charts`, beyond the common ones:
+
+| Check | What it does |
+|---|---|
+| `CHT-001` | the registration measurement above, on the built pack |
+| `CHT-002` | the PNG members per tier and level equal `charts_index.json`'s counts, and there is a native Sectional tile |
+| `ACC-001` | pyEfis's own chart reader (`map/chart_tiles.py`) opens the pack laid out as the device installs it, decodes the largest tile of each level, and composes a window over it. It decodes with Qt, so the publish job installs PyQt6 |
+
+The record's `sources` are the chart zips the build read, each with the
+edition and its sha256 (`PACK-004`).
+
+In CI: dispatch `charts.yml` **from main** with `publish: true`. The publish
+job runs in the `signing` Environment, one job per region, then one GitHub
+Release for the run and one build-provenance attestation. To undo a region,
+dispatch `manifest-admin.yml` `retract` with `id` `charts-<region>` and
+`cycle` the edition's `YYMMDD`.
+
+## On the device
+
+`charts` is a zip, per provider and opt-in by region
+(`packmeta.KIND_RECORDS`). `pyefis-data update` installs a region pack as
+`<root>/charts/<pack id>/current/charts.pack`, byte for byte the signed pack,
+with the same verify-then-swap as every other kind. pyEfis's chart layer
+(SECT7, `map/chart_tiles.py`) reads every `*/current/*.pack` under its
+`charts_path`, so point that at `<root>/charts` and turn on `layer_charts`.
+Overlapping region packs hold the same tile for a shared cell; the first
+pack in path order wins.
+
 ## Not done here
 
-- **The kind, the device install and the publish:** SECT6.
-- **The pyEfis layer that reads the tiles:** SECT7. A reader decodes any
-  PNG with Pillow. A tile can be PNG-8 or RGBA (above), so a cache of
-  palette indices (brief §4) has to handle both.
 - **Western Aleutians:** excluded by the crop table, because they cross the
   antimeridian (`vfr_crops.md`).
