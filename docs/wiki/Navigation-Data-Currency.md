@@ -69,7 +69,7 @@ These kinds are defined but not published, or not yet installed on the device:
 | `cifp` | Deferred. The raw CIFP indexer is GPL-licensed and these tools are permissively licensed. The `procedures` pack is built from the same FAA file instead. |
 | `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
 | `rivers` | Reserved. There is no builder. |
-| `charts` | Not yet a recorded kind. `packtool make-charts` builds FAA VFR Sectional and TAC tile packs, `charts-<region>`, for testing only. Nothing publishes them and the updater does not install them; see [[Building and Publishing Packs]]. |
+| `charts` | FAA VFR Sectional and TAC tiles, one zip pack per region, `charts-<region>`. `packtool make-charts` builds them, and `charts.yml` publishes them only when started by hand with `publish` from `main`. The publish refuses the kind until `main` records it. The updater installs them, opt-in by region, once one is published; see [[Building and Publishing Packs]]. |
 | `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. `packtool make-gnss` builds it by hand. `build-pack --upload` refuses the kind, because the publish gate has no checks for it yet. The updater tracks it by default and installs it once one is published. |
 | `magmodel` | The World Magnetic Model's coefficients from NOAA NCEI, one JSON file. fix-gateway uses it for magnetic variation when it is newer than the model built into fix-gateway. `packtool make-magmodel` builds it by hand; `build-pack --upload` refuses the kind. The updater tracks it by default and installs it once one is published. |
 
@@ -118,7 +118,7 @@ so the change of cycle needs no network on the day.
 
 By default a device tracks `navdata`, `navaids`, `obstacles`, `procedures` and
 `airspace` for the continental US, and `gnss` and `magmodel` once one is published. Everything else is opt-in: by region for terrain,
-water, roads and plates, and by pack id for any pack. The updater stores packs under
+water, roads, plates and VFR charts, and by pack id for any pack. The updater stores packs under
 its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 
 | Kind | Path under the data root |
@@ -132,6 +132,7 @@ its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 | `highways` | `highways/current/highways.sqlite` |
 | `airports` | `airports/<pack id>/current/airports.sqlite` |
 | `plates` | `plates/<pack id>/current/plates.sqlite`, one per region |
+| `charts` | `charts/<pack id>/current/charts.pack`, one per region, kept as a zip |
 | `gnss` | `gnss/current/gnss.json` |
 | `magmodel` | `magmodel/current/magmodel.json` |
 | `terrain` | `terrain/tiles/`, one tree shared by every region |

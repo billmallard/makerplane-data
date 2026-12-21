@@ -121,9 +121,23 @@ what the device would show instead; `R TIP AUX` gets `label too wide for the
 stock tank bar: the device shows only "R TIP"`
 ([`configurator/public/fuel_label.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/fuel_label.js)).
 
+Each tank with a capacity writes its slot's `Min` (0) and `Max` (capacity
+minus unusable). When the unusable fuel exceeds the greater of 1 gallon or 5%
+of capacity, it also writes `FUELQn.redDepth`, the unusable fuel, the depth
+of the red band the gauge draws below `Min`; otherwise no `redDepth` is
+written.
+
+The **Total** row, `FUELQT`, sets the total fuel gauge. When every tank has a
+capacity, `FUELQT.Min` is 0 and `FUELQT.Max` the sum of the capacities. Its
+`lowWarn` and `lowAlarm` are optional: a blank one is written as the sum of
+the tanks' values when every tank has one. Until every tank has a capacity,
+none of these is written from the tanks, and FIX-Gateway keeps its stock
+total limits.
+
 These block saving: a missing, duplicate or too-wide label, a duplicate slot, a capacity
 of zero, unusable fuel not less than capacity, a slot's `Max` that is not
-capacity minus unusable, and a feed to an engine or tank that does not exist, or
+capacity minus unusable, a `redDepth` that does not follow the rule above, a
+`FUELQT.Max` that is not the sum of the capacities, and a feed to an engine or tank that does not exist, or
 to the tank itself. These are warnings that still save: a header tank that
 feeds no engine, a tip or transfer tank that feeds no tank, an engine no tank
 feeds, a feed loop, and fuel values on a slot no tank uses.
@@ -159,14 +173,29 @@ The **Intercom** card sets the audio panel's **Headset stations**, 1 to 8.
 Station 1 is the pilot and station 2 the copilot; the rest are passengers.
 **Audio mixer** is `None yet (no audio hardware)` (`none`), `ICOM1 audio
 panel` (`icom1`) or `X-Plane (sim bench)` (`xplane`). A new section starts at
-4 stations and `none`. **No intercom section**, the default, leaves the
+4 stations and `none`. **AUX duck (dB)** is how far the AUX (music) input
+drops at a seat while a radio that seat hears carries traffic: 10 to 15 dB,
+or blank for FIX-Gateway's default of 12 dB. **No intercom section**, the default, leaves the
 aircraft's audio unmanaged. Volumes, alert levels and squelch are set from
 the audio panel in flight, not here
 ([`configurator/public/intercom.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/intercom.js)).
 
 With its next `pyefis-data config-pull --maintenance`, each paired display
 turns on FIX-Gateway's `audio` plugin with that mixer and sets its headset
-station count. Removing the section turns the plugin off again; see
+station count and any AUX duck. Removing the section turns the plugin off
+again; see [[Pairing and Config Delivery]].
+
+### Transponder
+
+The **Transponder** card sets the **VFR code**, the code the transponder's VFR
+key sets: four digits, each 0 to 7. Blank, the default, leaves FIX-Gateway's
+1200. The code, the mode and IDENT are the pilot's in flight, not settings
+here. The code is saved as `meta.transponder.vfr_code`, a string, so leading
+zeros are kept
+([`configurator/public/transponder.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/transponder.js)).
+
+With its next `pyefis-data config-pull --maintenance`, each paired display
+writes it as `vfr_code` in FIX-Gateway's X-Plane connection settings; see
 [[Pairing and Config Delivery]].
 
 ### Performance
@@ -209,8 +238,10 @@ Saving checks the whole profile again on the server:
   those are set.
 - **Values:** every value is a number.
 - **Ownship:** the rules above.
-- **Intercom:** stations a whole number from 1 to 8, and the mixer one of
-  `none`, `icom1` or `xplane`.
+- **Intercom:** stations a whole number from 1 to 8, the mixer one of
+  `none`, `icom1` or `xplane`, and the AUX duck, if set, a whole number of dB
+  from 10 to 15.
+- **Transponder:** the VFR code, if set, four digits, each 0 to 7.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
@@ -278,7 +309,7 @@ and the pull says so. See [[Pairing and Config Delivery]].
 
 More rides the same pull outside the file: the **altimeter setting unit**,
 which every screen starts in; the **aircraft category**; the **minimum runway
-length**; the **ownship address**; the **intercom**; the **label and slot of
+length**; the **ownship address**; the **intercom**; the **transponder VFR code**; the **label and slot of
 each tank** a panel gauge is bound to; and the whole profile, written on the
 display as `aircraft_profile.json`. See
 [[Pairing and Config Delivery]].
