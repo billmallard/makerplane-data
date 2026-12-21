@@ -254,6 +254,7 @@ and each file's header says where it goes.
 | `pyefis-config-pull.service` | user | At boot, after pyEfis starts: `pyefis-data config-pull --wait-online 60`. No timer, so the display is never restarted in flight |
 | `99-makerplane-data.rules` | udev | Starts the USB import when a partition with a filesystem is plugged in |
 | `makerplane-usb-import@.service` | system | Runs `usb-import.sh` for that partition |
+| `50-makerplane-fixgw.rules` | polkit | Lets members of the `makerplane-fixgw` group start, stop and restart a system `fixgw.service` or `fixgateway.service`, so `config-pull --maintenance` can restart it ([[Pairing and Config Delivery]]) |
 
 ```bash
 systemctl --user enable --now pyefis-data.timer

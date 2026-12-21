@@ -165,9 +165,13 @@ timer, so a pull never restarts the display in flight. The unit file is in
 
 The panel is not signed, so before it writes anything `config-pull` refuses
 a config that could run code on the display: one with a screen whose `module`
-is not `pyefis.screens.screenbuilder` (the only module the editor writes), or
-one that names the `evaluate` action anywhere, as a key or a value, in any
-case. The installed panel is kept, and the command prints `config install
+is not `pyefis.screens.screenbuilder` (the only module the editor writes), one
+that names the `evaluate` action anywhere, as a key or a value, in any case,
+or one with an `include` that names a file (a value with a `/` or a `.`)
+rather than a preference token such as `HMI_ENCODER_BUTTONS`
+(`config includes '<value>'; a served config may include only preference
+tokens, not files`). The one file include it allows is
+`screens/virtualvfr_db.yaml`, which `config-pull` adds itself (below). The installed panel is kept, and the command prints `config install
 skipped: refused: ...` with the reason and exits 2.
 
 ### What it writes
@@ -188,8 +192,7 @@ shipped files are never modified, and every write is atomic.
   touch-only panel can reach them all.
 - **Synthetic vision:** each synthetic-vision instrument gets the paths to the
   installed terrain, water and road data, under the updater's data root
-  (`~/makerplane-data` unless `data.yaml` sets `root:`;
-  `/data/makerplane-data` on the bench Pi).
+  (`~/makerplane-data` unless `data.yaml` sets `root:`).
 - **Moving maps:** each `moving_map`, on a screen or on a tab page, that names
   no `airspace_db_path` gets `airspace/current/airspace.sqlite` under the same
   data root, so its airspace layer draws the installed pack. A path you set is
@@ -276,7 +279,7 @@ shipped files are never modified, and every write is atomic.
   (`enabled: false`) is left alone, since the code does nothing there and an
   edit would stop fix-gateway updating the file; turned on in a shipped copy,
   the code is written and the pull warns that fix-gateway no longer updates
-  it. A file without an `xpdr:` block (a fix-gateway older than XPDR1) keeps
+  it. A file without an `xpdr:` block (an older fix-gateway) keeps
   the change staged. Staged outside maintenance mode, written in it, and put
   back with the file on a rollback. A profile with no code puts back the
   line config-pull replaced, unless it was changed by hand.
@@ -325,6 +328,19 @@ shipped files are never modified, and every write is atomic.
    in a systemd scope `config-pull` cannot reach), the new panel stays
    installed, the command says how to restart by hand, and exits 1.
 
+**fix-gateway first.** pyEfis subscribes to fix-gateway's keys when it starts,
+so in maintenance mode a pull that changed fix-gateway's config restarts
+fix-gateway, checks that it stays up, and only then restarts pyEfis. This
+holds also for a pull that found the panel up to date but installed a staged
+change. If fix-gateway could not be restarted, or did not stay up on its new
+config, pyEfis is not restarted: it keeps showing its current panel, the pull
+says so, and exits 1. A fix-gateway run as a system unit (`fixgw.service`)
+cannot be restarted by the unprivileged pyEfis user until the polkit rule
+[`50-makerplane-fixgw.rules`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/systemd/50-makerplane-fixgw.rules)
+is installed and that user is in the `makerplane-fixgw` group; the
+[`pyefis_data/systemd/` README](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/systemd/README.md)
+has the steps. A fix-gateway run as a user unit needs nothing.
+
 `config-pull` finds the pyEfis service in the user or the system scope on its
 own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 
@@ -341,6 +357,7 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 | `config install skipped: ...` (the served file is not a pyEfis config, or it was refused for carrying code) | 2 |
 | `config install failed: ...` (any other error while installing) | 2 |
 | `installed panel config v<n>, but could not restart pyEfis ...` | 1 |
+| `installed panel config v<n>; pyEfis keeps the panel it is showing until it is restarted` (maintenance mode, fix-gateway did not take its new config) | 1 |
 | `new config crashed pyEfis on load; rolled back to ...` | 1 |
 
 Before the restart it may also print `aircraft units: ...`, `minimum runway:
@@ -350,7 +367,8 @@ installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
 profile: removed ...` or `aircraft profile not installed: ...`), `display role: node <n>, plays alert tones` (or `alert
 tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
 intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations
-(variables: h), mixer <mixer>`, `intercom: removed from the profile; ...`,
+(variables: h), mixer <mixer>`, with `, AUX duck <n> dB` when the section sets
+one, `intercom: removed from the profile; ...`,
 `intercom (...) is staged ...` or `intercom not applied: ...`), the
 transponder (`transponder: the VFR key sets <code> ...`, `transponder: VFR
 code removed from the profile; ...`, `transponder (...) is staged ...` or
