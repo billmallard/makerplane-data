@@ -30,7 +30,7 @@ GitHub Actions, or on a workstation.
 | [`roads.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/roads.yml) | By hand | `highways-conus`, from Geofabrik state extracts. `publish: false` builds and reports without publishing |
 | [`water.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/water.yml) | By hand | Water packs. Small scopes build on the runner; the full `water-na` is a staged publish (below) |
 | On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner. Plates, with `packtool make-plates`, which has no workflow yet |
-| [`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml) | By hand | Nothing published; test builds of the VFR chart packs, one job per region (below) |
+| [`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml) | By hand | The VFR chart packs, one job per region: test builds by default, published only with `publish` and only from `main` (below) |
 | [`site.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/site.yml) | Nightly at 11:20 UTC, and on a push to `main` | The website: static pages, report pages, format pages, and the nightly status overlay |
 | [`impact.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/impact.yml) | On a pull request that touches a builder | Nothing published; posts a data-impact comment (below) |
 | [`report-audit.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/report-audit.yml) | Mondays at 10:41 UTC, or by hand | Nothing published; re-checks every live pack against its test record ([[Pack Reports and Testing]]) |
@@ -111,7 +111,7 @@ Every path that adds a pack to the catalog passes through the gate
 ([`packtools/gate.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/gate.py)):
 the daily build, and `publish()` in
 [`packtools/publish.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/publish.py),
-which `build-pack --upload`, `make-terrain` and `make-plates` all use.
+which `build-pack --upload`, `make-terrain`, `make-plates` and `make-charts --upload` all use.
 
 The gate runs on the exact file about to be uploaded. It finds the previous
 edition in the signed catalog, builds the pack's `pack-report/1` test record,
@@ -126,10 +126,16 @@ and refuses the pack when:
 - the kind is not yet allowed to publish (`plates`, `rivers`, `cifp`,
   `gnss` and `magmodel`).
 
+Before the gate runs, `publish()` reads `packtools/packmeta.py` on `main` and
+refuses, with nothing signed, a new pack whose kind `main` does not record
+(`pack kind <kind> is not in packmeta.KINDS on main ...`). Devices run the
+updater from `main`, so a kind it does not know must reach `main` first.
+
 A refused pack's record is kept under `reports/rejected/`, and the pack is not
 published. A `make-plates --upload` of several packs is all or nothing: if one is
-refused, none of them is published. `make-terrain --upload` is the exception: it
-gates and publishes each region pack on its own (below).
+refused, none of them is published. `make-terrain --upload` and
+`make-charts --upload` are the exceptions: they gate and publish each region
+pack on its own (below).
 An accepted pack's record goes to `reports/<id>/<cycle>/report.json`, and the
 catalog entry is bound to it with `report_url` and `report_sha256`.
 
@@ -157,7 +163,8 @@ an `https` source
 Check `ACC-001` opens the pack with pyEfis's own reader, in a separate process
 with a pyEfis checkout on its path, and runs a fixed set of lookups for the
 kind: five US metro areas (for airspace, the Class B sectors there), a few
-navaids and airways, known water bodies, or a terrain tile. A pack that the device's reader cannot open fails here, before it
+navaids and airways, known water bodies, a terrain tile, or for VFR charts
+the largest tile of each level and a window drawn over it. A pack that the device's reader cannot open fails here, before it
 is published
 ([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
 
@@ -240,18 +247,18 @@ packtool make-magmodel --out work/magmodel/magmodel.json
 packtool build-pack work/magmodel/magmodel.json --id magmodel-wmm --kind magmodel --sec keys/minisign.sec
 ```
 
-### VFR chart packs (not published)
+### VFR chart packs
 
 `packtool make-charts` turns one FAA VFR raster edition, the Sectionals and
 TACs, into one zip pack per region, `charts-<region>`, of 640 x 640 PNG tiles
 ([`packtools/make_charts.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_charts.py),
 [`docs/charts.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/charts.md)).
-It needs the `[charts]` extra. **It never publishes:** `charts` is not yet a
-recorded pack kind, so nothing reaches the catalog and no device installs it.
+It needs the `[charts]` extra. Without `--upload` it publishes nothing.
 
 ```bash
 pip install -e .[charts]
-packtool make-charts --region us-central
+packtool fetch-pack airports-conus --dest work/airports
+packtool make-charts --region us-central --airports <the airports pack it printed>
 ```
 
 | Option | Default | Effect |
@@ -263,15 +270,31 @@ packtool make-charts --region us-central
 | `-j N` | `0`, one per core | Worker processes |
 | `--keep-downloads` | off | Keep each chart's zip and GeoTIFF |
 | `--report FILE` | none | Write the build report |
+| `--airports PACK` | none | The NASR airports pack for the registration check. Required unless `--skip-registration` |
+| `--skip-registration` | off | Build without the registration check; the report says it did not run |
 | `--sign-test`, `--upload-test` | off | Sign a test catalog with a throwaway key; upload it with the packs to a test location in the store, never the catalog |
+| `--upload` | off | Gate each region pack, upload it and sign it into the live catalog with the production key. Refused with `--sign-test`, `--upload-test`, `--charts` or `--skip-registration`, and without a pyEfis checkout for `ACC-001` (`--pyefis-src`, or `PYEFIS_SRC_DIR`) |
+| `--note`, `--notes-file` | none | Build notes for checks that warn (with `--upload`) |
 
-A chart that fails a build check (its crop, its projection, the tile count, or
-its palette) fails the build, and no pack is written. `packtool vfr-crops DIR`
-checks an unpacked edition's GeoTIFFs against the crop table
-(`packtools/data/vfr_crops.yaml`; it needs rasterio).
+A chart that fails a build check (its crop, its projection, the tile count,
+its palette, or its registration) fails the build, and no pack is written. The
+registration check finds NASR's airports on the built tiles and compares where
+they are drawn with where NASR puts them. `packtool chart-registration PACK
+--airports PACK` runs the same measurement on a built pack and exits 1 if a
+chart fails it. `packtool vfr-crops DIR` checks an unpacked edition's GeoTIFFs
+against the crop table (`packtools/data/vfr_crops.yaml`; it needs rasterio).
+
+With `--upload`, each region pack goes through the publish gate on its own
+(checks `CHT-001` and `CHT-002`, [[Pack Reports and Testing]]), as terrain
+does. A region already published at that edition is skipped, so a re-run
+picks up only what is missing. The run names the packs it did not publish and
+exits 1.
+
 [`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml)
-runs `make-charts` by hand, one job per region, with the same test-only
-signing.
+runs `make-charts` by hand, one job per region. By default it is a test build
+with test-only signing. With `publish` on, it runs in the `signing`
+Environment, so it must be started from `main`, and calls
+`make-charts --upload`. A smoke build (the `charts` input) is never published.
 
 ### Staged publish for very large builds
 

@@ -150,7 +150,8 @@ gh attestation verify highways-conus-2026q3r1.pack \
 ```
 
 The workflow is `cyclical.yml` for airports, navaids, obstacles, procedures and airspace,
-`roads.yml` for roads and `water.yml` for water built on the runner. Terrain
+`roads.yml` for roads, `water.yml` for water built on the runner, and
+`charts.yml` for VFR charts. Terrain
 and other packs built on a workstation have no attestation. For those, the
 signed catalog and the test record are what you can check. An attestation says
 which code made the bytes, not that the data is right.

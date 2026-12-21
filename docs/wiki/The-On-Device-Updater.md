@@ -106,7 +106,7 @@ setting explained is at
 | `base_url` | `https://navdata.aerocommons.org` | Where the catalog and packs come from |
 | `root` | `~/makerplane-data` | The data root, where packs are installed. `config-pull` points the panel's synthetic vision and moving-map airspace at packs under it |
 | `track_kinds` | `[navdata, navaids, obstacles, cifp, procedures, gnss, airspace, magmodel]` | Kinds tracked automatically, every pack of the kind |
-| `regions` | `[]` | Regions to track for the large kinds: terrain, water, roads, plates |
+| `regions` | `[]` | Regions to track for the large kinds: terrain, water, roads, plates, VFR charts |
 | `packs` | `[]` | Extra pack ids to track, such as `airports-canada` |
 | `stage_next` | `true` | Download the next cycle before it takes effect |
 | `auto_update` | `true` | Let the daily timer run its update (below) |
