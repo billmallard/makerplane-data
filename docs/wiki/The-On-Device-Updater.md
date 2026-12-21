@@ -184,7 +184,7 @@ with values shortened:
   "advisories": {"enabled": false},
   "panel_change": {"pending": false, "config_hash": null, "config_version": null,
                    "changed": null, "trigger": null, "acknowledged": null},
-  "updater": {"version": "0.9.0", "build": "baseline-2026-12-03"}
+  "updater": {"version": "0.10.0", "build": "baseline-2026-12-03"}
 }
 ```
 
@@ -196,7 +196,7 @@ read at all, `status --json` prints `{"ok": false, "error": "...", "packs":
 []}`, with the `updater` block. `panel_change` is described below.
 
 `updater` names the build of `pyefis-data` that wrote the file; pyEfis shows
-it on its About screen as `pyefis-data 0.9.0, baseline-2026-12-03`, beside
+it on its About screen as `pyefis-data 0.10.0, baseline-2026-12-03`, beside
 its own build and fix-gateway's. `version` is the package version. `build`
 takes the form pyEfis and fix-gateway use: the `baseline-YYYY-MM-DD` tag at
 the running commit (the latest cut when there are several), else `commit`
