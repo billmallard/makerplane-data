@@ -341,6 +341,9 @@ has not changed since it was read, then writes the signature.
 The pack file itself stays in the store. Devices stop seeing the edition on
 their next update. The edition's status file on the website then reads
 `retracted`, or `superseded` if a newer edition exists.
+`manifest-admin.yml` refuses a run started by a bot account (an actor ending
+in `[bot]`), before its signing job starts, so a person starts every
+retraction.
 
 ## Further reading
 
