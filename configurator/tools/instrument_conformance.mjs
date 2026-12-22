@@ -126,11 +126,11 @@ export function runConformance(root, opts = {}) {
     const ok = entry.expect === "valid" ? rules.length === 0 : rules.length === 1 && rules[0] === entry.expect;
     if (!ok)
       failures.push(`description ${entry.file}: expected ${entry.expect}, got ${rules.length ? refusals.map(draw.refusalText).join("; ") : "valid"}`);
-    // B5's drawing cost is a number-for-number contract (pyEfis INS19): the
-    // manifest carries pyEfis's figure for every description that parses.
+    // B5's drawing cost is a number-for-number contract (pyEfis INS19, INS20):
+    // the manifest carries pyEfis's figures for every description that parses.
     if (entry.cost) {
       const got = doc ? draw.drawingCost(doc) : null;
-      if (!got || ["frame", "art"].some((k) => !(Math.abs(got[k] - entry.cost[k]) <= 1e-9)))
+      if (!got || ["frame", "static", "art"].some((k) => !(Math.abs(got[k] - entry.cost[k]) <= 1e-9)))
         failures.push(`description ${entry.file}: drawing cost ${JSON.stringify(got)}, pyEfis ${JSON.stringify(entry.cost)}`);
     }
   }
