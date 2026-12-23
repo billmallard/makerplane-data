@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Device acceptance probe: open a pack with pyEfis's own reader.
+"""Device acceptance probe: open a pack with the device's own reader.
 
 Run as a separate process, never imported by packtools itself::
 
@@ -8,7 +8,9 @@ Run as a separate process, never imported by packtools itself::
 pyEfis is GPL; this repo's tools are Apache-2.0 and do not vendor it (see
 ``packtools/build/__init__.py``). The probe reaches the reader the device
 runs through a separate pyEfis checkout on ``PYTHONPATH``, in its own
-process, the same way the builders run ``pyEfis/tools`` by path. It prints
+process, the same way the builders run ``pyEfis/tools`` by path. The gnss
+pack's reader is fix-gateway's (``fixgw/raim/pack.py``, RAIM3; GPL too),
+reached the same way through a fix-gateway checkout. It prints
 one JSON object on stdout::
 
     {"opened": true, "queries": [{"query": "...", "count": 10, "min": 1, "ok": true}]}
@@ -246,11 +248,34 @@ def probe_charts(path):
     return True, queries
 
 
+def probe_gnss(path):
+    """fix-gateway's RAIM reader over the pack (``fixgw.raim.pack.load``, the
+    module RAIM3 reads ``gnss/current/gnss.json`` with). It refuses a pack it
+    cannot use whole, so opening is most of the test; the queries check that
+    it kept every satellite and outage, and read the almanac's week as the
+    builder resolved it (the YUMA week is mod 1024)."""
+    import datetime as dt
+    from packtools import gnss
+    reader = importlib.import_module("fixgw.raim.pack")
+    pack = reader.load(path)
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    toa = dt.datetime.fromisoformat(doc["almanac"]["toa_gps"].replace("Z", "+00:00"))
+    toa_s = (toa - gnss.GPS_EPOCH).total_seconds()
+    outages = len(doc["nanu"]["outages"])
+    return True, [
+        _q("almanac satellites read", len(pack.entries), gnss.MIN_SATELLITES),
+        _q(f"NANU outage windows read (the pack holds {outages})", len(pack.exclusions),
+           outages, exact=True),
+        _q("almanac time of applicability equals the pack's toa_gps",
+           int(pack.toa_gps_seconds == toa_s), 1, exact=True),
+    ]
+
+
 PROBES = {
     "navdata": probe_navdata, "airports": probe_airports, "navaids": probe_navaids,
     "obstacles": probe_obstacles, "procedures": probe_procedures,
     "highways": probe_highways, "water": probe_water, "terrain": probe_terrain,
-    "airspace": probe_airspace, "charts": probe_charts,
+    "airspace": probe_airspace, "charts": probe_charts, "gnss": probe_gnss,
 }
 
 
@@ -262,12 +287,13 @@ def run(kind: str, path: str) -> dict:
         opened, queries = probe(path)
     except ImportError as e:
         # The reader could not be loaded at all: an environment problem
-        # (no pyEfis on PYTHONPATH, a missing dependency), not a pack defect.
+        # (no pyEfis or fix-gateway on PYTHONPATH, a missing dependency), not
+        # a pack defect.
         return {"opened": False, "unavailable": True, "error": f"{type(e).__name__}: {e}"}
     except Exception as e:                       # the reader choked on the pack
         return {"opened": False, "error": f"{type(e).__name__}: {e}"}
     if not opened:
-        return {"opened": False, "error": "the pyEfis reader reported not ready"}
+        return {"opened": False, "error": "the device reader reported not ready"}
     return {"opened": True, "queries": queries}
 
 

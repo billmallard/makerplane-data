@@ -417,11 +417,14 @@ def _c_device(ctx):
         return _not_run("Device acceptance was switched off for this run (--no-device).")
     if ctx.kind not in _PROBE_KINDS:
         return _not_run(f"No pyEfis reader probe is defined for kind {ctx.kind!r} in catalogue v1.")
+    repo = reader_repo(ctx.kind)
     if ctx.pyefis_src is None:
+        if repo == "fix-gateway":
+            return _not_run("No fix-gateway checkout was available (set FIXGW_SRC_DIR).")
         return _not_run("No pyEfis checkout was available (set PYEFIS_SRC_DIR or pass --pyefis-src).")
     res = run_device_probe(ctx.kind, ctx.path, ctx.pyefis_src)
     if res.get("unavailable"):
-        return _not_run(f"The pyEfis reader could not be loaded here: {res.get('error')}")
+        return _not_run(f"The {repo} reader could not be loaded here: {res.get('error')}")
     if not res.get("opened"):
         return ("fail", f"reader did not open the pack: {res.get('error')}", "")
     qs = res.get("queries") or []
@@ -434,7 +437,17 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "water", "terrain", "airspace", "charts")
+                "highways", "water", "terrain", "airspace", "charts", "gnss")
+
+#: Kinds the device reads through fix-gateway, not pyEfis: gnss, which
+#: RAIM3's ``fixgw/raim/pack.py`` reads from ``gnss/current/gnss.json``.
+#: Their probe runs beside a fix-gateway checkout (:func:`resolve_fixgw_src`).
+FIXGW_READER_KINDS = ("gnss",)
+
+
+def reader_repo(kind: str) -> str:
+    """The repo whose reader ACC-001 opens this kind's pack with."""
+    return "fix-gateway" if kind in FIXGW_READER_KINDS else "pyEfis"
 
 
 # --- checks: sqlite ---------------------------------------------------------
@@ -1896,7 +1909,9 @@ def _probe_coverage() -> str:
             f"airports (Canada), {_names(d._CA_POINTS)}; water, {_names(d._WATER_POINTS)}; "
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
-            "mosaic level; charts, the first tile of each level and a window over it")
+            "mosaic level; charts, the first tile of each level and a window over it; "
+            "gnss, fix-gateway's RAIM reader keeps every satellite and outage and reads "
+            "the almanac week the builder resolved")
 
 
 _COMMON = [
@@ -1920,8 +1935,8 @@ _COMMON = [
           "A recorded source that is not the one the build actually used, and an "
           "edition or sha256 that is well formed but wrong.",
           _c_sources),
-    Check("ACC-001", "Device acceptance: pyEfis's own reader opens the pack and "
-          "answers a fixed query set", True,
+    Check("ACC-001", "Device acceptance: the device's own reader (pyEfis's; "
+          "fix-gateway's for gnss) opens the pack and answers a fixed query set", True,
           "the reader opens the pack and every query returns data",
           "Wrong values the reader accepts. It shows the device can open and query "
           "these bytes, not that what it returns is right. The queries cover fixed "
@@ -2485,9 +2500,28 @@ def resolve_pyefis_src(explicit: str | Path | None = None) -> Path | None:
     return None
 
 
+def resolve_fixgw_src(explicit: str | Path | None = None) -> Path | None:
+    """The fix-gateway ``src`` dir to probe a :data:`FIXGW_READER_KINDS` pack
+    with: ``explicit``, else ``FIXGW_SRC_DIR``. It must hold the RAIM pack
+    reader, so an older fix-gateway reads as no checkout at all."""
+    for c in (explicit, os.environ.get("FIXGW_SRC_DIR")):
+        if c and (Path(c) / "fixgw" / "raim" / "pack.py").is_file():
+            return Path(c)
+    return None
+
+
+def resolve_reader_src(kind: str, pyefis_src: str | Path | None = None) -> Path | None:
+    """The checkout ACC-001 needs for ``kind``: fix-gateway's for
+    :data:`FIXGW_READER_KINDS`, else pyEfis's (``pyefis_src`` or the env)."""
+    if kind in FIXGW_READER_KINDS:
+        return resolve_fixgw_src()
+    return resolve_pyefis_src(pyefis_src)
+
+
 def run_device_probe(kind: str, path: Path, pyefis_src: Path, *, timeout: int = 900) -> dict:
-    """Run ``packtools.device_probe`` in its own process with pyEfis on
-    ``PYTHONPATH``. pyEfis is never imported into this process."""
+    """Run ``packtools.device_probe`` in its own process with the reader's
+    checkout (pyEfis, or fix-gateway for gnss) on ``PYTHONPATH``. Neither is
+    ever imported into this process."""
     here = Path(__file__).resolve().parent.parent
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
@@ -2582,7 +2616,8 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
     if packmeta.container(path) != box:
         raise ReportError(f"{path.name} is a {packmeta.container(path)} file, but a "
                           f"{meta.kind} pack is a {box} pack")
-    src = resolve_pyefis_src(pyefis_src) if probe else None
+    src = resolve_reader_src(meta.kind, pyefis_src) if probe else None
+    reader = reader_repo(meta.kind)
     refs = dict(builder_refs or {})
     # The pyEfis commit the pack itself says built it (CERT5a) outranks the
     # probe checkout's HEAD, which is only the reader the checks ran.
@@ -2591,10 +2626,10 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
             raise ReportError(f"builder_refs pyEfis {refs['pyEfis']} contradicts the pack's "
                               f"pack_meta pyefis_commit {meta.pyefis_commit}")
         refs["pyEfis"] = meta.pyefis_commit
-    if src is not None and "pyEfis" not in refs:
+    if src is not None and reader not in refs:
         sha = _git_head(src)
         if sha:
-            refs["pyEfis"] = sha
+            refs[reader] = sha
     ctx = Ctx(path=path, meta=meta, kind=meta.kind, is_zip=box == "zip",
               origin=origin if origin is not None else ORIGIN_BY_KIND.get(meta.kind, ""),
               previous=previous, inputs=Path(inputs) if inputs else None,

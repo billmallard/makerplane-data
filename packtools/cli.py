@@ -81,8 +81,14 @@ def _gate_options(args, record_dir: Path):
 
 def _require_device_reader(args) -> None:
     """Fail before a long build rather than after it: ACC-001 is blocking,
-    so a publish with no pyEfis checkout to probe with is refused anyway."""
-    from .report import resolve_pyefis_src
+    so a publish with no reader checkout to probe with is refused anyway."""
+    from .report import FIXGW_READER_KINDS, resolve_fixgw_src, resolve_pyefis_src
+    if getattr(args, "kind", None) in FIXGW_READER_KINDS:
+        if resolve_fixgw_src() is None:
+            raise SystemExit(f"publish gate: no fix-gateway checkout for device acceptance "
+                             f"of a {args.kind} pack (ACC-001, blocking). Set FIXGW_SRC_DIR "
+                             "to a fix-gateway src/ that has fixgw/raim/pack.py.")
+        return
     if resolve_pyefis_src(getattr(args, "pyefis_src", None)) is None:
         raise SystemExit("publish gate: no pyEfis checkout for device acceptance (ACC-001, "
                          "blocking). Pass --pyefis-src or set PYEFIS_SRC_DIR / PYEFIS_TOOLS_DIR.")
