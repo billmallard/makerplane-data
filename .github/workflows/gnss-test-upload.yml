@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+name: gnss-test-upload
+
+# ONE-OFF (AER-8775): ORG-023 gate 2 for the new `gnss` kind, a test build
+# served from R2 test-fixtures/ before the first production publish
+# (AER-8765). It lives only on branch aer-8775/gnss-test-upload and is never
+# merged. The precedent is AER-4399's provenance-test.yml.
+#
+# It builds gnss-global from live NAVCEN through CyclicalRunner into a local
+# store, signed with a key generated in this run, and gated as the daily run
+# gates it (ACC-001 against fix-gateway dev). Then it uploads only these
+# objects, every one under test-fixtures/gnss/:
+#   packs/gnss-global-<cycle>.pack             (the url the catalog names)
+#   reports/gnss-global/<cycle>/report.json    (the report_url it names)
+#   <cycle>/gnss-test-catalog.json  + .minisig
+#   <cycle>/minisign.pub                       (the throwaway key)
+# It does not run in the `signing` Environment, so the production key is
+# never in reach, and the build step gets no R2 credentials. The upload step
+# refuses any key outside test-fixtures/gnss/ and any key already present.
+# Nothing touches manifest.json.
+on:
+  push:
+    branches: [aer-8775/gnss-test-upload]
+
+permissions:
+  contents: read
+
+env:
+  FIXGW_REPO: billmallard/fix-gateway
+  FIXGW_REF:  dev
+
+jobs:
+  build-and-upload:
+    if: ${{ github.ref == 'refs/heads/aer-8775/gnss-test-upload' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check out fix-gateway (the gnss pack's reader, for ACC-001)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FIXGW_REPO }}
+          ref: ${{ env.FIXGW_REF }}
+          path: fixgw-src
+
+      - run: pip install -e .[build] numpy
+
+      - name: Build gnss-global with a throwaway key (no upload, no secrets)
+        env:
+          FIXGW_SRC_DIR: ${{ github.workspace }}/fixgw-src/src
+        run: |
+          packtool genkey --out throwaway-keys
+          python - <<'EOF'
+          from packtools import signing
+          from packtools.run_cyclical import CyclicalRunner
+          from packtools.sources import SOURCES
+          from packtools.upload import LocalStore
+          signing.ALLOW_UNTRUSTED_SIGNER = True
+          secret = signing.SecretKey.from_b64(open("throwaway-keys/minisign.sec").read().strip())
+          CyclicalRunner(store=LocalStore("work/store"), secret=secret, work_dir="work/build",
+                         url_base="https://navdata.aerocommons.org/test-fixtures/gnss/packs",
+                         ).run([SOURCES["gnss-global"]])
+          EOF
+          packtool verify work/store/manifest.json --pub throwaway-keys/minisign.pub
+
+      - name: Upload the test build under test-fixtures/gnss/
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET:            ${{ vars.R2_BUCKET || 'makerplane-data' }}
+        run: python .github/gnss_test_upload.py work/store throwaway-keys/minisign.pub
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: gnss-test-build
+          path: |
+            work/store/
+            throwaway-keys/minisign.pub
+          if-no-files-found: ignore
