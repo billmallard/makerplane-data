@@ -541,6 +541,29 @@ def build(get: Getter, now: _dt.datetime, *, retrieved: str | None = None,
     }
 
 
+def report_sources(doc: dict) -> list[dict]:
+    """The document's upstream files as the publish gate's PACK-004 sources:
+    each with its NAVCEN URL, sha256, retrieval time and edition (the almanac
+    week and TOA, a NANU's number, or the constellation page's retrieval)."""
+    alm, nanu = doc["almanac"], doc["nanu"]
+    out = []
+    for sec, src in [("almanac", s) for s in alm["sources"]] + \
+                    [("nanu", s) for s in nanu["sources"]]:
+        url = src["url"]
+        m = re.search(r"/(\d{7})\.nnu$", url)
+        if sec == "almanac":
+            edition = f"GPS week {alm['week']}, TOA {alm['toa_s']:.0f} s"
+        elif m:
+            edition = f"NANU {m.group(1)}"
+        elif url == CURRENT_NANU_URL:
+            edition = f"NANU {nanu['latest']}"
+        else:
+            edition = f"as retrieved {src['retrieved']}"
+        out.append({"name": url.rsplit("/", 1)[-1], "edition": edition, "url": url,
+                    "retrieved": src["retrieved"], "sha256": src["sha256"]})
+    return out
+
+
 def dumps(doc: dict) -> bytes:
     """Canonical bytes: sorted keys, fixed separators, trailing newline, so the
     same inputs give the same pack."""

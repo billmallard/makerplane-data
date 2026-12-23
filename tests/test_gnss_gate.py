@@ -267,3 +267,91 @@ def test_gnss_002_previous_pack_reported_on_carries_the_metric(tmp_path):
     (tmp_path / "next").mkdir()
     rec = report.build_report(_pack(tmp_path / "next" / "g.pack"), previous=prev, probe=False)
     assert _checks(rec)["GNSS-002"]["status"] == "pass"
+
+
+# --- the daily build (run_cyclical) ----------------------------------------------
+
+def _runner(tmp_path, monkeypatch, getter=None, now=NOW, store=None):
+    from packtools import signing
+    from packtools.run_cyclical import CyclicalRunner
+    from packtools.upload import LocalStore
+    if report.resolve_fixgw_src() is None:
+        monkeypatch.setenv("FIXGW_SRC_DIR", str(_stub_fixgw(tmp_path / "fixgw")))
+    sk, pub = signing.generate_keypair()
+    store = store or LocalStore(tmp_path / "r2")
+    runner = CyclicalRunner(store=store, secret=sk, work_dir=tmp_path / "work",
+                            url_base="https://navdata.aerocommons.org/packs",
+                            gnss_getter=getter or gnss.fixture_getter(FIXTURE),
+                            now=now, today=now.date())
+    return runner, store, sk
+
+
+def test_daily_run_publishes_the_gnss_pack_with_its_record(tmp_path, monkeypatch):
+    from packtools.sources import SOURCES
+    runner, store, _sk = _runner(tmp_path, monkeypatch)
+    m = runner.run([SOURCES["gnss-global"]])
+    (e,) = [p for p in m.packs if p.id == "gnss-global"]
+    assert (e.kind, e.cycle, e.effective, e.expires) == ("gnss", "261127", "2026-11-27",
+                                                         "2026-12-11")
+    assert e.regions == [] and e.report_sha256
+    assert store.exists("packs/gnss-global-261127.pack")
+    rec = json.loads(store.get_bytes("reports/gnss-global/261127/report.json"))
+    c = _checks(rec)
+    assert {k: c[k]["status"] for k in ("ACC-001", "GNSS-001", "GNSS-002", "PACK-004")} == \
+        {"ACC-001": "pass", "GNSS-001": "pass", "GNSS-002": "not-run", "PACK-004": "pass"}
+    assert c["GNSS-002"]["not_run_reason"] == "first-edition"
+    srcs = {s["name"]: s["edition"] for s in rec["sources"]}
+    assert srcs["current_yuma.alm"] == "GPS week 2447, TOA 61440 s"
+    assert srcs["current_nanu.nnu"] == "NANU 2026105"
+
+
+def test_the_next_day_is_judged_against_the_published_edition(tmp_path, monkeypatch):
+    from packtools.sources import SOURCES
+    runner, store, sk = _runner(tmp_path, monkeypatch)
+    runner.run([SOURCES["gnss-global"]])
+    # Same NAVCEN files a day later (a quiet day): a new cycle, judged against
+    # the published one, and equal TOA and NANU pass GNSS-002.
+    nxt = NOW + dt.timedelta(days=1)
+    from packtools.run_cyclical import CyclicalRunner
+    r2 = CyclicalRunner(store=store, secret=sk, work_dir=tmp_path / "work2",
+                        url_base="https://navdata.aerocommons.org/packs",
+                        gnss_getter=gnss.fixture_getter(FIXTURE), now=nxt, today=nxt.date())
+    m = r2.run([SOURCES["gnss-global"]])
+    assert sorted(p.cycle for p in m.packs if p.id == "gnss-global") == ["261127", "261128"]
+    rec = json.loads(store.get_bytes("reports/gnss-global/261128/report.json"))
+    assert _checks(rec)["GNSS-002"]["status"] == "pass"
+
+
+def test_a_second_run_the_same_day_skips(tmp_path, monkeypatch):
+    from packtools.sources import SOURCES
+    runner, store, _sk = _runner(tmp_path, monkeypatch)
+    runner.run([SOURCES["gnss-global"]])
+    runner.run([SOURCES["gnss-global"]])
+    assert [r["decision"] for r in runner.checks] == ["skip (present)"]
+
+
+def test_a_navcen_refusal_fails_the_run_and_publishes_nothing(tmp_path, monkeypatch):
+    from packtools.run_cyclical import PipelineFailure
+    from packtools.sources import SOURCES
+    inner = gnss.fixture_getter(FIXTURE)
+
+    def truncated(url):
+        body = inner(url)
+        if url == gnss.YUMA_URL:
+            body = body[:len(body) // 3]           # a third of the almanac
+        return body
+    runner, store, _sk = _runner(tmp_path, monkeypatch, getter=truncated)
+    with pytest.raises(PipelineFailure, match="gnss build refused"):
+        runner.run([SOURCES["gnss-global"]])
+    assert not store.exists("packs/gnss-global-261127.pack")
+
+
+def test_a_network_error_warns_and_publishes_nothing(tmp_path, monkeypatch):
+    from packtools.sources import SOURCES
+
+    def down(url):
+        raise ConnectionError("navcen.uscg.gov unreachable")
+    runner, store, _sk = _runner(tmp_path, monkeypatch, getter=down)
+    runner.run([SOURCES["gnss-global"]])                  # no PipelineFailure
+    assert runner.checks[0]["decision"] == "WARN (not fatal)"
+    assert not store.exists("packs/gnss-global-261127.pack")

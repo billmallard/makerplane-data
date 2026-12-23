@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import quote
 
+from . import gnss as _gnss
 from .cycles import Cycle
 
 # Explicit English month abbreviations — do NOT use strftime('%b'); that is
@@ -180,6 +181,18 @@ SOURCES: dict[str, Source] = {
         attribution="FAA CIFP (public domain)",
         license=_FAA_PUBLIC_DOMAIN,
         origin="federal",
+    ),
+    # The GPS almanac and active NANUs from USCG NAVCEN (RAIM1, docs/gnss.md),
+    # built every day (cadence "daily"): NANUs change daily, so it is not
+    # held to the AIRAC boundary (Bill, 2026-11-27). Not a fetch-and-build
+    # through BUILDERS: gnss.build walks NAVCEN's NANU numbers itself, so
+    # run_cyclical builds it from the kind's own builder (packtools/gnss.py).
+    # url_for names the almanac only, for the plan. Global, so no regions.
+    "gnss-global": Source(
+        pack_id="gnss-global", kind="gnss", cadence="daily",
+        url_for=lambda _c: _gnss.YUMA_URL, builder="gnss",
+        attribution=_gnss.ATTRIBUTION, license=_gnss.LICENSE,
+        license_url=_gnss.LICENSE_URL, regions=(),
     ),
     # FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md), held
     # until SECT6 recorded the kind. Not cyclical: implemented=False keeps it
