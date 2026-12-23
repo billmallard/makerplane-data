@@ -109,11 +109,9 @@ def cmd_build_pack(args) -> int:
     if not src.exists():
         raise SystemExit(f"source not found: {src}")
 
-    if args.kind in ("gnss", "magmodel") and args.upload:
-        # The publish gate's checks are sqlite/zip ones, and its previous-
-        # edition reader takes any JSON file for a test record: a json pack
-        # cannot be gated yet, so it cannot be published (RAIM1, AER-6755;
-        # MAGVAR2a, AER-7892).
+    if args.kind == "magmodel" and args.upload:
+        # The publish gate has no magmodel content check or device probe yet
+        # (MAGVAR2a, AER-7892). gnss has both since RAIM1b (AER-8765).
         raise SystemExit(f"build-pack --upload: the publish gate has no {args.kind} checks "
                          f"yet; a {args.kind} pack can be built and signed locally, not "
                          "published")
