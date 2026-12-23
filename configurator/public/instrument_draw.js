@@ -51,9 +51,12 @@ export const MAX_CURVE_POINTS = 4096;
 export const MAX_FILE_CURVE_POINTS = 16384;
 
 // The drawing-cost limits (pyEfis docs/instrument_art_spec.md section 7.1,
-// INS19), in canvas sides: draw and on_fail together are drawn every frame,
-// art once per span. The same constants as pyEfis's COST_*.
-export const MAX_FRAME_COST = 144;
+// INS19 and INS20), in canvas sides. Of draw and on_fail, the elements from the
+// first value-bound one to the last are drawn every frame (MAX_FRAME_COST), the
+// rest once per cache key (MAX_STATIC_COST); art once per span. The same
+// constants as pyEfis's COST_*.
+export const MAX_FRAME_COST = 16;
+export const MAX_STATIC_COST = 144;
 export const MAX_ART_COST = 256;
 const COST_WIDTH = 0.3;
 const COST_DENSITY = 0.03;
@@ -877,8 +880,22 @@ function elementCost(side, scale, kind, body) {
   return pathCost(side, 0, 2 * (length + w), 4, 0, null, Math.max(length, w));
 }
 
-// B5's drawing cost in canvas sides: { frame: draw and on_fail, art }, or
-// null when the canvas or scale is not readable.
+// [start, stop): the elements drawn every frame, as positions in kinds (draw
+// then on_fail in paint order, groups walked through), from the first
+// value-bound element to the last; empty and at the end with none. pyEfis's
+// frame_run (INS20).
+export function frameRun(kinds) {
+  const live = [];
+  kinds.forEach((kind, i) => {
+    if (VALUE_BOUND_KINDS.includes(kind)) live.push(i);
+  });
+  if (!live.length) return [kinds.length, kinds.length];
+  return [live[0], live[live.length - 1] + 1];
+}
+
+// B5's drawing cost in canvas sides: { frame: draw and on_fail from the first
+// value-bound element to the last, static: the rest of draw and on_fail, art },
+// or null when the canvas or scale is not readable.
 export function drawingCost(doc) {
   const canvas = doc.canvas, scale = doc.scale;
   if (!isPlainObject(canvas)) return null;
@@ -901,8 +918,11 @@ export function drawingCost(doc) {
     }
     return cost;
   };
+  const leaves = elementsOf(doc).filter(([, kind]) => kind !== "group").map(([, kind, body]) => [kind, body]);
+  const [start, stop] = frameRun(leaves.map(([kind]) => kind));
   return {
-    frame: total(elementsOf(doc).map(([, kind, body]) => [kind, body])),
+    frame: total(leaves.slice(start, stop)),
+    static: total([...leaves.slice(0, start), ...leaves.slice(stop)]),
     art: total(artElementsOf(doc).map(([, kind, body]) => [kind, body])),
   };
 }
@@ -928,7 +948,10 @@ function* checkB5(doc) {
   if (cost === null) return;
   if (cost.frame > MAX_FRAME_COST)
     yield refusal("B5", "draw",
-      `drawing cost ${cost.frame.toFixed(1)} canvas sides each frame (draw and on_fail), at most ${MAX_FRAME_COST}`);
+      `drawing cost ${cost.frame.toFixed(1)} canvas sides each frame (from the first value-bound element to the last), at most ${MAX_FRAME_COST}`);
+  if (cost.static > MAX_STATIC_COST)
+    yield refusal("B5", "draw",
+      `drawing cost ${cost.static.toFixed(1)} canvas sides once per cache key (draw and on_fail outside the value-bound run), at most ${MAX_STATIC_COST}`);
   if (cost.art > MAX_ART_COST)
     yield refusal("B5", "art", `drawing cost ${cost.art.toFixed(1)} canvas sides, at most ${MAX_ART_COST}`);
 }

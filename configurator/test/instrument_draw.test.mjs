@@ -361,10 +361,13 @@ test("pyEfis's conformance corpus passes exactly (PYEFIS_DIR)", { skip: !PYEFIS_
   assert.ok(counts.descriptions > 0 && counts.schemas === 2, JSON.stringify(counts));
 });
 
-test("B5 drawing cost: the twin computes pyEfis's number exactly and refuses past each cap (INS19)", () => {
+test("B5 drawing cost: the twin computes pyEfis's number exactly and refuses past each cap (INS19, INS20)", () => {
   const { doc } = draw.parse(Buffer.from(DIAL), jsyaml);
   // pyEfis drawing_cost on the same text, to the last bit.
-  assert.deepEqual(draw.drawingCost(doc), { frame: 89.31754245487313, art: 0 });
+  assert.deepEqual(draw.drawingCost(doc), { frame: 1.3405937243723862, static: 87.97694873050075, art: 0 });
+  // The value-bound run: from the first pointer, readout or fill_bar to the last.
+  assert.deepEqual(draw.frameRun(["circle", "pointer", "circle", "readout", "text"]), [1, 4]);
+  assert.deepEqual(draw.frameRun(["circle", "text"]), [2, 2]);
   const zigzag = Array.from({ length: 64 }, (_, i) => `[${(i % 2) * 100}, ${(i * 7) % 100}]`).join(", ");
   const wide = DIAL.replace("\ndraw:\n", `\ndraw:\n  - polyline: {points: [${zigzag}], stroke: ink.primary, width: 100}\n`);
   assert.deepEqual(rulesOf(wide), ["B5"]);
