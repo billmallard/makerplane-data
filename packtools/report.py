@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import admin1, arinc424, device_probe, golden, packmeta, terrain_ref
+from . import admin1, arinc424, device_probe, gnss, golden, packmeta, terrain_ref
 from .manifest import NOTICE, ORIGINS
 from .packmeta import KIND_RECORDS, KINDS
 from .regions import load_regions, tile_sw_corner
@@ -2071,7 +2071,186 @@ def _c_cht_registration(ctx):
     return ("pass", head, "")
 
 
+# --- checks: gnss (RAIM1b) ----------------------------------------------------
+
+def _gnss_doc(ctx) -> dict:
+    return json.loads(ctx.path.read_text(encoding="utf-8"))
+
+
+def _gnss_time(text, where: str) -> _dt.datetime:
+    if not (isinstance(text, str) and _UTC.fullmatch(text)):
+        raise ValueError(f"{where} is not an ISO UTC time: {text!r}")
+    return _dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _gnss_sources(section: dict, where: str) -> list[str]:
+    srcs = section.get("sources")
+    if not (isinstance(srcs, list) and srcs):
+        return [f"{where}: no sources"]
+    return [f"{where}: source {s.get('url')!r} is not a NAVCEN URL with a 64-hex sha256"
+            for s in srcs if not (isinstance(s, dict)
+                                  and str(s.get("url", "")).startswith(gnss.NAVCEN + "/")
+                                  and _HEX64.match(str(s.get("sha256", ""))))]
+
+
+#: mp-gnss/1 satellite key -> (type, physical range), from the builder's
+#: YUMA table: the bytes being signed must still satisfy what was parsed.
+_GNSS_SAT = {key: (typ, rng) for key, typ, rng in gnss._YUMA_FIELDS.values() if key != "week"}
+
+
+def _gnss_problems(doc: dict, meta) -> tuple[list[str], dict]:
+    """Everything wrong with an mp-gnss/1 document as published, and what was
+    measured. Read from the pack's own bytes, not from the builder's parse."""
+    bad, seen, generated = [], {}, None
+    if doc.get("schema") != gnss.SCHEMA:
+        return [f"schema is {doc.get('schema')!r}, not {gnss.SCHEMA}"], seen
+    alm, nanu = doc.get("almanac"), doc.get("nanu")
+    if not isinstance(alm, dict) or not isinstance(nanu, dict):
+        return ["almanac or nanu section missing"], seen
+    sats = alm.get("satellites")
+    sats = sats if isinstance(sats, list) else []
+    prns = []
+    for i, sat in enumerate(sats):
+        if not isinstance(sat, dict):
+            bad.append(f"satellite {i}: not an object")
+            continue
+        for key, (typ, rng) in _GNSS_SAT.items():
+            v = sat.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) \
+                    or (typ is int and not isinstance(v, int)) or not math.isfinite(v):
+                bad.append(f"satellite {i}: {key} is {v!r}")
+            elif not rng[0] <= v <= rng[1]:
+                bad.append(f"satellite {i} (PRN {sat.get('prn')}): {key} = {v} outside {rng}")
+        if sat.get("toa_s") != alm.get("toa_s"):
+            bad.append(f"satellite {i}: toa_s differs from the almanac's")
+        prns.append(sat.get("prn"))
+    if len(set(map(str, prns))) != len(prns):
+        bad.append("a PRN appears twice")
+    if len(sats) < gnss.MIN_SATELLITES:
+        bad.append(f"{len(sats)} satellites, below the floor of {gnss.MIN_SATELLITES}")
+    seen["satellites"] = len(sats)
+    try:
+        week, toa_s = int(alm["week"]), float(alm["toa_s"])
+        toa = _gnss_time(alm.get("toa_gps"), "almanac.toa_gps")
+        if alm.get("week_mod1024") != week % 1024:
+            bad.append(f"week_mod1024 {alm.get('week_mod1024')} is not week {week} mod 1024")
+        if toa != gnss.GPS_EPOCH + _dt.timedelta(weeks=week, seconds=toa_s):
+            bad.append(f"toa_gps {alm['toa_gps']} is not week {week} + {toa_s:.0f} s")
+        generated = _gnss_time(doc.get("generated"), "generated")
+        age = (generated - toa).total_seconds() / 86400
+        seen.update(toa_gps=alm["toa_gps"], age_days=round(age, 2))
+        if not -7 <= age <= gnss.MAX_ALMANAC_AGE_DAYS:
+            bad.append(f"almanac TOA is {age:.1f} days before generation "
+                       f"(allowed -7..{gnss.MAX_ALMANAC_AGE_DAYS})")
+    except (KeyError, TypeError, ValueError) as e:
+        bad.append(f"almanac time: {e}")
+    considered = nanu.get("considered")
+    considered = considered if isinstance(considered, list) else []
+    latest = nanu.get("latest")
+    if not considered or latest != max(considered, default=None):
+        bad.append(f"nanu.latest {latest!r} is not the highest NANU considered")
+    seen["nanu_latest"] = latest
+    try:
+        _gnss_time(nanu.get("latest_dtg"), "nanu.latest_dtg")
+    except ValueError as e:
+        bad.append(str(e))
+    windows = nanu.get("outages")
+    windows = windows if isinstance(windows, list) else None
+    if windows is None:
+        bad.append("nanu.outages is not a list")
+    for i, w in enumerate(windows or []):
+        where = f"outage {i}"
+        try:
+            if not (isinstance(w.get("prn"), int) and 1 <= w["prn"] <= 32):
+                raise ValueError(f"{where}: prn {w.get('prn')!r}")
+            if gnss.NANU_TYPES.get(w.get("type")) not in ("window", "replace"):
+                raise ValueError(f"{where}: type {w.get('type')!r} sets no window")
+            if w.get("nanu") not in considered:
+                raise ValueError(f"{where}: NANU {w.get('nanu')!r} was not considered")
+            start = _gnss_time(w.get("start"), f"{where} start")
+            if w.get("stop") is not None and _gnss_time(w["stop"], f"{where} stop") < start:
+                raise ValueError(f"{where}: stop is before start")
+        except (AttributeError, ValueError) as e:
+            bad.append(str(e) if isinstance(e, ValueError) else f"{where}: not an object")
+    seen["outages"] = len(windows or [])
+    bad += _gnss_sources(alm, "almanac") + _gnss_sources(nanu, "nanu")
+    # Currency: the daily cadence (cycles.daily_cycle), as build-pack and
+    # run_cyclical stamp it.
+    try:
+        eff = _dt.date.fromisoformat(meta.effective or "")
+        if meta.cycle != eff.strftime("%y%m%d"):
+            bad.append(f"cycle {meta.cycle} is not the effective date {eff} as YYMMDD")
+        if meta.expires != (eff + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat():
+            bad.append(f"expires {meta.expires} is not {gnss.VALID_DAYS} days after {eff}")
+        if generated is not None and generated.date() != eff:
+            bad.append(f"generated {doc['generated']} is not on the effective date {eff}")
+    except ValueError as e:
+        bad.append(f"pack_meta currency: {e}")
+    return bad, seen
+
+
+def _c_gnss_content(ctx):
+    try:
+        doc = _gnss_doc(ctx)
+    except (OSError, ValueError) as e:
+        return ("fail", f"not a JSON document: {e}", "")
+    bad, seen = _gnss_problems(doc, ctx.meta)
+    ctx.metrics["GNSS-002"] = {k: seen.get(k) for k in ("toa_gps", "nanu_latest", "satellites")}
+    if bad:
+        more = f" (+{len(bad) - 5} more)" if len(bad) > 5 else ""
+        return ("fail", "; ".join(bad[:5]) + more, "")
+    return ("pass", f"{seen['satellites']} satellites, almanac TOA {seen['toa_gps']} "
+                    f"({seen['age_days']:+.1f} days at generation), {seen['outages']} outage "
+                    f"window(s), newest NANU {seen['nanu_latest']}", "")
+
+
+def _c_gnss_newer(ctx):
+    if ctx.previous is None:
+        return _no_previous(ctx)
+    prev = ctx.prev_metric("GNSS-002")
+    cur = ctx.metrics.get("GNSS-002") or {}
+    if not prev or None in (prev.get("toa_gps"), prev.get("nanu_latest")):
+        return _not_run("The previous edition's record carries no GNSS-002 metric to compare "
+                        "against.", "no-previous-metric")
+    if None in (cur.get("toa_gps"), cur.get("nanu_latest")):
+        return ("fail", "this pack's almanac TOA or newest NANU could not be read (GNSS-001)", "")
+    older = []
+    if cur["toa_gps"] < prev["toa_gps"]:
+        older.append(f"almanac TOA {cur['toa_gps']} is before the previous {prev['toa_gps']}")
+    if cur["nanu_latest"] < prev["nanu_latest"]:
+        older.append(f"newest NANU {cur['nanu_latest']} is below the previous "
+                     f"{prev['nanu_latest']}")
+    if older:
+        return ("fail", "; ".join(older), "")
+    return ("pass", f"almanac TOA {prev['toa_gps']} -> {cur['toa_gps']}, newest NANU "
+                    f"{prev['nanu_latest']} -> {cur['nanu_latest']}", "")
+
+
+_GNSS_CHECKS = [
+    Check("GNSS-001", "The mp-gnss/1 document is whole, in range and current", True,
+          f"schema mp-gnss/1; at least {gnss.MIN_SATELLITES} satellites, unique PRNs, every "
+          "almanac field present and inside the builder's GPS-orbit range; toa_gps equal to "
+          f"the full week plus toa_s and -7..{gnss.MAX_ALMANAC_AGE_DAYS} days before "
+          "generation; every outage on PRN 1-32 from a window-setting NANU the build "
+          "considered, stop not before start; NAVCEN sources with sha256 for both sections; "
+          f"cycle the effective date as YYMMDD and expiry {gnss.VALID_DAYS} days after it",
+          "An almanac or a NANU outage that is well formed and in range but wrong: the "
+          "values are NAVCEN's, checked against the physical range of a GPS orbit, not "
+          "against the broadcast almanac. A NANU the build never read (the walk stops 45 "
+          "days back; older states come only from the constellation page's links). And "
+          "the corrections in GENERAL NANUs, which are carried as text and never applied.",
+          _c_gnss_content, "RAIM1b"),
+    Check("GNSS-002", "Not older than the previous edition", True,
+          "the almanac TOA and the newest NANU number are each at or after the previous "
+          "edition's",
+          "A newer pack that is wrong, a satellite dropped while the TOA moves forward, and "
+          "a rebuild from the same NAVCEN files (equal TOA and NANU pass).",
+          _c_gnss_newer, "RAIM1b", exempt=(FIRST_EDITION,)),
+]
+
+
 _KIND_CHECKS: dict[str, list[Check]] = {
+    "gnss": _GNSS_CHECKS,
     "obstacles": [
         Check("OBS-001", "The obstacles table clears its row floor", True,
               "at or above the floor: half an observed build (half of the 657,181 "
@@ -2432,6 +2611,8 @@ PROTECTS = {
     "TER-005": ("accuracy",),
     "TER-007": ("completeness",),
     "TER-008": ("completeness",),
+    "GNSS-001": ("format", "completeness", "timeliness"),
+    "GNSS-002": ("timeliness",),
     "CHT-001": ("accuracy",),
     "CHT-002": ("completeness", "format"),
     "OSM-001": ("completeness",),
