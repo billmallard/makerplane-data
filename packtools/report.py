@@ -2699,12 +2699,20 @@ def resolve_reader_src(kind: str, pyefis_src: str | Path | None = None) -> Path 
     return resolve_pyefis_src(pyefis_src)
 
 
+#: Secrets the publishing job holds that a device probe never sees.
+PROBE_WITHHELD_ENV = frozenset({"MINISIGN_SECRET_KEY", "R2_ACCESS_KEY_ID",
+                                "R2_SECRET_ACCESS_KEY", "R2_ENDPOINT", "GH_TOKEN",
+                                "GITHUB_TOKEN", "CLOUDFLARE_API_TOKEN"})
+
+
 def run_device_probe(kind: str, path: Path, pyefis_src: Path, *, timeout: int = 900) -> dict:
     """Run ``packtools.device_probe`` in its own process with the reader's
     checkout (pyEfis, or fix-gateway for gnss) on ``PYTHONPATH``. Neither is
     ever imported into this process."""
     here = Path(__file__).resolve().parent.parent
-    env = dict(os.environ)
+    # The reader is another repo's code (a dev branch, in the cyclical job):
+    # it gets no signing key and no store credentials.
+    env = {k: v for k, v in os.environ.items() if k not in PROBE_WITHHELD_ENV}
     env["PYTHONPATH"] = os.pathsep.join(
         p for p in (str(pyefis_src), str(here), env.get("PYTHONPATH", "")) if p)
     env.setdefault("QT_QPA_PLATFORM", "offscreen")

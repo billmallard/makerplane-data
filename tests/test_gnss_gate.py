@@ -355,3 +355,21 @@ def test_a_network_error_warns_and_publishes_nothing(tmp_path, monkeypatch):
     runner.run([SOURCES["gnss-global"]])                  # no PipelineFailure
     assert runner.checks[0]["decision"] == "WARN (not fatal)"
     assert not store.exists("packs/gnss-global-261127.pack")
+
+
+def test_the_probe_process_gets_no_signing_key_or_store_credentials(tmp_path, monkeypatch):
+    leak = _STUB_READER + '''
+import os
+_SEEN = sorted(k for k in ("MINISIGN_SECRET_KEY", "R2_SECRET_ACCESS_KEY", "R2_ACCESS_KEY_ID")
+               if k in os.environ)
+_load = load
+def load(path):
+    if _SEEN:
+        raise ValueError("probe saw " + ",".join(_SEEN))
+    return _load(path)
+'''
+    monkeypatch.setenv("FIXGW_SRC_DIR", str(_stub_fixgw(tmp_path / "fixgw", leak)))
+    for k in ("MINISIGN_SECRET_KEY", "R2_SECRET_ACCESS_KEY", "R2_ACCESS_KEY_ID"):
+        monkeypatch.setenv(k, "not-for-the-probe")
+    c = _checks(report.build_report(_pack(tmp_path / "g.pack"), first_edition=True))["ACC-001"]
+    assert c["status"] == "pass", c["measured"]
