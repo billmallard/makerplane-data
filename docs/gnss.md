@@ -211,9 +211,19 @@ first real publish.
 This proves the gate and the install path. It says nothing about whether
 NAVCEN's values are right.
 
+A second build of the same cycle, made and uploaded by a one-off workflow
+(`gnss-test-upload.yml` on branch `aer-8775/gnss-test-upload`, never merged;
+run 51387931157, AER-8775), is served from R2 `test-fixtures/gnss/`. That
+build container gets `AccessDenied` there; the repository's R2 secrets do not.
+The gate accepted it (6 pass, 1 not run). Pack `gnss-global-261223`, 19,598 B,
+sha256 `e04b44a7...549e`, at `test-fixtures/gnss/packs/`. Its report is at the
+`report_url` the catalog names, under `test-fixtures/gnss/reports/`. The
+catalog, its signature and the throwaway public key are under
+`test-fixtures/gnss/261223/` (`gnss-test-catalog.json`). The served catalog
+verifies with that key, and the production keys refuse it. The served pack
+and report match the catalog's sha256.
+
 ## Not done yet
 
-- The upload of the test build to R2 `test-fixtures/gnss/`. This build
-  container's R2 credentials are refused for writes there.
 - The first publish (the daily run after this reaches `main`), then a real
   `pyefis-data update` on the bench Pi and a clean `status`.
