@@ -64,7 +64,7 @@ that state.
 
 | Group | Applies to | Checks |
 |---|---|---|
-| Every pack | all kinds | `PACK-001` header readable and names a known kind; `PACK-002` attribution and licence recorded; `PACK-003` origin recorded; `PACK-004` upstream sources recorded; `ACC-001` pyEfis's own reader opens it and answers fixed lookups |
+| Every pack | all kinds | `PACK-001` header readable and names a known kind; `PACK-002` attribution and licence recorded; `PACK-003` origin recorded; `PACK-004` upstream sources recorded; `ACC-001` the device's own reader (pyEfis's; fix-gateway's for `gnss`) opens it and answers fixed lookups |
 | Databases | SQLite kinds | `SQL-001` SQLite integrity check; `ROW-001` no empty table; `ROW-002` row counts within 10% of the previous edition, or a note; `ROW-003` no table of the previous edition missing |
 | FAA input format | `navdata`, `navaids` | `SG-001` to `SG-004`, the schema guard's four layers |
 | Coordinates | `navdata`, `airports`, `navaids`, `obstacles`, `procedures` | `GEO-001` coordinates valid and not at 0,0; `UNQ-001` identifiers that must be unique are unique; `GEO-002` points outside the US envelope, against the previous edition (FAA kinds) |
@@ -75,9 +75,10 @@ that state.
 | VFR charts | `charts` | `CHT-001` each chart's airports drawn where NASR puts them (registration); `CHT-002` every tile the chart index counts is in the pack |
 | OpenStreetMap | `water`, `highways` | `OSM-001`, `OSM-002`, `OSM-006` counts and length or area per region and per state; `OSM-004` bounding boxes; `IDX-001` spatial indexes cover every row; `OSM-003` highway columns match the schema version |
 | Airspace | `airspace` | `ASP-001` every geometry is a closed, simple polygon; `ASP-002` no sector's floor above its ceiling; `ASP-003` one row per controlled and restrictive sector in the CIFP file the pack was built from; `ASP-004` every stored ring lies within tolerance of the vertices the CIFP publishes, Class B/C/D vertices sit inside the US envelope, and each Class B/C/D airspace contains its airport's reference point from the NASR airports pack (`--airports`) |
+| GPS almanac and NANUs | `gnss` | `GNSS-001` the document is whole, every almanac value inside a GPS orbit's range, the almanac 14 days old at most, each outage well formed, the 14-day window; `GNSS-002` the almanac and newest NANU are not older than the previous edition's |
 | Cross-source | several | `GLD-001` golden facts; `XS-001` airport elevations and `XS-002` obstacle bases against terrain (shown for review, never blocking) |
 
-Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `gnss`, `magmodel`) can be
+Kinds not yet allowed to publish (`plates`, `rivers`, `cifp`, `magmodel`) can be
 given a record, but it never clears the gate.
 
 On an `airspace` pack, `ACC-001` opens the pack with pyEfis's own airspace

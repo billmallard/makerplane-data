@@ -381,6 +381,10 @@ pyEfis's own reader opens the pack and answers a fixed set of queries for
 the kind: airports near five US cities, ident lookups, airway legs, road
 and water features near fixed points, Class B airspace near the same five
 cities, one terrain tile or mosaic level (`packtools/device_probe.py`).
+A gnss pack is read by fix-gateway, so its probe runs fix-gateway's RAIM
+reader beside a fix-gateway checkout (`FIXGW_SRC_DIR`) and checks it kept
+every satellite and outage (RAIM1b, docs/gnss.md). No probe process sees the
+signing key or the storage credentials (`report.PROBE_WITHHELD_ENV`).
 The airspace reader sits in pyEfis's map package, whose `__init__` is the
 map widget and imports PyQt6; the probe imports the reader module without
 running that `__init__`, so the build host needs numpy but not Qt. The probe runs in its own process against
@@ -429,6 +433,7 @@ Which checks apply:
 | obstacles | `XS-002` obstacle base against Copernicus terrain (v2) |
 | navdata, navaids, obstacles | `GLD-001` golden facts (v2) |
 | terrain | `TER-001` member layout and sizes; `TER-002` tiles inside the region; `TER-006` no native tile of the previous edition missing; `TER-003` water masks (AER-2287); `TER-004` sampled elevation range; v2: `TER-005` spot heights against field elevations, `TER-007` every Copernicus tile in the region present, `TER-008` void share of every native tile |
+| gnss | `GNSS-001` the mp-gnss/1 document whole, in a GPS orbit's range, the almanac 14 days old at most and the 14-day window; `GNSS-002` not older than the previous edition (first edition exempt). Both blocking. RAIM1b, docs/gnss.md |
 | charts | `CHT-001` registration: per chart, NASR's airports against where the built tiles draw them, with the SECT5 limits, and at least one chart judged (needs `--airports`; docs/charts.md); `CHT-002` the tiles held per tier and level equal `charts_index.json`'s counts. Both blocking. SECT6 |
 | water, highways | `IDX-001` every R-tree indexes every row of its table, plus `rtreecheck` |
 | water, highways, rivers | `OSM-001` counts per region (#17); v2: `OSM-002` counts per state or province, `OSM-006` length or summed polygon area per state or province; `OSM-004` bounding boxes; `OSM-005` coverage map (`not-run`, TV5); highways also `OSM-003` schema version (AER-1715) |

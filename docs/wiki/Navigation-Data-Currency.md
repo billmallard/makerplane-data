@@ -70,7 +70,7 @@ These kinds are defined but not published, or not yet installed on the device:
 | `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
 | `rivers` | Reserved. There is no builder. |
 | `charts` | FAA VFR Sectional and TAC tiles, one zip pack per region, `charts-<region>`. `packtool make-charts` builds them, and `charts.yml` publishes them only when started by hand with `publish` from `main`. The publish refuses the kind until `main` records it. The updater installs them, opt-in by region, once one is published; see [[Building and Publishing Packs]]. |
-| `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. `packtool make-gnss` builds it by hand. `build-pack --upload` refuses the kind, because the publish gate has no checks for it yet. The updater tracks it by default and installs it once one is published. |
+| `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. The daily `cyclical.yml` run builds it and publishes it through the gate, one new pack a day, current for 14 days. The updater tracks it by default. |
 | `magmodel` | The World Magnetic Model's coefficients from NOAA NCEI, one JSON file. fix-gateway uses it for magnetic variation when it is newer than the model built into fix-gateway. `packtool make-magmodel` builds it by hand; `build-pack --upload` refuses the kind. The updater tracks it by default and installs it once one is published. |
 
 ## Regions
@@ -117,7 +117,7 @@ so the change of cycle needs no network on the day.
 ## What the device installs, and where
 
 By default a device tracks `navdata`, `navaids`, `obstacles`, `procedures` and
-`airspace` for the continental US, and `gnss` and `magmodel` once one is published. Everything else is opt-in: by region for terrain,
+`airspace` for the continental US, `gnss`, and `magmodel` once one is published. Everything else is opt-in: by region for terrain,
 water, roads, plates and VFR charts, and by pack id for any pack. The updater stores packs under
 its data root, `~/makerplane-data` unless `data.yaml` sets `root:`:
 

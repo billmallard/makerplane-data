@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # The `gnss` pack: GPS almanac and NANUs for RAIM prediction
 
-Status: **built and installed; not yet published** (RAIM1, AER-6755). The
-builder, the JSON pack container and the device install are on `dev`. Nothing
-writes a `gnss` pack to the live manifest yet: `build-pack --upload` refuses the
-kind until the publish gate has gnss checks, and the first publish needs Bill's
-approval after the kind reaches `main`.
+Status: **gated and built daily; first publish pending** (RAIM1, AER-6755;
+RAIM1b, AER-8765). The builder, the JSON pack container, the device install,
+the publish gate's gnss checks and the daily build are on `dev`. The daily
+`cyclical.yml` run on `main` publishes `gnss-global` from the first run after
+this reaches `main`. No `gnss` pack is in the live manifest yet.
 
 ## What it is for
 
@@ -112,7 +112,7 @@ A consumer filters by its own time window. A satellite with `health` other than
 ## Currency
 
 The cycle is the build date (`YYMMDD`). The pack expires 14 days later
-(`gnss.VALID_DAYS`; Bill accepted 14 days on 2026-11-27, AER-6755). The updater shows any pack as EXPIRES (white) within 7 days
+(`cycles.daily_cycle`, the kind's `daily` cadence; `gnss.VALID_DAYS`; Bill accepted 14 days on 2026-11-27, AER-6755). The updater shows any pack as EXPIRES (white) within 7 days
 of its expiry, and as EXPIRED (amber) after it. So a device that has gone a
 week without a fresh pack shows white, and one that has gone two weeks shows
 amber. It keeps using the pack either way. This is pack currency only. The
@@ -148,13 +148,72 @@ packtool build-pack work/gnss/gnss.json --id gnss-global --kind gnss --sec keys/
 `build-pack` sets the cycle, the expiry, the attribution and the licence for
 this kind.
 
-## Not done yet (RAIM1b)
+## The publish gate (RAIM1b)
 
-- Publish-gate checks for a JSON pack. The gate's checks are written for sqlite
-  and zip packs, and `report.previous_from` reads any JSON file as a test
-  record.
-- The daily build. Per Bill (2026-11-27) it runs inside the existing daily
-  `cyclical.yml` / `run_cyclical`, not a workflow of its own. It is not held
-  to the AIRAC boundary: a new pack publishes on most days, because NANUs
-  change daily. Devices pick it up on the existing `pyefis-data.timer` pull.
-- The first publish, after the kind reaches `main` and Bill approves it.
+A gnss pack goes through the same gate as every other kind
+(`packtools/gate.py`, docs/pack_report.md). Beyond the common checks:
+
+| Check | Blocking | What it does |
+|---|---|---|
+| `ACC-001` | yes | fix-gateway's own reader (`fixgw/raim/pack.py`, RAIM3) opens the pack in a separate process beside a fix-gateway checkout (`FIXGW_SRC_DIR`). It must keep at least 24 satellites and every outage window, and read the same almanac time of applicability the builder resolved from the mod-1024 week |
+| `GNSS-001` | yes | read from the pack's bytes: schema `mp-gnss/1`; at least 24 satellites, unique PRNs, every almanac field present and inside the builder's GPS-orbit range; `toa_gps` equal to the full week plus `toa_s`, and -7 to 14 days before `generated`; every outage on PRN 1-32, from a window-setting NANU the build considered, stop not before start; NAVCEN sources with a sha256 in both sections; the cycle is the effective date, expiring 14 days later |
+| `GNSS-002` | yes (first edition exempt) | the almanac TOA and the newest NANU number are each at or after the previous edition's. A signature proves who signed, not when; this keeps a step back in time out of the manifest |
+
+`PACK-004` lists every NAVCEN file the build read, each with its sha256: the
+almanac (its week and TOA as the edition), each NANU (its number), and the
+constellation page (when it was read). `GNSS-002`'s metric is written by
+`GNSS-001`, so a previous edition read back from its pack is judged as well as
+one read from its record.
+
+The probe runs another repo's code, so `run_device_probe` withholds the
+signing key and the storage credentials from its environment
+(`report.PROBE_WITHHELD_ENV`). That narrows what a reader can read; it is not
+a sandbox.
+
+## The daily build
+
+`gnss-global` is a source of the daily run (`packtools/sources.py`, cadence
+`daily`), per Bill (2026-11-27): the same run as the navigation data, not a
+workflow of its own. `run_cyclical` builds it with `packtools.gnss` rather
+than through `BUILDERS`, because the builder walks NAVCEN's NANU numbers
+itself. `cyclical.yml` checks out `billmallard/fix-gateway@dev`
+(`FIXGW_REPO`, `FIXGW_REF`) for `ACC-001`.
+
+- One pack a day. The cycle is the date, so a second run the same day skips,
+  and the next day is judged against the published one. The manifest keeps the
+  two newest (`prune_old_cycles(keep=2)`).
+- A NAVCEN file the builder refuses turns the run red and publishes nothing.
+  A network error is a warning, like an FAA cycle that is not out yet. In both
+  cases the last good pack keeps serving until it expires.
+- Every daily publish cuts a GitHub Release for its record (TV8). With gnss in
+  the run there is one every day.
+- Devices take it on their existing `pyefis-data.timer` pull. A device with
+  `track_kinds: []` (the bench Pi) installs it only when `gnss-global` is in
+  its `packs` list.
+
+## Test build, 2026-12-23
+
+A live NAVCEN build, run through `CyclicalRunner` into a local store with a
+key made for that one run (never the production key), was accepted by the
+gate: 32 satellites, almanac TOA 2026-12-25T19:56:48Z (-2.1 days), 3 outage
+windows, newest NANU 2026106, 37 sources, `ACC-001` 3/3 against fix-gateway
+dev `dc4f52d`. Pack `gnss-global-261223`, 19,598 B, sha256 `16dfde21...7be6`.
+
+On the bench Pi, the Pi's own `pyefis_data` (makerplane-data `dev`
+`9623b8c`) installed that test-signed pack into a scratch root under `/tmp`
+(not `/data/makerplane-data`). It verified the signature and the sha256 and
+flipped `gnss/current` to `261223`, and status showed "GPS Almanac & NANUs,
+current". The Pi's fix-gateway (`6aeae3b9`) read the installed file: 32
+satellites, 3 exclusions. The production `pyefis-data` CLI trusts only the
+production keys, so it cannot install a test-signed pack. That waits for the
+first real publish.
+
+This proves the gate and the install path. It says nothing about whether
+NAVCEN's values are right.
+
+## Not done yet
+
+- The upload of the test build to R2 `test-fixtures/gnss/`. This build
+  container's R2 credentials are refused for writes there.
+- The first publish (the daily run after this reaches `main`), then a real
+  `pyefis-data update` on the bench Pi and a clean `status`.
