@@ -41,6 +41,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import cycles
+
 SCHEMA = "mp-gnss/1"
 
 NAVCEN = "https://navcen.uscg.gov"
@@ -96,8 +98,9 @@ MAX_ALMANAC_AGE_DAYS = 14
 # device has gone a week without a fresh pack, amber after two. NAVCEN
 # announces a scheduled outage 72 hours ahead, so a week-old pack can already
 # miss one. The device never stops using an old pack; RAIM3 applies its own
-# almanac age limit to the prediction.
-VALID_DAYS = 14
+# almanac age limit to the prediction. The daily cadence's window
+# (cycles.daily_cycle), so build-pack and run_cyclical date a pack alike.
+VALID_DAYS = cycles.DAILY_VALID_DAYS
 # NANUs are walked back this far by their number's DTG; older long-lived states
 # come from the constellation page's per-PRN links.
 LOOKBACK_DAYS = 45

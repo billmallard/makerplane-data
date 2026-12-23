@@ -119,13 +119,6 @@ def cmd_build_pack(args) -> int:
         cycle = args.cycle
         effective = args.effective
         expires = args.expires
-    elif args.kind == "gnss":
-        # Rebuilt daily: the cycle is the build date, and the pack expires
-        # gnss.VALID_DAYS later (docs/gnss.md "Currency").
-        from . import gnss
-        cycle = date.strftime("%y%m%d")
-        effective = date.isoformat()
-        expires = (date + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat()
     elif args.kind == "magmodel":
         # Current for the model's whole life: the cycle is the model's name,
         # effective at its epoch, expiring at valid_until (docs/magmodel.md).
