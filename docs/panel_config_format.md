@@ -135,6 +135,9 @@ The check runs after the numeric coercion above, and inside container tabs too.
 An option or a type the schema does not declare is not checked. The device
 itself still only warns and applies such a value, so a typo in a screen cannot
 blank an instrument in flight; the editor is where it is refused (BRF65).
+The check is `configurator/public/panel_rules.js`, one module with no imports
+that the Worker imports as well (AGCFG1a). The Worker does not yet run it on a
+save; that is AGCFG1b.
 
 ## Round-trip + backward compatibility
 
