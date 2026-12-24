@@ -14,6 +14,17 @@
 //   (bb96d94) && cd fix-gateway/src && python -m fixgw.tools.export_param_schema \
 //     -o aircraft_params_schema_warmup.json
 //
+// AER-8800 (fix-gateway #679): the gateway no longer reads TACHe.warmup and
+// its export marks the slot `"retired": true`. Against that schema the page
+// offers no warm-up field and drops a saved or imported value, so neither the
+// download nor config-pull carries the line. The tests above it still run
+// against the pre-retirement export, which is what a page keeps getting until
+// the published schema is regenerated. The retired fixture is fix-gateway
+// dev's real export:
+//   git clone -b dev https://github.com/billmallard/fix-gateway
+//   (fd47ff8f) && cd fix-gateway/src && python -m fixgw.tools.export_param_schema \
+//     -o aircraft_params_schema_retired_warmup.json
+//
 // Runs the REAL render()/validate()/buildIni()/importIni() out of
 // aircraft.html against a minimal DOM stub (same harness as
 // aircraft_vgnd.test.mjs).
@@ -29,12 +40,14 @@ import { extractConst, extractFunction } from "./support/extract.mjs";
 import { labelFitError } from "../public/fuel_label.js";
 import * as IC from "../public/intercom.js";
 import * as XP from "../public/transponder.js";
+import * as TN from "../public/internet_traffic.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = readFileSync(resolve(HERE, "..", "public", "aircraft.html"), "utf8");
 const SCHEMA = JSON.parse(readFileSync(resolve(HERE, "fixtures", "aircraft_params_schema_warmup.json"), "utf8"));
 const TACH = SCHEMA.groups.find((g) => g.id === "engine").keys.find((k) => k.key === "TACHe");
 const META = TACH.aux_meta.warmup;
+const RETIRED = JSON.parse(readFileSync(resolve(HERE, "fixtures", "aircraft_params_schema_retired_warmup.json"), "utf8"));
 
 // ---- minimal DOM ------------------------------------------------------------
 class El {
@@ -63,10 +76,10 @@ function makeDom() {
   const root = new El("body"), byId = {};
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
-                    "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "xpdrvfr", "xpdr-out", "perf-vg-unit",
+                    "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "xpdrvfr", "xpdr-out", "tfcon", "tfcprov", "tfcradius", "tfckey", "tfc-out", "perf-vg-unit",
                     "perf-best_glide_kt", "perf-glide_ratio", "perf-reserve_min",
                     "perf-min_runway_ft", "perf-descent_fpm"]) {
-    const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p",
+    const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p", tfcradius: "input", tfckey: "input", "tfc-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
                        || (id.startsWith("perf-") ? "input" : "select")); e.id = id; byId[id] = e; root.append(e);
   }
@@ -93,12 +106,12 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "performanceErrors", "perfToDisplay",
+  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 // Helpers this change introduced are skipped when absent, so the same test
 // run against the pre-change page fails on behaviour, not on extraction.
 const NEW = new Set(["groupKeys", "cylinderHead", "followHints", "PERF_FIELDS", "performanceErrors", "perfToDisplay", "fillPerformance",
-  "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
+  "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
   "N_LETTERS", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress", "ownshipStatus",
   "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "newTankId", "migrateFuel", "adoptTankValues",
   "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck", "fuelEditor",
@@ -112,14 +125,14 @@ const BODY = pick(CONSTS, extractConst) + "\n" + pick(FUNCS, extractFunction);
 function page(meta = {}, values = {}, schema = SCHEMA) {
   const document = makeDom();
   const $ = (id) => document.getElementById(id);
-  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "withHottest", "withFuelTotal",
+  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "TN", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
      let savedVersion = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,
-  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, XP, withHottest, withFuelTotal);
+  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, XP, TN, withHottest, withFuelTotal);
   Object.assign(api.profile.meta, meta);
   Object.assign(api.profile.values, values);
   // The real schema carries the Fuel card, which needs the normalized meta.fuel.
@@ -214,4 +227,42 @@ test("a schema from a fix-gateway without the slot renders no warm-up field", ()
   const { api, input } = page({}, {}, old);
   assert.equal(input("TACH1.warmup"), null);
   assert.deepEqual(api.validate().hard, []);
+});
+
+// ---- retired (fix-gateway #679, AER-8800) ------------------------------------
+const warmupInputs = (document) => nodes(document).filter((e) => e.tagName === "INPUT" && /\.warmup$/.test(e.dataset.fk || ""));
+
+test("the retired fixture is the export that marks TACHe.warmup retired", () => {
+  const k = RETIRED.groups.find((g) => g.id === "engine").keys.find((x) => x.key === "TACHe");
+  assert.ok(k.aux.includes("warmup"), "the slot is still listed: an init file setting it loads");
+  assert.equal(k.aux_meta.warmup.retired, true);
+});
+
+test("a retired warm-up is not offered, on a single or a twin", () => {
+  for (const engines of [1, 2]) {
+    const { api, document, input } = page({ engines }, {}, RETIRED);
+    assert.deepEqual(warmupInputs(document), [], `no warm-up input with ${engines} engine(s)`);
+    assert.equal(input("TACH1.Max") !== null, true, "the rest of the Engine card still renders");
+    assert.ok(input("IAS.Vgnd"), "a setting that is not retired is still offered");
+    assert.deepEqual(api.validate().hard, []);
+  }
+});
+
+test("a saved warm-up is dropped: not in the download, not in what config-pull serves", () => {
+  const { api } = page({ engines: 2 }, { "TACH1.warmup": 45, "TACH2.warmup": 601, "TACH1.Max": 2700 }, RETIRED);
+  assert.equal("TACH1.warmup" in api.profile.values, false);
+  assert.equal("TACH2.warmup" in api.profile.values, false);
+  assert.deepEqual(api.validate().hard, [], "an out-of-range retired value does not block Save");
+  assert.deepEqual(iniLines(api.buildIni()), []);
+  const stored = JSON.parse(JSON.stringify(api.normalizeProfile(api.profile)));
+  assert.deepEqual(iniLines(deviceFixgw(stored).aircraft_ini), []);
+  assert.match(deviceFixgw(stored).aircraft_ini, /^TACH1\.Max = 2700$/m, "the rest of the profile still compiles");
+});
+
+test("an imported TACH1.warmup is dropped; the file's other lines import", () => {
+  const { api } = page({}, {}, RETIRED);
+  api.importIni("TACH1.warmup = 60\nTACH1.Max = 2700\n");
+  assert.equal("TACH1.warmup" in api.profile.values, false);
+  assert.equal(api.profile.values["TACH1.Max"], 2700);
+  assert.deepEqual(iniLines(api.buildIni()), []);
 });

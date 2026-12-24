@@ -41,6 +41,13 @@
 // code. config-pull writes it as `vfr_code` in the `xpdr:` block of
 // fix-gateway's connections/xplane.yaml, the code the VFR key sets.
 //
+// The internet traffic section (TFCNET7, public/internet_traffic.js) rides
+// there too when it is enabled, as `tfcnet: {provider, radius_nm}`, plus the
+// pilot's `api_key` for adsb.lol. config-pull turns on fix-gateway's tfcnet
+// plugin (`enabled: TFCNET: true` in its preferences.yaml.custom) and writes
+// the three settings into connections/tfcnet.yaml.custom, the overlay
+// fix-gateway lays over the shipped connection file.
+//
 // The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
 // section 8a) rides as a top-level `profile:` block: the active version's
 // JSON document with its schema version, version number and sha256.
@@ -56,6 +63,7 @@ import { FALLBACK_REFS, type RefTable } from "../public/aircraft_refs.js";
 import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
 import { deviceIntercom, type Intercom } from "../public/intercom.js";
 import { deviceTransponder, type Transponder } from "../public/transponder.js";
+import { deviceInternetTraffic, type InternetTraffic } from "../public/internet_traffic.js";
 import { injectMainRoles, type MainRoles } from "./device_roles.ts";
 import { DESCRIPTIONS_BLOCK, descriptionsBlock } from "./instrument_descriptions.ts";
 import { AIRCRAFT_CATEGORIES } from "./aircraft_profile.ts";
@@ -123,13 +131,15 @@ export function devicePreferences(profile: unknown): DevicePreferences {
 // holds at least one value. A profile with no values sends no file, and the
 // device keeps whatever it has (an absent key means "not managed", the way
 // an absent block always has). The intercom section when the profile has
-// one, and the transponder's VFR code when the profile sets it. {} when none
+// one, the transponder's VFR code when the profile sets it, and the internet
+// traffic settings when the profile turns it on. {} when none
 // applies -- never throws.
 export interface DeviceFixgw {
   ownship_address?: string;
   aircraft_ini?: string;
   intercom?: Intercom;
   xpdr?: Transponder;
+  tfcnet?: InternetTraffic;
 }
 
 // The delivered file's header. No date or profile version: either would make
@@ -155,6 +165,8 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   if (intercom !== null) out.intercom = intercom;
   const xpdr = deviceTransponder((doc as { meta?: unknown }).meta);
   if (xpdr !== null) out.xpdr = xpdr;
+  const tfcnet = deviceInternetTraffic((doc as { meta?: unknown }).meta);
+  if (tfcnet !== null) out.tfcnet = tfcnet;
   return out;
 }
 
@@ -275,7 +287,7 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
-    || fixgw.intercom !== undefined || fixgw.xpdr !== undefined;
+    || fixgw.intercom !== undefined || fixgw.xpdr !== undefined || fixgw.tfcnet !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
     return { body: panel, etag: `"v${version}"` };
@@ -309,6 +321,11 @@ export async function serveDeviceConfig(
     // Quoted: YAML 1.1 reads an unquoted 0017 as the octal number 15.
     if (fixgw.xpdr !== undefined)
       body += `  xpdr:\n    vfr_code: "${fixgw.xpdr.vfr_code}"\n`;
+    // Quoted: a provider or key is a string, never a number or a boolean.
+    if (fixgw.tfcnet !== undefined)
+      body += `  tfcnet:\n    provider: "${fixgw.tfcnet.provider}"\n`
+        + `    radius_nm: ${fixgw.tfcnet.radius_nm}\n`
+        + (fixgw.tfcnet.api_key !== undefined ? `    api_key: "${fixgw.tfcnet.api_key}"\n` : "");
     if (fixgw.aircraft_ini !== undefined) {
       // A literal block: the compiler ends the file in one newline and never a
       // blank line, which is exactly what `|` (clip) reads back.

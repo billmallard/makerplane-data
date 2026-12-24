@@ -9,6 +9,7 @@ import { ownshipErrors } from "./ownship.ts";
 import { fuelCheck } from "./fuel_profile.ts";
 import { intercomErrors } from "../public/intercom.js";
 import { transponderErrors } from "../public/transponder.js";
+import { internetTrafficErrors } from "../public/internet_traffic.js";
 import { withFuelTotal, withHottest } from "../public/aircraft_ini.js";
 
 export const MAX_PROFILE_BYTES = 256 * 1024;
@@ -133,6 +134,7 @@ export function aircraftProfileErrors(profile: object): string[] {
     errs.push(...fuelCheck(meta, p.values).errors);
     errs.push(...intercomErrors(meta));
     errs.push(...transponderErrors(meta));
+    errs.push(...internetTrafficErrors(meta));
     errs.push(...performanceErrors(meta, p.values));
   }
 

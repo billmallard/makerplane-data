@@ -1,8 +1,8 @@
 # The aircraft profile document and its JSON Schema (WEB5)
 
 The aircraft profile is the configurator's record of one aircraft: units,
-identity, fuel system, intercom, transponder, performance figures and FIX
-parameter values. It is stored in the configurator (D1) and, since WEB5
+identity, fuel system, intercom, transponder, internet traffic, performance
+figures and FIX parameter values. It is stored in the configurator (D1) and, since WEB5
 (makerplane-data#334), delivered to each of the aircraft's devices as
 `aircraft_profile.json` (where it lives and how it gets there:
 `panel_config_format.md`, "The aircraft profile document").
