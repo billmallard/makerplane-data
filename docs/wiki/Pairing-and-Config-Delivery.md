@@ -296,7 +296,9 @@ shipped files are never modified, and every write is atomic.
   its shipped `connections/tfcnet.yaml`, so the shipped file keeps its
   updates. config-pull owns that overlay whole, writes it readable by its
   owner only (it can hold the pilot's key), and never replaces one it did not
-  write. There is one traffic source per installation: while fix-gateway's
+  write. Every other file that can hold the key is owner only too: the
+  pending record `.panel_prefs.yaml`, `aircraft_profile.json`, and their
+  copies in `.panel_backup/`, which keep the mode of the file they back up. There is one traffic source per installation: while fix-gateway's
   `stratux` plugin is on with `traffic: true`, the pull refuses
   (`internet traffic not applied: fix-gateway's stratux plugin is on ...`) and
   asks again on the next pull, as fix-gateway itself would keep the plugin off
