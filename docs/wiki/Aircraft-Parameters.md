@@ -96,14 +96,17 @@ limit**: oil pressure, oil temperature and volts alarms stay quiet with the
 engine stopped only while IAS is below it (default 40 kt, range 10 to 100). The
 page warns when it is not below Vs0.
 
-The Engine group has the **low CHT/EGT alarm warm-up** for each engine, when
-the aircraft's FIX-Gateway schema has it. The low cylinder head and exhaust
-gas temperature alarms wait this many seconds after engine start, so a cold
-engine does not set them off; high alarms do not wait. The range is 0 to 600,
-whole seconds only, and 0 turns the wait off. Left blank, nothing is written
-and FIX-Gateway's own default of 30 s applies. A set value is written as
-`TACH<engine>.warmup`. A FIX-Gateway too old to have the setting refuses the
-whole file when it is installed (below), and keeps the one it has.
+The Engine group no longer has a **low CHT/EGT alarm warm-up**. FIX-Gateway
+stopped reading `TACH<engine>.warmup` in fix-gateway #679: each cylinder's low
+cylinder head and exhaust gas temperature alarm now waits after engine start
+until that cylinder is warm, or until IAS reaches the on-ground limit above.
+FIX-Gateway's schema marks the setting retired, and the page does not offer a
+setting so marked. A warm-up value in a saved profile or an imported file is
+dropped, so neither the download nor config-pull carries it once the profile is
+saved again. A profile saved earlier still writes the line until then, and
+FIX-Gateway accepts it. A schema from before the change still shows the field
+(0 to 600 whole seconds, blank for FIX-Gateway's 30 s); setting it there does
+nothing on a FIX-Gateway with #679.
 
 ### Fuel tanks
 
