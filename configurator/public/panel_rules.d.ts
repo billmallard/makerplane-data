@@ -7,6 +7,7 @@ export interface OptionRefusal {
   type: string;
   option: string;
   value: unknown;
+  allowed: string;
   message: string;
 }
 

@@ -71,7 +71,7 @@ All `/api/*` routes need a session and answer `401` without one.
 | `POST /api/projects/:id/devices` | Add a device (`{name}`) |
 | `PATCH /api/devices/:id` | Set a device's display roles: `{aural: true\|false\|null, node_id: 1-5\|null}`, null meaning automatic. A node another device in the project has set gets `409` |
 | `DELETE /api/devices/:id` | Delete a device |
-| `GET`, `PUT /api/devices/:id/config` | The newest saved panel; save a new version (`{yaml, instruments}`). `instruments` maps each described (`user.*`) type the panel uses to its description file; each is checked again, and a missing or refused file gets `422` with the rule it breaks |
+| `GET`, `PUT /api/devices/:id/config` | The newest saved panel; save a new version (`{yaml, instruments}`). `instruments` maps each described (`user.*`) type the panel uses to its description file; each is checked again, and a missing or refused file gets `422` with the rule it breaks. An option the schema rules out gets `422` with `errors: [{rule, where, type, option, value, allowed, message}]`, the editor's own check (`public/panel_rules.js`) |
 | `GET /api/devices/:id/instruments` | The description files saved with the newest panel, `{instruments: {<type>: <file>}}` |
 | `GET /api/devices/:id/config/served` | The newest saved panel exactly as the device's next pull receives it, with its ETag (**Download YAML**) |
 | `GET /api/devices/:id/preferences` | The `preferences` and `fixgw` blocks the device would be sent |

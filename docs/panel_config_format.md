@@ -136,8 +136,23 @@ An option or a type the schema does not declare is not checked. The device
 itself still only warns and applies such a value, so a typo in a screen cannot
 blank an instrument in flight; the editor is where it is refused (BRF65).
 The check is `configurator/public/panel_rules.js`, one module with no imports
-that the Worker imports as well (AGCFG1a). The Worker does not yet run it on a
-save; that is AGCFG1b.
+that the Worker imports as well (AGCFG1a).
+
+The Worker runs the same module on every save, against the `schema.json` its
+environment serves the editor (AGCFG1b), so a panel written straight to
+`PUT /api/devices/:id/config` is refused as the editor would refuse it. The
+answer is `422`, nothing is stored, `error` names the first four refusals as
+the editor's status line does, and each refusal is structured:
+
+    {"error": "MAP, moving_map: range_nm 900 is not allowed (1 to 500); ...",
+     "errors": [{"rule": "BRF65", "where": "MAP", "type": "moving_map",
+                 "option": "range_nm", "value": 900, "allowed": "1 to 500",
+                 "message": "MAP, moving_map: range_nm 900 is not allowed (1 to 500)"}, ...]}
+
+When the Worker cannot read its schema, a panel that places any instrument is
+not stored unchecked: the save is a `503`. The Worker stores the YAML exactly as
+sent and does not coerce it, so a quoted number (`range_nm: "900"`) sent past
+the editor is not range-checked; the editor's own save always sends numbers.
 
 ## Round-trip + backward compatibility
 

@@ -27,9 +27,10 @@ const tabs = (...pages) => inst("tab_section", {}, {
 test("an off-enum value and an out-of-range number are refused, each with its place and what is allowed", () => {
   const out = optionRefusals(panel({ MAP: [inst("moving_map", { range_nm: 900, nd_mode: "sideways" })] }), SCHEMA);
   assert.deepEqual(out, [
-    { where: "MAP", type: "moving_map", option: "range_nm", value: 900,
+    { where: "MAP", type: "moving_map", option: "range_nm", value: 900, allowed: "1 to 500",
       message: "MAP, moving_map: range_nm 900 is not allowed (1 to 500)" },
     { where: "MAP", type: "moving_map", option: "nd_mode", value: "sideways",
+      allowed: 'one of "off", "expanded", "ctr"',
       message: 'MAP, moving_map: nd_mode "sideways" is not allowed (one of "off", "expanded", "ctr")' },
   ]);
 });
@@ -74,6 +75,11 @@ test("a document with no screens, or none at all, has nothing to refuse", () => 
   assert.deepEqual(optionRefusals({}, SCHEMA), []);
   assert.deepEqual(optionRefusals(null, SCHEMA), []);
   assert.deepEqual(optionRefusals({ screens: { A: null, B: { instruments: null } } }, SCHEMA), []);
+});
+
+test("a document no editor built is walked without throwing: a list that is not a list, options not a mapping", () => {
+  assert.deepEqual(optionRefusals({ screens: { A: { instruments: 7 }, B: { instruments: { x: 1 } }, C: "x" } }, SCHEMA), []);
+  assert.deepEqual(optionRefusals(panel({ MAP: [inst("moving_map", 5), inst("moving_map", "range_nm"), null, 3] }), SCHEMA), []);
 });
 
 test("describedTypesIn lists every user.* type once, sorted, at any depth", () => {
