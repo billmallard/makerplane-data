@@ -679,6 +679,11 @@ _MAINTENANCE_HINT = ("on the ground, run `pyefis-data config-pull --maintenance`
 
 def _report_aircraft_ini(ini: dict) -> None:
     sha = (ini.get("sha256") or "")[:12]
+    if "IAS.Vg" in (ini.get("omitted") or []):
+        print("aircraft.ini: left out IAS.Vg (best-glide speed): this fix-gateway has no "
+              "Vg aux (it predates GLIDE2) and would refuse the whole file on it, so the "
+              "glide ring reads NO PERF. Update fix-gateway; the next profile change "
+              "pulled in maintenance mode installs the line", file=sys.stderr)
     if ini.get("skipped"):
         print(f"aircraft.ini not installed: {ini['skipped']}", file=sys.stderr)
     elif ini.get("state") == "installed":
@@ -700,6 +705,15 @@ def _report_aircraft_ini(ini: dict) -> None:
     if ini.get("state") == "pending":
         print(f"aircraft.ini (sha256 {sha}) is staged; fix-gateway restarts only in "
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
+
+
+def _report_glide(gl: dict) -> None:
+    if gl.get("skipped"):
+        print(f"fix-gateway glide numbers not written: {gl['skipped']}", file=sys.stderr)
+    elif gl.get("changed"):
+        g = gl.get("glide") or {}
+        print("fix-gateway glide numbers: " + (", ".join(f"{k} {v}" for k, v in g.items())
+                                               or "removed"))
 
 
 def _report_intercom(ic: dict) -> None:
@@ -987,6 +1001,8 @@ def cmd_config_pull(args) -> int:
         addr = fixgw.get("ownship_address")
         print(f"fix-gateway ownship address: {addr}" if addr
               else "fix-gateway ownship address: removed")
+    gl = summary.get("glide") or {}
+    _report_glide(gl)
     ic = summary.get("intercom") or {}
     _report_intercom(ic)
     xp = summary.get("xpdr") or {}
@@ -997,11 +1013,14 @@ def cmd_config_pull(args) -> int:
     _report_aircraft_ini(ini)
     back = summary.get("variables") or {}
     _report_hand_back(back)
-    if fixgw.get("changed") and not maintenance:
-        print("fix-gateway not restarted (not in maintenance mode); the ownship "
-              "address applies when it next starts, or " + _MAINTENANCE_HINT,
+    if (fixgw.get("changed") or gl.get("changed")) and not maintenance:
+        what = " and ".join(w for w, c in (("the ownship address", fixgw.get("changed")),
+                                           ("the glide numbers", gl.get("changed"))) if c)
+        verb = "applies" if what == "the ownship address" else "apply"
+        print(f"fix-gateway not restarted (not in maintenance mode); {what} "
+              f"{verb} when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
-    fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
+    fixgw_due = maintenance and (fixgw.get("changed") or gl.get("changed") or ini.get("changed")
                                  or ic.get("changed") or xp.get("changed")
                                  or tn.get("changed") or back.get("changed"))
     n = summary.get("screens", 1)
