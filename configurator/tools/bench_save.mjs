@@ -3,15 +3,15 @@
 //
 // BENCHAUTH1 (AER-8841): save a design onto a bench device on pyefis-dev
 // without opening the editor. Logs in through the dev-only bench login
-// (src/bench_auth.ts) as the bench agent, which reaches the bench devices
-// through the projects their owner granted it (src/project_grants.ts), and
-// does what the editor's Save does: PUT the panel YAML, with the description
-// file of every user.* type it uses. It cannot add, pair or delete a device:
-// those stay the owner's.
+// (src/bench_auth.ts) as the bench agent, whose own "Bench" project holds the
+// bench devices, and does what the editor's Save does: PUT the panel YAML,
+// with the description file of every user.* type it uses.
 //
 //   export PYEFIS_DEV_AUTH=...          # the dev Worker's DEV_AUTH (vault: pyefis_dev_auth)
 //   node tools/bench_save.mjs devices
-//   node tools/bench_save.mjs save dev-pfd design.yaml [--instrument user.x.yaml ...]
+//   node tools/bench_save.mjs save "Pi 5" design.yaml [--instrument user.x.yaml ...]
+//   node tools/bench_save.mjs add-device "Pi 5" [--width 1024 --height 600]
+//   node tools/bench_save.mjs pair "Pi 5"        # prints a claim code for `pyefis-data pair`
 //
 // --base URL picks the server: https://pyefis-dev.aerocommons.org (default)
 // or a local `wrangler dev` (http://localhost:<port>). Any other host is
@@ -24,6 +24,7 @@ import { pathToFileURL } from "node:url";
 import yaml from "js-yaml";
 
 export const DEFAULT_BASE = "https://pyefis-dev.aerocommons.org";
+export const BENCH_PROJECT = "Bench";
 
 export function checkBase(base) {
   const u = new URL(base);
@@ -59,31 +60,32 @@ export async function login({ base = DEFAULT_BASE, secret, fetch = globalThis.fe
   return { origin, user, request };
 }
 
-// Every device in every project granted to the bench agent, each with its
-// project. Only granted projects: the bench agent's own, if any, are not
-// bench devices.
-export async function benchDevices(client) {
+// The bench agent's "Bench" project, created on first use.
+export async function benchProject(client) {
   const { projects } = await client.request("/api/projects");
-  const out = [];
-  for (const project of projects.filter((p) => p.granted)) {
-    for (const device of (await client.request(`/api/projects/${project.id}`)).devices)
-      out.push({ project, device });
-  }
-  return out;
+  const found = projects.filter((p) => p.name === BENCH_PROJECT);
+  if (found.length > 1) throw new Error(`${found.length} projects named ${BENCH_PROJECT}; delete the extras`);
+  if (found.length) return found[0];
+  return (await client.request("/api/projects", { method: "POST", body: { name: BENCH_PROJECT } })).project;
 }
 
-// A device by its id or its exact name, across the granted projects. A name
+export async function benchDevices(client) {
+  const project = await benchProject(client);
+  return { project, devices: (await client.request(`/api/projects/${project.id}`)).devices };
+}
+
+// A device by its id or its exact name, in the Bench project only. A name
 // that matches no device, or more than one, is refused rather than guessed:
 // a save on the wrong bench device costs a cycle.
 export async function resolveDevice(client, which) {
-  const all = await benchDevices(client);
-  const byId = /^\d+$/.test(String(which)) ? all.filter((e) => e.device.id === Number(which)) : [];
-  const hits = byId.length ? byId : all.filter((e) => e.device.name === which);
+  const { project, devices } = await benchDevices(client);
+  const byId = /^\d+$/.test(String(which)) ? devices.filter((d) => d.id === Number(which)) : [];
+  const hits = byId.length ? byId : devices.filter((d) => d.name === which);
   if (hits.length !== 1) {
-    const names = all.map((e) => `${e.device.id} "${e.device.name}"`).join(", ") || "none; has the owner granted a project?";
-    throw new Error(`${hits.length ? "more than one" : "no"} bench device matches ${JSON.stringify(which)} (bench devices: ${names})`);
+    const names = devices.map((d) => `${d.id} "${d.name}"`).join(", ") || "none";
+    throw new Error(`${hits.length ? "more than one" : "no"} Bench device matches ${JSON.stringify(which)} (Bench devices: ${names})`);
   }
-  return hits[0];
+  return { project, device: hits[0] };
 }
 
 // {type: text} for each description file, keyed by the file's own `type:`.
@@ -113,12 +115,15 @@ function parse(argv) {
     const a = argv[i];
     if (a === "--base") opts.base = argv[++i];
     else if (a === "--instrument") opts.instruments.push(argv[++i]);
+    else if (a === "--width") opts.width = Number(argv[++i]);
+    else if (a === "--height") opts.height = Number(argv[++i]);
     else opts.rest.push(a);
   }
   return opts;
 }
 
-const USAGE = "usage: bench_save.mjs [--base URL] devices | save DEVICE DESIGN.yaml [--instrument FILE ...]";
+const USAGE = "usage: bench_save.mjs [--base URL] devices | save DEVICE DESIGN.yaml [--instrument FILE ...]"
+  + " | add-device NAME [--width W --height H] | pair DEVICE";
 
 export async function main(argv, { env = process.env, fetch = globalThis.fetch, log = console.log } = {}) {
   const opts = parse(argv);
@@ -126,12 +131,22 @@ export async function main(argv, { env = process.env, fetch = globalThis.fetch, 
   if (!cmd) throw new Error(USAGE);
   const client = await login({ base: opts.base, secret: env.PYEFIS_DEV_AUTH, fetch });
   if (cmd === "devices" && args.length === 0) {
-    log(`bench devices on ${client.origin}, as ${client.user.email}`);
-    for (const { project, device: d } of await benchDevices(client))
-      log(`  device ${d.id} "${d.name}"  project ${project.id} "${project.name}"  latest v${d.latest_version ?? "-"}  paired ${d.claimed_at ?? "no"}  last pull ${d.last_pull_at ?? "never"}`);
+    const { project, devices } = await benchDevices(client);
+    log(`project ${project.id} "${project.name}" (${client.origin}, as ${client.user.email})`);
+    for (const d of devices)
+      log(`  device ${d.id} "${d.name}"  latest v${d.latest_version ?? "-"}  paired ${d.claimed_at ?? "no"}  last pull ${d.last_pull_at ?? "never"}`);
   } else if (cmd === "save" && args.length === 2) {
     const r = await save(client, args[0], readFileSync(args[1], "utf8"), readInstruments(opts.instruments));
     log(`saved v${r.version} on device ${r.device.id} "${r.device.name}" (project ${r.project.id} "${r.project.name}", ${client.origin})`);
+  } else if (cmd === "add-device" && args.length === 1) {
+    const project = await benchProject(client);
+    const { device } = await client.request(`/api/projects/${project.id}/devices`, {
+      method: "POST", body: { name: args[0], width: opts.width, height: opts.height } });
+    log(`device ${device.id} "${device.name}" in project ${project.id} "${project.name}"`);
+  } else if (cmd === "pair" && args.length === 1) {
+    const { device } = await resolveDevice(client, args[0]);
+    const r = await client.request(`/api/devices/${device.id}/pair`, { method: "POST" });
+    log(`claim code for device ${device.id} "${device.name}": ${r.claim_code} (expires in ${r.expires_in} s)`);
   } else {
     throw new Error(USAGE);
   }

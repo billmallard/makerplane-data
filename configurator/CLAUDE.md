@@ -75,9 +75,7 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
   `../docs/bench_login.md`; agents save bench designs with
   `tools/bench_save.mjs`). Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
   `/api/projects/:id/devices`, `/api/devices/:id[/config]`. Every `/api` query is
-  **ownership-scoped through `user_id`**. On DEV only, a `project_grants` row
-  lets the read and config-save routes scope to the owner instead
-  (`src/project_grants.ts`); every other route keeps the caller's own id.
+  **ownership-scoped through `user_id`**.
 - **`src/db.ts`** — all D1 SQL. **`src/session.ts`** — stateless signed cookie
   (`sid` = `b64url(JSON{uid,exp}).hmac`, 30 d) + `requireUser`.
   **`src/google.ts`**, **`src/email.ts`/`src/mail.ts`**, **`src/crypto.ts`**

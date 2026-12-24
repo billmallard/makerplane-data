@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // BENCHAUTH1: tools/bench_save.mjs against the real Worker
-// (test/support/worker.mjs), the way an agent runs it: log in, find a bench
-// device across the projects granted to the bench agent, save a design that
-// uses a described instrument, and read back what the device would pull.
+// (test/support/worker.mjs), the way an agent runs it: log in, find or make the
+// Bench project, add a device, save a design that uses a described
+// instrument, and read back what the device would pull.
 
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
@@ -29,27 +29,6 @@ function harness(vars = { ENV: "dev", DEV_AUTH: SECRET }) {
   return { env, fetch, lines, run };
 }
 
-// The pyEfis-dev layout: the owner's two bench projects, granted to the
-// bench agent, with the never-paired placeholders that share one name, and a
-// project of the same owner that is not granted.
-async function benches(h) {
-  const db = h.env.DB.sqlite;
-  const bench = (await (await h.fetch(`${BASE}/auth/bench/session`, {
-    method: "POST", headers: { authorization: `Bearer ${SECRET}` } })).json()).user.id;
-  const owner = db.prepare("INSERT INTO users (email, name) VALUES ('bill@example.com', 'Bill') RETURNING id").get().id;
-  const project = (name, grant) => {
-    const id = db.prepare("INSERT INTO projects (user_id, name) VALUES (?, ?) RETURNING id").get(owner, name).id;
-    if (grant) db.prepare("INSERT INTO project_grants (project_id, user_id) VALUES (?, ?)").run(id, bench);
-    return id;
-  };
-  const device = (projectId, name) =>
-    db.prepare("INSERT INTO devices (project_id, name) VALUES (?, ?) RETURNING id").get(projectId, name).id;
-  const p1 = project("dev-panel1", true), p2 = project("beelink_linux", true), p3 = project("N-private", false);
-  const ids = { pi: device(p1, "dev-pfd"), beelink: device(p2, "dev-pfd-beelink"), private: device(p3, "private-pfd") };
-  for (let i = 0; i < 3; i++) device(p1, "placeholder_device");
-  return { owner, bench, ids };
-}
-
 test("only pyefis-dev and a local server are accepted as --base", () => {
   assert.equal(checkBase("https://pyefis-dev.aerocommons.org/x"), "https://pyefis-dev.aerocommons.org");
   assert.equal(checkBase("http://localhost:8787"), "http://localhost:8787");
@@ -64,63 +43,41 @@ test("a refused login names the HTTP status and never prints the secret", async 
   assert.deepEqual(h.lines, []);
 });
 
-test("list the bench devices of both granted projects, save a design with a described instrument, and serve it", async () => {
+test("add a device, save a design with a described instrument, and serve it", async () => {
   const h = harness();
-  const { owner, ids } = await benches(h);
   // The editor schema the save checks described types against (rule B9).
   await h.env.CONFIGS.put("assets/editor/dev/schema.json", JSON.stringify({ instruments: { arc_gauge: {} } }));
-  await h.run("devices");
-  const listed = h.lines.slice(1).map((l) => /device \d+ "([^"]+)" {2}project \d+ "([^"]+)"/.exec(l).slice(1).join(" in "));
-  assert.deepEqual(listed, ["dev-pfd in dev-panel1", ...Array(3).fill("placeholder_device in dev-panel1"),
-    "dev-pfd-beelink in beelink_linux"]);
+  await h.run("add-device", "Pi 5", "--width", "1024", "--height", "600");
+  assert.match(h.lines.at(-1), /^device \d+ "Pi 5" in project \d+ "Bench"$/);
 
   const dir = mkdtempSync(join(tmpdir(), "bench-save-"));
   const design = join(dir, "design.yaml");
   writeFileSync(design, "screens:\n  PFD:\n    instruments:\n      - type: user.test_dial\n        row: 0\n        column: 0\n");
-  await h.run("save", "dev-pfd", design, "--instrument", DIAL);
-  assert.match(h.lines.at(-1), /^saved v1 on device \d+ "dev-pfd" \(project \d+ "dev-panel1", http:\/\/localhost:8787\)$/);
-  await h.run("save", String(ids.beelink), design, "--instrument", DIAL);
-  assert.match(h.lines.at(-1), /^saved v1 on device \d+ "dev-pfd-beelink" \(project \d+ "beelink_linux", /);
-  await h.run("save", "dev-pfd", design, "--instrument", DIAL);
+  await h.run("save", "Pi 5", design, "--instrument", DIAL);
+  assert.match(h.lines.at(-1), /^saved v1 on device \d+ "Pi 5" \(project \d+ "Bench", http:\/\/localhost:8787\)$/);
+  await h.run("save", "Pi 5", design, "--instrument", DIAL);
   assert.match(h.lines.at(-1), /^saved v2 /);
 
-  // No project was made; the projects are still the owner's.
-  const db = h.env.DB.sqlite;
-  assert.deepEqual(db.prepare("SELECT DISTINCT user_id FROM projects").all().map((r) => r.user_id), [owner]);
-  // What the Pi's next pull gets: v2, carrying the description file.
-  const stored = [...h.env.CONFIGS.objects.keys()].filter((k) => k.endsWith(`/${ids.pi}/v2.instruments.json`));
+  await h.run("devices");
+  assert.match(h.lines.at(-1), /device \d+ "Pi 5" {2}latest v2 /);
+  // Still one Bench project after three runs.
+  assert.equal(h.env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM projects WHERE name = 'Bench'").get().n, 1);
+  // What the device's next pull gets: v2, carrying the description file.
+  const stored = [...h.env.CONFIGS.objects.keys()].filter((k) => k.endsWith("v2.instruments.json"));
   assert.equal(stored.length, 1);
   assert.ok(JSON.parse(h.env.CONFIGS.objects.get(stored[0]))["user.test_dial"]);
 });
 
-test("a save names one bench device exactly, or is refused", async () => {
+test("a save names an existing Bench device exactly, or is refused", async () => {
   const h = harness();
-  const { ids } = await benches(h);
+  await h.run("add-device", "Pi 5");
   const dir = mkdtempSync(join(tmpdir(), "bench-save-"));
   const design = join(dir, "design.yaml");
   writeFileSync(design, "screens: {}\n");
-  await assert.rejects(h.run("save", "DEV-PFD", design), /no bench device matches "DEV-PFD" \(bench devices: \d+ "dev-pfd", /);
-  await assert.rejects(h.run("save", "placeholder_device", design), /more than one bench device matches "placeholder_device"/);
-  // The owner's ungranted project is not searched, by name or by id.
-  await assert.rejects(h.run("save", "private-pfd", design), /no bench device matches/);
-  await assert.rejects(h.run("save", String(ids.private), design), /no bench device matches/);
+  await assert.rejects(h.run("save", "pi 5", design), /no Bench device matches "pi 5" \(Bench devices: \d+ "Pi 5"\)/);
+  await h.run("add-device", "Pi 5");
+  await assert.rejects(h.run("save", "Pi 5", design), /more than one Bench device matches/);
   // A save missing the file for a described type it uses is the Worker's 422.
   writeFileSync(design, "screens:\n  PFD:\n    instruments:\n      - type: user.test_dial\n");
-  await assert.rejects(h.run("save", "dev-pfd", design), /HTTP 422 no description file for user.test_dial/);
-  assert.equal(h.env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM configs").get().n, 0);
-});
-
-test("with no project granted, devices lists none and a save says why", async () => {
-  const h = harness();
-  const dir = mkdtempSync(join(tmpdir(), "bench-save-"));
-  writeFileSync(join(dir, "d.yaml"), "screens: {}\n");
-  await h.run("devices");
-  assert.equal(h.lines.length, 1);
-  await assert.rejects(h.run("save", "dev-pfd", join(dir, "d.yaml")), /has the owner granted a project\?/);
-});
-
-test("the old add-device and pair commands are gone", async () => {
-  const h = harness();
-  await assert.rejects(h.run("add-device", "Pi 5"), /^Error: usage:/);
-  await assert.rejects(h.run("pair", "dev-pfd"), /^Error: usage:/);
+  await assert.rejects(h.run("save", "1", design), /HTTP 422 no description file for user.test_dial/);
 });

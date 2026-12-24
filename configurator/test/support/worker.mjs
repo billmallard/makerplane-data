@@ -9,7 +9,6 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { createHmac } from "node:crypto";
 import esbuild from "esbuild";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -103,11 +102,4 @@ export function sessionCookie(res) {
   const raw = res.headers.get("set-cookie") || "";
   const m = /(?:^|,\s*)(sid=[^;]+)/.exec(raw);
   return m ? m[1] : null;
-}
-
-// A session cookie for `uid`, signed the way src/session.ts signs one, for a
-// user the test has no login route for (the owner of a shared project).
-export function userCookie(uid, secret = "test-session-secret") {
-  const payload = Buffer.from(JSON.stringify({ uid, exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url");
-  return `sid=${payload}.${createHmac("sha256", secret).update(payload).digest("base64url")}`;
 }
