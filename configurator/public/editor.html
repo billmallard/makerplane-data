@@ -6817,14 +6817,23 @@ function optionRefusals(doc) {
 // converted through the exact same expand-and-convert pipeline as a top-level
 // screen (AER-173 §4e), so the tree survives into the saved YAML as-is instead
 // of flattening like an element group does.
+// Keys the editor has no UI for (`move`, `disabled`, `display_state`, a ganged
+// gauge's `gang_type` and `groups`, ...) are written back as loaded, the same
+// way screen keys ride in `extra` (EDPSAVE1). It owns the keys it writes below
+// and its scratch keys: activeTab, and the `_`-prefixed ones (_tileRaw, ...).
 function toScreenInstrument(inst) {
+  const meta = state.schema.instruments[inst.type];
+  const owned = ["type", "row", "column", "span", "options", "activeTab",
+    ...(meta?.containers || []).map((slot) => slot.name)];
+  const kept = {};
+  for (const [k, v] of Object.entries(inst)) if (!owned.includes(k) && !k.startsWith("_")) kept[k] = v;
   const out = {
     type: inst.type,
     row: round1(inst.row),
     column: round1(inst.column),
     span: { rows: round1(inst.span.rows), columns: round1(inst.span.columns) },
+    ...kept,
   };
-  const meta = state.schema.instruments[inst.type];
   const opts = coerceNumericOptions(inst.options || {}, { ...state.schema.common_options, ...meta?.options });
   delete opts.preview_scene;          // editor-only: which SVS preview image to show
   // The HSI is heading-up only (HSIO1, pyEfis#687): its `orientation` option
@@ -6876,7 +6885,7 @@ function toPyefisDoc() {
     screens[sc.name] = {
       module: "pyefis.screens.screenbuilder",
       title: sc.name,
-      layout: { rows: sc.layout.rows, columns: sc.layout.columns },
+      layout: { ...sc.layout },   // rows, columns, and any key the editor doesn't model (draw_grid)
       instruments: expandGroups(sc.instruments).map(toScreenInstrument),
       ...(sc.extra || {}),   // screen keys the editor doesn't model, kept as loaded
     };

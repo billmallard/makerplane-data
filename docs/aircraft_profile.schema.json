@@ -82,11 +82,13 @@
           "additionalProperties": false
         },
         "performance": {
-          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0. best_glide_kt is in knots and must lie within [IAS.Vs, IAS.Vno] (beyond the schema).",
+          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0, and glide_turn_bank_deg is below 90. best_glide_kt is in knots and must lie within [IAS.Vs, IAS.Vno] (beyond the schema).",
           "type": "object",
           "properties": {
             "best_glide_kt": { "type": "number", "exclusiveMinimum": 0 },
             "glide_ratio": { "type": "number", "exclusiveMinimum": 0 },
+            "glide_arrival_height_ft": { "type": "number", "exclusiveMinimum": 0 },
+            "glide_turn_bank_deg": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90 },
             "reserve_min": { "type": "number", "exclusiveMinimum": 0 },
             "min_runway_ft": { "type": "number", "exclusiveMinimum": 0 },
             "descent_fpm": { "type": "number", "exclusiveMinimum": 0 }

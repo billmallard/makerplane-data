@@ -193,22 +193,40 @@
   </div>
   <div class="card" id="performance">
     <h2>Performance</h2>
-    <p class="sub">Five numbers that planned in-flight features will read:
-      engine-out glide, fuel reserve, nearest-runway suitability and top of
-      descent. Every field is optional: blank means
-      unset, and none has a default. Take each from your POH, or for an
-      experimental amateur-built aircraft from your own flight testing. Only
-      the minimum runway length is sent to the display today; the others are
-      saved with the profile.</p>
+    <p class="sub">Seven numbers that in-flight features read: engine-out
+      glide, fuel reserve, nearest-runway suitability and top of descent.
+      Every field is optional: blank means unset, and none has a default.
+      Take each from your POH, or for an experimental amateur-built aircraft
+      from your own flight testing. The four glide numbers are sent to the
+      display's engine-out glide ring, an estimate of how far the aircraft
+      can glide over the terrain and through the wind; it draws no ring until
+      all four are set, and adds no margin to any. The minimum runway length
+      is sent too; the reserve and descent rate are saved with the profile.</p>
     <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
       <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
       <p class="help">The speed for the greatest gliding distance in still air,
         clean: gear and flaps up. POH, or flight test for an E-AB. Entered in the
-        airspeed entry unit above; must lie between Vs and Vno where those are set.</p></div>
+        airspeed entry unit above; must lie between Vs and Vno where those are set.
+        Sent to the display as <code>IAS.Vg</code>, the speed the glide ring
+        assumes.</p></div>
     <div class="field setting"><label>Glide ratio, clean (N:1)</label>
       <input id="perf-glide_ratio" type="number" step="any" min="0" data-perf="glide_ratio">
       <p class="help">Distance travelled per unit of height lost at best glide,
-        gear and flaps up, entered as N for N:1. POH, or flight test for an E-AB.</p></div>
+        gear and flaps up, entered as N for N:1. POH, or flight test for an E-AB.
+        Sent to the display with the best-glide speed: the glide ring's radius.</p></div>
+    <div class="field setting"><label>Glide arrival height (ft)</label>
+      <input id="perf-glide_arrival_height_ft" type="number" step="any" min="0" data-perf="glide_arrival_height_ft">
+      <p class="help">The height above the ground the glide must keep on the
+        way, and still have over the field on arrival, in feet. One number for
+        the ring and the in-reach airport list. Your own figure, from the
+        POH's engine-out procedure and your own practice; the ring uses it as
+        entered.</p></div>
+    <div class="field setting"><label>Glide turn bank (deg)</label>
+      <input id="perf-glide_turn_bank_deg" type="number" step="any" min="0" data-perf="glide_turn_bank_deg">
+      <p class="help">The bank you would fly turning towards a field after an
+        engine failure, in degrees, below 90. It sets the height the turn
+        costs the glide. From the POH's engine-out procedure, or your own
+        flight testing.</p></div>
     <div class="field setting"><label>Reserve (minutes)</label>
       <input id="perf-reserve_min" type="number" step="any" min="0" data-perf="reserve_min">
       <p class="help">The fuel you plan to land with, in minutes. 14 CFR
@@ -666,6 +684,8 @@ function internetTraffic() {
 const PERF_FIELDS = [
   ["best_glide_kt", "Best-glide speed"],
   ["glide_ratio", "Glide ratio"],
+  ["glide_arrival_height_ft", "Glide arrival height"],
+  ["glide_turn_bank_deg", "Glide turn bank"],
   ["reserve_min", "Reserve"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
@@ -687,6 +707,11 @@ function performanceErrors(meta, values, mark) {
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
       errs.push(`${label}: must be a number above 0`); mark?.(k);
     }
+  }
+  // The glide plugin reads a bank of 90 deg or more as unset.
+  const bank = perf.glide_turn_bank_deg;
+  if (typeof bank === "number" && Number.isFinite(bank) && bank >= 90) {
+    errs.push(`Glide turn bank (${bank} deg) must be below 90 deg`); mark?.("glide_turn_bank_deg");
   }
   // Best glide inside [Vs, Vno], against whichever of the two is set.
   const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};

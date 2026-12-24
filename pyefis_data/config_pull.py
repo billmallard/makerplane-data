@@ -63,6 +63,14 @@ removes only a line config-pull wrote. fix-gateway's file is snapshotted with
 the panel, and a crashed install restores it. fix-gateway is restarted only
 when its file changed.
 
+**Glide numbers** (GLIDE4, AER-8850): the ``fixgw:`` block may also carry
+``glide_ratio``, ``glide_arrival_height_ft`` and ``glide_turn_bank_deg``, the
+profile's Performance numbers fix-gateway's glide plugin reads from its
+top-level preferences. Each is written the same way, as a marked top-level
+line in ``preferences.yaml.custom``, recorded, and removed only while it holds
+the recorded value. No default and no margin: a number the profile does not
+set is not written. The fourth, best glide, is ``IAS.Vg`` in aircraft.ini.
+
 **aircraft.ini** (ACINI1, AER-5993; docs/canfix_configurator.md section 7):
 the ``fixgw:`` block may carry ``aircraft_ini``, the aircraft profile's values
 compiled into fix-gateway's init_data dialect, with ``aircraft_ini_sha256``.
@@ -75,7 +83,10 @@ loader, since one key or value its database refuses stops fix-gateway at
 startup, then written as ``init_data/aircraft.ini``, listed last under
 ``initialization files`` in ``default.yaml`` (idempotent, edited as text and
 re-parsed, like the ownship line), and fix-gateway is restarted and checked.
-If fix-gateway does not stay up, both files are put back. Outside maintenance
+If fix-gateway does not stay up, both files are put back. A file setting
+``IAS.Vg`` is first checked against the device's own fix-gateway: one older
+than GLIDE2 has no Vg aux and would refuse the whole file on it, so that line
+is left out, the rest installed, and the pull says so (GLIDE4). Outside maintenance
 mode nothing fix-gateway reads changes; the staged file waits for the next
 ``config-pull --maintenance``. Both writes are fsynced: a ``default.yaml``
 lost to a power cut stops fix-gateway.
@@ -195,9 +206,11 @@ is rolled back to the last working panel. Every write is atomic (temp +
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 import urllib.error
@@ -234,6 +247,13 @@ _FIXGW_KEY = "ownship_address"
 _FIXGW_BACKUP = "fixgw/preferences.yaml.custom"
 _FIXGW_MARK = ("# ownship_address: set by pyefis-data config-pull from the "
                "configurator's aircraft profile.")
+# The glide numbers (GLIDE4): the top-level preference names fix-gateway's
+# glide plugin reads (plugins/glide PERF_SETTINGS), each a marked line in its
+# preferences.yaml.custom. Written as plain decimals, which every YAML reads
+# as a number.
+_GLIDE_KEYS = ("glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg")
+_GLIDE_MARK = "# GLIDE4: set by pyefis-data config-pull from the aircraft profile"
+_GLIDE_NUMBER = re.compile(r"\d+(\.\d+)?")
 
 # aircraft.ini (ACINI1): where it goes, how default.yaml lists it, where it
 # waits for maintenance mode, and its snapshot copies under .panel_backup/.
@@ -247,6 +267,9 @@ _MAIN_BACKUP = "fixgw/default.yaml"
 # blank, '#' comment, or a plain FIX key (with aux) and a number.
 _INI_LINE = re.compile(
     r"[A-Za-z0-9]+(\.[A-Za-z0-9]+)? = [-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
+# Best-glide IAS (GLIDE4), an aux fix-gateway has only since GLIDE2; an
+# older one refuses the whole file on it.
+_INI_VG = re.compile(r"^[ \t]*IAS\.Vg = (\S+)[ \t]*(\n|$)", re.M)
 
 # fix-gateway's database variables (FUEL1h, brief F8): ``t`` is the tank
 # count, and FUELQ1..FUELQ<t> are the only tank keys its database has. An
@@ -447,11 +470,23 @@ def fetch_config(cfg) -> tuple[str, int | None, str | None]:
         return (f"error:{e}", None, None, None)
 
 
-def _atomic_write(path: Path, text: str) -> None:
+def _atomic_write(path: Path, text: str, mode: int | None = None) -> None:
+    """Write ``text`` to ``path`` through a temp file and a rename. ``mode``,
+    when given, is set on the temp file before anything is written to it
+    (0o600 for a file that can hold the internet traffic key, TFCKEY1)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        if mode is not None:
+            os.fchmod(f.fileno(), mode)
+        f.write(text)
     os.replace(tmp, path)
+
+
+def _copy_text(src: Path, dst: Path) -> None:
+    """Copy ``src``'s text to ``dst`` at ``src``'s mode, so a backup of an
+    owner-only file stays owner-only."""
+    _atomic_write(dst, src.read_text("utf-8"), mode=stat.S_IMODE(src.stat().st_mode))
 
 
 def _durable_write(path: Path, text: str, mode: int | None = None) -> None:
@@ -796,7 +831,9 @@ def _apply_profile(cd: Path, block) -> dict:
         return {"installed": False, "changed": True}
     changed = _read_text(path) != served["json"]
     if changed:
-        _atomic_write(path, served["json"])
+        _atomic_write(path, served["json"], mode=0o600)   # can hold the traffic key
+    else:
+        os.chmod(path, 0o600)                 # one written before TFCKEY1
     return {"installed": True, "changed": changed, "version": served["version"],
             "schema_version": served["schema_version"]}
 
@@ -812,9 +849,7 @@ def _snapshot(cd: Path, fcd: Path | None = None) -> None:
     for rel in _managed_rel_paths(cd):
         src = cd / rel
         if src.exists():
-            dst = bk / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            _copy_text(src, bk / rel)
             present.append(rel)
     (bk / "manifest.txt").write_text("\n".join(present), encoding="utf-8")
     _snapshot_fixgw(bk, fcd)
@@ -849,7 +884,7 @@ def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
         dst = bk / saved
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.exists():
-            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            _copy_text(src, dst)
             st = src.stat()                   # fix-gateway's edited mark
             os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
         else:
@@ -913,7 +948,8 @@ def _update_record(cd: Path, key: str, value) -> None:
         rec.pop(key, None)
     else:
         rec[key] = value
-    _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False))
+    _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False),
+                  mode=0o600)                 # a pending tfcnet holds the traffic key
 
 
 def _served_nearest(prefs):
@@ -1154,6 +1190,81 @@ def _apply_fixgw(cd: Path, fcd: Path | None, block) -> dict:
     return result
 
 
+def _served_glide(block):
+    """The glide numbers of a served ``fixgw:`` block (GLIDE4), as
+    ``{name: number}`` for each of _GLIDE_KEYS it sets: {} when it sets none
+    or there is no block (the profile does not manage them).
+    ``(_MALFORMED, reason)`` when one is not a plain decimal number in the
+    range the glide plugin takes: above 0, and a bank below 90. Never
+    raises."""
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    out = {}
+    for k in _GLIDE_KEYS:
+        v = block.get(k)
+        if v is None:
+            continue
+        if (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                or v <= 0 or (k == "glide_turn_bank_deg" and v >= 90)
+                or not _GLIDE_NUMBER.fullmatch(repr(v))):
+            return (_MALFORMED, f"{k} is not a number in the glide plugin's range: {v!r}")
+        out[k] = v
+    return out
+
+
+def _apply_glide(cd: Path, fcd: Path | None, block) -> dict:
+    """Write the served glide numbers (GLIDE4) into fix-gateway's
+    preferences.yaml.custom, one marked top-level line each, where its glide
+    plugin reads them when its connection file sets none. Returns
+    ``{"glide": {name: value now served}, "changed": bool}`` plus a
+    ``skipped`` reason when nothing could be done.
+
+    As for the ownship address: the file is edited as text and must re-parse
+    to exactly the old mapping with only these keys changed, or nothing is
+    written. A number the profile no longer sets is removed only while the
+    file still holds the value config-pull recorded writing; one changed by
+    hand is left. No default and no margin: each is written as served. A
+    malformed block changes nothing."""
+    import yaml
+    served = _served_glide(block)
+    if isinstance(served, tuple):
+        return {"glide": {}, "changed": False, "skipped": served[1]}
+    ours = _load_record(cd).get("fixgw_glide")
+    ours = ours if isinstance(ours, dict) else {}
+    res = {"glide": served, "changed": False}
+    if not served and not ours:
+        return res
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    path = fcd / _FIXGW_CUSTOM
+    cur = _custom_doc(fcd)
+    if cur is None:
+        return dict(res, skipped=f"{path} is not a readable YAML mapping")
+    text, doc = cur
+    new, want = text, dict(doc)
+    for k in _GLIDE_KEYS:
+        if k in served:
+            if doc.get(k) != served[k] and new is not None:
+                new = _text_set_top(new, k, repr(served[k]), _GLIDE_MARK)
+            want[k] = served[k]
+        elif k in ours and k in doc and doc[k] == ours[k] and new is not None:
+            new = _text_drop_top(new, k)
+            want.pop(k)
+    try:
+        ok = new is not None and (yaml.safe_load(new) or {}) == want
+    except Exception:
+        ok = False
+    if not ok:
+        return dict(res, skipped=f"could not edit {path} safely")
+    if new != text:
+        _durable_write(path, new)
+        res["changed"] = True
+    _update_record(cd, "fixgw_glide", served or None)
+    return res
+
+
 def _served_ini(block):
     """The ``aircraft_ini`` text of a served ``fixgw:`` block.
 
@@ -1351,16 +1462,16 @@ def _enrol_ini(text: str) -> str | None:
     return new if ok else None
 
 
-# Run by fix-gateway's own interpreter: build its database from its own
-# config the way fixgw/server.py does at startup, then load every init file
-# it lists, with the live aircraft.ini swapped for the staged one. Prints one
-# line per assignment fix-gateway would refuse (each one would stop it).
-_DRY_RUN = r"""
+# Run by fix-gateway's own interpreter, ahead of the scripts below: build its
+# database from its own config the way fixgw/server.py does at startup.
+# Returns the main config and its directory.
+_DB_LOAD = r"""
 import os, sys, logging
 logging.disable(logging.CRITICAL)
-cfg_file, staged, live = sys.argv[1:4]
-bad = 0
-try:
+
+
+def load_db(cfg_file):
+    import inspect
     import yaml
     from fixgw import cfg, database
     path = os.path.dirname(cfg_file)
@@ -1380,12 +1491,23 @@ try:
     # A variables: block in the preferences overrides variables.yaml, as
     # fixgw/server.py passes it, since fix-gateway #408 (an older one has
     # no overrides argument and no such block).
-    import inspect
     dbfile = config["database file"].format(CONFIG=path)
     if "overrides" in inspect.signature(database.init).parameters:
         database.init(dbfile, overrides=prefs.get("variables"))
     else:
         database.init(dbfile)
+    return config, path
+"""
+
+# Then load every init file it lists, with the live aircraft.ini swapped for
+# the staged one. Prints one line per assignment fix-gateway would refuse
+# (each one would stop it).
+_DRY_RUN = _DB_LOAD + r"""
+cfg_file, staged, live = sys.argv[1:4]
+bad = 0
+try:
+    from fixgw import database
+    config, path = load_db(cfg_file)
     files = [f.format(CONFIG=path) for f in (config.get("initialization files") or [])]
     files = [f for f in files if os.path.realpath(f) != os.path.realpath(live)] + [staged]
     # load_init_file expands a templated key (CHTec -> CHT11..CHT1c) first,
@@ -1464,6 +1586,65 @@ def validate_ini(fcd: Path, staged: Path) -> tuple[bool | None, str]:
     if out.returncode == 1:
         return (False, "fix-gateway would refuse: " + msg)
     return (None, msg or f"fix-gateway dry run exited {out.returncode}")
+
+
+# Or write one key: exit 0 when the database takes it, 1 when it has no such
+# key or aux (the KeyError that stops fix-gateway at startup), 2 when that
+# could not be found out.
+_KEY_PROBE = _DB_LOAD + r"""
+cfg_file, key, value = sys.argv[1:4]
+try:
+    from fixgw import database
+    load_db(cfg_file)
+except Exception as e:
+    print("probe could not run: %s: %s" % (type(e).__name__, e))
+    sys.stdout.flush()
+    os._exit(2)
+try:
+    database.write(key, value)
+except KeyError:
+    os._exit(1)
+except Exception as e:
+    print("%s: %s" % (type(e).__name__, e))
+    sys.stdout.flush()
+    os._exit(2)
+os._exit(0)
+"""
+
+
+def fixgw_has_key(fcd: Path, key: str, value: str) -> bool | None:
+    """Whether this device's fix-gateway database has ``key`` (an aux too,
+    ``IAS.Vg``), its database built from ``fcd`` as fix-gateway builds it:
+    True when it takes ``value`` there, False when it has no such key or
+    aux, None when that cannot be found out here. Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return None
+    try:
+        out = subprocess.run([py[0], "-c", _KEY_PROBE, str(fcd / _FIXGW_MAIN), key, value],
+                             cwd=py[1], capture_output=True, text=True, timeout=120)
+    except Exception:
+        return None
+    return {0: True, 1: False}.get(out.returncode)
+
+
+def _ini_without_vg(text: str) -> str:
+    """``text`` without its ``IAS.Vg`` line, for a fix-gateway that has no
+    such aux; ``text`` itself when it has none."""
+    if not _INI_VG.search(text):
+        return text
+    out = re.sub(r"\n{3,}", "\n\n", _INI_VG.sub("", text))
+    return out.rstrip("\n") + "\n" if out.strip() else ""
+
+
+def _vg_absent(fcd: Path, text: str) -> bool:
+    """True when ``text`` sets IAS.Vg and this device's fix-gateway has no
+    Vg aux (one older than GLIDE2), which would refuse the whole file. False
+    when it has one, or when that cannot be found out: the dry run then
+    decides, as for any other line."""
+    m = _INI_VG.search(text)
+    return m is not None and fixgw_has_key(fcd, "IAS.Vg", m.group(1)) is False
 
 
 _DROPS_PROBE = ("import sys\nfrom fixgw import database\n"
@@ -1687,7 +1868,10 @@ def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) ->
     vars_text = _read_text(fcd / _VARS_REL)
     tanks_ok = not need or (_var_now(fcd, vars_text, "t") or 0) >= need
     have_c = _var_now(fcd, vars_text, "c")
-    if (_read_text(fcd / _INI_REL) == served and main is not None
+    live = _read_text(fcd / _INI_REL)
+    if ((live == served or (live != served and live == _ini_without_vg(served)
+                            and _vg_absent(fcd, served)))
+            and main is not None
             and _enrol_ini(main) == main and tanks_ok
             and (not cyls or have_c == cyls or (
                 have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))
@@ -1731,11 +1915,20 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     except OSError:
         old_mtime = None
     text = staged.read_text("utf-8")
+    omit = {}
+    if _vg_absent(fcd, text):
+        # GLIDE4: install the rest; the glide ring reads NO PERF until
+        # fix-gateway has the aux and the file is pulled again.
+        text = _ini_without_vg(text)
+        _stage_ini(cd, fcd, text)
+        sha = _ini_sha(text)
+        omit = {"omitted": ["IAS.Vg"]}
     need = _ini_tanks(text)
     cyls = _ini_cylinders(text)
     t_was, c_was = _var_now(fcd, old_vars, "t"), _var_now(fcd, old_vars, "c")
     new_vars, new_custom, want_c = old_vars, old_custom, cyls
-    keep = lambda why: {"state": "pending", "changed": False, "sha256": sha, "skipped": why}
+    keep = lambda why: {"state": "pending", "changed": False, "sha256": sha, "skipped": why,
+                        **omit}
     restore = _restorable_vars(fcd)
     if (need or cyls or restore is not None) and fixgw_takes_overrides():
         counts = {}
@@ -1783,6 +1976,7 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     t_now, c_now = _var_now(fcd, new_vars, "t"), _var_now(fcd, new_vars, "c")
 
     def stopped(res: dict) -> dict:
+        res.update(omit)
         if new_custom != old_custom:
             if old_custom is None:
                 custom_path.unlink(missing_ok=True)
@@ -1807,7 +2001,7 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     if new_main != main:
         _durable_write(fcd / _FIXGW_MAIN, new_main)
     _drop_pending(cd, fcd)
-    res = {"state": "installed", "changed": True, "sha256": sha}
+    res = {"state": "installed", "changed": True, "sha256": sha, **omit}
     if t_now != t_was:
         res["tanks"] = need
     if c_now != c_was:
@@ -1880,13 +2074,13 @@ def _block_children(lines: list[str], head: int) -> tuple[list[int], int]:
     return kids, end
 
 
-def _text_set_top(text: str, key: str, value: str) -> str | None:
+def _text_set_top(text: str, key: str, value: str, mark: str = _IC_MARK) -> str | None:
     """``text`` with the top-level ``key:`` holding ``value`` (YAML text),
     marked. An existing scalar line is replaced in place; a block form is
     refused (None)."""
     lines = text.splitlines(keepends=True)
     hits = _top_header(lines, key)
-    line = f"{key}: {value}  {_IC_MARK}\n"
+    line = f"{key}: {value}  {mark}\n"
     if len(hits) > 1:
         return None
     if hits:
@@ -2962,7 +3156,8 @@ def install_config(yaml_text: str, cd: Path | None = None,
     ``maintenance`` (the aircraft is on the ground and a person said so)
     lets a served aircraft.ini and headset station count be installed;
     without it they are only staged. Returns a summary dict (always with
-    ``boot_screen`` + ``screens``, ``intercom`` from _apply_intercom,
+    ``boot_screen`` + ``screens``, ``glide`` from _apply_glide,
+    ``intercom`` from _apply_intercom,
     ``xpdr`` from _apply_xpdr, ``tfcnet`` from _apply_tfcnet,
     ``aircraft_ini`` from _apply_aircraft_ini and ``variables`` from
     hand_back_variables). Raises
@@ -3001,6 +3196,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
     summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["profile"] = _apply_profile(cd, doc.get("profile"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
+    summary["glide"] = _apply_glide(cd, fcd, doc.get("fixgw"))
     # Before aircraft.ini: its dry run builds fix-gateway's database on the
     # preferences' ``variables:``, and h decides which station keys exist.
     summary["intercom"] = _apply_intercom(cd, fcd, doc.get("fixgw"), maintenance)
@@ -3392,7 +3588,7 @@ def rollback(cd: Path | None = None) -> str:
         for rel in rels:
             src = cd / _BACKUP_DIR / rel
             if src.exists():
-                _atomic_write(cd / rel, src.read_text("utf-8"))
+                _copy_text(src, cd / rel)
                 restored_any = True
         if restored_any:
             # A preferences record the failed install created (none before it)

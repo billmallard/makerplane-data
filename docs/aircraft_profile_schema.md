@@ -27,6 +27,14 @@ version 1. It narrows a key the schema used to leave unchecked, but no
 profile could have held it: the aircraft page never wrote it before, and
 the save now refuses any other value.
 
+`meta.performance.glide_arrival_height_ft` (ft, above 0) and
+`meta.performance.glide_turn_bank_deg` (deg, above 0 and below 90) were
+added within version 1 (GLIDE4), beside the section's five figures
+(`best_glide_kt`, `glide_ratio`, `reserve_min`, `min_runway_ft`,
+`descent_fpm`). No existing profile becomes invalid. The section allows no
+other key, so a reader holding an older copy of the schema refuses a
+profile that sets either: take the current file.
+
 The configurator never wrote `schema_version` as required, so a profile
 saved without it is served with `1` (`deviceProfile`,
 `configurator/src/device_prefs.ts`).

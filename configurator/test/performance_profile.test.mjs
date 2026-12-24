@@ -15,7 +15,7 @@ import { extractConst, extractFunction } from "./support/extract.mjs";
 import { performanceErrors as serverPerformanceErrors, PERF_FIELDS }
   from "../src/aircraft_profile.ts";
 import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
-import { devicePreferences, deviceFixgw } from "../src/device_prefs.ts";
+import { devicePreferences, deviceFixgw, serveDeviceConfig } from "../src/device_prefs.ts";
 import { buildAircraftIni } from "../public/aircraft_ini.js";
 
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
@@ -35,17 +35,19 @@ const clone = o => JSON.parse(JSON.stringify(o));
 test("the page's field list is the server's", () => {
   assert.deepEqual(page.PERF_FIELDS, PERF_FIELDS);
   assert.deepEqual(PERF_FIELDS.map(f => f[0]),
-    ["best_glide_kt", "glide_ratio", "reserve_min", "min_runway_ft", "descent_fpm"]);
+    ["best_glide_kt", "glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg",
+     "reserve_min", "min_runway_ft", "descent_fpm"]);
 });
 
 // ---- validation: one table, both copies ----------------------------------------
 const SPEEDS = { "IAS.Vs0": 45, "IAS.Vs": 50, "IAS.Vno": 122, "IAS.Vne": 139 };
-const ALL = { best_glide_kt: 70, glide_ratio: 9, reserve_min: 45, min_runway_ft: 2000, descent_fpm: 500 };
+const ALL = { best_glide_kt: 70, glide_ratio: 9, glide_arrival_height_ft: 1000,
+  glide_turn_bank_deg: 30, reserve_min: 45, min_runway_ft: 2000, descent_fpm: 500 };
 
 const CASES = [
   // [name, meta, values, error regex or null, fields the page marks]
   ["no performance section", {}, SPEEDS, null, []],
-  ["all five set", { performance: ALL }, SPEEDS, null, []],
+  ["all seven set", { performance: ALL }, SPEEDS, null, []],
   ["one field set", { performance: { reserve_min: 30 } }, {}, null, []],
   ["an empty section", { performance: {} }, {}, null, []],
   ["fractional values", { performance: { glide_ratio: 8.5, best_glide_kt: 68.7 } }, SPEEDS, null, []],
@@ -58,6 +60,15 @@ const CASES = [
   ["a string", { performance: { reserve_min: "45" } }, {}, /^Reserve: must be a number above 0$/, ["reserve_min"]],
   ["null field", { performance: { min_runway_ft: null } }, {},
     /^Minimum runway length: must be a number above 0$/, ["min_runway_ft"]],
+  ["arrival height zero", { performance: { glide_arrival_height_ft: 0 } }, {},
+    /^Glide arrival height: must be a number above 0$/, ["glide_arrival_height_ft"]],
+  ["turn bank negative", { performance: { glide_turn_bank_deg: -30 } }, {},
+    /^Glide turn bank: must be a number above 0$/, ["glide_turn_bank_deg"]],
+  ["turn bank 90", { performance: { glide_turn_bank_deg: 90 } }, {},
+    /^Glide turn bank \(90 deg\) must be below 90 deg$/, ["glide_turn_bank_deg"]],
+  ["turn bank just below 90", { performance: { glide_turn_bank_deg: 89.5 } }, {}, null, []],
+  ["fractional glide numbers", { performance: { glide_arrival_height_ft: 750.5, glide_turn_bank_deg: 22.5 } },
+    {}, null, []],
   ["best glide below Vs", { performance: { best_glide_kt: 49 } }, SPEEDS,
     /^Best-glide speed \(49 kt\) must be at least Vs \(50 kt\)$/, ["best_glide_kt"]],
   ["best glide above Vno", { performance: { best_glide_kt: 123 } }, SPEEDS,
@@ -133,14 +144,70 @@ test("no field has a default: a new profile carries no performance section", () 
   assert.doesNotMatch(card, /certif|approved|compliant/i);
 });
 
-// ---- delivery: min_runway_ft only (NRSTRWY1) -----------------------------------------
-test("only min_runway_ft reaches the served config, as preferences.nearest", () => {
-  const base = { schema_version: 1, meta: { speed_unit: "kt", baro_unit: "inHg" }, values: SPEEDS };
-  const withPerf = clone(base); withPerf.meta.performance = ALL;
-  assert.deepEqual(devicePreferences(withPerf),
-    { ...devicePreferences(base), nearest: { min_runway_ft: ALL.min_runway_ft } });
-  const noRwy = clone(withPerf); delete noRwy.meta.performance.min_runway_ft;
-  assert.deepEqual(devicePreferences(noRwy), devicePreferences(base));
-  assert.deepEqual(deviceFixgw(withPerf), deviceFixgw(base));
-  assert.equal(buildAircraftIni(withPerf, ["h"]), buildAircraftIni(base, ["h"]));
+// ---- delivery (NRSTRWY1, GLIDE4) ---------------------------------------------------
+// min_runway_ft reaches the served preferences; the glide numbers reach
+// fix-gateway: best glide as IAS.Vg in aircraft.ini, the other three in the
+// fixgw block; reserve and descent rate reach nothing.
+const BASE = { schema_version: 1, meta: { speed_unit: "kt", baro_unit: "inHg" }, values: SPEEDS };
+const withPerf = (perf) => { const p = clone(BASE); p.meta.performance = perf; return p; };
+
+test("min_runway_ft reaches the served config as preferences.nearest, and only it", () => {
+  assert.deepEqual(devicePreferences(withPerf(ALL)),
+    { ...devicePreferences(BASE), nearest: { min_runway_ft: ALL.min_runway_ft } });
+  const noRwy = clone(ALL); delete noRwy.min_runway_ft;
+  assert.deepEqual(devicePreferences(withPerf(noRwy)), devicePreferences(BASE));
+});
+
+test("best glide compiles to IAS.Vg in aircraft.ini; unset, no line", () => {
+  const set = buildAircraftIni(withPerf({ best_glide_kt: 68.5 }), ["h"]);
+  assert.match(set, /^IAS\.Vg = 68\.5$/m);
+  assert.equal(set.replace("IAS.Vg = 68.5\n", ""), buildAircraftIni(BASE, ["h"]),
+    "the one line is the only difference");
+  for (const perf of [{}, { glide_ratio: 9 }, { best_glide_kt: 0 }]) {
+    const ini = buildAircraftIni(withPerf(perf), ["h"]);
+    assert.doesNotMatch(ini, /Vg/);
+    assert.equal(ini, buildAircraftIni(BASE, ["h"]));
+  }
+  // Stored in knots, so an mph profile still writes knots.
+  const mph = withPerf({ best_glide_kt: 70 }); mph.meta.speed_unit = "mph";
+  assert.match(buildAircraftIni(mph, []), /^IAS\.Vg = 70$/m);
+  // The section's number, over an IAS.Vg in the values.
+  const both = withPerf({ best_glide_kt: 72 }); both.values["IAS.Vg"] = 65;
+  assert.match(buildAircraftIni(both, []), /^IAS\.Vg = 72$/m);
+  // A profile with no values but a best-glide speed still sends a file.
+  assert.equal(deviceFixgw({ meta: { performance: { best_glide_kt: 70 } } }).aircraft_ini
+    .split("\n").filter(l => l && !l.startsWith("#")).join("\n"), "IAS.Vg = 70");
+});
+
+test("the other three glide numbers ride the fixgw block under the plugin's names", () => {
+  const fg = deviceFixgw(withPerf(ALL));
+  assert.equal(fg.glide_ratio, 9);
+  assert.equal(fg.glide_arrival_height_ft, 1000);
+  assert.equal(fg.glide_turn_bank_deg, 30);
+  for (const k of ["reserve_min", "descent_fpm", "min_runway_ft", "best_glide_kt"])
+    assert.equal(k in fg, false, k);
+  // Each independent, and absent when unset: no default for any.
+  const one = deviceFixgw(withPerf({ glide_turn_bank_deg: 25 }));
+  assert.equal(one.glide_turn_bank_deg, 25);
+  assert.equal("glide_ratio" in one, false);
+  assert.equal("glide_arrival_height_ft" in one, false);
+  const none = deviceFixgw(withPerf({ reserve_min: 45, descent_fpm: 500, min_runway_ft: 2000 }));
+  assert.deepEqual(none, deviceFixgw(BASE));
+  for (const k of ["glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg"])
+    assert.equal(k in deviceFixgw(BASE), false);
+});
+
+test("a glide number the save refuses, or YAML would misread, is not served", () => {
+  for (const perf of [{ glide_ratio: 0 }, { glide_ratio: -9 }, { glide_ratio: "9" },
+                      { glide_turn_bank_deg: 90 }, { glide_arrival_height_ft: 1e-7 },
+                      { glide_ratio: Infinity }])
+    assert.deepEqual(deviceFixgw(withPerf(perf)), deviceFixgw(BASE), JSON.stringify(perf));
+});
+
+test("the served config carries the glide lines, each only when set", async () => {
+  const p = withPerf({ glide_ratio: 8.5, glide_arrival_height_ft: 1000, glide_turn_bank_deg: 30 });
+  const { body } = await serveDeviceConfig("screens:\n  PFD: {}\n", 3, p);
+  assert.match(body, /^fixgw:\n(  .*\n)*  glide_ratio: 8\.5\n  glide_arrival_height_ft: 1000\n  glide_turn_bank_deg: 30\n/m);
+  const unset = await serveDeviceConfig("screens:\n  PFD: {}\n", 3, BASE);
+  assert.doesNotMatch(unset.body, /glide/);
 });
