@@ -42,6 +42,7 @@ import { emailRequest, emailVerify } from "./email";
 import { googleCallback, googleStart } from "./google";
 import { checkDescriptions, describedTypesIn, descriptionsKey, parseStoredDescriptions } from "./instrument_descriptions";
 import DESCRIPTION_SCHEMA from "../public/instrument_description.schema.json";
+import { optionRefusals } from "../public/panel_rules.js";
 import { endSession, requireUser } from "./session";
 import type { Env } from "./types";
 
@@ -181,47 +182,52 @@ app.post("/api/projects/:id/aircraft/orphans", async (c) => {
 
 // --- aircraft references (docs/fuel_provider_model.md section 5, F3) -------
 
-// The reference table is read off the schema.json this environment serves
-// the editor (refsFromSchema), so the served config, the download and the
-// preview agree and a new pyEfis type with a tank option needs no edit here.
-// Cached per isolate for SCHEMA_REFS_TTL_MS; a schema that is missing or does
-// not parse serves FALLBACK_REFS, which is what was served before (INS4).
-const SCHEMA_REFS_TTL_MS = 60_000;
-let schemaRefsCache: { env: string; at: number; refs: RefTable } | null = null;
+// The schema.json this environment serves the editor, parsed: one read for
+// every check made against it. Cached per isolate for SCHEMA_TTL_MS; null when
+// it is missing or does not parse.
+const SCHEMA_TTL_MS = 60_000;
+type EditorSchema = Parameters<typeof optionRefusals>[1];
+let editorSchemaCache: { env: string; at: number; schema: EditorSchema | null } | null = null;
 
+async function editorSchema(env: Env["Bindings"]): Promise<EditorSchema | null> {
+  const now = Date.now();
+  const which = env.ENV || "prod";
+  if (editorSchemaCache && editorSchemaCache.env === which && now - editorSchemaCache.at < SCHEMA_TTL_MS)
+    return editorSchemaCache.schema;
+  let schema: EditorSchema | null = null;
+  try {
+    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
+    const parsed = obj ? JSON.parse(await obj.text()) : null;
+    if (parsed && typeof parsed.instruments === "object" && parsed.instruments) schema = parsed;
+  } catch { schema = null; }
+  editorSchemaCache = { env: which, at: now, schema };
+  return schema;
+}
+
+// The reference table is read off the editor's schema (refsFromSchema), so the
+// served config, the download and the preview agree and a new pyEfis type with
+// a tank option needs no edit here. A schema that is missing or does not parse
+// serves FALLBACK_REFS, which is what was served before (INS4).
 async function schemaRefs(env: Env["Bindings"]): Promise<RefTable> {
-  const now = Date.now();
-  const which = env.ENV || "prod";
-  if (schemaRefsCache && schemaRefsCache.env === which && now - schemaRefsCache.at < SCHEMA_REFS_TTL_MS)
-    return schemaRefsCache.refs;
+  const schema = await editorSchema(env);
   let refs: RefTable | null = null;
-  try {
-    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
-    if (obj) refs = refsFromSchema(JSON.parse(await obj.text()));
-  } catch { refs = null; }
-  schemaRefsCache = { env: which, at: now, refs: refs || FALLBACK_REFS };
-  return schemaRefsCache.refs;
+  try { if (schema) refs = refsFromSchema(schema); } catch { refs = null; }
+  return refs || FALLBACK_REFS;
 }
 
-// The shipped instrument type names (the served schema's `instruments`), which
-// a description's type may not shadow (rule B9). Cached like the references;
-// null when the schema cannot be read, and then a description is not accepted.
-let shippedTypesCache: { env: string; at: number; types: string[] | null } | null = null;
-
+// The shipped instrument type names (the schema's `instruments`), which a
+// description's type may not shadow (rule B9). null when the schema cannot be
+// read, and then a description is not accepted.
 async function shippedTypes(env: Env["Bindings"]): Promise<string[] | null> {
-  const now = Date.now();
-  const which = env.ENV || "prod";
-  if (shippedTypesCache && shippedTypesCache.env === which && now - shippedTypesCache.at < SCHEMA_REFS_TTL_MS)
-    return shippedTypesCache.types;
-  let types: string[] | null = null;
-  try {
-    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
-    const inst = obj ? (JSON.parse(await obj.text()) as { instruments?: unknown }).instruments : null;
-    if (inst && typeof inst === "object") types = Object.keys(inst);
-  } catch { types = null; }
-  shippedTypesCache = { env: which, at: now, types };
-  return types;
+  const schema = await editorSchema(env);
+  return schema ? Object.keys(schema.instruments) : null;
 }
+
+// Whether a saved document places any instrument, on any screen.
+const placesInstruments = (doc: unknown) =>
+  Object.values((doc as { screens?: Record<string, unknown> } | null)?.screens || {})
+    .some((sc) => Array.isArray((sc as { instruments?: unknown } | null)?.instruments)
+      && ((sc as { instruments: unknown[] }).instruments.length > 0));
 
 // The instrument descriptions stored with a saved panel version (INS11), {}
 // for a version saved without any.
@@ -341,7 +347,12 @@ app.delete("/api/devices/:id", async (c) => {
 // type the design uses (INS11). Each is validated again here with the
 // editor's own validator and refused with its rule id; the ones the design
 // uses are stored beside the YAML, before the row that makes the version
-// pullable.
+// pullable. Before any of that, the design's options are checked against this
+// environment's schema with the editor's own module (BRF65, AGCFG1b), so a
+// write that never went through the editor is refused as the editor would
+// refuse it: 422, {errors: [{rule, where, type, option, value, allowed,
+// message}]}. A design that places instruments is never stored unchecked:
+// with no schema to check it against, the save is a 503.
 app.put("/api/devices/:id/config", async (c) => {
   const userId = c.get("userId");
   const deviceId = Number(c.req.param("id"));
@@ -354,6 +365,13 @@ app.put("/api/devices/:id/config", async (c) => {
   }
   let doc: unknown = null;
   try { doc = yaml.load(body.yaml); } catch { doc = null; }
+  const schema = await editorSchema(c.env);
+  if (!schema && placesInstruments(doc))
+    return c.json({ error: "cannot check the panel now (no editor schema); try again" }, 503);
+  const refused = schema ? optionRefusals(doc, schema) : [];
+  if (refused.length)
+    return c.json({ error: `${refused.length} option(s) not allowed by the schema`,
+      errors: refused.map((r) => ({ rule: "BRF65", ...r })) }, 422);
   let descriptions: Record<string, string> = {};
   if (describedTypesIn(doc).length || body.instruments !== undefined) {
     const shipped = await shippedTypes(c.env);
