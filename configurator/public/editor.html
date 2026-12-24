@@ -6700,9 +6700,7 @@ async function save() {
   else if (res.status === 401) { setStatus("Signed out - reload."); }
   else {
     const err = await res.json().catch(() => ({}));
-    // A 422 from the Worker's own panel checks (AGCFG1b) names each refusal.
-    const named = Array.isArray(err.errors) ? err.errors.slice(0, 4).map((r) => r.message).join("; ") : "";
-    setStatus("Save failed (" + res.status + ")" + (named ? ": " + named : err.error ? ": " + err.error : ""));
+    setStatus("Save failed (" + res.status + ")" + (err.error ? ": " + err.error : ""));
   }
 }
 

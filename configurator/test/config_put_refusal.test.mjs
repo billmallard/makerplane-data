@@ -70,7 +70,8 @@ test("a bad config sent straight to the API is refused with the structured error
   ] } } });
   const res = await w.put(yaml);
   assert.equal(res.status, 422);
-  const { errors } = await res.json();
+  const { error, errors } = await res.json();
+  assert.match(error, /^MAP, moving_map: range_nm 900 is not allowed \(1 to 500\); /, "a client that prints `error` names them");
   assert.deepEqual(errors.map(({ rule, where, option, value, allowed }) => ({ rule, where, option, value, allowed })), [
     { rule: "BRF65", where: "MAP", option: "range_nm", value: 900, allowed: "1 to 500" },
     { rule: "BRF65", where: "MAP", option: "nd_mode", value: "sideways", allowed: 'one of "off", "expanded", "ctr"' },

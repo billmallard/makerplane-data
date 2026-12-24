@@ -141,9 +141,10 @@ that the Worker imports as well (AGCFG1a).
 The Worker runs the same module on every save, against the `schema.json` its
 environment serves the editor (AGCFG1b), so a panel written straight to
 `PUT /api/devices/:id/config` is refused as the editor would refuse it. The
-answer is `422`, nothing is stored, and each refusal is structured:
+answer is `422`, nothing is stored, `error` names the first four refusals as
+the editor's status line does, and each refusal is structured:
 
-    {"error": "2 option(s) not allowed by the schema",
+    {"error": "MAP, moving_map: range_nm 900 is not allowed (1 to 500); ...",
      "errors": [{"rule": "BRF65", "where": "MAP", "type": "moving_map",
                  "option": "range_nm", "value": 900, "allowed": "1 to 500",
                  "message": "MAP, moving_map: range_nm 900 is not allowed (1 to 500)"}, ...]}

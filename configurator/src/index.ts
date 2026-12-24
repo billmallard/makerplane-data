@@ -370,7 +370,8 @@ app.put("/api/devices/:id/config", async (c) => {
     return c.json({ error: "cannot check the panel now (no editor schema); try again" }, 503);
   const refused = schema ? optionRefusals(doc, schema) : [];
   if (refused.length)
-    return c.json({ error: `${refused.length} option(s) not allowed by the schema`,
+    return c.json({ error: refused.slice(0, 4).map((r) => r.message).join("; ")
+      + (refused.length > 4 ? `; and ${refused.length - 4} more` : ""),
       errors: refused.map((r) => ({ rule: "BRF65", ...r })) }, 422);
   let descriptions: Record<string, string> = {};
   if (describedTypesIn(doc).length || body.instruments !== undefined) {
