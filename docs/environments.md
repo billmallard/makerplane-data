@@ -278,7 +278,8 @@ The §9 open questions are resolved; the spec above already reflects them.
    `POST /auth/bench/session`. Besides `ENV === "dev"`, it requires the
    `DEV_AUTH` value itself as a bearer secret, not just its presence, because
    pyefis-dev is on the public internet. It mints a one-hour session for one
-   fixed service user, whose own "Bench" project holds the bench devices.*
+   fixed service user, whose own "Bench" project holds the Pi 5 bench device
+   only. The Beelink's project stays Bill's (2026-12-24).*
 
 ## 10. Non-goals
 

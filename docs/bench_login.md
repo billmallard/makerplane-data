@@ -8,10 +8,13 @@ the first save landed on the wrong device. This page describes the dev-only
 login that removes the mechanical save. It does not remove the glass check: how
 a saved design looks is still Bill's call.
 
-Ruling (Bill, 2026-12-23): the bench devices belong to the service user's own
-**Bench** project, and the login exists on **pyefis-dev only**, never on qa or
-prod. This narrows `docs/environments.md` section 9.6, which had proposed
-auto-login on DEV and QA.
+Rulings (Bill): the login exists on **pyefis-dev only**, never on qa or prod
+(2026-12-23). This narrows `docs/environments.md` section 9.6, which had
+proposed auto-login on DEV and QA. The service user's own **Bench** project holds
+**the Pi 5 only** (2026-12-24: "the Pi 5 device can be fully bench owned"). The
+Beelink, project 2 `beelink_linux` with device 2, stays in Bill's login, because
+it is the bench he works at. The bench login cannot see that project or save to
+it, by design.
 
 ## What it is
 
@@ -39,17 +42,18 @@ node with SQLite standing in for D1.
 
 ## Saving a design (agents)
 
-The secret is in the Paperclip vault as `pyefis_dev_auth`, granted to
-AVIONICS-DATA and AVIONICS. The CLI reads it from the environment only and never
-prints it. Keep it out of commits, logs and board comments.
+The secret is in the Paperclip vault as `PYEFIS_DEV_AUTH` (key
+`pyefis_dev_auth`), bound to AVIONICS-DATA and AVIONICS. It reaches an agent's run
+as the environment variable `PYEFIS_DEV_AUTH`, which is the name the CLI reads, so
+there is nothing to export. The CLI never prints it. Keep it out of commits, logs
+and board comments.
 
 ```bash
 cd makerplane-data/configurator
-export PYEFIS_DEV_AUTH="$PYEFIS_DEV_AUTH_FROM_VAULT"
 node tools/bench_save.mjs devices                     # the Bench project's devices, latest version, last pull
-node tools/bench_save.mjs save "<device name or id>" design.yaml \
+node tools/bench_save.mjs save dev-pfd design.yaml \
      --instrument user_dial.yaml                      # one --instrument per user.* type the design uses
-#   saved v45 on device 1 "Pi 5" (project 7 "Bench", https://pyefis-dev.aerocommons.org)
+#   saved v45 on device 1 "dev-pfd" (project 1 "Bench", https://pyefis-dev.aerocommons.org)
 ```
 
 A device is named by its id or its exact name in the Bench project. A name that
@@ -66,40 +70,57 @@ host other than pyefis-dev or localhost is refused.
 
 ## Setting it up (once, by a session holding the Cloudflare credential)
 
-An agent cannot do these steps: they need `wrangler` with the account
-credential, and the secret must be generated where it will be stored.
+Except step 3, which an agent runs, these steps need `wrangler` with the account
+credential, and the secret must be generated where it will be stored. Steps 1
+and 2 were done on 2026-12-24 (AER-8853); they are kept here for a rotation.
 
-1. **Generate the secret and set it on the dev Worker only:**
-   `openssl rand -base64 48 | npx wrangler secret put DEV_AUTH --env dev`
-   (from `configurator/`). Never `--env qa`, never without `--env`.
-2. **Store the same value** in the Paperclip vault as `pyefis_dev_auth` and
-   grant it to AVIONICS-DATA and AVIONICS. A vault key does nothing until the
-   agent is granted it (AER-6756).
-3. **Create the service user:** run `node tools/bench_save.mjs devices` once.
-   The first login creates `bench agent` and an empty Bench project.
-4. **Give it the bench devices.** The preferred route keeps the devices' ids,
-   pairing tokens, version history, aircraft profile and display roles, and
-   touches nothing on the Pi. It hands the existing dev project that holds the
-   bench devices to the service user. First check that this project holds only
-   bench devices (device 1, the Pi 5, and the Beelink's):
+1. **Generate the secret once, into a file, and set it on the dev Worker only**
+   (from `configurator/`). Piping `openssl` straight into wrangler would lose the
+   value that step 2 needs.
 
    ```bash
-   npx wrangler d1 execute makerplane_configurator_dev --env dev --remote --command \
-     "SELECT p.id, p.name, p.user_id, d.id AS device, d.name AS device_name
-        FROM projects p JOIN devices d ON d.project_id = p.id
-       WHERE p.id = (SELECT project_id FROM devices WHERE id = 1)"
+   umask 077; f=$(mktemp)
+   openssl rand -base64 48 | tr -d '\n' > "$f"
+   npx wrangler secret put DEV_AUTH --env dev < "$f"
    ```
 
-   If it does, delete the empty Bench project that step 3 made, then move the
-   project and rename it:
+   Never `--env qa`, never without `--env`.
+2. **Store the same value**, the contents of `"$f"`, in the Paperclip vault as
+   `PYEFIS_DEV_AUTH` (key `pyefis_dev_auth`), bound to AVIONICS-DATA and
+   AVIONICS. A vault key does nothing until the agent is granted it (AER-6756).
+   Then `shred -u "$f"`.
+3. **Create the service user:** after the dev deploy, an agent runs
+   `node tools/bench_save.mjs devices` once. The first login creates
+   `bench agent` and an empty Bench project.
+4. **Hand project 1, the Pi 5's, to the service user.** This keeps device 1's
+   id, pairing token, version history, aircraft profile (N38636) and display
+   roles, and touches nothing on the Pi. Project 2 (`beelink_linux`, the
+   Beelink) is not touched. First check project 1:
 
    ```bash
    npx wrangler d1 execute makerplane_configurator_dev --env dev --remote --command \
-     "DELETE FROM projects WHERE name = 'Bench' AND user_id =
+     "SELECT p.id, p.name, p.user_id, d.id AS device, d.name AS device_name,
+             d.claimed_at, (SELECT COUNT(*) FROM configs c WHERE c.device_id = d.id) AS saves
+        FROM projects p JOIN devices d ON d.project_id = p.id
+       WHERE p.id = 1 ORDER BY d.id"
+   ```
+
+   It should list exactly two devices: device 1 `dev-pfd`, the Pi 5, and
+   device 3 `placeholder_device`, with no `claimed_at` and 0 saves. If it lists
+   anything else, stop and ask. Bill has approved deleting device 3. Then delete
+   it, delete the empty Bench project that step 3 made, and move project 1 and
+   rename it. The device delete only goes through if device 3 is still unpaired
+   with no saves:
+
+   ```bash
+   npx wrangler d1 execute makerplane_configurator_dev --env dev --remote --command \
+     "DELETE FROM devices WHERE id = 3 AND project_id = 1 AND name = 'placeholder_device'
+         AND claimed_at IS NULL AND NOT EXISTS (SELECT 1 FROM configs WHERE device_id = 3);
+      DELETE FROM projects WHERE name = 'Bench' AND user_id =
         (SELECT id FROM users WHERE email = 'bench-agent@bench.invalid');
       UPDATE projects SET name = 'Bench', user_id =
         (SELECT id FROM users WHERE email = 'bench-agent@bench.invalid')
-       WHERE id = <project id from the SELECT>"
+       WHERE id = 1"
    ```
 
    Saved versions keep their R2 keys (`configs-dev/<old user>/<device>/v<n>.yaml`),
@@ -112,11 +133,12 @@ credential, and the secret must be generated where it will be stored.
    device then starts again at v1 in a project with no aircraft profile, so copy
    the profile first.
 
-5. **Check it:** `bench_save.mjs devices` lists the bench devices with their
-   latest versions.
+5. **Check it:** `bench_save.mjs devices` lists project 1 "Bench" with
+   device 1 `dev-pfd` alone, at its latest version.
 
-To edit a bench design by hand, use the same login. Bill's own login does not see
-the Bench project, because there is no project sharing. There is no sign-in
+After the move, Bill's own login no longer shows project 1. There is no project
+sharing, and the Beelink's project stays his. To edit the Pi 5's design by hand,
+use the bench login. There is no sign-in
 button for it either: `curl -X POST -H "Authorization: Bearer ..."` the endpoint,
 then put the returned `sid` cookie into the browser for pyefis-dev. It lasts an
 hour.
