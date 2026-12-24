@@ -276,8 +276,11 @@ app.get("/api/devices/:id/aircraft/refs", async (c) => {
   return refsResponse(c, projectId, row ? row["json"] : null);
 });
 
+// 404 when nothing went: not the caller's, or already gone. An "ok" there
+// told a caller a refused delete had happened.
 app.delete("/api/projects/:id", async (c) => {
-  await deleteProject(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!(await deleteProject(c.env.DB, c.get("userId"), Number(c.req.param("id")))))
+    return c.json({ error: "not found" }, 404);
   return c.json({ ok: true });
 });
 
@@ -328,7 +331,8 @@ app.patch("/api/devices/:id", async (c) => {
 });
 
 app.delete("/api/devices/:id", async (c) => {
-  await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!(await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")))))
+    return c.json({ error: "device not found" }, 404);
   return c.json({ ok: true });
 });
 
