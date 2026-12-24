@@ -94,13 +94,25 @@ export function expandCylinders(values, cylinders) {
   return out;
 }
 
+// The Performance section's best-glide speed (PERF1) as IAS.Vg, fix-gateway's
+// best-glide aux (GLIDE2), which its glide plugin reads (GLIDE4). Knots, IAS's
+// native unit, as stored. No speed, no line: Vg has no default (D3). It is
+// the section's number, over any IAS.Vg in the values.
+export function withBestGlide(values, meta) {
+  const out = { ...(values || {}) };
+  const perf = meta && meta.performance;
+  const vg = perf && typeof perf === "object" ? perf.best_glide_kt : undefined;
+  if (typeof vg === "number" && Number.isFinite(vg) && vg > 0) out["IAS.Vg"] = vg;
+  return out;
+}
+
 // The value lines, sorted by key, a blank line between FIX instances. Never
 // starts or ends with a blank line.
 export function aircraftIniLines(profile) {
   const p = profile && typeof profile === "object" ? profile : {};
   const values = p.values && typeof p.values === "object" && !Array.isArray(p.values) ? p.values : {};
   const meta = p.meta && typeof p.meta === "object" ? p.meta : {};
-  const vals = expandCylinders(withFuelTotal(values, meta), meta.cylinders);
+  const vals = expandCylinders(withBestGlide(withFuelTotal(values, meta), meta), meta.cylinders);
   const lines = [];
   let prev = null;
   for (const fk of Object.keys(vals).sort()) {

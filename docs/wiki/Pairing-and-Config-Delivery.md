@@ -85,12 +85,15 @@ active aircraft profile and its devices
       category: fixed_wing   # or rotorcraft
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  the profile holds any parameter value, or it has an Intercom section, a
-  transponder VFR code or internet traffic turned on:
+  the profile holds any parameter value or a glide number, or it has an
+  Intercom section, a transponder VFR code or internet traffic turned on:
 
   ```yaml
   fixgw:
     ownship_address: "AB4549"   # always quoted, six upper-case hex digits
+    glide_ratio: 8.5             # each glide number only when the profile sets it
+    glide_arrival_height_ft: 1000
+    glide_turn_bank_deg: 30
     intercom:
       stations: 4                # headset stations, 1 to 8
       mixer: none                # none, icom1 or xplane
@@ -230,6 +233,13 @@ shipped files are never modified, and every write is atomic.
   never removed. fix-gateway (unit `fixgw` or `fixgateway`) is restarted only
   when the file changed, in maintenance mode, and a rollback restores the
   file too.
+- **Glide numbers:** the `fixgw:` block's `glide_ratio`,
+  `glide_arrival_height_ft` and `glide_turn_bank_deg` are written the same
+  way, each a marked top-level line in fix-gateway's
+  `preferences.yaml.custom`, where its glide plugin reads them. A number the
+  profile no longer sets is removed only while it holds the value config-pull
+  wrote. fix-gateway reads them when it next starts, or at once in
+  maintenance mode.
 - **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
@@ -248,7 +258,11 @@ shipped files are never modified, and every write is atomic.
   in `variables.yaml`, which fix-gateway then stops updating. The file is then run
   through fix-gateway's own loader, which refuses a key its database lacks
   or a value of the wrong type: either one would stop fix-gateway at
-  startup. Then it is installed as `init_data/aircraft.ini` and listed last
+  startup. A file setting `IAS.Vg` (the best-glide speed) is first checked
+  against your fix-gateway: one older than GLIDE2 has no `Vg` slot and would
+  refuse the whole file, so that one line is left out, the rest installed,
+  and the pull says so; the glide ring reads NO PERF until fix-gateway is
+  updated. Then it is installed as `init_data/aircraft.ini` and listed last
   under `initialization files` in `default.yaml`, once, keeping every other
   line. fix-gateway is restarted and checked; if it does not stay up,
   `default.yaml`, `aircraft.ini`, `variables.yaml` and
@@ -296,7 +310,9 @@ shipped files are never modified, and every write is atomic.
   its shipped `connections/tfcnet.yaml`, so the shipped file keeps its
   updates. config-pull owns that overlay whole, writes it readable by its
   owner only (it can hold the pilot's key), and never replaces one it did not
-  write. There is one traffic source per installation: while fix-gateway's
+  write. Every other file that can hold the key is owner only too: the
+  pending record `.panel_prefs.yaml`, `aircraft_profile.json`, and their
+  copies in `.panel_backup/`, which keep the mode of the file they back up. There is one traffic source per installation: while fix-gateway's
   `stratux` plugin is on with `traffic: true`, the pull refuses
   (`internet traffic not applied: fix-gateway's stratux plugin is on ...`) and
   asks again on the next pull, as fix-gateway itself would keep the plugin off
@@ -405,8 +421,10 @@ is staged ...` or `internet traffic not applied: ...`; the key itself is
 never printed), what happened
 to `aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel
 tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
-fix-gateway's cylinder count at <n> ...`, `aircraft.ini ... is staged ...` or
-`aircraft.ini not installed: ...`), `fix-gateway variables.yaml: back to
+fix-gateway's cylinder count at <n> ...`, `aircraft.ini: left out IAS.Vg ...`,
+`aircraft.ini ... is staged ...` or
+`aircraft.ini not installed: ...`), the glide numbers (`fix-gateway glide
+numbers: ...` or `... not written: ...`), `fix-gateway variables.yaml: back to
 its shipped copy ...` (or `left edited ...`), and the result of restarting
 fix-gateway. In maintenance
 mode the command exits 1 when fix-gateway could not be restarted or did not

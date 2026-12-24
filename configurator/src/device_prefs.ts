@@ -48,6 +48,13 @@
 // the three settings into connections/tfcnet.yaml.custom, the overlay
 // fix-gateway lays over the shipped connection file.
 //
+// The Performance section's glide numbers (GLIDE4) ride there too, as
+// `glide_ratio`, `glide_arrival_height_ft` and `glide_turn_bank_deg`, each
+// only when set: the names fix-gateway's glide plugin reads from its top-level
+// preferences. config-pull writes each as a marked top-level line of
+// fix-gateway's preferences.yaml.custom, as it does the ownship address. The
+// fourth, best-glide speed, is IAS.Vg in aircraft_ini.
+//
 // The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
 // section 8a) rides as a top-level `profile:` block: the active version's
 // JSON document with its schema version, version number and sha256.
@@ -136,6 +143,9 @@ export function devicePreferences(profile: unknown): DevicePreferences {
 // applies -- never throws.
 export interface DeviceFixgw {
   ownship_address?: string;
+  glide_ratio?: number;
+  glide_arrival_height_ft?: number;
+  glide_turn_bank_deg?: number;
   aircraft_ini?: string;
   intercom?: Intercom;
   xpdr?: Transponder;
@@ -151,6 +161,27 @@ export const AIRCRAFT_INI_HEADER = [
   "VERIFY AGAINST YOUR POH.",
 ];
 
+// The glide plugin's preference names (fix-gateway plugins/glide, GLIDE3),
+// which are also the Performance section's field names.
+export const GLIDE_PREFS = ["glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg"] as const;
+
+// The glide numbers the profile sets, as fix-gateway reads them. A value the
+// save would refuse is not served, and nor is one whose decimal form PyYAML
+// would not read back as a number (1e-7, which YAML 1.1 reads as a string).
+// No default for any (D3), and no margin: each is served as stored.
+function deviceGlide(meta: unknown): Partial<Record<(typeof GLIDE_PREFS)[number], number>> {
+  const perf = meta && typeof meta === "object" ? (meta as { performance?: unknown }).performance : undefined;
+  const out: Partial<Record<(typeof GLIDE_PREFS)[number], number>> = {};
+  if (!perf || typeof perf !== "object" || Array.isArray(perf)) return out;
+  for (const k of GLIDE_PREFS) {
+    const v = (perf as Record<string, unknown>)[k];
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) continue;
+    if (k === "glide_turn_bank_deg" && v >= 90) continue;
+    if (/^\d+(\.\d+)?$/.test(String(v))) out[k] = v;
+  }
+  return out;
+}
+
 export function deviceFixgw(profile: unknown): DeviceFixgw {
   let doc: unknown = profile;
   if (typeof doc === "string") {
@@ -160,6 +191,7 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   const out: DeviceFixgw = {};
   const addr = ownshipAddress((doc as { meta?: unknown }).meta);
   if (addr !== null) out.ownship_address = addr;
+  Object.assign(out, deviceGlide((doc as { meta?: unknown }).meta));
   if (aircraftIniLines(doc).length) out.aircraft_ini = buildAircraftIni(doc, AIRCRAFT_INI_HEADER);
   const intercom = deviceIntercom((doc as { meta?: unknown }).meta);
   if (intercom !== null) out.intercom = intercom;
@@ -287,6 +319,7 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
+    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined)
     || fixgw.intercom !== undefined || fixgw.xpdr !== undefined || fixgw.tfcnet !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
@@ -313,6 +346,8 @@ export async function serveDeviceConfig(
     // Quoted: fix-gateway refuses an unquoted address (123456 loads as an int).
     if (fixgw.ownship_address !== undefined)
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
+    for (const k of GLIDE_PREFS)
+      if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
     if (fixgw.intercom !== undefined)
       body += `  intercom:\n    stations: ${fixgw.intercom.stations}\n`
         + `    mixer: ${fixgw.intercom.mixer}\n`
