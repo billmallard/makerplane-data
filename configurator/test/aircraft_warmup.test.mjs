@@ -14,6 +14,17 @@
 //   (bb96d94) && cd fix-gateway/src && python -m fixgw.tools.export_param_schema \
 //     -o aircraft_params_schema_warmup.json
 //
+// AER-8800 (fix-gateway #679): the gateway no longer reads TACHe.warmup and
+// its export marks the slot `"retired": true`. Against that schema the page
+// offers no warm-up field and drops a saved or imported value, so neither the
+// download nor config-pull carries the line. The tests above it still run
+// against the pre-retirement export, which is what a page keeps getting until
+// the published schema is regenerated. The retired fixture is fix-gateway
+// dev's real export:
+//   git clone -b dev https://github.com/billmallard/fix-gateway
+//   (fd47ff8f) && cd fix-gateway/src && python -m fixgw.tools.export_param_schema \
+//     -o aircraft_params_schema_retired_warmup.json
+//
 // Runs the REAL render()/validate()/buildIni()/importIni() out of
 // aircraft.html against a minimal DOM stub (same harness as
 // aircraft_vgnd.test.mjs).
@@ -36,6 +47,7 @@ const SRC = readFileSync(resolve(HERE, "..", "public", "aircraft.html"), "utf8")
 const SCHEMA = JSON.parse(readFileSync(resolve(HERE, "fixtures", "aircraft_params_schema_warmup.json"), "utf8"));
 const TACH = SCHEMA.groups.find((g) => g.id === "engine").keys.find((k) => k.key === "TACHe");
 const META = TACH.aux_meta.warmup;
+const RETIRED = JSON.parse(readFileSync(resolve(HERE, "fixtures", "aircraft_params_schema_retired_warmup.json"), "utf8"));
 
 // ---- minimal DOM ------------------------------------------------------------
 class El {
@@ -215,4 +227,42 @@ test("a schema from a fix-gateway without the slot renders no warm-up field", ()
   const { api, input } = page({}, {}, old);
   assert.equal(input("TACH1.warmup"), null);
   assert.deepEqual(api.validate().hard, []);
+});
+
+// ---- retired (fix-gateway #679, AER-8800) ------------------------------------
+const warmupInputs = (document) => nodes(document).filter((e) => e.tagName === "INPUT" && /\.warmup$/.test(e.dataset.fk || ""));
+
+test("the retired fixture is the export that marks TACHe.warmup retired", () => {
+  const k = RETIRED.groups.find((g) => g.id === "engine").keys.find((x) => x.key === "TACHe");
+  assert.ok(k.aux.includes("warmup"), "the slot is still listed: an init file setting it loads");
+  assert.equal(k.aux_meta.warmup.retired, true);
+});
+
+test("a retired warm-up is not offered, on a single or a twin", () => {
+  for (const engines of [1, 2]) {
+    const { api, document, input } = page({ engines }, {}, RETIRED);
+    assert.deepEqual(warmupInputs(document), [], `no warm-up input with ${engines} engine(s)`);
+    assert.equal(input("TACH1.Max") !== null, true, "the rest of the Engine card still renders");
+    assert.ok(input("IAS.Vgnd"), "a setting that is not retired is still offered");
+    assert.deepEqual(api.validate().hard, []);
+  }
+});
+
+test("a saved warm-up is dropped: not in the download, not in what config-pull serves", () => {
+  const { api } = page({ engines: 2 }, { "TACH1.warmup": 45, "TACH2.warmup": 601, "TACH1.Max": 2700 }, RETIRED);
+  assert.equal("TACH1.warmup" in api.profile.values, false);
+  assert.equal("TACH2.warmup" in api.profile.values, false);
+  assert.deepEqual(api.validate().hard, [], "an out-of-range retired value does not block Save");
+  assert.deepEqual(iniLines(api.buildIni()), []);
+  const stored = JSON.parse(JSON.stringify(api.normalizeProfile(api.profile)));
+  assert.deepEqual(iniLines(deviceFixgw(stored).aircraft_ini), []);
+  assert.match(deviceFixgw(stored).aircraft_ini, /^TACH1\.Max = 2700$/m, "the rest of the profile still compiles");
+});
+
+test("an imported TACH1.warmup is dropped; the file's other lines import", () => {
+  const { api } = page({}, {}, RETIRED);
+  api.importIni("TACH1.warmup = 60\nTACH1.Max = 2700\n");
+  assert.equal("TACH1.warmup" in api.profile.values, false);
+  assert.equal(api.profile.values["TACH1.Max"], 2700);
+  assert.deepEqual(iniLines(api.buildIni()), []);
 });

@@ -855,9 +855,12 @@ function unitLabel(gid, units) { return isSpeed(gid) ? SPEED_UNIT_LABEL[profile.
 // not RPM, AER-6145). Only slots the key actually lists are returned. An aux
 // takes its key's type: fix-gateway refuses 12.5 for an int key's aux, and a
 // refused line stops it at startup, so those settings take whole numbers.
+// A slot marked `retired` is one fix-gateway no longer reads (TACHe.warmup
+// since fix-gateway #679, AER-8800): it is not returned, so it is neither
+// offered nor checked.
 function auxSettings(k) {
   const m = (k && k.aux_meta) || {};
-  return Object.keys(m).filter(a => (k.aux || []).includes(a)).map(a => [a, m[a]]);
+  return Object.keys(m).filter(a => (k.aux || []).includes(a) && !m[a].retired).map(a => [a, m[a]]);
 }
 
 // A typed entry -> profile.values (native units); blank = leave unset.
@@ -972,6 +975,11 @@ function fillCounts() {
 }
 
 function render() {
+  // A retired aux's value, saved or imported, is dropped: the page does not
+  // write a line the builder cannot see (AER-8800).
+  for (const g of schema.groups) for (const k of g.keys)
+    for (const [a, m] of Object.entries(k.aux_meta || {})) if (m.retired)
+      for (const inst of instances(k.key, g.repeat)) delete profile.values[inst + "." + a];
   fillCounts();
   const root = $("groups");
   root.innerHTML = "";
