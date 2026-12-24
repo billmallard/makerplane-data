@@ -122,10 +122,9 @@ and 2 were done on 2026-12-24 (AER-8853); they are here for a rotation.
    agent receives it as `PYEFIS_DEV_AUTH`), granted to AVIONICS-DATA and
    AVIONICS. A vault key does nothing until the agent is granted it (AER-6756).
    Then `shred -u "$f"`.
-3. **Create the service user:** an agent runs `node tools/bench_save.mjs devices`
-   once, after the dev deploy that carries migration 0004. The first login
-   creates `bench agent`; it lists no devices yet.
-4. **Grant it projects 1 and 2.** First check the two projects are the bench
+3. **Wait for the dev deploy that carries migration 0004** (the merge of
+   makerplane-data#459 to `dev`; the deploy applies the migration).
+4. **Grant the service user projects 1 and 2.** First check the two projects are the bench
    projects named above, and still Bill's:
 
    ```bash
@@ -136,16 +135,19 @@ and 2 were done on 2026-12-24 (AER-8853); they are here for a rotation.
        WHERE p.id IN (1, 2) ORDER BY p.id, d.id"
    ```
 
-   Then grant them:
+   Then grant them. The statement creates the service user if no agent has
+   logged in yet; the login finds the same row by its address.
 
    ```bash
    npx wrangler d1 execute makerplane_configurator_dev --env dev --remote --command \
-     "INSERT OR IGNORE INTO project_grants (project_id, user_id)
+     "INSERT OR IGNORE INTO users (email, name) VALUES ('bench-agent@bench.invalid', 'bench agent');
+      INSERT OR IGNORE INTO project_grants (project_id, user_id)
       SELECT p.id, u.id FROM projects p, users u
        WHERE p.id IN (1, 2) AND u.email = 'bench-agent@bench.invalid'"
    ```
 
-   It inserts two rows. None means the service user does not exist yet (step 3).
+   It inserts two grant rows. `configurator/test/project_grants.test.mjs` runs
+   this statement, read from this page, before the first bench login.
    Nothing about the projects changes: devices, pairing tokens, version history,
    profiles and display roles stay as they are, and nothing is touched on the Pi.
 5. **Check it:** `bench_save.mjs devices` lists `dev-pfd`, the three

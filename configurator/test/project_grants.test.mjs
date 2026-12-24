@@ -8,6 +8,7 @@
 
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { bindings, loadWorker, sessionCookie, userCookie } from "./support/worker.mjs";
 
@@ -167,4 +168,27 @@ test("the owner still sees, saves and runs a granted project, and it is not mark
   assert.equal((await as(`/api/projects/${project}`, "DELETE")).status, 200);
   // Deleting the project takes its grant with it.
   assert.equal(w.db.prepare("SELECT COUNT(*) AS n FROM project_grants WHERE project_id = ?").get(project).n, 0);
+});
+
+// docs/bench_login.md step 4, read from the page and run as written, on a
+// database where no agent has logged in yet: the login then lands on the user
+// it made and sees exactly projects 1 and 2.
+test("the runbook's grant statement, run before any bench login, grants projects 1 and 2", async () => {
+  const doc = readFileSync(new URL("../../docs/bench_login.md", import.meta.url), "utf8");
+  const blocks = [...doc.matchAll(/--command \\\n\s*"([^"]*INSERT OR IGNORE INTO project_grants[^"]*)"/g)];
+  assert.equal(blocks.length, 1, "one grant statement in docs/bench_login.md");
+  const env = bindings({ ENV: "dev", DEV_AUTH: SECRET });
+  const db = env.DB.sqlite;
+  const owner = db.prepare("INSERT INTO users (email, name) VALUES ('bill@example.com', 'Bill') RETURNING id").get().id;
+  for (const name of ["dev-panel1", "beelink_linux", "N-private"])
+    db.prepare("INSERT INTO projects (user_id, name) VALUES (?, ?)").run(owner, name);
+  db.exec(blocks[0][1]);
+  db.exec(blocks[0][1]); // a second run changes nothing
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM project_grants").get().n, 2);
+  const res = await app.fetch(new Request(URL_BASE + "/auth/bench/session", {
+    method: "POST", headers: { authorization: `Bearer ${SECRET}` } }), env, { waitUntil() {} });
+  assert.equal(res.status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users").get().n, 2);
+  const projects = (await (await call(env, sessionCookie(res), "/api/projects")).json()).projects;
+  assert.deepEqual(projects.map((p) => [p.id, p.name]), [[1, "dev-panel1"], [2, "beelink_linux"]]);
 });
