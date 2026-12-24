@@ -59,7 +59,7 @@ function makeDom() {
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
                     "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "xpdrvfr", "xpdr-out", "tfcon", "tfcprov", "tfcradius", "tfckey", "tfc-out", "perf-vg-unit",
-                    "perf-best_glide_kt", "perf-glide_ratio", "perf-reserve_min",
+                    "perf-best_glide_kt", "perf-glide_ratio", "perf-glide_arrival_height_ft", "perf-glide_turn_bank_deg", "perf-reserve_min",
                     "perf-min_runway_ft", "perf-descent_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p", tfcradius: "input", tfckey: "input", "tfc-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
