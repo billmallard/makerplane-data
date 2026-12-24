@@ -1417,6 +1417,21 @@ function buildHSI(inst, brgPreview) {
   // The widget's fontSize in this viewBox: its top panel is 12.5 fontSize
   // wide (_draw_readouts), and the twin's panel is 44.
   const FS = 44 / 12.5;
+  // readout_layout: inside (RND1a, pyEfis#953): every readout inside the
+  // rose, for a round face whose corners are behind the bezel. Twin of the
+  // widget's INSIDE_* constants, in rose radii from the centre. Its text is
+  // laid out at the widget's default fontSize, 15 px, which FS stands for:
+  // Qt takes whole pixel sizes (int(fontSize * k)) and rounds the DejaVu
+  // ascent and descent (1901 / 483 of 2048) at each size, so qfont works in
+  // those pixels and hands back viewBox units.
+  const INSIDE_BOX_X = 0.42, INSIDE_BOX_Y = 0.42, INSIDE_MAG_Y = 0.97;
+  const INSIDE_MAG_FILL_ALPHA = 0.9;
+  const PX = 15 / FS;                       // widget px per viewBox unit
+  const qfont = (k, minPx = 0) => {
+    const px = Math.max(minPx, Math.floor(15 * k + 1e-9));
+    const asc = Math.round(1901 * px / 2048), desc = Math.round(483 * px / 2048);
+    return { size: px / PX, asc: asc / PX, h: (asc + desc) / PX };
+  };
 
   // Turn-rate trend (ATT1b, pyEfis#520) -- twin of HSI._turn_trend_deg /
   // _turn_trend_marks: an arc from the lubber to the heading reached in 6 s at
@@ -1503,9 +1518,16 @@ function buildHSI(inst, brgPreview) {
   // A pointer that is on carries its source in every layout (brgOnLabel),
   // amber #ff9600 when invalid, with an ADF's ident after it in the same
   // colour at IDENT_ALPHA (_draw_bearing_corner_label).
+  // In `inside` both sit in the rose's lower-right quadrant, centred on
+  // INSIDE_BOX_X, pointer 2 one padded tap target (font height + 2 x
+  // int(fontSize / 2)) under pointer 1 (_bearing_label_baseline).
   const bearingCorners = () => {
     const fs = FS * 0.85, y = layout === "split" ? 86 : 100 - FS * 0.5;
-    const corner = (n, fill, body) => n === 1
+    const corner = layout === "inside" ? (n, fill, body) => {
+      const f = qfont(0.85), step = f.h + 2 * Math.floor(15 * 0.5) / PX;
+      const by = CY + R * INSIDE_BOX_Y + f.asc / 2 + (n - 1) * step;
+      return `<text x="${CX + R * INSIDE_BOX_X}" y="${by}" text-anchor="middle" fill="${fill}" font-size="${f.size}">${body}</text>`;
+    } : (n, fill, body) => n === 1
       ? `<text x="3" y="${y}" fill="${fill}" font-size="${fs}">${body}</text>`
       : `<text x="97" y="${y}" text-anchor="end" fill="${fill}" font-size="${fs}">${body}</text>`;
     return brgOffered.map((n) => {
@@ -1722,6 +1744,30 @@ function buildHSI(inst, brgPreview) {
     });
     return g;
   };
+  // One boxed readout of `inside` -- twin of HSI._draw_readout_box: 3.6 x
+  // 2.4 fontSize, corner radius 0.3 fontSize, a border in the readout's
+  // colour (helpers.draw_readout_panel, pen 0.06 fontSize, at least 1 px).
+  // A labelled box sets its label (bold, int(0.64 fontSize), at least 9 px)
+  // in a 0.8 fontSize band 0.12 fontSize down, and its value (bold,
+  // int(1.18 fontSize), at least 12 px) under it; the unlabelled heading
+  // window centres its value in the whole box, not bold (the widget sets
+  // bold only with a label). Qt centres a line in its rect: baseline at
+  // top + (rect height - font height) / 2 + ascent. `top` anchors the box by
+  // its top edge, else by its centre.
+  const insideBox = (ax, ay, top, label, value, color, alpha) => {
+    const bw = FS * 3.6, bh = FS * 2.4, x = ax - bw / 2, y = top ? ay : ay - bh / 2;
+    const base = (ry, rh, f) => ry + (rh - f.h) / 2 + f.asc;
+    const vf = qfont(1.18, 12);
+    let g = readoutShadow(x, y, bw, bh, FS * 0.3)
+      + `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="${FS * 0.3}" fill="rgba(0,0,0,${alpha})" stroke="${color}" stroke-width="${Math.max(1 / PX, FS * 0.06)}"/>`;
+    let vy = y, vh = bh;
+    if (label) {
+      const lf = qfont(0.64, 9);
+      g += `<text x="${ax}" y="${base(y + FS * 0.12, FS * 0.8, lf)}" fill="${color}" font-size="${lf.size}" font-weight="700" text-anchor="middle">${label}</text>`;
+      vy = y + FS * 0.85; vh = bh - FS * 0.95;
+    }
+    return g + `<text x="${ax}" y="${base(vy, vh, vf)}" fill="${fg}" font-size="${vf.size}"${label ? ` font-weight="700"` : ""} text-anchor="middle">${value}</text>`;
+  };
   const HDG = fmt(headbug), MAG = fmt(heading), CRS = fmt(course);
   let readouts = "", rPanel = null;
   if (layout === "top_panel") {
@@ -1734,11 +1780,23 @@ function buildHSI(inst, brgPreview) {
   } else if (layout === "split") {
     readouts = roBox(CX - 7.5, 1, 15, 9, "MAG", MAG, fg)
       + roBox(2, 89, 15, 9, "CRS", CRS, navColor) + roBox(83, 89, 15, 9, "HDG", HDG, hbC);
+  } else if (layout === "inside") {
+    // The heading window on the lubber line, its top just under the rim and
+    // near-opaque so the numeral ring does not show through; HDG and CRS in
+    // the upper quadrants, clear of the course pointer when on course.
+    readouts = insideBox(CX, CY - R * INSIDE_MAG_Y, true, "", MAG, fg, INSIDE_MAG_FILL_ALPHA)
+      + insideBox(CX - R * INSIDE_BOX_X, CY - R * INSIDE_BOX_Y, false, "HDG", HDG, hbC, 0.55)
+      + insideBox(CX + R * INSIDE_BOX_X, CY - R * INSIDE_BOX_Y, false, "CRS", CRS, navColor, 0.55);
   }
   // Nav-source annunciation: a tab on the panel's left edge in top_panel
   // layout (AER-388/#140), else the old plain corner label. Preview shows GPS.
+  // In `inside` it is plain fontSize text centred in the rose's lower-left
+  // quadrant, its baseline half an ascent under INSIDE_BOX_Y
+  // (_source_label_x / _source_label_baseline).
+  const srcFont = qfont(1);
   const srcLabel = o.source_label_enabled === false ? ""
     : rPanel ? navTab(rPanel.px, rPanel.py, rPanel.ph, PANEL_RR, navColor, "GPS")
+    : layout === "inside" ? `<text x="${CX - R * INSIDE_BOX_X}" y="${CY + R * INSIDE_BOX_Y + srcFont.asc / 2}" fill="${navColor}" font-size="${srcFont.size}" text-anchor="middle">GPS</text>`
     : `<text x="4" y="${CY - R + 1}" fill="${navColor}" font-size="7" font-weight="600">GPS</text>`;
   return svgFromString(`
 <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" class="gauge-svg" font-family="${font}">
