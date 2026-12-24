@@ -359,6 +359,33 @@ fixgw:
   maintenance mode (below); the boot pull writes the line, and fix-gateway
   reads it when it next starts.
 
+### fix-gateway block: the glide numbers (GLIDE4)
+
+fix-gateway's glide plugin (the engine-out glide ring, GLIDE3) draws nothing
+until four numbers are set, none with a default. Three of them ride the
+`fixgw:` block, each only when the profile's Performance section sets it,
+under the names the plugin reads from fix-gateway's top-level preferences:
+
+```yaml
+fixgw:
+  glide_ratio: 8.5               # N, for N:1
+  glide_arrival_height_ft: 1000  # ft
+  glide_turn_bank_deg: 30        # deg, below 90
+```
+
+- Plain decimals, as stored: no default, no margin. A value the save would
+  refuse, or whose decimal form YAML 1.1 reads as a string (`1e-7`), is not
+  served. The ETag hash covers them; a profile setting none keeps the hash
+  it had.
+- On the device, `config-pull` writes each as a top-level line, marked, in
+  fix-gateway's `preferences.yaml.custom`, the way it writes the ownship
+  address: edited as text, re-parsed, recorded in `.panel_prefs.yaml`, and
+  removed only while it holds the recorded value. A malformed number changes
+  none of them. fix-gateway reads them when it next starts, and is restarted
+  for them only in maintenance mode. A value set in the plugin's own
+  connection file wins over these.
+- The fourth number, best-glide speed, is `IAS.Vg` in `aircraft.ini` (below).
+
 ### fix-gateway block: aircraft.ini (ACINI1)
 
 When the profile holds at least one parameter value, the `fixgw:` block also
@@ -397,6 +424,14 @@ fixgw:
   in `default.yaml` (edited as text, idempotent, re-parsed), both writes
   fsynced. fix-gateway is restarted and must keep one PID and stay active;
   if it does not, both files are put back and it is restarted on those.
+- The Performance section's best-glide speed is compiled to `IAS.Vg = <kt>`
+  (GLIDE4), and absent when unset; it is the section's number, over any
+  `IAS.Vg` among the values. fix-gateway has the `Vg` aux only since GLIDE2,
+  and an older one refuses the whole file on it. So in maintenance mode,
+  before the dry run, `config-pull` asks the device's own fix-gateway whether
+  its database takes `IAS.Vg`; when it does not, that one line is left out,
+  the rest installed, and the pull says so. When the question cannot be
+  asked, the line stays and the dry run decides, as for any other line.
 - Both files are in the panel snapshot, so a new panel that crashes pyEfis
   puts them back too.
 - The preview endpoint returns the block as `fixgw` beside `preferences`.

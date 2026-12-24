@@ -127,7 +127,7 @@ Mirror the instrument-schema pattern (pyEfis generates
 
 ## 5a. Performance section (PERF1, AER-7736)
 
-Five numbers that planned in-flight features will read. Brief:
+Seven numbers that in-flight features read. Brief:
 `makerplane/briefs/aircraft_performance_profile.md` (maos-workspace), section
 1. It is a narrow section, not a ForeFlight-style performance profile: no
 cruise, climb or descent tables, because in flight the panel measures `GS`
@@ -139,8 +139,10 @@ has a default:
 
 | Field | Unit | What | Planned consumer |
 |---|---|---|---|
-| `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug) |
-| `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius) |
+| `best_glide_kt` | kt (FIX native for `IAS`), entered through the kt/mph/kph selector | Best-glide speed, clean | GLIDE1 (glide ring, speed bug); **delivered** as `IAS.Vg` in `aircraft.ini` |
+| `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius); **delivered** in the `fixgw:` block |
+| `glide_arrival_height_ft` | ft | Height above the ground the glide keeps, and over the field on arrival | GLIDE1; **delivered** in the `fixgw:` block |
+| `glide_turn_bank_deg` | deg, below 90 | Bank of the turn onto each radial | GLIDE1; **delivered** in the `fixgw:` block |
 | `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
 | `min_runway_ft` | ft | Shortest runway the pilot would accept in an emergency | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
 | `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
@@ -152,25 +154,35 @@ preflight requirements on the pilot, and the field records the pilot's own
 number.
 
 The PUT refuses (422) a `meta.performance` that is not an object, carries a
-field not in the table, holds a field that is not a number above 0, or puts
+field not in the table, holds a field that is not a number above 0, sets
+`glide_turn_bank_deg` to 90 or more (the glide plugin reads that as unset), or puts
 `best_glide_kt` below `IAS.Vs` or above `IAS.Vno` (inclusive; each bound is
 checked when it is set). `performanceErrors()` in `src/aircraft_profile.ts`;
 `public/aircraft.html` carries a copy, and
 `test/performance_profile.test.mjs` holds the two equal over one table.
 
-**Delivered: `min_runway_ft` only.** NRSTRWY1 (AER-7839,
+**Delivered: `min_runway_ft` and the four glide numbers.** NRSTRWY1 (AER-7839,
 billmallard/pyEfis#778) serves it in the served config's `preferences:`
 block as `nearest: {min_runway_ft: N}`, in whole feet rounded up (runway
 lengths are whole feet, so this dims exactly the runways the stored value
 would), and omits it when unset; `pyefis-data config-pull` merges it into
 `preferences.yaml.custom` with the bookkeeping it uses for `units`
 (docs/panel_config_format.md, "Aircraft preferences block"). It is a display
-preference, not a FIX key. The other four fields reach no served block,
-`aircraft.ini` or FIX key, and no `IAS` aux slot is added (a best-glide `Vg`
-slot is GLIDE1's proposal, and a FIX contract change). Delivery is each
-consumer's own item. `test/performance_profile.test.mjs` asserts that only
-`nearest` is added to the served preferences, and that the `fixgw:` block
-and `aircraft.ini` are unchanged.
+preference, not a FIX key.
+
+GLIDE4 (AER-8850; pyEfis `docs/glide_guidance.md` section 10) delivers the
+glide numbers to fix-gateway's glide plugin, which draws no ring until all
+four are set (D3: none has a default, and none is given a margin here).
+`best_glide_kt` is compiled into `aircraft.ini` as `IAS.Vg`, the best-glide
+aux fix-gateway added in GLIDE2; `glide_ratio`, `glide_arrival_height_ft` and
+`glide_turn_bank_deg` ride the served `fixgw:` block under the names the
+plugin reads from fix-gateway's top-level preferences, and `config-pull`
+writes them there (docs/panel_config_format.md, "fix-gateway block: the
+glide numbers"). Each is absent when unset. No FIX key is added or changed.
+`reserve_min` and `descent_fpm` still reach no device. The help text calls
+the ring an estimate and names the POH as the source of each number.
+`test/performance_profile.test.mjs` covers each delivered field set and
+unset.
 
 ## 6. UI
 
