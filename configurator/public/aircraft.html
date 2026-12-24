@@ -155,24 +155,78 @@
       fix-gateway's 1200.</p>
     <p class="help" id="xpdr-out"></p>
   </div>
+  <div class="card">
+    <h2>Internet traffic</h2>
+    <p class="sub">Traffic from an internet ADS-B aggregator, for a display on
+      a network that reaches the internet. It is late (a second or more), holds
+      only aircraft a ground station hears, stops when the link does, and never
+      raises a traffic alert. It is not a substitute for a traffic receiver.</p>
+    <div class="counts">
+      <div class="field"><label>Internet traffic</label>
+        <select id="tfcon"><option value="0">Off</option>
+          <option value="1">On</option></select></div>
+      <div class="field"><label>Provider</label>
+        <select id="tfcprov">
+          <option value="adsb.fi">adsb.fi</option>
+          <option value="adsb.lol">adsb.lol (backup)</option>
+        </select></div>
+      <div class="field"><label>Radius (nm)</label>
+        <input id="tfcradius" type="number" min="1" max="250" step="1"
+               inputmode="numeric" placeholder="40"></div>
+      <div class="field"><label>adsb.lol key (optional)</label>
+        <input id="tfckey" type="password" maxlength="256" autocomplete="off"
+               spellcheck="false" placeholder="your own key"></div>
+    </div>
+    <p class="help" id="tfc-cite">Traffic data: adsb.fi,
+      <a href="https://adsb.fi" target="_blank" rel="noopener">https://adsb.fi</a>.
+      adsb.fi open data is for personal, non-commercial use only. adsb.lol is
+      open data under the ODbL; without your own key it allows one poll every
+      173 s, too slow to show traffic, and a key is free from
+      <a href="https://www.adsb.lol/docs/open-data/free-adsb-api" target="_blank"
+         rel="noopener">adsb.lol</a>. Each provider's terms are yours to accept;
+      the provider learns the aircraft's position at every poll.</p>
+    <p class="help">One traffic source per aircraft: a display whose
+      fix-gateway runs the stratux plugin with traffic on refuses to turn this
+      on. The radius is round ownship, 1 to 250 nm; the display keeps the 32
+      nearest.</p>
+    <p class="help" id="tfc-out"></p>
+  </div>
   <div class="card" id="performance">
     <h2>Performance</h2>
-    <p class="sub">Five numbers that planned in-flight features will read:
-      engine-out glide, fuel reserve, nearest-runway suitability and top of
-      descent. Every field is optional: blank means
-      unset, and none has a default. Take each from your POH, or for an
-      experimental amateur-built aircraft from your own flight testing. Only
-      the minimum runway length is sent to the display today; the others are
-      saved with the profile.</p>
+    <p class="sub">Seven numbers that in-flight features read: engine-out
+      glide, fuel reserve, nearest-runway suitability and top of descent.
+      Every field is optional: blank means unset, and none has a default.
+      Take each from your POH, or for an experimental amateur-built aircraft
+      from your own flight testing. The four glide numbers are sent to the
+      display's engine-out glide ring, an estimate of how far the aircraft
+      can glide over the terrain and through the wind; it draws no ring until
+      all four are set, and adds no margin to any. The minimum runway length
+      is sent too; the reserve and descent rate are saved with the profile.</p>
     <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
       <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
       <p class="help">The speed for the greatest gliding distance in still air,
         clean: gear and flaps up. POH, or flight test for an E-AB. Entered in the
-        airspeed entry unit above; must lie between Vs and Vno where those are set.</p></div>
+        airspeed entry unit above; must lie between Vs and Vno where those are set.
+        Sent to the display as <code>IAS.Vg</code>, the speed the glide ring
+        assumes.</p></div>
     <div class="field setting"><label>Glide ratio, clean (N:1)</label>
       <input id="perf-glide_ratio" type="number" step="any" min="0" data-perf="glide_ratio">
       <p class="help">Distance travelled per unit of height lost at best glide,
-        gear and flaps up, entered as N for N:1. POH, or flight test for an E-AB.</p></div>
+        gear and flaps up, entered as N for N:1. POH, or flight test for an E-AB.
+        Sent to the display with the best-glide speed: the glide ring's radius.</p></div>
+    <div class="field setting"><label>Glide arrival height (ft)</label>
+      <input id="perf-glide_arrival_height_ft" type="number" step="any" min="0" data-perf="glide_arrival_height_ft">
+      <p class="help">The height above the ground the glide must keep on the
+        way, and still have over the field on arrival, in feet. One number for
+        the ring and the in-reach airport list. Your own figure, from the
+        POH's engine-out procedure and your own practice; the ring uses it as
+        entered.</p></div>
+    <div class="field setting"><label>Glide turn bank (deg)</label>
+      <input id="perf-glide_turn_bank_deg" type="number" step="any" min="0" data-perf="glide_turn_bank_deg">
+      <p class="help">The bank you would fly turning towards a field after an
+        engine failure, in degrees, below 90. It sets the height the turn
+        costs the glide. From the POH's engine-out procedure, or your own
+        flight testing.</p></div>
     <div class="field setting"><label>Reserve (minutes)</label>
       <input id="perf-reserve_min" type="number" step="any" min="0" data-perf="reserve_min">
       <p class="help">The fuel you plan to land with, in minutes. 14 CFR
@@ -219,6 +273,13 @@
     fix-gateway's <code>connections/xplane.yaml</code>, in maintenance mode
     only, when the X-Plane transponder adapter is on. With the code blank it
     puts back the code that was there before.</span>
+    <span data-device-pull="tfcnet">Internet traffic, when it is on:
+    config-pull turns on fix-gateway's <code>tfcnet</code> plugin
+    (<code>TFCNET</code> under <code>enabled:</code> in its
+    <code>preferences.yaml.custom</code>) and writes the provider, the radius
+    and an adsb.lol key into <code>connections/tfcnet.yaml.custom</code>, in
+    maintenance mode only, and not beside a stratux plugin with traffic on.
+    Turned off, it removes both again.</span>
     <span data-device-pull="tank">The fuel tanks' labels and slots, for
     every gauge the panel binds to a tank.</span></p>
 </main>
@@ -584,6 +645,37 @@ function transponderStatus(meta) {
   return `The VFR key sets ${t.vfr_code}.`;
 }
 
+// ---- internet traffic (TFCNET7) -------------------------------------------------
+// The rules are /internet_traffic.js, loaded at boot like /intercom.js. Until
+// it loads the server still checks.
+let TN = { TFCNET_DEFAULT: { enabled: false, provider: "adsb.fi", radius_nm: 40 },
+           internetTrafficErrors: () => [] };
+
+function fillInternetTraffic() {
+  const t = profile.meta.internet_traffic || TN.TFCNET_DEFAULT;
+  $("tfcon").value = t.enabled === true ? "1" : "0";
+  $("tfcprov").value = typeof t.provider === "string" ? t.provider : TN.TFCNET_DEFAULT.provider;
+  $("tfcradius").value = Number.isFinite(t.radius_nm) ? String(t.radius_nm) : "";
+  $("tfckey").value = typeof t.api_key === "string" ? t.api_key : "";
+}
+
+function internetTrafficStatus(meta) {
+  const t = meta.internet_traffic;
+  if (!t || t.enabled !== true) return "Off: fix-gateway's tfcnet plugin stays off.";
+  const where = `${t.radius_nm} nm round ownship`;
+  if (t.provider === "adsb.lol")
+    return t.api_key ? `On: adsb.lol with your key, ${where}, a poll every 12 s.`
+      : `On: adsb.lol with no key polls every 173 s, too slow to show traffic. Enter your own key, or use adsb.fi.`;
+  return `On: adsb.fi, ${where}, a poll every 2 s.`
+    + (t.api_key ? " The adsb.lol key is kept but not sent: adsb.fi takes none." : "");
+}
+
+// The section the form is editing: a new one starts on fix-gateway's shipped
+// defaults, off.
+function internetTraffic() {
+  return (profile.meta.internet_traffic ||= { ...TN.TFCNET_DEFAULT });
+}
+
 // ---- performance (PERF1) -------------------------------------------------------
 // Copy of PERF_FIELDS and performanceErrors() in src/aircraft_profile.ts;
 // test/performance_profile.test.mjs holds the two equal, message for message,
@@ -592,6 +684,8 @@ function transponderStatus(meta) {
 const PERF_FIELDS = [
   ["best_glide_kt", "Best-glide speed"],
   ["glide_ratio", "Glide ratio"],
+  ["glide_arrival_height_ft", "Glide arrival height"],
+  ["glide_turn_bank_deg", "Glide turn bank"],
   ["reserve_min", "Reserve"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
@@ -613,6 +707,11 @@ function performanceErrors(meta, values, mark) {
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
       errs.push(`${label}: must be a number above 0`); mark?.(k);
     }
+  }
+  // The glide plugin reads a bank of 90 deg or more as unset.
+  const bank = perf.glide_turn_bank_deg;
+  if (typeof bank === "number" && Number.isFinite(bank) && bank >= 90) {
+    errs.push(`Glide turn bank (${bank} deg) must be below 90 deg`); mark?.("glide_turn_bank_deg");
   }
   // Best glide inside [Vs, Vno], against whichever of the two is set.
   const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
@@ -781,9 +880,12 @@ function unitLabel(gid, units) { return isSpeed(gid) ? SPEED_UNIT_LABEL[profile.
 // not RPM, AER-6145). Only slots the key actually lists are returned. An aux
 // takes its key's type: fix-gateway refuses 12.5 for an int key's aux, and a
 // refused line stops it at startup, so those settings take whole numbers.
+// A slot marked `retired` is one fix-gateway no longer reads (TACHe.warmup
+// since fix-gateway #679, AER-8800): it is not returned, so it is neither
+// offered nor checked.
 function auxSettings(k) {
   const m = (k && k.aux_meta) || {};
-  return Object.keys(m).filter(a => (k.aux || []).includes(a)).map(a => [a, m[a]]);
+  return Object.keys(m).filter(a => (k.aux || []).includes(a) && !m[a].retired).map(a => [a, m[a]]);
 }
 
 // A typed entry -> profile.values (native units); blank = leave unset.
@@ -893,10 +995,16 @@ function fillCounts() {
   $("icaoaddr").value = profile.meta.icao_address || "";
   fillIntercom();
   fillTransponder();
+  fillInternetTraffic();
   fillPerformance();
 }
 
 function render() {
+  // A retired aux's value, saved or imported, is dropped: the page does not
+  // write a line the builder cannot see (AER-8800).
+  for (const g of schema.groups) for (const k of g.keys)
+    for (const [a, m] of Object.entries(k.aux_meta || {})) if (m.retired)
+      for (const inst of instances(k.key, g.repeat)) delete profile.values[inst + "." + a];
   fillCounts();
   const root = $("groups");
   root.innerHTML = "";
@@ -1141,6 +1249,12 @@ function validate() {
   $("xpdr-out").textContent = xp.length ? "" : transponderStatus(profile.meta);
   $("xpdrvfr").classList.toggle("err", xp.length > 0);
   hard.push(...xp);
+  // Internet traffic: the same rules the save checks.
+  const tn = TN.internetTrafficErrors(profile.meta);
+  $("tfc-out").textContent = tn.length ? "" : internetTrafficStatus(profile.meta);
+  $("tfcradius").classList.toggle("err", tn.some(e => e.includes("radius_nm")));
+  $("tfckey").classList.toggle("err", tn.some(e => e.includes("api_key")));
+  hard.push(...tn);
   // Performance: the same rules the save checks.
   hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k).classList.add("err")));
   // Fuel system: the same errors the server refuses, and its warnings.
@@ -1216,6 +1330,7 @@ async function boot() {
   try { ({ buildAircraftIni, withHottest, withFuelTotal } = await import("/aircraft_ini.js")); } catch (_) { /* Download says so */ }
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   try { XP = await import("/transponder.js"); } catch (_) { /* server still checks */ }
+  try { TN = await import("/internet_traffic.js"); } catch (_) { /* server still checks */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
   $("schema-ver").textContent = "v" + s.schema_version + ", " + s.generated;
@@ -1351,6 +1466,19 @@ $("xpdrvfr").addEventListener("input", e => {
   const v = e.target.value.trim();
   if (!v) delete profile.meta.transponder;
   else profile.meta.transponder = { vfr_code: v };
+  validate();
+});
+// Internet traffic: off keeps the section, so the choices come back with it.
+$("tfcon").addEventListener("change", e => { internetTraffic().enabled = e.target.value === "1"; validate(); });
+$("tfcprov").addEventListener("change", e => { internetTraffic().provider = e.target.value; validate(); });
+$("tfcradius").addEventListener("input", e => {
+  const v = e.target.value.trim();
+  internetTraffic().radius_nm = v === "" ? null : Number(v);
+  validate();
+});
+$("tfckey").addEventListener("input", e => {
+  const v = e.target.value.trim();
+  if (v) internetTraffic().api_key = v; else delete internetTraffic().api_key;
   validate();
 });
 for (const [k] of PERF_FIELDS)

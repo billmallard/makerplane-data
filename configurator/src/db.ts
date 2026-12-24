@@ -94,11 +94,12 @@ export async function deleteProject(
   db: D1Database,
   userId: number,
   projectId: number,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const res = await db
     .prepare(`DELETE FROM projects WHERE id = ?1 AND user_id = ?2`)
     .bind(projectId, userId)
     .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 // --- devices (ownership via the parent project) ----------------------------
@@ -162,8 +163,8 @@ export async function deleteDevice(
   db: D1Database,
   userId: number,
   deviceId: number,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const res = await db
     .prepare(
       `DELETE FROM devices
         WHERE id = ?1
@@ -171,6 +172,7 @@ export async function deleteDevice(
     )
     .bind(deviceId, userId)
     .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 // Every device's role columns in one project (DSP1, device_roles.ts). Not

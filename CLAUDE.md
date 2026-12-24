@@ -9,13 +9,13 @@ this one deliberately does not duplicate:
   anything under `configurator/`.
 - **[../CLAUDE.md](../CLAUDE.md)** — the `makerplane/` umbrella: how this repo
   fits the wider avionics stack (pyEfis, FIX-Gateway, the instrument-widget
-  pipeline). Not a git repo itself; each subdir is.
+  pipeline). Versioned in a private workspace repo, not here.
 
 > **The wiki is generated.** The GitHub wiki is generated from `docs/wiki/` by
 > `.github/workflows/wiki-sync.yml` on every merge to `dev`. Edit the pages here,
 > not in the wiki; direct wiki edits are overwritten.
 
-## What this repo is (two products, one MIT-rooted repo)
+## What this repo is (two products, one repo)
 
 1. **A Garmin-style nav-data currency system** — the Python side (`packtools/`
    builder + `pyefis_data/` on-Pi updater). Subscribe once, pull signed
@@ -85,9 +85,10 @@ one JSON file, RAIM1; built and gated daily in `run_cyclical` since RAIM1b, docs
 built and installable, not yet published, docs/magmodel.md),
 `charts` (FAA VFR Sectional + TAC tiles, one zip per region, installed as
 `charts/<pack id>/current/charts.pack` for pyEfis's chart layer; SECT6,
-docs/charts.md), plus `airports`/`cifp`. **CIFP build
-is deferred** — its indexer is GPL and the tools here are permissively licensed;
-it's registered as a source but not built.
+docs/charts.md), `airspace` + `procedures` (built from the FAA CIFP by
+`packtools/arinc424.py`, docs/airspace_cifp.md), `plates` (docs/plates.md),
+`rivers`, and `airports` (OurAirports). `cifp` is registered but has no builder.
+Read `packmeta.KIND_RECORDS` for the full, current list.
 
 ## The CLIs (two entry points, `pyproject.toml [project.scripts]`)
 
@@ -126,7 +127,7 @@ thread), so it also rejects tracebacks in the service log.
 
 ```bash
 pip install -e .[dev,plates,charts]
-python -m pytest        # 122 tests, ~3s, no network/secrets needed
+python -m pytest        # no network/secrets needed
 ```
 CI (`ci.yml`) runs `scripts/spdx_check.py` (every source file must carry an SPDX
 header), the full pytest, and a `run_cyclical --dry-run --date 2026-06-14`. PRs
@@ -180,19 +181,20 @@ placeholder).
   also hardened the client itself as defense-in-depth — an unrecognized kind
   is now dropped, not fatal, and can no longer poison the manifest cache — but
   that is a safety net, not a reason to skip the merge-order rule.
-- Configurator deploy is separate (`npx wrangler deploy` from `configurator/`);
-  see configurator/CLAUDE.md.
+- The configurator deploys on merge (`deploy-configurator.yml`); see
+  configurator/CLAUDE.md. A merge to `main` is a production release
+  (`docs/release_process.md`).
 
-## Current state (2026-07-18)
+## Branches and versions
 
 - Branch model (since 2026-07-08): **`dev`** (active development — work here)
   → `qa` → `main`, promotion by merge; each push redeploys that environment
   (Worker + D1 migrations). Old feature branches (`feat/accounts-auth`, …) are
   parked history. Live thread state: `../STATE.md`.
 - `packtools`/`pyefis_data` Phases A–F are complete and live end-to-end.
-  Package version **0.10.0** (`pyproject.toml`; README agrees).
-- `ssh pyefis` reaches the Pi 5 test bench; mid-flight patching is explicitly OK
-  (it's a debug bench, not a certified article).
+  The package version is in `pyproject.toml`.
+- `ssh pyefis` reaches the Pi 5 test bench. It is a debug bench: use it freely,
+  under the bench lock.
 
 ## Licensing (per-file SPDX is authoritative)
 

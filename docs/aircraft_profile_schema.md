@@ -1,8 +1,8 @@
 # The aircraft profile document and its JSON Schema (WEB5)
 
 The aircraft profile is the configurator's record of one aircraft: units,
-identity, fuel system, intercom, transponder, performance figures and FIX
-parameter values. It is stored in the configurator (D1) and, since WEB5
+identity, fuel system, intercom, transponder, internet traffic, performance
+figures and FIX parameter values. It is stored in the configurator (D1) and, since WEB5
 (makerplane-data#334), delivered to each of the aircraft's devices as
 `aircraft_profile.json` (where it lives and how it gets there:
 `panel_config_format.md`, "The aircraft profile document").
@@ -26,6 +26,14 @@ field the old schema already allows (an unlisted `meta` key) is not.
 version 1. It narrows a key the schema used to leave unchecked, but no
 profile could have held it: the aircraft page never wrote it before, and
 the save now refuses any other value.
+
+`meta.performance.glide_arrival_height_ft` (ft, above 0) and
+`meta.performance.glide_turn_bank_deg` (deg, above 0 and below 90) were
+added within version 1 (GLIDE4), beside the section's five figures
+(`best_glide_kt`, `glide_ratio`, `reserve_min`, `min_runway_ft`,
+`descent_fpm`). No existing profile becomes invalid. The section allows no
+other key, so a reader holding an older copy of the schema refuses a
+profile that sets either: take the current file.
 
 The configurator never wrote `schema_version` as required, so a profile
 saved without it is served with `1` (`deviceProfile`,

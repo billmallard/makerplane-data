@@ -34,6 +34,7 @@ import {
 import { checkAircraftProfilePut } from "./aircraft_profile";
 import { orphanedBy } from "./aircraft_refs";
 import { FALLBACK_REFS, refItems, refsFromSchema, retiredLabels, type RefTable } from "../public/aircraft_refs.js";
+import { benchSession } from "./bench_auth";
 import { claimCode, randomToken, sha256B64url } from "./crypto";
 import { deviceFixgw, devicePreferences, serveDeviceConfig } from "./device_prefs";
 import { effectiveRoles, MAX_NODE, servedRoles } from "./device_roles";
@@ -67,6 +68,8 @@ app.get("/auth/google/start", googleStart);
 app.get("/auth/google/callback", googleCallback);
 app.post("/auth/email/request", emailRequest);
 app.get("/auth/email/verify", emailVerify);
+// Dev only, behind a secret: the bench agent's session (BENCHAUTH1).
+app.post("/auth/bench/session", benchSession);
 app.post("/auth/logout", (c) => {
   endSession(c);
   return c.json({ ok: true });
@@ -273,8 +276,11 @@ app.get("/api/devices/:id/aircraft/refs", async (c) => {
   return refsResponse(c, projectId, row ? row["json"] : null);
 });
 
+// 404 when nothing went: not the caller's, or already gone. An "ok" there
+// told a caller a refused delete had happened.
 app.delete("/api/projects/:id", async (c) => {
-  await deleteProject(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!(await deleteProject(c.env.DB, c.get("userId"), Number(c.req.param("id")))))
+    return c.json({ error: "not found" }, 404);
   return c.json({ ok: true });
 });
 
@@ -325,7 +331,8 @@ app.patch("/api/devices/:id", async (c) => {
 });
 
 app.delete("/api/devices/:id", async (c) => {
-  await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!(await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")))))
+    return c.json({ error: "device not found" }, 404);
   return c.json({ ok: true });
 });
 

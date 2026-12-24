@@ -4,6 +4,19 @@ Notable changes to the `makerplane-data` packages (`packtools`, `pyefis_data`)
 and the `configurator`. Semver on the Python package; process in
 [docs/release_process.md](docs/release_process.md).
 
+## Unreleased
+
+### Configurator
+- **Aircraft page: the low CHT/EGT alarm warm-up is retired (AER-8800).**
+  fix-gateway #679 no longer reads `TACHe.warmup`: each cylinder's low CHT and
+  EGT alarm now waits after engine start until that cylinder is warm, or until
+  IAS reaches `IAS.Vgnd`. Its schema marks the slot `"retired": true`, and the
+  page skips any setting so marked, so the Engine card no longer offers the
+  field. A saved or imported `TACH<e>.warmup` is dropped rather than written.
+  A profile saved earlier and not saved again still carries the line in
+  config-pull; fix-gateway accepts it. A schema without the flag still shows
+  the field, as before.
+
 ## 0.10.0 — 2026-12-16
 
 Promotes the `dev` work since 0.9.0 (52 PRs). It exists to put #330 on

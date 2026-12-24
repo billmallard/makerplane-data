@@ -11,7 +11,7 @@
       "const": 1
     },
     "meta": {
-      "description": "Aircraft settings: units, category, identity, fuel system, intercom, transponder, performance. Keys not listed here are written by the aircraft page (engines, cylinders, tanks, engine_type, twin_speeds, ...) and are not checked on save.",
+      "description": "Aircraft settings: units, category, identity, fuel system, intercom, transponder, internet traffic, performance. Keys not listed here are written by the aircraft page (engines, cylinders, tanks, engine_type, twin_speeds, ...) and are not checked on save.",
       "type": "object",
       "properties": {
         "speed_unit": { "enum": ["kt", "mph", "kph"] },
@@ -69,12 +69,26 @@
           },
           "additionalProperties": false
         },
+        "internet_traffic": {
+          "description": "The internet traffic section (TFCNET7): fix-gateway's tfcnet plugin. enabled turns it on (it ships off); provider is adsb.fi (personal, non-commercial use, cited as \"Traffic data: adsb.fi, https://adsb.fi\") or adsb.lol; radius_nm is the query radius round ownship; api_key is the pilot's own adsb.lol key, sent to the device only with adsb.lol. Enabled, config-pull writes TFCNET: true in fix-gateway's preferences.yaml.custom and the settings in connections/tfcnet.yaml.custom, and refuses beside a stratux plugin with traffic on (beyond the schema: the device's check). Absent or not enabled, nothing is sent.",
+          "type": "object",
+          "required": ["enabled", "provider", "radius_nm"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "provider": { "enum": ["adsb.fi", "adsb.lol"] },
+            "radius_nm": { "type": "integer", "minimum": 1, "maximum": 250 },
+            "api_key": { "type": "string", "maxLength": 256, "pattern": "^[A-Za-z0-9._~+/=:-]+$" }
+          },
+          "additionalProperties": false
+        },
         "performance": {
-          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0. best_glide_kt is in knots and must lie within [IAS.Vs, IAS.Vno] (beyond the schema).",
+          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0, and glide_turn_bank_deg is below 90. best_glide_kt is in knots and must lie within [IAS.Vs, IAS.Vno] (beyond the schema).",
           "type": "object",
           "properties": {
             "best_glide_kt": { "type": "number", "exclusiveMinimum": 0 },
             "glide_ratio": { "type": "number", "exclusiveMinimum": 0 },
+            "glide_arrival_height_ft": { "type": "number", "exclusiveMinimum": 0 },
+            "glide_turn_bank_deg": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90 },
             "reserve_min": { "type": "number", "exclusiveMinimum": 0 },
             "min_runway_ft": { "type": "number", "exclusiveMinimum": 0 },
             "descent_fpm": { "type": "number", "exclusiveMinimum": 0 }

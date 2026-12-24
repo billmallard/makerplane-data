@@ -9,6 +9,7 @@ import { ownshipErrors } from "./ownship.ts";
 import { fuelCheck } from "./fuel_profile.ts";
 import { intercomErrors } from "../public/intercom.js";
 import { transponderErrors } from "../public/transponder.js";
+import { internetTrafficErrors } from "../public/internet_traffic.js";
 import { withFuelTotal, withHottest } from "../public/aircraft_ini.js";
 
 export const MAX_PROFILE_BYTES = 256 * 1024;
@@ -64,15 +65,20 @@ function chainErrors(values: Record<string, unknown>, inst: string,
 }
 
 // The Performance section, `meta.performance` (PERF1, docs/canfix_configurator.md
-// section 5a): five optional numbers, each absent when unset. No defaults, no
-// tables. Only min_runway_ft reaches the device (NRSTRWY1, as the served
-// preferences' nearest.min_runway_ft, device_prefs.ts). best_glide_kt is stored in
+// section 5a): seven optional numbers, each absent when unset. No defaults, no
+// tables. min_runway_ft reaches the device as the served preferences'
+// nearest.min_runway_ft (NRSTRWY1, device_prefs.ts); the four glide numbers
+// reach fix-gateway's glide plugin (GLIDE4): best_glide_kt as IAS.Vg in
+// aircraft.ini (public/aircraft_ini.js), the other three in the served fixgw
+// block under the plugin's preference names. best_glide_kt is stored in
 // knots, the FIX native unit of IAS, so it compares straight against IAS.Vs and
 // IAS.Vno. public/aircraft.html carries a copy of PERF_FIELDS and
 // performanceErrors() (test/performance_profile.test.mjs holds them equal).
 export const PERF_FIELDS: [string, string][] = [
   ["best_glide_kt", "Best-glide speed"],
   ["glide_ratio", "Glide ratio"],
+  ["glide_arrival_height_ft", "Glide arrival height"],
+  ["glide_turn_bank_deg", "Glide turn bank"],
   ["reserve_min", "Reserve"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
@@ -95,6 +101,11 @@ export function performanceErrors(meta: any, values: any,
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
       errs.push(`${label}: must be a number above 0`); mark?.(k);
     }
+  }
+  // The glide plugin reads a bank of 90 deg or more as unset.
+  const bank = perf.glide_turn_bank_deg;
+  if (typeof bank === "number" && Number.isFinite(bank) && bank >= 90) {
+    errs.push(`Glide turn bank (${bank} deg) must be below 90 deg`); mark?.("glide_turn_bank_deg");
   }
   // Best glide inside [Vs, Vno], against whichever of the two is set.
   const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
@@ -133,6 +144,7 @@ export function aircraftProfileErrors(profile: object): string[] {
     errs.push(...fuelCheck(meta, p.values).errors);
     errs.push(...intercomErrors(meta));
     errs.push(...transponderErrors(meta));
+    errs.push(...internetTrafficErrors(meta));
     errs.push(...performanceErrors(meta, p.values));
   }
 

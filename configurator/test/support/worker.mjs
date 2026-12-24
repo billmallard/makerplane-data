@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Run the real Worker (src/index.ts) under node:test. esbuild (wrangler's own
+// bundler, a devDependency) bundles it as wrangler would, and the bindings
+// are stand-ins: D1 is node:sqlite with the repo's migrations applied, KV and
+// R2 are maps, ASSETS answers 404. Enough for the /auth and /api routes.
+
+import { readdirSync, readFileSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { createHmac } from "node:crypto";
+import esbuild from "esbuild";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+export async function loadWorker() {
+  const out = await esbuild.build({
+    entryPoints: [join(ROOT, "src", "index.ts")],
+    bundle: true, format: "esm", platform: "neutral", write: false,
+    mainFields: ["module", "main"], conditions: ["worker", "import"],
+    loader: { ".json": "json" }, logLevel: "error",
+  });
+  const file = join(mkdtempSync(join(tmpdir(), "worker-")), "index.mjs");
+  writeFileSync(file, out.outputFiles[0].text);
+  return (await import(pathToFileURL(file).href)).default;
+}
+
+// D1's prepare/bind/first/all/run/batch over one in-memory SQLite database.
+class Statement {
+  constructor(db, sql, args = []) { this.db = db; this.sql = sql; this.args = args; }
+  bind(...args) { return new Statement(this.db, this.sql, args); }
+  async first(col) {
+    const row = this.db.prepare(this.sql).get(...this.args);
+    if (!row) return null;
+    return col ? row[col] : { ...row };
+  }
+  async all() {
+    return { results: this.db.prepare(this.sql).all(...this.args).map((r) => ({ ...r })) };
+  }
+  async run() {
+    const info = this.db.prepare(this.sql).run(...this.args);
+    return { meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
+  }
+}
+
+export function fakeD1() {
+  const db = new DatabaseSync(":memory:");
+  const dir = join(ROOT, "migrations");
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort())
+    db.exec(readFileSync(join(dir, f), "utf8"));
+  return {
+    sqlite: db,
+    prepare: (sql) => new Statement(db, sql),
+    async batch(stmts) {
+      db.exec("BEGIN");
+      try {
+        const out = [];
+        for (const s of stmts) out.push(await s.run());
+        db.exec("COMMIT");
+        return out;
+      } catch (e) { db.exec("ROLLBACK"); throw e; }
+    },
+  };
+}
+
+function fakeKV() {
+  const m = new Map();
+  return {
+    async get(k) { return m.has(k) ? m.get(k) : null; },
+    async put(k, v) { m.set(k, String(v)); },
+    async delete(k) { m.delete(k); },
+  };
+}
+
+function fakeR2() {
+  const m = new Map();
+  return {
+    objects: m,
+    async get(k) {
+      if (!m.has(k)) return null;
+      const text = m.get(k);
+      return { text: async () => text, body: text, httpMetadata: {} };
+    },
+    async put(k, v) { m.set(k, String(v)); },
+  };
+}
+
+// Bindings for one environment. `vars` overrides ENV, DEV_AUTH and the rest.
+export function bindings(vars = {}) {
+  return {
+    DB: fakeD1(), KV: fakeKV(), CONFIGS: fakeR2(),
+    ASSETS: { fetch: async () => new Response("not found", { status: 404 }) },
+    SESSION_SECRET: "test-session-secret",
+    GOOGLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "x",
+    APP_URL: "https://pyefis-dev.example",
+    ...vars,
+  };
+}
+
+// The `sid=...` pair from a response's Set-Cookie, for the next request.
+export function sessionCookie(res) {
+  const raw = res.headers.get("set-cookie") || "";
+  const m = /(?:^|,\s*)(sid=[^;]+)/.exec(raw);
+  return m ? m[1] : null;
+}
+
+// A session cookie for `uid`, signed the way src/session.ts signs one, for a
+// test user with no login route of its own.
+export function userCookie(uid, secret = "test-session-secret") {
+  const payload = Buffer.from(JSON.stringify({ uid, exp: Math.floor(Date.now() / 1000) + 600 })).toString("base64url");
+  return `sid=${payload}.${createHmac("sha256", secret).update(payload).digest("base64url")}`;
+}

@@ -135,6 +135,9 @@ The check runs after the numeric coercion above, and inside container tabs too.
 An option or a type the schema does not declare is not checked. The device
 itself still only warns and applies such a value, so a typo in a screen cannot
 blank an instrument in flight; the editor is where it is refused (BRF65).
+The check is `configurator/public/panel_rules.js`, one module with no imports
+that the Worker imports as well (AGCFG1a). The Worker does not yet run it on a
+save; that is AGCFG1b.
 
 ## Round-trip + backward compatibility
 
@@ -143,6 +146,12 @@ saved before this change, it also accepts the **legacy "design" form**
 (`{ kind: pyefis-screen, screen, layout, instruments }`) so they still open; the
 next save rewrites them in the native form. (`fromStoredDoc()` /
 `toPyefisDoc()` in `public/editor.html`.)
+
+A key the editor has no UI for is written back as loaded, at every level: screen
+keys (`include`, `encoder`, ...), layout keys beyond `rows`/`columns`
+(`draw_grid`), and instrument keys beyond `type`, `row`, `column`, `span`,
+`options` and container tabs (`move`, `disabled`, `display_state`, `replace`,
+`preferences`, `ratio`, a ganged gauge's `gang_type` and `groups`; EDPSAVE1).
 
 ## The layout advisory header (LAYADV1)
 
@@ -171,7 +180,7 @@ primary field of view**:
 
 | Rule | When | Level |
 |---|---|---|
-| 1 | CAS is in use (a window or marker anywhere) and a screen has none always showing. A screen carrying `atitude_indicator` or `virtual_vfr` is one you fly from; any other screen gets the conditional form ("if it is ever up in front of you in flight"). Lists the shipped fix-gateway alerts with no cue of their own on that screen | warning |
+| 1 | CAS is in use (a window or marker anywhere) and a screen has none always showing. A screen carrying `atitude_indicator` or `virtual_vfr` is one you fly from; any other screen gets the conditional form ("if it is ever up in front of you in flight"). Lists the shipped fix-gateway alerts with no cue of their own on that screen. A gauge on one tank's own key (`dbkey: FUELQ<n>`, or a `tank` reference) is the cue for `FUEL QTY <n> NO DATA`, for that tank only: since pyEfis #974 it draws a never-reporting or old tank as failed. `FUELQT` and `value_text` do not count | warning |
 | 2 | A window or marker that runs past its screen's grid, has no size, or is disabled (`disabled` at top level or under `options`; a preference-driven one is taken as possibly hidden). A disabled one never counts as shown for rule 1 | warning |
 | 3 | No window or marker anywhere: failures reach the pilot only through each instrument's own flags | note |
 | - | The field-of-view requirement and one sense only, whenever a window, marker or annunciator lamp is placed | requirement |
@@ -353,6 +362,33 @@ fixgw:
   maintenance mode (below); the boot pull writes the line, and fix-gateway
   reads it when it next starts.
 
+### fix-gateway block: the glide numbers (GLIDE4)
+
+fix-gateway's glide plugin (the engine-out glide ring, GLIDE3) draws nothing
+until four numbers are set, none with a default. Three of them ride the
+`fixgw:` block, each only when the profile's Performance section sets it,
+under the names the plugin reads from fix-gateway's top-level preferences:
+
+```yaml
+fixgw:
+  glide_ratio: 8.5               # N, for N:1
+  glide_arrival_height_ft: 1000  # ft
+  glide_turn_bank_deg: 30        # deg, below 90
+```
+
+- Plain decimals, as stored: no default, no margin. A value the save would
+  refuse, or whose decimal form YAML 1.1 reads as a string (`1e-7`), is not
+  served. The ETag hash covers them; a profile setting none keeps the hash
+  it had.
+- On the device, `config-pull` writes each as a top-level line, marked, in
+  fix-gateway's `preferences.yaml.custom`, the way it writes the ownship
+  address: edited as text, re-parsed, recorded in `.panel_prefs.yaml`, and
+  removed only while it holds the recorded value. A malformed number changes
+  none of them. fix-gateway reads them when it next starts, and is restarted
+  for them only in maintenance mode. A value set in the plugin's own
+  connection file wins over these.
+- The fourth number, best-glide speed, is `IAS.Vg` in `aircraft.ini` (below).
+
 ### fix-gateway block: aircraft.ini (ACINI1)
 
 When the profile holds at least one parameter value, the `fixgw:` block also
@@ -391,6 +427,14 @@ fixgw:
   in `default.yaml` (edited as text, idempotent, re-parsed), both writes
   fsynced. fix-gateway is restarted and must keep one PID and stay active;
   if it does not, both files are put back and it is restarted on those.
+- The Performance section's best-glide speed is compiled to `IAS.Vg = <kt>`
+  (GLIDE4), and absent when unset; it is the section's number, over any
+  `IAS.Vg` among the values. fix-gateway has the `Vg` aux only since GLIDE2,
+  and an older one refuses the whole file on it. So in maintenance mode,
+  before the dry run, `config-pull` asks the device's own fix-gateway whether
+  its database takes `IAS.Vg`; when it does not, that one line is left out,
+  the rest installed, and the pull says so. When the question cannot be
+  asked, the line stays and the dry run decides, as for any other line.
 - Both files are in the panel snapshot, so a new panel that crashes pyEfis
   puts them back too.
 - The preview endpoint returns the block as `fixgw` beside `preferences`.

@@ -8,8 +8,8 @@ Orientation for Claude sessions working on the **pyEfis configuration manager**
 ## What this is
 
 A single **Cloudflare Worker** (Hono) that serves a web app where builders sign
-in, lay out their pyEfis EFIS panels visually, store the designs, and (next
-phase) push them to their aircraft. One origin serves both the **editor UI**
+in, lay out their pyEfis EFIS panels visually, store the designs, and push them
+to their aircraft. One origin serves both the **editor UI**
 (static `public/`) and the **accounts + design-storage API** (`/auth`, `/api`),
 so the session cookie applies with no CORS.
 
@@ -18,28 +18,30 @@ so the session cookie applies with no CORS.
 - **This code:** `makerplane-data/configurator/`, branch **`dev`** (DEV/QA/PROD
   model since 2026-07-08: `dev` → `qa` → `main`, promotion by merge; each push
   deploys its environment).
-- **Instrument rendering + editor assets:** the **`makerplane/pyEfis`** repo
+- **Instrument rendering + editor assets:** the **`billmallard/pyEfis`** repo
   (branch `dev`). Workers can't run Qt, so pyEfis
-  generates `schema.json`, palette SVGs, `groups.json`, and SVS images and they're
-  uploaded to R2. **If you change instrument options or add an instrument, you
-  edit pyEfis (`src/pyefis/editor/schema.py`), regenerate, and re-upload to R2** —
-  not this repo. See [README → Editor assets](README.md#editor-assets-generated-by-pyefis).
+  generates `schema.json`, palette SVGs, `groups.json`, and SVS images, served from
+  R2. **If you change instrument options or add an instrument, you edit pyEfis**,
+  not this repo: its `editor-assets.yml` rebuilds and uploads the schema, groups and
+  palette for each environment when the change merges. Only the SVS scenes are
+  uploaded by hand (below). See [README → Editor assets](README.md#editor-assets-generated-by-pyefis).
 
-Keep changes on the feature branches; do **not** push to upstream `makerplane/*`
+Branch off `dev` and open a PR to it; do **not** push to upstream `makerplane/*`
 without explicit authorisation (standing instruction across these projects).
 
 ## Deploying (READ THIS)
 
-```bash
-cd configurator
-npx wrangler deploy          # builds + deploys; provisions the custom domain
-```
+**Merging deploys.** `.github/workflows/deploy-configurator.yml` runs on a push to
+`dev`, `qa` or `main` that touches `configurator/`: it applies the D1 migrations,
+then deploys that environment. A merge to `main` is a production release
+(`docs/release_process.md`).
 
-- Deploy uses the **wrangler OAuth login** (`wrangler login`) already done on this
-  machine. **Do NOT set `CLOUDFLARE_API_TOKEN`** — the token in
-  `CloudFlare R2 Bucket Keys.txt` (gitignored) is **R2-scoped only** and cannot
-  deploy Workers/D1/KV.
-- **Edge cache:** `wrangler deploy` returns immediately, but the edge can serve
+- **Do not run `npx wrangler deploy` or `npm run deploy` by hand.** With no `--env`
+  they deploy production from your working tree.
+- Hand `wrangler` commands (R2 uploads, D1 reads) use the **wrangler OAuth login**
+  already done on this machine. **Do NOT set `CLOUDFLARE_API_TOKEN`** locally: the
+  token in `CloudFlare R2 Bucket Keys.txt` (gitignored) is **R2-scoped only**.
+- **Edge cache:** the deploy finishes, but the edge can serve
   the *previous* `public/` file for several seconds. When verifying with `curl`,
   re-fetch a few times until you see your change before concluding it failed —
   this has bitten every editor deploy. Pattern that works:
@@ -52,7 +54,7 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
   deploy was fine (burned 2026-07-04).
 - Secrets are already set in prod (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`,
   `GOOGLE_CLIENT_SECRET`). `APP_URL` is a non-secret `var` in `wrangler.jsonc`.
-- DB migrations: `npm run migrate` (remote D1) / `npm run migrate:local`.
+- DB migrations run in the workflow; `npm run migrate:local` is for local work. `npm run migrate` writes the production D1.
 - **Migrations must be additive (expand only).** `deploy-configurator.yml` applies
   the D1 migrations *before* it deploys the Worker, so for a moment the **old**
   Worker serves against the **new** schema. That is invisible only while a
@@ -70,7 +72,10 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
 
 - **`src/index.ts`** — the whole router. Public: `/healthz`, `/assets/*` (R2),
   catch-all → `ASSETS` static. Auth: `/auth/google/*`, `/auth/email/*`,
-  `/auth/logout`. Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
+  `/auth/logout`, and on DEV only `/auth/bench/session` (the bench agent's
+  login, behind the `DEV_AUTH` secret, `src/bench_auth.ts`,
+  `../docs/bench_login.md`; agents save bench designs with
+  `tools/bench_save.mjs`). Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
   `/api/projects/:id/devices`, `/api/devices/:id[/config]`. Every `/api` query is
   **ownership-scoped through `user_id`**.
 - **`src/db.ts`** — all D1 SQL. **`src/session.ts`** — stateless signed cookie
@@ -82,11 +87,11 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
   custom domain, `APP_URL`.
 - **D1 schema** (`migrations/0001_init.sql`): `users, identities, projects,
   devices, configs`. The `devices` table already has `claim_code`,
-  `device_token_hash`, `claimed_at`, `last_pull_at` for the upcoming pairing flow.
+  `device_token_hash`, `claimed_at`, `last_pull_at` for device pairing.
 - **R2** (`makerplane-configs`): `configs/<user>/<device>/v<n>.yaml` (private, via
   authed `/api`) and `assets/editor/…` (public, via `/assets/*`).
 
-## The editor — `public/editor.html` (the big file, ~1200 lines)
+## The editor — `public/editor.html` (the big file)
 
 Vanilla JS, no build step. Key internals:
 
@@ -226,13 +231,13 @@ cd pyEfis && PYTHONPATH="C:/pylib;src" python tools/export_svs_preview_patch.py 
 PYTHONPATH="C:/pylib;src" python -m pyefis.editor.schema > work/svs_patches/schema.json
 cd ../makerplane-data/configurator   # NO CLOUDFLARE_API_TOKEN (R2-scoped token can't deploy)
 npx wrangler r2 object put makerplane-configs/assets/editor/svs/<scene>.json --file ... --content-type application/json --remote
-npx wrangler deploy
 ```
+The upload is live at once; no Worker deploy is needed.
 
 **Pi reference captures** (fallback webps + fidelity A/B frames) are taken at
 the exporter's poses: stop pyefis (`systemctl --user stop pyefis`), then
 `QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_KMS_CONFIG=~/eglfs_hdmi.json
-SVS_RENDERER=opengl SVS_TERRAIN_ONLY=1 SVS_LAT/LON/ALT/HEAD=...
+SVS_TERRAIN_ONLY=1 SVS_LAT/LON/ALT/HEAD=...
 SVS_RANGE=15 SVS_AUTO_RANGE=false SVS_TILE_PATH=$HOME/EarthData/srtm3
 SVS_SCREENSHOT=/tmp/x.png SVS_SCREENGRAB=1 SVS_SCREENSHOT_DELAY_MS=7000
 timeout 60 ~/pyEfis/.venv/bin/python tests/visual_svs_test.py`, restart
@@ -265,22 +270,20 @@ follows.)
 - Reference renders: `python tools/render_instrument.py <type> --safe -o out.png`
   (in pyEfis; QPainter widgets render offscreen, GL/SVS do not).
 - SVS/Virtual VFR: GL can't render in a browser or headless. Capture real frames
-  with `tests/visual_svs_test.py` (`SVS_SCREENSHOT` + `SVS_SCREENGRAB`, polar
-  renderer, `SVS_W/SVS_H` for size) on a machine with a GPU + local terrain data;
+  with `tests/visual_svs_test.py` (`SVS_SCREENSHOT` + `SVS_SCREENGRAB`,
+  `SVS_W/SVS_H` for size) on a machine with a GPU + local terrain data;
   the look is **hypsometric** (green below you → yellow/red near your altitude →
   magenta/purple above → blue sky, with a wireframe mesh + airport flags).
 - Growing the catalog (more instrument types, variations, and visual quality) is
-  an active goal; alternative/modern instrument styling is tracked as pyEfis issue
-  **#69**. Every new type/variation is still bound by the fidelity rule above.
+  an active goal. Every new type/variation is still bound by the fidelity rule above.
 
 ## Status / next
 
 Done: auth, projects/devices/configs CRUD, the full editor with live
 device-faithful previews, and **device deployment** (claim-code pairing →
 scoped device token → `pyefis-data config-pull` with snapshot + crash
-rollback). Open device-deployment bugs: **#9** (device not pulling), **#10**
-(numeric-string coercion at the source), **#85** (aircraft-symbol drawing,
-WIP). Live thread state: `../../STATE.md`.
+rollback). Open: **#9** here (a running device can lag the latest design) and pyEfis
+**#85** (aircraft-symbol variants). Live thread state: `../../STATE.md`.
 
 ## Conventions
 
