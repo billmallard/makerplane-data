@@ -229,7 +229,7 @@ refuses: there is one traffic source per aircraft. See
 
 ### Performance
 
-The **Performance** card holds five numbers for in-flight features. Every
+The **Performance** card holds seven numbers for in-flight features. Every
 field is optional: blank means unset, and none has a default. Take each from
 the POH, or from flight testing for an experimental amateur-built aircraft.
 They are saved as `meta.performance` in the profile
@@ -239,13 +239,19 @@ They are saved as `meta.performance` in the profile
 |---|---|---|
 | Best-glide speed, clean | `best_glide_kt` | Entered in the airspeed entry unit, stored in knots |
 | Glide ratio, clean | `glide_ratio` | N, for N:1 |
+| Glide arrival height | `glide_arrival_height_ft` | Feet above the ground, on the way and over the field |
+| Glide turn bank | `glide_turn_bank_deg` | Degrees, below 90 |
 | Reserve | `reserve_min` | Minutes of fuel you plan to land with |
 | Minimum runway length | `min_runway_ft` | Feet |
 | Descent rate | `descent_fpm` | Feet per minute |
 
-Only the minimum runway length reaches the display today: pyEfis dims
-nearest airports whose longest runway is shorter. The others are saved with
-the profile.
+The minimum runway length reaches the display: pyEfis dims nearest airports
+whose longest runway is shorter. The four glide numbers reach FIX-Gateway's
+glide plugin, which draws the engine-out glide ring, an estimate of how far
+the aircraft can glide; it draws no ring until all four are set, and adds no
+margin. Best-glide speed goes in `aircraft.ini` as `IAS.Vg`, the other three
+into FIX-Gateway's preferences (see [[Pairing and Config Delivery]]). The
+reserve and descent rate are saved with the profile.
 
 ## Checks
 
@@ -263,7 +269,7 @@ Saving checks the whole profile again on the server:
   `hPa`.
 - **Category:** `fixed_wing` or `rotorcraft`.
 - **Performance:** each field set is a number above 0, no other field is
-  present, and the best-glide speed is at least Vs and at most Vno, where
+  present, the glide turn bank is below 90 degrees, and the best-glide speed is at least Vs and at most Vno, where
   those are set.
 - **Values:** every value is a number.
 - **Ownship:** the rules above.

@@ -143,7 +143,8 @@ test("units and min runway: both under one preferences block", async () => {
 
 test("ETag: a profile with no minimum runway keeps its hash; the runway moves it", async () => {
   const unitOnly = (await serveDeviceConfig(PANEL, 7, profile({ baro_unit: "hPa" }))).etag;
-  const unset = (await serveDeviceConfig(PANEL, 7, perf({ glide_ratio: 9 }, { baro_unit: "hPa" }))).etag;
+  // The reserve reaches no device (the glide ratio does since GLIDE4).
+  const unset = (await serveDeviceConfig(PANEL, 7, perf({ reserve_min: 45 }, { baro_unit: "hPa" }))).etag;
   const a = (await serveDeviceConfig(PANEL, 7, perf({ min_runway_ft: 2500 }, { baro_unit: "hPa" }))).etag;
   const b = (await serveDeviceConfig(PANEL, 7, perf({ min_runway_ft: 2600 }, { baro_unit: "hPa" }))).etag;
   assert.equal(unset, unitOnly, "an unset runway must not make a device re-pull");
