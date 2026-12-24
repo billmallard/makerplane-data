@@ -35,16 +35,19 @@ export function describedTypesIn(doc) {
 // in flight; the save is where it is refused. Walks the doc, after the
 // editor's coercion, into container tabs at any depth. An option or a type
 // the schema does not declare is not checked. Each refusal names where it is,
-// the option, the value and what the schema allows.
+// the option, the value and what the schema allows. The Worker runs it on a
+// document nobody's editor built (AGCFG1b), so a list that is not a list, or
+// options that are not a mapping, are skipped rather than thrown on.
 export function optionRefusals(doc, schema) {
   const out = [];
   const fmt = (v) => typeof v === "string" ? JSON.stringify(v) : String(v);
   const walk = (instruments, where) => {
-    for (const inst of instruments || []) {
+    for (const inst of Array.isArray(instruments) ? instruments : []) {
       const meta = schema.instruments[inst?.type];
       if (!meta) continue;
       const specs = { ...schema.common_options, ...meta.options };
-      for (const [name, v] of Object.entries(inst.options || {})) {
+      const options = inst.options && typeof inst.options === "object" ? inst.options : {};
+      for (const [name, v] of Object.entries(options)) {
         const spec = specs[name];
         if (!spec || v == null) continue;
         let allowed = null;
@@ -56,7 +59,7 @@ export function optionRefusals(doc, schema) {
               : spec.max == null ? `at least ${spec.min}` : `${spec.min} to ${spec.max}`;
           }
         }
-        if (allowed) out.push({ where, type: inst.type, option: name, value: v,
+        if (allowed) out.push({ where, type: inst.type, option: name, value: v, allowed,
           message: `${where}, ${inst.type}: ${name} ${fmt(v)} is not allowed (${allowed})` });
       }
       for (const slot of meta.containers || []) {
