@@ -52,10 +52,30 @@ export const CAS_ALERTS = [
   { id: "HDGFAIL", text: "HDG FAIL", cues: ["horizontal_situation_indicator", "heading_display", "heading_tape"] },
   // hsi/__init__.py _nav_flag_shown (NAV flag when the CDI bar is removed).
   { id: "NAVFAIL", text: "NAV FAIL", cues: ["horizontal_situation_indicator"] },
-  // A fuel sender that never reports: "the Total bar just reads low, with no
-  // flag" (CAS1 brief section 1). Raised only for the tanks the gateway lists.
-  { id: "FUELNODATA", text: "FUEL QTY <n> NO DATA", cues: [] },
+  // A fuel sender that never reports, or goes old. Raised only for the tanks
+  // the gateway lists. The tank's own gauge draws the fail look (value removed,
+  // pointer at 0; pyEfis #974, IFLAG2); FUELQT still reads low with clean
+  // flags (IFLAG3), so only a gauge on a tank's own key counts (tankGauge).
+  { id: "FUELNODATA", text: "FUEL QTY <n> NO DATA", cues: [], shows: tankGauge, perTank: true },
 ];
+
+// The gauges that draw an old or never-written key as failed (pyEfis #974,
+// gauges/abstract.py), and the ones of them a `tank` reference resolves on
+// (aircraft_refs.js FALLBACK_REFS; it is written to dbkey FUELQ<slot> at
+// serve, or to `unbound`). value_text also draws it since #974 but is not
+// counted, as for HEAD above.
+export const TANK_GAUGE_TYPES = ["arc_gauge", "horizontal_bar_gauge", "vertical_bar_gauge", "numeric_display"];
+const TANK_REF_TYPES = ["arc_gauge", "horizontal_bar_gauge", "vertical_bar_gauge"];
+
+// A gauge on one tank's own quantity key: dbkey FUELQ<n> (not FUELQT), or a
+// tank reference. It flags only that tank.
+function tankGauge(inst) {
+  if (!TANK_GAUGE_TYPES.includes(inst.type)) return false;
+  const o = inst.options && typeof inst.options === "object" ? inst.options : {};
+  if (o.unbound === true) return false;
+  if (typeof o.dbkey === "string" && /^FUELQ\d+$/.test(o.dbkey.trim())) return true;
+  return TANK_REF_TYPES.includes(inst.type) && typeof o.tank === "string" && o.tank.trim() !== "";
+}
 
 function list(v) { return Array.isArray(v) ? v : []; }
 function num(v, d) { return typeof v === "number" && Number.isFinite(v) ? v : d; }
@@ -127,11 +147,16 @@ export function layoutAdvisory(doc, casAvailable = true) {
     const shown = s.items.some((it) => isSurface(it) && !it.onTab && !disabledHow(it.inst));
     if (!casInUse || shown) continue;
     const flying = s.items.some((it) => ATTITUDE_TYPES.includes(it.inst.type));
-    const visible = new Set(s.items.filter((it) => !it.onTab && !disabledHow(it.inst)).map((it) => it.inst.type));
-    const silent = CAS_ALERTS.filter((a) => !a.cues.some((t) => visible.has(t))).map((a) => a.text);
-    const tail = silent.length
+    const shownItems = s.items.filter((it) => !it.onTab && !disabledHow(it.inst));
+    const visible = new Set(shownItems.map((it) => it.inst.type));
+    const cued = (a) => a.cues.some((t) => visible.has(t)) || (!!a.shows && shownItems.some((it) => a.shows(it.inst)));
+    const silent = CAS_ALERTS.filter((a) => !cued(a)).map((a) => a.text);
+    const partial = CAS_ALERTS.filter((a) => a.perTank && cued(a)).map((a) => a.text);
+    const tail = (silent.length
       ? " These alerts have no other cue on that screen: " + silent.join(", ") + "."
-      : " Each alert fix-gateway ships keeps its own cue there, but its message does not show.";
+      : " Each alert fix-gateway ships keeps its own cue there, but its message does not show.")
+      + partial.map((t) => ` A tank's gauge flags only its own tank: ${t} has no cue there for a tank`
+        + " without a gauge on that screen.").join("");
     if (flying) {
       findings.push({
         rule: 1, level: "warning", screen: s.name,
@@ -173,8 +198,9 @@ export function layoutAdvisory(doc, casAvailable = true) {
     findings.push({
       rule: 3, level: "note", screen: null,
       text: "This panel has no CAS window or CAS marker. Failures reach you only through each"
-        + " instrument's own flags, and a fuel sender that never reports has no cue at all: its"
-        + " bar just reads low. If fix-gateway runs crew alerting anyway, pyEfis shows CAS NOT SHOWN.",
+        + " instrument's own flags. A fuel sender that never reports is flagged only on its own tank's"
+        + " gauge, which shows no value; the total gauge just reads low. If fix-gateway runs crew"
+        + " alerting anyway, pyEfis shows CAS NOT SHOWN.",
     });
   }
 
