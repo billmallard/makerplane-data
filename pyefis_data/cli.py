@@ -749,6 +749,9 @@ def _report_tfcnet(tn: dict) -> None:
         print(f"internet traffic not applied: {tn['skipped']}", file=sys.stderr)
     elif tn.get("state") == "installed" and tn.get("changed"):
         print(f"internet traffic: fix-gateway's tfcnet plugin on ({what})")
+        if tn.get("include_added"):
+            print("internet traffic: added TFCNET_CONFIG to fix-gateway's default.yaml, "
+                  "which it no longer updates")
     elif tn.get("state") == "removed" and tn.get("changed"):
         print("internet traffic: off in the profile; fix-gateway's tfcnet plugin off")
     if tn.get("warning"):

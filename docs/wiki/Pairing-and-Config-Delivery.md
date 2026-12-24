@@ -300,7 +300,11 @@ shipped files are never modified, and every write is atomic.
   `stratux` plugin is on with `traffic: true`, the pull refuses
   (`internet traffic not applied: fix-gateway's stratux plugin is on ...`) and
   asks again on the next pull, as fix-gateway itself would keep the plugin off
-  at start. It needs a fix-gateway with the plugin and config overlays, which
+  at start. A `default.yaml` fix-gateway no longer updates (config-pull's own
+  `aircraft.ini` entry edits it) never gets the connection's `TFCNET_CONFIG`
+  entry, so the pull adds it under `connections: include:`, marked, and
+  removes it again when internet traffic goes off. It needs a fix-gateway
+  with the plugin and config overlays, which
   config-pull asks for first. Staged outside maintenance mode, written in it,
   and put back on a rollback. Turned off in the profile, the pull removes the
   flag and the overlay config-pull wrote. adsb.fi data is for personal,
