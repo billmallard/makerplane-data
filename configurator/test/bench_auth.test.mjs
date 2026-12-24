@@ -4,8 +4,9 @@
 //
 // Every refusal is a 404: prod (ENV set or unset), qa, no DEV_AUTH, a short
 // DEV_AUTH, no or a wrong bearer. With the right secret on dev the session is
-// the bench agent's, and it reaches only its own projects' devices: a save on
-// another user's device is refused and leaves that device's versions alone.
+// the bench agent's, and without a grant (project_grants.test.mjs) it reaches
+// only its own projects' devices: a save on another user's device is refused
+// and leaves that device's versions alone.
 
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
