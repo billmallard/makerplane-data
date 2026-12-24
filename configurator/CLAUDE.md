@@ -70,7 +70,10 @@ npx wrangler deploy          # builds + deploys; provisions the custom domain
 
 - **`src/index.ts`** — the whole router. Public: `/healthz`, `/assets/*` (R2),
   catch-all → `ASSETS` static. Auth: `/auth/google/*`, `/auth/email/*`,
-  `/auth/logout`. Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
+  `/auth/logout`, and on DEV only `/auth/bench/session` (the bench agent's
+  login, behind the `DEV_AUTH` secret, `src/bench_auth.ts`,
+  `../docs/bench_login.md`; agents save bench designs with
+  `tools/bench_save.mjs`). Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
   `/api/projects/:id/devices`, `/api/devices/:id[/config]`. Every `/api` query is
   **ownership-scoped through `user_id`**.
 - **`src/db.ts`** — all D1 SQL. **`src/session.ts`** — stateless signed cookie
