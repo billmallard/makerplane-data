@@ -187,20 +187,23 @@ Credentials) with redirect URI `<APP_URL>/auth/google/callback` (prod:
 ```bash
 npm run dev        # wrangler dev on http://localhost:8787
 npm run typecheck  # tsc --noEmit
-npm run deploy     # wrangler deploy  (prod build + the pyefis.aerocommons.org domain)
-npm run migrate    # apply migrations to REMOTE D1
+npm run migrate:local   # apply migrations to the local D1
 ```
+
+Merging deploys: `.github/workflows/deploy-configurator.yml` migrates and deploys the
+environment for `dev`, `qa` or `main` (production). `npm run deploy` and
+`npm run migrate` act on production from your working tree; do not run them by hand.
 
 Production secrets are set once via `wrangler secret put SESSION_SECRET` (and
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optionally `MAIL_API_KEY` /
 `MAIL_FROM`). `APP_URL` is a non-secret `var` in `wrangler.jsonc`.
 
-> **Deploy auth:** this project deploys using the **wrangler OAuth login**
+> **Deploy auth:** hand `wrangler` commands use the **wrangler OAuth login**
 > (`wrangler login`) on the dev machine. Do **not** set `CLOUDFLARE_API_TOKEN` —
 > the token in `CloudFlare R2 Bucket Keys.txt` is **R2-scoped only** and can't
 > deploy Workers/D1/KV.
 
-> **Edge cache after deploy:** `wrangler deploy` returns instantly but the edge
+> **Edge cache after deploy:** the deploy finishes, but the edge
 > can serve the previous `public/` asset for a few seconds. When verifying with
 > `curl`, re-fetch a couple of times before trusting a "stale" result.
 

@@ -210,6 +210,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 import urllib.error
@@ -469,11 +470,23 @@ def fetch_config(cfg) -> tuple[str, int | None, str | None]:
         return (f"error:{e}", None, None, None)
 
 
-def _atomic_write(path: Path, text: str) -> None:
+def _atomic_write(path: Path, text: str, mode: int | None = None) -> None:
+    """Write ``text`` to ``path`` through a temp file and a rename. ``mode``,
+    when given, is set on the temp file before anything is written to it
+    (0o600 for a file that can hold the internet traffic key, TFCKEY1)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    with open(tmp, "w", encoding="utf-8") as f:
+        if mode is not None:
+            os.fchmod(f.fileno(), mode)
+        f.write(text)
     os.replace(tmp, path)
+
+
+def _copy_text(src: Path, dst: Path) -> None:
+    """Copy ``src``'s text to ``dst`` at ``src``'s mode, so a backup of an
+    owner-only file stays owner-only."""
+    _atomic_write(dst, src.read_text("utf-8"), mode=stat.S_IMODE(src.stat().st_mode))
 
 
 def _durable_write(path: Path, text: str, mode: int | None = None) -> None:
@@ -818,7 +831,9 @@ def _apply_profile(cd: Path, block) -> dict:
         return {"installed": False, "changed": True}
     changed = _read_text(path) != served["json"]
     if changed:
-        _atomic_write(path, served["json"])
+        _atomic_write(path, served["json"], mode=0o600)   # can hold the traffic key
+    else:
+        os.chmod(path, 0o600)                 # one written before TFCKEY1
     return {"installed": True, "changed": changed, "version": served["version"],
             "schema_version": served["schema_version"]}
 
@@ -834,9 +849,7 @@ def _snapshot(cd: Path, fcd: Path | None = None) -> None:
     for rel in _managed_rel_paths(cd):
         src = cd / rel
         if src.exists():
-            dst = bk / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            _copy_text(src, bk / rel)
             present.append(rel)
     (bk / "manifest.txt").write_text("\n".join(present), encoding="utf-8")
     _snapshot_fixgw(bk, fcd)
@@ -871,7 +884,7 @@ def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
         dst = bk / saved
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.exists():
-            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            _copy_text(src, dst)
             st = src.stat()                   # fix-gateway's edited mark
             os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
         else:
@@ -935,7 +948,8 @@ def _update_record(cd: Path, key: str, value) -> None:
         rec.pop(key, None)
     else:
         rec[key] = value
-    _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False))
+    _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False),
+                  mode=0o600)                 # a pending tfcnet holds the traffic key
 
 
 def _served_nearest(prefs):
@@ -3574,7 +3588,7 @@ def rollback(cd: Path | None = None) -> str:
         for rel in rels:
             src = cd / _BACKUP_DIR / rel
             if src.exists():
-                _atomic_write(cd / rel, src.read_text("utf-8"))
+                _copy_text(src, cd / rel)
                 restored_any = True
         if restored_any:
             # A preferences record the failed install created (none before it)

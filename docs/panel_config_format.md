@@ -144,6 +144,12 @@ saved before this change, it also accepts the **legacy "design" form**
 next save rewrites them in the native form. (`fromStoredDoc()` /
 `toPyefisDoc()` in `public/editor.html`.)
 
+A key the editor has no UI for is written back as loaded, at every level: screen
+keys (`include`, `encoder`, ...), layout keys beyond `rows`/`columns`
+(`draw_grid`), and instrument keys beyond `type`, `row`, `column`, `span`,
+`options` and container tabs (`move`, `disabled`, `display_state`, `replace`,
+`preferences`, `ratio`, a ganged gauge's `gang_type` and `groups`; EDPSAVE1).
+
 ## The layout advisory header (LAYADV1)
 
 Once the schema carries `cas_window` or `cas_marker`, the editor runs a short
