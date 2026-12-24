@@ -198,6 +198,32 @@ With its next `pyefis-data config-pull --maintenance`, each paired display
 writes it as `vfr_code` in FIX-Gateway's X-Plane connection settings; see
 [[Pairing and Config Delivery]].
 
+### Internet traffic
+
+The **Internet traffic** card turns on traffic from an internet ADS-B
+aggregator, for a display whose network reaches the internet. It is late (a
+second or more), holds only aircraft a ground station hears, stops when the
+link does, and never raises a traffic alert: it is not a substitute for a
+traffic receiver. **Internet traffic** is Off by default. **Provider** is
+adsb.fi, the default, or adsb.lol, the backup. **Radius (nm)** is the query
+radius round ownship, 1 to 250 (40 by default); the display keeps the 32
+nearest. **adsb.lol key** is your own key from adsb.lol: without one adsb.lol
+allows a poll every 173 s, too slow to show traffic. It is kept with adsb.fi
+but not sent, since adsb.fi takes none. The section is saved as
+`meta.internet_traffic`; turning it Off keeps your choices
+([`configurator/public/internet_traffic.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/internet_traffic.js)).
+
+**Traffic data: adsb.fi, https://adsb.fi.** adsb.fi open data is for
+personal, non-commercial use only; adsb.lol is open data under the ODbL. Each
+provider's terms are yours to accept, and the provider learns the aircraft's
+position at every poll.
+
+With its next `pyefis-data config-pull --maintenance`, each paired display
+turns on FIX-Gateway's `tfcnet` plugin with these settings, or turns it off
+again. A display whose FIX-Gateway runs the stratux plugin with traffic on
+refuses: there is one traffic source per aircraft. See
+[[Pairing and Config Delivery]].
+
 ### Performance
 
 The **Performance** card holds five numbers for in-flight features. Every
@@ -242,6 +268,9 @@ Saving checks the whole profile again on the server:
   `none`, `icom1` or `xplane`, and the AUX duck, if set, a whole number of dB
   from 10 to 15.
 - **Transponder:** the VFR code, if set, four digits, each 0 to 7.
+- **Internet traffic:** on or off, the provider `adsb.fi` or `adsb.lol`, the
+  radius a whole number of nm from 1 to 250, and the key, if set, up to 256
+  letters, digits and `. _ ~ + / = : -`.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
@@ -309,7 +338,8 @@ and the pull says so. See [[Pairing and Config Delivery]].
 
 More rides the same pull outside the file: the **altimeter setting unit**,
 which every screen starts in; the **aircraft category**; the **minimum runway
-length**; the **ownship address**; the **intercom**; the **transponder VFR code**; the **label and slot of
+length**; the **ownship address**; the **intercom**; the **transponder VFR code**; the
+**internet traffic** settings, while they are on; the **label and slot of
 each tank** a panel gauge is bound to; and the whole profile, written on the
 display as `aircraft_profile.json`. See
 [[Pairing and Config Delivery]].

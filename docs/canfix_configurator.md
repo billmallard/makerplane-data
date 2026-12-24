@@ -348,6 +348,16 @@ above:
   X-Plane adapter's setting (fix-gateway `plugins/xplane/xpdr.py`, XPDR1),
   quoted and marked. It does not edit a copy fixgw still marks as shipped
   while the adapter there is off, so that file keeps its updates.
+- Internet traffic (TFCNET7, makerplane-data#442). Not from the ini and not a
+  FIX key: the profile's `meta.internet_traffic` (`enabled`, `provider`
+  adsb.fi or adsb.lol, `radius_nm` 1-250, an optional adsb.lol `api_key`)
+  rides in the `fixgw:` block as `tfcnet: {provider, radius_nm[, api_key]}`,
+  and only while it is enabled. The install writes `enabled: TFCNET: true`
+  (marked) in fixgw's `preferences.yaml.custom` and the settings in
+  `connections/tfcnet.yaml.custom`, the overlay fixgw lays over the shipped
+  connection (`cfg.load_file`), owner-only. It refuses beside a `stratux`
+  plugin with `traffic: true`, fixgw's own one-source rule
+  (fix-gateway `doc/plugins/tfcnet.md`).
 - Where `t` and `c` go (AER-7525). On a fixgw with #408's override they go
   in the same `variables:` block of `preferences.yaml.custom`, as marked
   lines, and `variables.yaml` is not edited, so fixgw keeps updating it. A
