@@ -156,7 +156,7 @@ A gnss pack goes through the same gate as every other kind
 | Check | Blocking | What it does |
 |---|---|---|
 | `ACC-001` | yes | fix-gateway's own reader (`fixgw/raim/pack.py`, RAIM3) opens the pack in a separate process beside a fix-gateway checkout (`FIXGW_SRC_DIR`). It must keep every satellite and every outage window the pack holds, and read the same almanac time of applicability the builder resolved from the mod-1024 week |
-| `GNSS-001` | yes | read from the pack's bytes: schema `mp-gnss/1`; at least 24 satellites, unique PRNs, every almanac field present and inside the builder's GPS-orbit range; `toa_gps` equal to the full week plus `toa_s`, and -7 to 14 days before `generated`; every outage on PRN 1-32, from a window-setting NANU the build considered, stop not before start; NAVCEN sources with a sha256 in both sections; the cycle is the effective date, expiring 14 days later |
+| `GNSS-001` | yes | read from the pack's bytes: schema `mp-gnss/1`; at least 24 satellites (almanac entries, whatever their health: an almanac reporting the constellation unhealthy passes), unique PRNs, every almanac field present and inside the builder's GPS-orbit range; `toa_gps` equal to the full week plus `toa_s`, and -7 to 14 days before `generated`; every outage on PRN 1-32, from a window-setting NANU the build considered, stop not before start; NAVCEN sources with a sha256 in both sections; the cycle is the effective date, expiring 14 days later |
 | `GNSS-002` | yes (first edition exempt) | the almanac TOA and the newest NANU number are each at or after the previous edition's. A signature proves who signed, not when; this keeps a step back in time out of the manifest |
 
 `PACK-004` lists every NAVCEN file the build read, each with its sha256: the

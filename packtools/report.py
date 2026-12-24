@@ -2236,9 +2236,11 @@ _GNSS_CHECKS = [
           f"cycle the effective date as YYMMDD and expiry {gnss.VALID_DAYS} days after it",
           "An almanac or a NANU outage that is well formed and in range but wrong: the "
           "values are NAVCEN's, checked against the physical range of a GPS orbit, not "
-          "against the broadcast almanac. A NANU the build never read (the walk stops 45 "
-          "days back; older states come only from the constellation page's links). And "
-          "the corrections in GENERAL NANUs, which are carried as text and never applied.",
+          "against the broadcast almanac. A constellation the almanac reports unhealthy: "
+          f"the {gnss.MIN_SATELLITES}-satellite floor counts almanac entries, not healthy "
+          "satellites, so an almanac with every satellite unhealthy passes. A NANU the "
+          "build never read (the walk stops 45 days back; older states come only from the "
+          "constellation page's links). And the corrections in GENERAL NANUs, which are carried as text and never applied.",
           _c_gnss_content, "RAIM1b"),
     Check("GNSS-002", "Not older than the previous edition", True,
           "the almanac TOA and the newest NANU number are each at or after the previous "
