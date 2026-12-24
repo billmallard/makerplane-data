@@ -99,6 +99,15 @@ def test_acc_001_fails_when_the_reader_drops_an_outage(tmp_path, monkeypatch):
     assert c["status"] == "fail" and "NANU outage windows read" in c["measured"]
 
 
+def test_acc_001_fails_when_the_reader_drops_satellites_above_the_floor(tmp_path, monkeypatch):
+    # 26 of the fixture's 32 is still over MIN_SATELLITES: a floor would pass it.
+    dropping = _STUB_READER.replace('entries=alm["satellites"]',
+                                    'entries=alm["satellites"][:26]')
+    monkeypatch.setenv("FIXGW_SRC_DIR", str(_stub_fixgw(tmp_path / "fixgw", dropping)))
+    c = _checks(report.build_report(_pack(tmp_path / "g.pack"), first_edition=True))["ACC-001"]
+    assert c["status"] == "fail" and "almanac satellites read" in c["measured"]
+
+
 def test_an_older_fix_gateway_reads_as_no_checkout(tmp_path, monkeypatch):
     old = tmp_path / "fixgw" / "src"
     (old / "fixgw").mkdir(parents=True)              # no raim/pack.py

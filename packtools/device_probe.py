@@ -261,9 +261,11 @@ def probe_gnss(path):
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
     toa = dt.datetime.fromisoformat(doc["almanac"]["toa_gps"].replace("Z", "+00:00"))
     toa_s = (toa - gnss.GPS_EPOCH).total_seconds()
+    satellites = len(doc["almanac"]["satellites"])
     outages = len(doc["nanu"]["outages"])
     return True, [
-        _q("almanac satellites read", len(pack.entries), gnss.MIN_SATELLITES),
+        _q(f"almanac satellites read (the pack holds {satellites})", len(pack.entries),
+           satellites, exact=True),
         _q(f"NANU outage windows read (the pack holds {outages})", len(pack.exclusions),
            outages, exact=True),
         _q("almanac time of applicability equals the pack's toa_gps",
