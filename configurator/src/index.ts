@@ -35,6 +35,7 @@ import { checkAircraftProfilePut } from "./aircraft_profile";
 import { orphanedBy } from "./aircraft_refs";
 import { FALLBACK_REFS, refItems, refsFromSchema, retiredLabels, type RefTable } from "../public/aircraft_refs.js";
 import { benchSession } from "./bench_auth";
+import { deviceScope, grantedProjects, projectScope } from "./project_grants";
 import { claimCode, randomToken, sha256B64url } from "./crypto";
 import { deviceFixgw, devicePreferences, serveDeviceConfig } from "./device_prefs";
 import { effectiveRoles, MAX_NODE, servedRoles } from "./device_roles";
@@ -86,8 +87,13 @@ app.get("/api/me", async (c) => {
   return c.json({ user });
 });
 
+// The caller's own projects, then any shared with it (project_grants.ts).
 app.get("/api/projects", async (c) => {
-  return c.json({ projects: await listProjects(c.env.DB, c.get("userId")) });
+  const userId = c.get("userId");
+  return c.json({ projects: [
+    ...(await listProjects(c.env.DB, userId)),
+    ...(await grantedProjects(c.env, userId)),
+  ] });
 });
 
 app.post("/api/projects", async (c) => {
@@ -98,8 +104,8 @@ app.post("/api/projects", async (c) => {
 });
 
 app.get("/api/projects/:id", async (c) => {
-  const userId = c.get("userId");
   const projectId = Number(c.req.param("id"));
+  const userId = await projectScope(c.env, c.get("userId"), projectId);
   const project = await getProject(c.env.DB, userId, projectId);
   if (!project) return c.json({ error: "not found" }, 404);
   const devices = (await listDevices(c.env.DB, userId, projectId)) as Record<string, unknown>[];
@@ -112,8 +118,9 @@ app.get("/api/projects/:id", async (c) => {
 // --- aircraft parameter profile (docs/canfix_configurator.md Phase A) ------
 
 app.get("/api/projects/:id/aircraft", async (c) => {
+  const projectId = Number(c.req.param("id"));
   const row = await getAircraftProfile(
-    c.env.DB, c.get("userId"), Number(c.req.param("id")));
+    c.env.DB, await projectScope(c.env, c.get("userId"), projectId), projectId);
   if (!row) return c.json({ profile: null });
   return c.json({
     version: row.version,
@@ -260,7 +267,8 @@ async function refsResponse(c: Context<Env>, projectId: number, profile: unknown
 }
 
 app.get("/api/projects/:id/aircraft/refs", async (c) => {
-  const userId = c.get("userId"), projectId = Number(c.req.param("id"));
+  const projectId = Number(c.req.param("id"));
+  const userId = await projectScope(c.env, c.get("userId"), projectId);
   if (!(await getProject(c.env.DB, userId, projectId))) return c.json({ error: "not found" }, 404);
   const row = await getAircraftProfile(c.env.DB, userId, projectId);
   return refsResponse(c, projectId, row ? row["json"] : null);
@@ -268,7 +276,7 @@ app.get("/api/projects/:id/aircraft/refs", async (c) => {
 
 // The same, by device: the editor knows its device, not its project.
 app.get("/api/devices/:id/aircraft/refs", async (c) => {
-  const userId = c.get("userId");
+  const userId = await deviceScope(c.env, c.get("userId"), Number(c.req.param("id")));
   const device = await getDevice(c.env.DB, userId, Number(c.req.param("id")));
   if (!device) return c.json({ error: "device not found" }, 404);
   const projectId = Number(device["project_id"]);
@@ -277,7 +285,8 @@ app.get("/api/devices/:id/aircraft/refs", async (c) => {
 });
 
 app.delete("/api/projects/:id", async (c) => {
-  await deleteProject(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!(await deleteProject(c.env.DB, c.get("userId"), Number(c.req.param("id")))))
+    return c.json({ error: "not found" }, 404);
   return c.json({ ok: true });
 });
 
@@ -328,7 +337,8 @@ app.patch("/api/devices/:id", async (c) => {
 });
 
 app.delete("/api/devices/:id", async (c) => {
-  await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  if (!(await deleteDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")))))
+    return c.json({ error: "device not found" }, 404);
   return c.json({ ok: true });
 });
 
@@ -337,10 +347,11 @@ app.delete("/api/devices/:id", async (c) => {
 // type the design uses (INS11). Each is validated again here with the
 // editor's own validator and refused with its rule id; the ones the design
 // uses are stored beside the YAML, before the row that makes the version
-// pullable.
+// pullable. A grant on the project may save (project_grants.ts); the blob is
+// keyed under the owner, beside the owner's own saves.
 app.put("/api/devices/:id/config", async (c) => {
-  const userId = c.get("userId");
   const deviceId = Number(c.req.param("id"));
+  const userId = await deviceScope(c.env, c.get("userId"), deviceId);
   const device = await getDevice(c.env.DB, userId, deviceId);
   if (!device) return c.json({ error: "device not found" }, 404);
   const body = await c.req.json<{ yaml?: string; instruments?: unknown }>()
@@ -375,14 +386,15 @@ app.put("/api/devices/:id/config", async (c) => {
 // The instrument description files stored with the latest saved version
 // (INS11), so the editor draws the design's described instruments again.
 app.get("/api/devices/:id/instruments", async (c) => {
-  const latest = await latestConfig(c.env.DB, c.get("userId"), Number(c.req.param("id")));
+  const deviceId = Number(c.req.param("id"));
+  const latest = await latestConfig(c.env.DB, await deviceScope(c.env, c.get("userId"), deviceId), deviceId);
   if (!latest) return c.json({ instruments: {} });
   return c.json({ instruments: await storedDescriptions(c.env, String(latest["yaml_r2_key"])) });
 });
 
 app.get("/api/devices/:id/config", async (c) => {
-  const userId = c.get("userId");
-  const latest = await latestConfig(c.env.DB, userId, Number(c.req.param("id")));
+  const deviceId = Number(c.req.param("id"));
+  const latest = await latestConfig(c.env.DB, await deviceScope(c.env, c.get("userId"), deviceId), deviceId);
   if (!latest) return c.json({ error: "no config" }, 404);
   const obj = await c.env.CONFIGS.get(String(latest["yaml_r2_key"]));
   if (!obj) return c.json({ error: "blob missing" }, 404);
@@ -393,7 +405,7 @@ app.get("/api/devices/:id/config", async (c) => {
 // it: references resolved, preferences and fixgw blocks appended, the same
 // ETag. A hand-installed config and a pulled one cannot differ.
 app.get("/api/devices/:id/config/served", async (c) => {
-  const userId = c.get("userId");
+  const userId = await deviceScope(c.env, c.get("userId"), Number(c.req.param("id")));
   const device = await getDevice(c.env.DB, userId, Number(c.req.param("id")));
   if (!device) return c.json({ error: "device not found" }, 404);
   const latest = await latestConfig(c.env.DB, userId, Number(device["id"]));
@@ -422,7 +434,7 @@ app.get("/api/devices/:id/config/served", async (c) => {
 // function /device/config uses -- so the editor preview shows what the device
 // will. {} when the profile sets nothing; `fixgw` likewise (P3f).
 app.get("/api/devices/:id/preferences", async (c) => {
-  const userId = c.get("userId");
+  const userId = await deviceScope(c.env, c.get("userId"), Number(c.req.param("id")));
   const device = await getDevice(c.env.DB, userId, Number(c.req.param("id")));
   if (!device) return c.json({ error: "device not found" }, 404);
   const row = await getAircraftProfile(c.env.DB, userId, Number(device["project_id"]));

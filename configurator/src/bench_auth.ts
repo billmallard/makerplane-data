@@ -13,8 +13,8 @@
 //     var, and is never set on qa or prod.
 //
 // The service user is an ordinary user row. What it can reach is what every
-// /api route already scopes through `user_id`: its own projects ("Bench") and
-// their devices, nothing of anyone else's. Its address is in the reserved
+// /api route already scopes through `user_id`, plus the read and config-save
+// routes of the projects their owner granted it (project_grants.ts, dev only). Its address is in the reserved
 // .invalid TLD (RFC 2606), so no mailbox exists for a magic link and no
 // Google account can carry it: this endpoint is the only way in.
 
