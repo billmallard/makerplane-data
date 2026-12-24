@@ -286,14 +286,83 @@ def test_the_probe_asks_the_device_fixgw(tmp_path, monkeypatch):
     assert _REAL_PROBE() is None
 
 
-def test_a_default_yaml_without_tfcnet_config_is_reported(dirs):
+# A default.yaml config-pull's aircraft.ini entry edited (the bench Pi's,
+# 2026-12-24): fix-gateway never adds TFCNET_CONFIG to it.
+_MAIN = """\
+# Comments survive.
+connections:
+  include:
+  - NETFIX_CONFIG
+  - STRATUX_CONFIG
+  - MGL_CONFIG
+initialization files:
+   - "{CONFIG}/init_data/default.ini"
+   - "{CONFIG}/init_data/aircraft.ini"
+"""
+
+
+def _main(fcd):
+    return (fcd / "default.yaml").read_text()
+
+
+def test_an_edited_default_yaml_gets_tfcnet_config_and_loses_it_again(dirs, capsys):
     cd, fcd = dirs
-    (fcd / "default.yaml").write_text("connections:\n  include:\n  - NETFIX_CONFIG\n")
+    (fcd / "default.yaml").write_text(_MAIN)
     s = config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
-    assert "will not load the tfcnet plugin" in s["tfcnet"]["warning"]
-    (fcd / "default.yaml").write_text("connections:\n  include:\n  - TFCNET_CONFIG\n")
-    s = config_pull.install_config(_served("adsb.fi", 41), cd=cd, fcd=fcd, maintenance=True)
-    assert "warning" not in s["tfcnet"]
+    assert s["tfcnet"]["state"] == "installed" and s["tfcnet"]["include_added"] is True
+    doc = yaml.safe_load(_main(fcd))
+    assert doc["connections"]["include"] == ["NETFIX_CONFIG", "STRATUX_CONFIG", "MGL_CONFIG",
+                                             "TFCNET_CONFIG"]
+    assert f"  - TFCNET_CONFIG  {_MARK}\n" in _main(fcd)
+    assert _main(fcd).startswith("# Comments survive.\n")
+    assert doc["initialization files"][-1] == "{CONFIG}/init_data/aircraft.ini"
+    from pyefis_data import cli
+    cli._report_tfcnet(s["tfcnet"])
+    assert "added TFCNET_CONFIG to fix-gateway's default.yaml" in capsys.readouterr().out
+    # Again: listed now, so nothing changes.
+    s = config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
+    assert s["tfcnet"]["state"] == "unchanged"
+    # Off: the line config-pull added goes with the flag; every other line stays.
+    s = config_pull.install_config(_served(), cd=cd, fcd=fcd, maintenance=True)
+    assert s["tfcnet"]["state"] == "removed" and _main(fcd) == _MAIN
+
+
+def test_a_listed_entry_is_left_alone_on_and_off(dirs):
+    cd, fcd = dirs
+    shipped = _MAIN.replace("  - MGL_CONFIG\n", "  - MGL_CONFIG\n  - TFCNET_CONFIG\n")
+    (fcd / "default.yaml").write_text(shipped)
+    s = config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
+    assert "include_added" not in s["tfcnet"] and _main(fcd) == shipped
+    config_pull.install_config(_served(), cd=cd, fcd=fcd, maintenance=True)
+    assert _main(fcd) == shipped                       # not config-pull's line
+
+
+def test_an_install_already_made_without_the_entry_adds_it_on_the_next_pull(dirs):
+    # A device that pulled with #450's code, which only warned.
+    cd, fcd = dirs
+    config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
+    (fcd / "default.yaml").write_text(_MAIN)
+    s = config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
+    assert s["tfcnet"]["state"] == "installed" and "TFCNET_CONFIG" in _main(fcd)
+
+
+@pytest.mark.parametrize("main", ["connections: {include: [NETFIX_CONFIG]}\n",
+                                  "connections:\n  include: NETFIX_CONFIG\n"])
+def test_a_default_yaml_it_cannot_edit_safely_keeps_the_change_staged(dirs, main):
+    cd, fcd = dirs
+    (fcd / "default.yaml").write_text(main)
+    s = config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
+    assert "does not list TFCNET_CONFIG" in s["tfcnet"]["skipped"]
+    assert _main(fcd) == main and _custom_text(fcd) == _CUSTOM and _overlay(fcd) is None
+    assert config_pull.pending_tfcnet(cd) is not None
+
+
+def test_rollback_puts_default_yaml_back(dirs):
+    cd, fcd = dirs
+    (fcd / "default.yaml").write_text(_MAIN)
+    config_pull.install_config(_served("adsb.fi"), cd=cd, fcd=fcd, maintenance=True)
+    assert config_pull.rollback_fixgw(cd, fcd) is True
+    assert _main(fcd) == _MAIN
 
 
 # ---- rollback -----------------------------------------------------------------
@@ -378,7 +447,9 @@ from fixgw import cfg
 d = sys.argv[1]
 prefs, _ = cfg.load_file(d + "/preferences.yaml")
 config = cfg.from_yaml(d + "/default.yaml", preferences=prefs)
-con = config["connections"]["tfcnet"]
+con = config["connections"].get("tfcnet")
+if con is None:
+    print(json.dumps({"listed": False})); sys.exit()
 print(json.dumps({"on": prefs["enabled"].get(con["load"], False),
                   "provider": con["provider"], "radius_nm": con["radius_nm"],
                   "api_key": con["api_key"], "timeout_s": con["timeout_s"]}))
@@ -394,14 +465,19 @@ def test_the_settings_reach_the_plugin_through_fixgws_real_loader(dirs):
     shutil.rmtree(fcd)
     shutil.copytree(shipped, fcd)                 # the shipped config, as a device has it
     (fcd / "preferences.yaml.custom").write_text(_CUSTOM)
+    # As on the bench: default.yaml edited by config-pull's aircraft.ini entry
+    # before fix-gateway shipped TFCNET_CONFIG, so it was never added.
+    main = (fcd / "default.yaml").read_text()
+    main = "".join(l for l in main.splitlines(keepends=True) if l.strip() != "- TFCNET_CONFIG")
+    (fcd / "default.yaml").write_text(main)
     load = lambda: yaml.safe_load(subprocess.run([py, "-c", _LOAD, str(fcd)], capture_output=True,
                                                  text=True, check=True).stdout)
-    assert load() == {"on": False, "provider": "adsb.fi", "radius_nm": 40, "api_key": "",
-                      "timeout_s": 5}                              # shipped off
+    assert load() == {"listed": False}                             # never loaded here
     s = config_pull.install_config(_served("adsb.lol", 75, "0123456789"), cd=cd, fcd=fcd,
                                    maintenance=True)
     assert s["tfcnet"]["state"] == "installed", s["tfcnet"]
     assert load() == {"on": True, "provider": "adsb.lol", "radius_nm": 75,
                       "api_key": "0123456789", "timeout_s": 5}     # the rest as shipped
     config_pull.install_config(_served(), cd=cd, fcd=fcd, maintenance=True)
-    assert load()["on"] is False and load()["provider"] == "adsb.fi"
+    assert load() == {"listed": False}                             # the entry went too
+    assert (fcd / "default.yaml").read_text() == main

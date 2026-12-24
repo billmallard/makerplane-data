@@ -143,7 +143,10 @@ shipped connection file, so that file stays unedited. config-pull owns the
 overlay whole and writes it owner-only (it can hold the pilot's adsb.lol
 key); one it did not write is never replaced. One traffic source per
 installation: beside a stratux plugin that runs with ``traffic: true`` the
-install is refused, as fix-gateway refuses it at start. Staged outside
+install is refused, as fix-gateway refuses it at start. A default.yaml
+fix-gateway no longer updates (config-pull's own aircraft.ini entry edits
+it) lacks the connection's ``TFCNET_CONFIG`` entry, so the install adds it
+there, marked, and removes it again with the flag. Staged outside
 maintenance mode; the device's own fix-gateway is asked first whether it has
 the plugin and overlays. A profile with internet traffic off removes the
 flag and the overlay config-pull wrote.
@@ -300,6 +303,9 @@ _XPDR_CODE = re.compile(r"[0-7]{4}")
 _TFCNET_REL = "connections/tfcnet.yaml.custom"
 _TFCNET_BACKUP = "fixgw/tfcnet.yaml.custom"
 _TFCNET_MARK = "# TFCNET7: set by pyefis-data config-pull from the aircraft profile"
+# The connection's entry in default.yaml's ``connections: include:``, which an
+# edited copy of default.yaml never gets from fix-gateway.
+_TFCNET_INCLUDE = "TFCNET_CONFIG"
 _TFCNET_PROVIDERS = ("adsb.fi", "adsb.lol")
 _TFCNET_RADIUS = (1, 250)
 _TFCNET_KEY = re.compile(r"[A-Za-z0-9._~+/=:-]{1,256}")
@@ -2672,7 +2678,8 @@ def _apply_tfcnet(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
             _update_record(cd, "fixgw_tfcnet_pending", None)
             return dict(res, skipped=busy)
         want = _tfcnet_overlay(served)
-        if cur is not None and _tfcnet_on(cur[1]) and _read_text(fcd / _TFCNET_REL) == want:
+        if (cur is not None and _tfcnet_on(cur[1]) and _read_text(fcd / _TFCNET_REL) == want
+                and _connection_listed(fcd, _TFCNET_INCLUDE, "tfcnet.yaml") is not False):
             _update_record(cd, "fixgw_tfcnet_pending", None)
             if ours is None or ours["sha256"] != _ini_sha(want):
                 _update_record(cd, "fixgw_tfcnet", {"sha256": _ini_sha(want)})
@@ -2696,6 +2703,70 @@ def _tfcnet_left(fcd: Path, cur, ours: dict | None) -> bool:
                 or (ours and text is not None and _ini_sha(text) == ours["sha256"]))
 
 
+def _tfcnet_include(text: str, add: bool) -> str | None:
+    """default.yaml ``text`` with ``TFCNET_CONFIG`` appended, marked, to
+    ``connections: include:`` (``add``), or with the line config-pull added
+    removed. ``text`` itself when there is nothing to do; None when the file
+    cannot be edited safely. fix-gateway adds the entry to an unedited copy
+    itself; a copy edited before (config-pull's own aircraft.ini entry is
+    one) is never updated, so without this the plugin never loads there.
+    Edited as text and re-parsed, like _enrol_ini."""
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text.strip() else {}
+    except Exception:
+        return None
+    con = doc.get("connections") if isinstance(doc, dict) else None
+    inc = con.get("include") if isinstance(con, dict) else None
+    if not isinstance(inc, list):
+        return None
+    lines = text.splitlines(keepends=True)
+    if add:
+        if _TFCNET_INCLUDE in inc:
+            return text
+        tops = _top_header(lines, "connections")
+        if len(tops) != 1:
+            return None
+        kids, _ = _block_children(lines, tops[0])
+        heads = [i for i in kids
+                 if re.match(r"[ \t]+include[ \t]*:[ \t]*(#.*)?$", lines[i].rstrip("\r\n"))]
+        if len(heads) != 1:
+            return None
+        hind = len(lines[heads[0]]) - len(lines[heads[0]].lstrip(" \t"))
+        items = []
+        for i in range(heads[0] + 1, len(lines)):
+            body = lines[i].rstrip("\r\n")
+            if not body.strip() or body.lstrip().startswith("#"):
+                continue
+            m = re.match(r"([ \t]*)- ", body)
+            if not m or len(m.group(1)) < hind:
+                break
+            items.append(i)
+        indent = re.match(r"([ \t]*)- ", lines[items[0]]).group(1) if items else " " * (hind + 2)
+        at = (items[-1] if items else heads[0]) + 1
+        new_lines = list(lines)
+        if not new_lines[at - 1].endswith("\n"):
+            new_lines[at - 1] += "\n"
+        new_lines.insert(at, f"{indent}- {_TFCNET_INCLUDE}  {_TFCNET_MARK}\n")
+        want = inc + [_TFCNET_INCLUDE]
+    else:
+        ours = [i for i, l in enumerate(lines)
+                if _TFCNET_MARK in l and re.match(r"[ \t]*- " + _TFCNET_INCLUDE + r"[ \t]+#", l)]
+        if not ours:
+            return text
+        if len(ours) != 1 or inc.count(_TFCNET_INCLUDE) != 1:
+            return None
+        new_lines = [l for i, l in enumerate(lines) if i != ours[0]]
+        want = [e for e in inc if e != _TFCNET_INCLUDE]
+    new = "".join(new_lines)
+    target = dict(doc, connections=dict(con, include=want))
+    try:
+        ok = yaml.safe_load(new) == target
+    except Exception:
+        ok = False
+    return new if ok else None
+
+
 def install_pending_tfcnet(cd: Path | None = None, fcd: Path | None = None) -> dict:
     """Write the staged internet traffic change (maintenance mode only --
     the caller decides that). Same result shape as _apply_tfcnet. Turning
@@ -2705,7 +2776,9 @@ def install_pending_tfcnet(cd: Path | None = None, fcd: Path | None = None) -> d
     those, or a preferences file that cannot be edited safely, the change
     stays staged (a stratux refusal is dropped: the next pull asks again).
     Turning it off removes the enable flag and the overlay config-pull
-    wrote; an overlay someone has since edited stays."""
+    wrote; an overlay someone has since edited stays. The ``TFCNET_CONFIG``
+    entry is added to a default.yaml that lacks it, and removed with the
+    flag."""
     cd = cd or config_dir()
     fcd = fcd or fixgw_config_dir()
     want = pending_tfcnet(cd)
@@ -2754,6 +2827,16 @@ def install_pending_tfcnet(cd: Path | None = None, fcd: Path | None = None) -> d
             new = None
     if new is None:
         return dict(res, skipped=f"could not edit {path} safely")
+    main = fcd / _FIXGW_MAIN
+    main_now = _read_text(main)
+    main_new = main_now
+    if main_now is not None and (on or _TFCNET_MARK in main_now):
+        main_new = _tfcnet_include(main_now, on)
+        if main_new is None:
+            if on:
+                return dict(res, skipped=f"{main} does not list TFCNET_CONFIG under "
+                                         "connections, and config-pull could not add it safely")
+            main_new = main_now                   # off: the flag alone keeps it from loading
     over_new = _tfcnet_overlay(want) if on else None
     changed = new != cur[0]
     if on and over_now != over_new:
@@ -2762,15 +2845,16 @@ def install_pending_tfcnet(cd: Path | None = None, fcd: Path | None = None) -> d
     elif not on and over_now is not None and ours and _ini_sha(over_now) == ours["sha256"]:
         over.unlink()
         changed = True
+    if main_new != main_now:
+        _durable_write(main, main_new)
+        changed = True
     if new != cur[0]:
         _durable_write(path, new)
     _update_record(cd, "fixgw_tfcnet", {"sha256": _ini_sha(over_new)} if on else None)
     _update_record(cd, "fixgw_tfcnet_pending", None)
     res = dict(res, state="installed" if on else "removed", changed=changed)
-    if on and _connection_listed(fcd, "TFCNET_CONFIG", "tfcnet.yaml") is False:
-        res["warning"] = (f"{fcd / _FIXGW_MAIN} does not list TFCNET_CONFIG under connections, "
-                          "so fix-gateway will not load the tfcnet plugin; that copy was "
-                          "edited, and fix-gateway no longer updates it")
+    if on and main_new != main_now:
+        res["include_added"] = True
     return res
 
 
