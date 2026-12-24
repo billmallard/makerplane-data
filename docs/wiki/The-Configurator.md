@@ -304,8 +304,10 @@ as numbers. The editor refuses to save an option value pyEfis's schema rules
 out, a value outside the option's list or a number outside its range, on a
 screen or in a tab, and names each one:
 `Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
-device would only warn and use such a value. The service checks only the description files of any described
-instruments (below), not the panel itself; the device checks that
+device would only warn and use such a value. The service runs the same check
+on every save, so a panel sent to it directly, not through the editor, is
+refused the same way, with a `422` naming each value. It also checks the
+description files of any described instruments (below); the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
 
