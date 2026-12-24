@@ -420,6 +420,9 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const ASSETS = "/assets/editor";
+// The panel checks (public/panel_rules.js, AGCFG1a), the module the Worker
+// runs on a save too; bound at boot, null until then.
+let panelRules = null;
 // The newest schema.json version this editor has been taught (INS4). A newer
 // one still loads, but the header says so: an option the editor does not
 // know may preview or save wrong. tools/schema_twin_check.mjs refuses a
@@ -3514,18 +3517,11 @@ function describedPreviewControl() {
   return wrap;
 }
 
-// Every user.* type a design uses, at any depth (a tab_section's tabs too).
+// Every user.* type a design uses, at any depth (a tab_section's tabs too):
+// public/panel_rules.js, the walk the Worker runs on the same save (AGCFG1a).
+// save() calls it only once optionRefusals has found the module loaded.
 function describedTypesIn(doc) {
-  const out = new Set();
-  const walk = (v) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") {
-      if (typeof v.type === "string" && v.type.startsWith("user.")) out.add(v.type);
-      Object.values(v).forEach(walk);
-    }
-  };
-  walk(doc);
-  return [...out].sort();
+  return panelRules.describedTypesIn(doc);
 }
 
 // --- face art (INS15) --------------------------------------------------------
@@ -6806,45 +6802,13 @@ function coerceNumericOptions(options, specs) {
   return out;
 }
 
-// The options in a design to be saved that its schema rules out (BRF65): a
-// value outside an enum, or a number outside min..max. The device only warns
-// and applies such a value, so a typo in a screen never blanks an instrument
-// in flight; the editor is where it is refused. Walks the doc save() is about
-// to send, after coercion, into container tabs at any depth. An option or a
-// type the schema does not declare is not checked. Each refusal names where
-// it is, the option, the value and what the schema allows.
+// The options in a design to be saved that its schema rules out (BRF65), each
+// named: public/panel_rules.js, the module the Worker loads too (AGCFG1a),
+// against this page's schema. If the module did not load, the whole design is
+// refused rather than saved unchecked.
 function optionRefusals(doc) {
-  const out = [];
-  const fmt = (v) => typeof v === "string" ? JSON.stringify(v) : String(v);
-  const walk = (instruments, where) => {
-    for (const inst of instruments || []) {
-      const meta = state.schema.instruments[inst?.type];
-      if (!meta) continue;
-      const specs = { ...state.schema.common_options, ...meta.options };
-      for (const [name, v] of Object.entries(inst.options || {})) {
-        const spec = specs[name];
-        if (!spec || v == null) continue;
-        let allowed = null;
-        if (Array.isArray(spec.enum)) {
-          if (!spec.enum.includes(v)) allowed = `one of ${spec.enum.map(fmt).join(", ")}`;
-        } else if ((spec.type === "number" || spec.type === "integer") && typeof v === "number") {
-          if ((spec.min != null && v < spec.min) || (spec.max != null && v > spec.max)) {
-            allowed = spec.min == null ? `at most ${spec.max}`
-              : spec.max == null ? `at least ${spec.min}` : `${spec.min} to ${spec.max}`;
-          }
-        }
-        if (allowed) out.push({ where, type: inst.type, option: name, value: v,
-          message: `${where}, ${inst.type}: ${name} ${fmt(v)} is not allowed (${allowed})` });
-      }
-      for (const slot of meta.containers || []) {
-        const tabs = inst[slot.name];
-        if (!Array.isArray(tabs)) continue;
-        tabs.forEach((tab, i) => walk(tab?.instruments, `${where} > ${tab?.label || `${slot.name} ${i + 1}`}`));
-      }
-    }
-  };
-  for (const [name, sc] of Object.entries(doc?.screens || {})) walk(sc?.instruments, name);
-  return out;
+  if (!panelRules) return [{ message: "the panel checks did not load (reload the page)" }];
+  return panelRules.optionRefusals(doc, state.schema);
 }
 
 // One editor instrument -> one pyEfis screenbuilder instrument. Recurses into
@@ -8525,6 +8489,7 @@ async function boot() {
   if (sn.warn) { $("schema-note").textContent = sn.warn; $("schema-note").title = sn.title; $("schema-note").classList.remove("hidden"); }
   try { state.fuelLabel = await import("/fuel_label.js"); } catch (_) { /* bar names draw whole */ }
   try { state.layoutAdvisory = await import("/layout_advisory.js"); } catch (_) { /* no advisory shown or saved */ }
+  try { panelRules = await import("/panel_rules.js"); } catch (_) { /* nothing saves: see optionRefusals */ }
   await loadInstrumentDraw();
   try {
     const fk = await (await fetch(ASSETS + "/fix_keys.json")).json();
