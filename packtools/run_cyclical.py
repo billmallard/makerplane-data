@@ -36,9 +36,9 @@ import tempfile
 from pathlib import Path
 
 from . import build as _build
-from . import cycles, fetch, gate, report, schema_guard, schemasite, signing, summary
+from . import cycles, fetch, gate, gnss, report, schema_guard, schemasite, signing, summary
 from .manifest import Manifest
-from .packmeta import PackMeta, detect_content_schema_version, embed_sqlite
+from .packmeta import PackMeta, detect_content_schema_version, embed_json, embed_sqlite
 from .manifest import PackEntry
 from .publish import ManifestConflict, changed_ids, commit, read_live
 from .regions import load_regions, manifest_regions_block
@@ -75,6 +75,8 @@ class CyclicalRunner:
                  notes: dict | None = None,
                  published_checksums: str | Path | None = None,
                  pyefis_commit=_build.pyefis_commit,
+                 gnss_getter=None,
+                 now: _dt.datetime | None = None,
                  today: _dt.date | None = None):
         self.store = store
         self.secret = secret
@@ -100,6 +102,10 @@ class CyclicalRunner:
         # Names the pyEfis commit a pyEfis builder ran (CERT5a). Injected so
         # tests can point it at a fixture checkout.
         self.pyefis_commit = pyefis_commit
+        # NAVCEN for the gnss pack (gnss.Getter); tests pass a recording.
+        self.gnss_getter = gnss_getter
+        # The gnss build time (UTC). None: the time of the build.
+        self.now = now
         self.today = today or _dt.date.today()
         self.log = print
         # One row per (source, cycle) decision, for the job summary.
@@ -184,8 +190,35 @@ class CyclicalRunner:
             return None
         return dest
 
+    def _build_gnss(self, source: Source, c: cycles.Cycle) -> tuple[Path, PackMeta, list]:
+        """The gnss pack for daily cycle ``c``: NAVCEN's almanac and NANUs,
+        fetched and parsed fail-closed by packtools.gnss, written as one
+        mp-gnss/1 document with pack_meta embedded. A refusal from the
+        builder is a hard failure (BuildError); a network error is not."""
+        cycle_work = self.work_dir / source.pack_id / c.cycle
+        cycle_work.mkdir(parents=True, exist_ok=True)
+        now = self.now or _dt.datetime.now(_dt.timezone.utc)
+        get = self.gnss_getter or gnss.http_getter()
+        self.log(f"  fetch NAVCEN almanac + NANUs ({gnss.NAVCEN})")
+        try:
+            doc = gnss.build(get, now)
+        except gnss.GnssError as e:
+            raise _build.BuildError(f"gnss build refused: {e}") from e
+        pack_path = gnss.write(doc, cycle_work / f"{source.pack_id}-{c.cycle}.pack")
+        meta = PackMeta(id=source.pack_id, kind=source.kind, cycle=c.cycle,
+                        effective=c.effective.isoformat(), expires=c.expires.isoformat(),
+                        attribution=source.attribution,
+                        license=source.license, license_url=source.license_url)
+        embed_json(pack_path, meta)
+        return pack_path, meta, gnss.report_sources(doc)
+
     def _build_one(self, source: Source, c: cycles.Cycle,
                    m: Manifest | None = None) -> tuple[PackEntry, Path]:
+        if source.kind == "gnss":
+            pack_path, meta, srcs = self._build_gnss(source, c)
+            entry = PackEntry.from_pack(pack_path, meta, url=f"{self.url_base}/{pack_path.name}",
+                                        regions=list(source.regions))
+            return self._gate(source, c, entry, pack_path, inputs=None, sources=srcs), pack_path
         builder = self.builders[source.builder]
         cycle_work = self.work_dir / source.pack_id / c.cycle
         cycle_work.mkdir(parents=True, exist_ok=True)
@@ -220,22 +253,27 @@ class CyclicalRunner:
         entry = PackEntry.from_pack(pack_path, meta, url=url, regions=list(source.regions))
         airports = (self._reference_airports(m, c, cycle_work)
                     if source.kind == "airspace" and m is not None else None)
-        # The publish gate, on the exact bytes about to be uploaded, with only
-        # the notes a person wrote for this edition (C8).
+        return self._gate(source, c, entry, pack_path, inputs=Path(extracted),
+                          sources=self._sources(urls, cycle_work, c),
+                          airports=airports), pack_path
+
+    def _gate(self, source: Source, c: cycles.Cycle, entry: PackEntry, pack_path: Path, *,
+              inputs: Path | None, sources: list, airports: Path | None = None) -> PackEntry:
+        """The publish gate, on the exact bytes about to be uploaded, with only
+        the notes a person wrote for this edition (C8)."""
         mine = {k: v for (pid, cyc, k), v in self.notes.items()
                 if (pid, cyc) == (source.pack_id, c.cycle)}
         g = gate.gate_one(self.store, self.live, entry, pack_path, local=self.accepted,
                           opts=gate.Options(notes=mine, origin=source.origin or None,
-                                            inputs=Path(extracted),
-                                            airports=airports,
-                                            sources=self._sources(urls, cycle_work, c),
+                                            inputs=inputs, airports=airports,
+                                            sources=sources,
                                             record_dir=self.work_dir / "reports",
                                             reporter=self.reporter),
                           log=self.log)
         self._cur["gate"] = g
         if not g.accepted:
             raise gate.GateRefused([g])
-        return entry, pack_path
+        return entry
 
     def run(self, sources: list[Source] | None = None, *,
             dry_run: bool = False) -> Manifest:

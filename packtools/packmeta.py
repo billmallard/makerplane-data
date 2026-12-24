@@ -56,7 +56,7 @@ class Kind:
     #: "" means gated.
     ungated: str = ""
     #: The currency cadence ``build-pack`` derives a cycle from when none is
-    #: passed ("airac", "dof"); None means pass --cycle.
+    #: passed ("airac", "dof", "daily"); None means pass --cycle.
     cadence: str | None = None
     #: Label on the device's Data Status screen; None shows the pack id
     #: (airports: several providers share the kind).
@@ -140,10 +140,10 @@ KIND_RECORDS: dict[str, Kind] = {k.name: k for k in (
          install=("plates", "plates.sqlite"), per_provider=True, bulk=True),
     # Not sqlite, but installed the same way (one verified file, then the
     # current symlink flips); fix-gateway reads <root>/gnss/current/gnss.json.
+    # Gated since RAIM1b (AER-8765): GNSS-001/002 and an ACC-001 probe through
+    # fix-gateway's own reader (packtools/report.py).
     Kind("gnss", "json", "federal", ("makerplane-data", "packtools/gnss.py"),
-         ungated="a json pack (RAIM1): only the common checks; no content check and no "
-                 "device probe yet, and build-pack --upload refuses the kind (docs/gnss.md)",
-         label="GPS Almanac & NANUs", report_label="GPS almanac & NANUs",
+         cadence="daily", label="GPS Almanac & NANUs", report_label="GPS almanac & NANUs",
          install=("gnss", "gnss.json")),
     # MAGVAR2a (AER-7892): the World Magnetic Model's coefficients, one JSON
     # document (packtools/magmodel.py, docs/magmodel.md). fix-gateway reads

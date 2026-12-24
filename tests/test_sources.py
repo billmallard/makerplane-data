@@ -70,9 +70,10 @@ def test_no_source_names_the_retired_cifp_builder():
     assert "cifp-conus" not in {s.pack_id for s in every}
     assert "cifp" not in BUILDERS
     # charts-vfr is not built through BUILDERS: charts.yml runs make-charts,
-    # the builder its kind's record names (SECT6).
-    assert [s.pack_id for s in every
-            if s.builder not in BUILDERS and s.pack_id != "charts-vfr"] == []
+    # the builder its kind's record names (SECT6). Nor is gnss-global:
+    # run_cyclical builds it with packtools.gnss (RAIM1b).
+    assert [s.pack_id for s in every if s.builder not in BUILDERS
+            and s.pack_id not in ("charts-vfr", "gnss-global")] == []
     from packtools.packmeta import KIND_RECORDS
     assert KIND_RECORDS["charts"].builder == ("makerplane-data", "packtools/make_charts.py")
 

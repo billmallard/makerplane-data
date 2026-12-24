@@ -123,8 +123,8 @@ and refuses the pack when:
 - the record does not describe the bytes being signed;
 - the `(id, cycle)` is already published. Published editions never change; a
   rebuild needs a new cycle tag;
-- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp`,
-  `gnss` and `magmodel`).
+- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp` and
+  `magmodel`).
 
 Before the gate runs, `publish()` reads `packtools/packmeta.py` on `main` and
 refuses, with nothing signed, a new pack whose kind `main` does not record
@@ -160,11 +160,14 @@ an `https` source
 
 ## The device acceptance probe
 
-Check `ACC-001` opens the pack with pyEfis's own reader, in a separate process
-with a pyEfis checkout on its path, and runs a fixed set of lookups for the
-kind: five US metro areas (for airspace, the Class B sectors there), a few
+Check `ACC-001` opens the pack with the device's own reader, in a separate
+process with a pyEfis checkout on its path (for `gnss`, a fix-gateway
+checkout: fix-gateway's RAIM reader is what reads that pack), and runs a fixed
+set of lookups for the kind: five US metro areas (for airspace, the Class B sectors there), a few
 navaids and airways, known water bodies, a terrain tile, or for VFR charts
-the largest tile of each level and a window drawn over it. A pack that the device's reader cannot open fails here, before it
+the largest tile of each level and a window drawn over it, or for `gnss` every
+almanac satellite and NANU outage. The probe's process gets no signing key or
+storage credentials. A pack that the device's reader cannot open fails here, before it
 is published
 ([`packtools/device_probe.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/device_probe.py)).
 
@@ -225,8 +228,9 @@ fetches the almanac and NANUs from NAVCEN and writes the JSON document
 `--record DIR` saves one, `--now` sets the build time). It refuses to write
 anything when the almanac or the NANUs fail its checks, and exits 2.
 `build-pack --kind gnss` then sets the cycle to the build date and the expiry
-14 days later (unless `--cycle` is given), and the attribution and licence. It refuses `--upload` for this
-kind, so a `gnss` pack can be built and signed locally but not published:
+14 days later (unless `--cycle` is given), and the attribution and licence.
+The daily `cyclical.yml` run does both steps itself and publishes the pack
+through the gate (`gnss-global`, one new pack a day); by hand:
 
 ```bash
 packtool make-gnss --out work/gnss/gnss.json
