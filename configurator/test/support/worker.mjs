@@ -15,15 +15,21 @@ import esbuild from "esbuild";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export async function loadWorker() {
+  return (await loadModule("src/index.ts")).default;
+}
+
+// Any module of the Worker (a path from configurator/), bundled the same way,
+// for a test that calls its exports directly.
+export async function loadModule(path) {
   const out = await esbuild.build({
-    entryPoints: [join(ROOT, "src", "index.ts")],
+    entryPoints: [join(ROOT, path)],
     bundle: true, format: "esm", platform: "neutral", write: false,
     mainFields: ["module", "main"], conditions: ["worker", "import"],
     loader: { ".json": "json" }, logLevel: "error",
   });
   const file = join(mkdtempSync(join(tmpdir(), "worker-")), "index.mjs");
   writeFileSync(file, out.outputFiles[0].text);
-  return (await import(pathToFileURL(file).href)).default;
+  return import(pathToFileURL(file).href);
 }
 
 // D1's prepare/bind/first/all/run/batch over one in-memory SQLite database.

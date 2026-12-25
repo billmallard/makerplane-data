@@ -6,7 +6,7 @@ import type { Context, Next } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 
 import { b64urlFromString, hmacSign, hmacVerify, stringFromB64url } from "./crypto";
-import type { Env } from "./types";
+import type { Env, Principal } from "./types";
 
 const COOKIE = "sid";
 const TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -48,10 +48,16 @@ export async function currentUserId(c: Context<Env>): Promise<number | null> {
   }
 }
 
-// Hono middleware: 401s unauthenticated requests, otherwise stashes userId.
+// A signed-in person: every scope, and (by its kind) the right to activate.
+export const sessionPrincipal = (userId: number): Principal =>
+  ({ userId, kind: "session", scopes: ["read", "draft"] });
+
+// Hono middleware: 401s unauthenticated requests, otherwise stashes userId
+// and the session's principal (AGCFG1e).
 export async function requireUser(c: Context<Env>, next: Next): Promise<Response | void> {
   const uid = await currentUserId(c);
   if (uid === null) return c.json({ error: "unauthorized" }, 401);
   c.set("userId", uid);
+  c.set("principal", sessionPrincipal(uid));
   await next();
 }
