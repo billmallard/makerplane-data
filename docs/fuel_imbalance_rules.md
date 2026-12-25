@@ -658,6 +658,10 @@ the catalogue, and the condition needs live tank values.
 
 Each row is one repo and one PR. None is promoted until Bill has read this.
 
+They are drafted in the workspace backlog as FUELIMB2 (IMB1), FUELIMB3 (IMB2)
+and FUELIMB4 (IMB4), each `needs-Bill`. IMB3 is FUELMM5 itself
+(fix-gateway#587), rewritten as section 14 says.
+
 | Row | Size | Repo | What | Depends on |
 |---|---|---|---|---|
 | IMB1 | M | makerplane-data | `meta.fuel.fluid` and `meta.fuel.imbalance` in the profile: JSON Schema, `fuelCheck` (both copies), the Fuel card's rows, the tank-removal prompt, the fixture cases. Tests include each section 2 example as a valid profile, and the refusal of a rule naming a removed tank. | D1 |
