@@ -24,8 +24,8 @@ import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
 const pick = (f, name) => { try { return f(SRC, name); } catch { return ""; } };
-const CONSTS = ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX"];
-const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues",
+const CONSTS = ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "RESERVES"];
+const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "migratePerformance", "adoptTankValues",
   "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "buildIni"];
 // buildIni reads the page's globals: the project label, the saved version,
@@ -33,7 +33,7 @@ const FNS = ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues",
 const page = new Function("$", "PROJECT", "savedVersion", "Date", "labelFitError", "buildAircraftIni",
   CONSTS.map(n => pick(extractConst, n)).join("\n") + "\n"
   + FNS.map(n => pick(extractFunction, n)).join("\n") + "\n"
-  + "let profile;\n"
+  + "let profile, migratedReserve = null;\n"
   + "return { " + FNS.map(n => `${n}: typeof ${n} === "function" ? ${n} : undefined`).join(", ")
   + ", ini(p) { profile = p; return buildIni(); },"
   + CONSTS.map(n => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ") + " };")(

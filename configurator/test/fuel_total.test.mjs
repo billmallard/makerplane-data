@@ -60,7 +60,12 @@ function makeDom() {
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
                     "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "xpdrvfr", "xpdr-out", "tfcon", "tfcprov", "tfcradius", "tfckey", "tfc-out", "perf-vg-unit",
-                    "perf-best_glide_kt", "perf-glide_ratio", "perf-glide_arrival_height_ft", "perf-glide_turn_bank_deg", "perf-reserve_min",
+                    "perf-best_glide_kt", "perf-glide_ratio", "perf-glide_arrival_height_ft", "perf-glide_turn_bank_deg", "perf-reserve_day_vfr_min", "perf-reserve_night_vfr_min",
+                    "perf-reserve_ifr_min", "perf-cruise_ff_gph", "perf-cruise_tas_kt", "perf-alternate_allowance_gal",
+                    "perf-tas-unit", "perf-migrated",
+                    // dev's page fills PERF1's one reserve field: kept, so FUELRING3's
+                    // migration test fails there on what the page does.
+                    "perf-reserve_min",
                     "perf-min_runway_ft", "perf-descent_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p", tfcradius: "input", tfckey: "input", "tfc-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
@@ -86,18 +91,20 @@ function makeDom() {
 
 const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS", "AIRCRAFT_CATEGORIES",
   "N_LETTERS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX",
-  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS"];
+  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"];
 const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress",
   "ownshipStatus", "instances", "isSpeed", "toNative", "toDisplay", "fmt",
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
-  "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
+  "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel", "migratePerformance",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
 // Helpers FUELT1 introduced are skipped when absent, so the same test run
 // against the pre-change page fails on behaviour, not on extraction.
-const NEW = new Set(["syncTotalValues", "fuelTotalRow"]);
+// FUELRING3's likewise, so its migration test fails on dev on what the page does.
+const NEW = new Set(["syncTotalValues", "fuelTotalRow", "migratePerformance",
+  "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"]);
 const pick = (names, get) => names.map((n) => {
   try { return get(SRC, n); } catch (e) { if (NEW.has(n)) return ""; throw e; }
 }).join("\n\n");
@@ -109,7 +116,7 @@ function page(meta = {}, values = {}, schema = SCHEMA) {
   const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "TN", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
-     let savedVersion = null;
+     let savedVersion = null, migratedReserve = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,
@@ -271,4 +278,37 @@ test("loading never writes FUELQT: a saved profile compiles to the sum without a
   assert.deepEqual(loaded.values, saved.values);
   assert.deepEqual(fuelt(aircraftIniLines(loaded)),
     ["FUELQT.Max = 84", "FUELQT.Min = 0", "FUELQT.lowAlarm = 6", "FUELQT.lowWarn = 10"]);
+});
+
+// ---- FUELRING3 (makerplane-data#454): the single reserve becomes three ------------
+// A profile saved before FUELRING3 holds PERF1's reserve_min. The page copies it
+// into the day VFR, night VFR and IFR reserves when it loads the profile, drops
+// it, shows each in its field and says so on the card; the next save carries
+// the three and the PUT accepts it.
+test("a pre-FUELRING3 reserve is copied into all three on load, and the page says so", () => {
+  const { api, $ } = page({ performance: { reserve_min: 40, glide_ratio: 9 } });
+  assert.deepEqual(api.profile.meta.performance,
+    { glide_ratio: 9, reserve_day_vfr_min: 40, reserve_night_vfr_min: 40, reserve_ifr_min: 40 });
+  for (const k of ["reserve_day_vfr_min", "reserve_night_vfr_min", "reserve_ifr_min"])
+    assert.equal($("perf-" + k).value, "40", k);
+  assert.equal($("perf-migrated").hidden, false);
+  assert.match($("perf-migrated").textContent, /had one reserve, 40 min/);
+  assert.match($("perf-migrated").textContent, /copied into the day VFR, night VFR and IFR reserves/);
+  assert.deepEqual(api.validate().hard, []);
+  assert.deepEqual(aircraftProfileErrors(api.profile), []);
+});
+
+test("a reserve already set keeps its own number; no reserve_min, no note", () => {
+  const { api } = page({ performance: { reserve_min: 30, reserve_night_vfr_min: 60 } });
+  assert.deepEqual(api.profile.meta.performance,
+    { reserve_day_vfr_min: 30, reserve_night_vfr_min: 60, reserve_ifr_min: 30 });
+  const plain = page({ performance: { reserve_ifr_min: 45 } });
+  assert.deepEqual(plain.api.profile.meta.performance, { reserve_ifr_min: 45 });
+  assert.equal(plain.$("perf-migrated").hidden, true);
+  // A new profile has no performance section at all: no field has a default.
+  const fresh = page();
+  assert.equal("performance" in fresh.api.profile.meta, false);
+  for (const k of ["reserve_day_vfr_min", "reserve_night_vfr_min", "reserve_ifr_min",
+                   "cruise_ff_gph", "cruise_tas_kt", "alternate_allowance_gal"])
+    assert.equal(fresh.$("perf-" + k).value, "", k);
 });
