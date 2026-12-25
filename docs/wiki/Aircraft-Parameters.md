@@ -308,10 +308,18 @@ form `KEY.aux = number`, and reports how many values it took.
 
 ## Versions
 
-Each **Save** adds a new version of the profile and makes it active; the
-header shows `vN active`. Earlier versions are kept. The page has no list of
-versions; the API can list them and make an earlier one active
-([[Configurator Internals]]).
+Each **Save** adds a new version of the profile and makes it active, after
+the check for gauges it would orphan. **Save as draft** adds a version without
+changing the active one, so no device's served config changes. Every version
+is kept. The page opens the newest save; the header says which version is open
+and which one the devices use (`draft v2, devices use v1`, amber while a draft
+is open).
+
+**Versions** lists every version with when it was saved. **Open** puts one in
+the form (it asks first if the form has unsaved changes), **Diff** shows its
+values against the active version's, line by line, and **Activate** makes it
+the profile every device in the project is served at its next pull. Activate
+runs the same orphaned-gauge check as Save first.
 
 ## Getting it to the aircraft
 

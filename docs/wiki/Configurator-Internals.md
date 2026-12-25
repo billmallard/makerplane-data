@@ -77,7 +77,7 @@ All `/api/*` routes need a session and answer `401` without one.
 | `GET /api/devices/:id/config/served` | The active panel exactly as the device's next pull receives it, with its ETag (**Download YAML**). `?version=N` composes another version, a draft, the same way |
 | `GET /api/devices/:id/preferences` | The `preferences` and `fixgw` blocks the device would be sent |
 | `POST /api/devices/:id/pair` | Start pairing: `{claim_code, expires_in}` |
-| `GET`, `PUT /api/projects/:id/aircraft` | The active aircraft profile; save a new version (`{profile, activate}`; `activate` defaults to `true`, `false` keeps the active profile and stores a draft) |
+| `GET`, `PUT /api/projects/:id/aircraft` | The active aircraft profile (any saved version with `?version=N`); save a new version (`{profile, activate}`; `activate` defaults to `true`, `false` keeps the active profile and stores a draft) |
 | `GET /api/projects/:id/aircraft/versions` | Every profile version |
 | `POST /api/projects/:id/aircraft/activate/:v` | Make an earlier version active |
 | `POST /api/projects/:id/aircraft/orphans` | Which devices' active panels have a tank-bound gauge that a candidate profile (`{profile}` or `{version}`) would leave unbound |
