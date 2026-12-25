@@ -9,7 +9,8 @@
 //
 //   export PYEFIS_DEV_AUTH=...          # the dev Worker's DEV_AUTH (vault: pyefis_dev_auth)
 //   node tools/bench_save.mjs devices
-//   node tools/bench_save.mjs save "Pi 5" design.yaml [--instrument user.x.yaml ...]
+//   node tools/bench_save.mjs save "Pi 5" design.yaml [--instrument user.x.yaml ...] [--draft]
+//   node tools/bench_save.mjs activate "Pi 5" 7    # make v7 the version the device is served
 //   node tools/bench_save.mjs add-device "Pi 5" [--width 1024 --height 600]
 //   node tools/bench_save.mjs pair "Pi 5"        # prints a claim code for `pyefis-data pair`
 //
@@ -18,6 +19,8 @@
 // refused here as well as by the Worker. The secret is read only from the
 // environment and is never printed. The looks of a saved design are not this
 // tool's to judge: it removes the mechanical save, not the glass check.
+// A save goes live at the device's next pull, as the editor's Save does;
+// --draft stores it without changing what the device is served (AGCFG1c).
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -102,9 +105,10 @@ export function readInstruments(paths) {
   return out;
 }
 
-export async function save(client, which, yamlText, instruments = {}) {
+export async function save(client, which, yamlText, instruments = {}, { draft = false } = {}) {
   const { project, device } = await resolveDevice(client, which);
-  const body = { yaml: yamlText, ...(Object.keys(instruments).length ? { instruments } : {}) };
+  const body = { yaml: yamlText, ...(Object.keys(instruments).length ? { instruments } : {}),
+    ...(draft ? { activate: false } : {}) };
   const { version } = await client.request(`/api/devices/${device.id}/config`, { method: "PUT", body });
   return { project, device, version };
 }
@@ -117,13 +121,14 @@ function parse(argv) {
     else if (a === "--instrument") opts.instruments.push(argv[++i]);
     else if (a === "--width") opts.width = Number(argv[++i]);
     else if (a === "--height") opts.height = Number(argv[++i]);
+    else if (a === "--draft") opts.draft = true;
     else opts.rest.push(a);
   }
   return opts;
 }
 
-const USAGE = "usage: bench_save.mjs [--base URL] devices | save DEVICE DESIGN.yaml [--instrument FILE ...]"
-  + " | add-device NAME [--width W --height H] | pair DEVICE";
+const USAGE = "usage: bench_save.mjs [--base URL] devices | save DEVICE DESIGN.yaml [--instrument FILE ...] [--draft]"
+  + " | activate DEVICE VERSION | add-device NAME [--width W --height H] | pair DEVICE";
 
 export async function main(argv, { env = process.env, fetch = globalThis.fetch, log = console.log } = {}) {
   const opts = parse(argv);
@@ -134,10 +139,15 @@ export async function main(argv, { env = process.env, fetch = globalThis.fetch, 
     const { project, devices } = await benchDevices(client);
     log(`project ${project.id} "${project.name}" (${client.origin}, as ${client.user.email})`);
     for (const d of devices)
-      log(`  device ${d.id} "${d.name}"  latest v${d.latest_version ?? "-"}  paired ${d.claimed_at ?? "no"}  last pull ${d.last_pull_at ?? "never"}`);
+      log(`  device ${d.id} "${d.name}"  latest v${d.latest_version ?? "-"}  active v${d.active_version ?? "-"}  paired ${d.claimed_at ?? "no"}  last pull ${d.last_pull_at ?? "never"}`);
   } else if (cmd === "save" && args.length === 2) {
-    const r = await save(client, args[0], readFileSync(args[1], "utf8"), readInstruments(opts.instruments));
-    log(`saved v${r.version} on device ${r.device.id} "${r.device.name}" (project ${r.project.id} "${r.project.name}", ${client.origin})`);
+    const r = await save(client, args[0], readFileSync(args[1], "utf8"), readInstruments(opts.instruments),
+      { draft: opts.draft });
+    log(`saved v${r.version}${opts.draft ? " as a draft" : ""} on device ${r.device.id} "${r.device.name}" (project ${r.project.id} "${r.project.name}", ${client.origin})`);
+  } else if (cmd === "activate" && args.length === 2 && /^[1-9][0-9]*$/.test(args[1])) {
+    const { device } = await resolveDevice(client, args[0]);
+    await client.request(`/api/devices/${device.id}/config/activate/${args[1]}`, { method: "POST" });
+    log(`device ${device.id} "${device.name}" is served v${args[1]} at its next pull`);
   } else if (cmd === "add-device" && args.length === 1) {
     const project = await benchProject(client);
     const { device } = await client.request(`/api/projects/${project.id}/devices`, {
