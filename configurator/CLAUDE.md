@@ -78,8 +78,16 @@ then deploys that environment. A merge to `main` is a production release
   `tools/bench_save.mjs`). Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
   `/api/projects/:id/devices`, `/api/devices/:id[/config]`. Every `/api` query is
   **ownership-scoped through `user_id`**.
+- **`src/configs.ts`**, **`src/profiles.ts`** — the services (get, validate,
+  save, activate) for device configs and aircraft profiles (AGCFG1e). Each
+  takes a `Principal {userId, kind: "session" | "oauth", scopes}`
+  (`src/types.ts`, rights in `src/principal.ts`) and makes the ownership and
+  right checks itself, so `/api` and `/mcp` share one writer. Only a
+  `session` principal can activate. **`src/editor_schema.ts`** — the
+  environment's `schema.json` read and what is derived from it.
 - **`src/db.ts`** — all D1 SQL. **`src/session.ts`** — stateless signed cookie
-  (`sid` = `b64url(JSON{uid,exp}).hmac`, 30 d) + `requireUser`.
+  (`sid` = `b64url(JSON{uid,exp}).hmac`, 30 d) + `requireUser`, which sets
+  the session's principal.
   **`src/google.ts`**, **`src/email.ts`/`src/mail.ts`**, **`src/crypto.ts`**
   (Web Crypto only). **`src/types.ts`** — `Bindings`.
 - **`wrangler.jsonc`** — bindings (`DB` D1, `KV`, `CONFIGS` R2 `makerplane-configs`,
