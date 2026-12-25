@@ -198,6 +198,18 @@ removes one it created. Nothing fix-gateway reads changes, so it needs no
 maintenance mode. The device never edits the file: the configurator is its
 editor, and the next pull replaces it.
 
+**Panel data bindings** (BINDPANEL1, makerplane-data#331): the served YAML may
+carry a top-level ``databindings:`` list, the bindings the panel implies (the
+Tessera MAP page bindings, when a moving map follows their keys), in pyEfis's
+binding record form with ``{id}`` left for pyEfis to fill in. They are written
+to ``databindings/managed.yaml`` as the ``panel`` layer, and
+``DATABINDING_MANAGED`` is pointed at it in preferences.yaml.custom; pyEfis
+loads that layer after its stock bindings and before the builder's
+``DATABINDING_CONFIG``, the later layer winning on a key. A served config with
+no bindings removes both the file and the token. The file is part of the panel
+snapshot, so a crashed install restores the one it replaced, or removes one it
+created. A malformed list changes nothing.
+
 The shipped config files are never modified. Before each install the current
 panel state is snapshotted to ``.panel_backup/`` so a config that crashes pyEfis
 is rolled back to the last working panel. Every write is atomic (temp +
@@ -356,6 +368,15 @@ _DESC_TYPE = re.compile(r"user\.[a-z0-9_]+")
 # The aircraft profile document (WEB5), beside the panel config. Readers:
 # docs/panel_config_format.md, "The aircraft profile document".
 _PROFILE_REL = "aircraft_profile.json"
+
+# The panel's data bindings (BINDPANEL1): the file config-pull owns, the
+# preference token pyEfis includes it through (between DATABINDING_STOCK and
+# DATABINDING_CONFIG), its layer name, and the fields a served record may
+# carry (pyEfis hmi/data.py's binding record; an ``include`` is not one).
+_BINDINGS_MANAGED = "databindings/managed.yaml"
+_BINDINGS_TOKEN = "DATABINDING_MANAGED"
+_BINDINGS_LAYER = "panel"
+_BINDING_FIELDS = {"key", "condition", "action", "args", "repeat_delay", "repeat_interval"}
 
 # Where the makerplane-data updater installs each pack, relative to its data
 # root (data.yaml `root:`, default ~/makerplane-data; /data/makerplane-data on
@@ -714,6 +735,8 @@ def _managed_rel_paths(cd: Path) -> list[str]:
     rels += _managed_descriptions(cd)
     if (cd / _PROFILE_REL).exists():
         rels.append(_PROFILE_REL)
+    if (cd / _BINDINGS_MANAGED).exists():
+        rels.append(_BINDINGS_MANAGED)
     return rels
 
 
@@ -836,6 +859,62 @@ def _apply_profile(cd: Path, block) -> dict:
         os.chmod(path, 0o600)                 # one written before TFCKEY1
     return {"installed": True, "changed": changed, "version": served["version"],
             "schema_version": served["schema_version"]}
+
+
+def _served_databindings(block):
+    """The records of a served ``databindings:`` list.
+
+    ``[]`` when the list is absent or empty (the panel implies no binding);
+    ``(_MALFORMED, reason)`` when it is not a list of mappings, each with a
+    string ``key`` and ``action`` and no field outside _BINDING_FIELDS. One
+    bad record spoils the list. Never raises."""
+    if block is None:
+        return []
+    if not isinstance(block, list):
+        return (_MALFORMED, "databindings is not a list")
+    for i, rec in enumerate(block):
+        if not isinstance(rec, dict):
+            return (_MALFORMED, f"binding {i} is not a mapping")
+        extra = sorted(str(k) for k in rec if k not in _BINDING_FIELDS)
+        if extra:
+            return (_MALFORMED, f"binding {i} carries {', '.join(extra)}")
+        if not (isinstance(rec.get("key"), str) and rec["key"]
+                and isinstance(rec.get("action"), str) and rec["action"]):
+            return (_MALFORMED, f"binding {i}: key or action is not a string")
+    return list(block)
+
+
+def _apply_databindings(cd: Path, block) -> dict:
+    """Write the served bindings as ``databindings/managed.yaml`` (the
+    ``panel`` layer) and point DATABINDING_MANAGED at it, or remove both when
+    the served config carries none. Returns ``{"bindings": n, "changed":
+    bool}``, or ``{"changed": False, "skipped": reason}`` when a malformed
+    list changed nothing."""
+    import yaml
+    path = cd / _BINDINGS_MANAGED
+    served = _served_databindings(block)
+    custom = _load_custom(cd)
+    inc = custom.get("includes") if isinstance(custom.get("includes"), dict) else {}
+    if isinstance(served, tuple):
+        return {"changed": False, "skipped": served[1]}
+    if not served:
+        changed = path.exists() or _BINDINGS_TOKEN in inc
+        path.unlink(missing_ok=True)
+        if inc.pop(_BINDINGS_TOKEN, None) is not None:
+            _write_custom(cd, custom)
+        return {"bindings": 0, "changed": changed}
+    text = ("# The panel's data bindings, written by pyefis-data config-pull from\n"
+            "# the configurator (BINDPANEL1). Replaced at every pull: edit your\n"
+            "# own bindings in databindings/default.yaml, which loads after this.\n"
+            + yaml.safe_dump({"layer": _BINDINGS_LAYER, "items": served}, sort_keys=False))
+    changed = _read_text(path) != text or inc.get(_BINDINGS_TOKEN) != _BINDINGS_MANAGED
+    if _read_text(path) != text:
+        _atomic_write(path, text)
+    if inc.get(_BINDINGS_TOKEN) != _BINDINGS_MANAGED:
+        inc[_BINDINGS_TOKEN] = _BINDINGS_MANAGED
+        custom["includes"] = inc
+        _write_custom(cd, custom)
+    return {"bindings": len(served), "changed": changed}
 
 
 def _snapshot(cd: Path, fcd: Path | None = None) -> None:
@@ -3195,6 +3274,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
                                  data_root)
     summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["profile"] = _apply_profile(cd, doc.get("profile"))
+    summary["databindings"] = _apply_databindings(cd, doc.get("databindings"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
     summary["glide"] = _apply_glide(cd, fcd, doc.get("fixgw"))
     # Before aircraft.ini: its dry run builds fix-gateway's database on the
@@ -3568,9 +3648,9 @@ def restart_and_verify(wait_s: int = 16, scope: str | None = None) -> str:
 def rollback(cd: Path | None = None) -> str:
     """Revert to the last working config after a failed swap: restore every file
     captured in the pre-install ``.panel_backup/`` snapshot (the override + all
-    managed screen/button files, instrument descriptions and the profile
-    document), and remove a description or profile document the failed
-    install added. Falls back to the pristine (stock) override if
+    managed screen/button files, instrument descriptions, the profile
+    document and the panel bindings), and remove a description, profile
+    document or panel bindings file the failed install added. Falls back to the pristine (stock) override if
     there's no snapshot. The caller restarts pyEfis afterwards."""
     cd = cd or config_dir()
     manifest = cd / _BACKUP_DIR / "manifest.txt"
@@ -3581,9 +3661,11 @@ def rollback(cd: Path | None = None) -> str:
         for rel in _managed_descriptions(cd):
             if rel not in rels:
                 (cd / rel).unlink(missing_ok=True)
-        # And a profile document the failed install created.
+        # And a profile document or panel bindings the failed install created.
         if _PROFILE_REL not in rels:
             (cd / _PROFILE_REL).unlink(missing_ok=True)
+        if _BINDINGS_MANAGED not in rels:
+            (cd / _BINDINGS_MANAGED).unlink(missing_ok=True)
         restored_any = False
         for rel in rels:
             src = cd / _BACKUP_DIR / rel
