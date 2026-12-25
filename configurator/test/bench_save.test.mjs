@@ -59,7 +59,7 @@ test("add a device, save a design with a described instrument, and serve it", as
   assert.match(h.lines.at(-1), /^saved v2 /);
 
   await h.run("devices");
-  assert.match(h.lines.at(-1), /device \d+ "Pi 5" {2}latest v2 /);
+  assert.match(h.lines.at(-1), /device \d+ "Pi 5" {2}latest v2 {2}active v2 /);
   // Still one Bench project after three runs.
   assert.equal(h.env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM projects WHERE name = 'Bench'").get().n, 1);
   // What the device's next pull gets: v2, carrying the description file.
@@ -80,4 +80,23 @@ test("a save names an existing Bench device exactly, or is refused", async () =>
   // A save missing the file for a described type it uses is the Worker's 422.
   writeFileSync(design, "screens:\n  PFD:\n    instruments:\n      - type: user.test_dial\n");
   await assert.rejects(h.run("save", "1", design), /HTTP 422 no description file for user.test_dial/);
+});
+
+test("a --draft save is not served until activate names it", async () => {
+  const h = harness();
+  await h.run("add-device", "Pi 5");
+  const dir = mkdtempSync(join(tmpdir(), "bench-save-"));
+  const design = join(dir, "design.yaml");
+  writeFileSync(design, "screens:\n  PFD:\n    instruments: []\n");
+  await h.run("save", "Pi 5", design);
+  await h.run("save", "Pi 5", design, "--draft");
+  assert.match(h.lines.at(-1), /^saved v2 as a draft on device /);
+  await h.run("devices");
+  assert.match(h.lines.at(-1), /latest v2 {2}active v1 /);
+  await h.run("activate", "Pi 5", "2");
+  assert.match(h.lines.at(-1), /^device \d+ "Pi 5" is served v2 at its next pull$/);
+  await h.run("devices");
+  assert.match(h.lines.at(-1), /latest v2 {2}active v2 /);
+  await assert.rejects(h.run("activate", "Pi 5", "9"), /HTTP 404/);
+  await assert.rejects(h.run("activate", "Pi 5", "two"), /usage:/);
 });
