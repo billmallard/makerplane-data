@@ -275,9 +275,10 @@
     if (!d.claimed_at) return "unpaired";
     let s = "paired";
     if (d.last_pull_at) s += " · pulled " + relTime(d.last_pull_at);
-    else if (d.latest_version) s += " · never pulled";
-    // A config saved after the device's last pull hasn't reached it yet.
-    if (d.latest_config_at && (!d.last_pull_at || d.latest_config_at > d.last_pull_at)) {
+    else if (d.active_version) s += " · never pulled";
+    // A config activated after the device's last pull hasn't reached it yet
+    // (a draft never does until it is activated).
+    if (d.active_config_at && (!d.last_pull_at || d.active_config_at > d.last_pull_at)) {
       s += " · update pending";
     }
     return s;
