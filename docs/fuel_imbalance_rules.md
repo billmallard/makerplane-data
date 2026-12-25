@@ -5,7 +5,9 @@
 Status: **PROPOSED**. Written 2026-12-25 as FUELIMB1 (makerplane-data#464,
 AER-8968, CAP-304). No code. The design comes back to Bill before anything is
 built: his choices are section 13, and the build is drafted as rows in
-section 12, none promoted.
+section 12, none promoted. Reviewed by Safety and Compliance (AER-8989, PR
+comment 8077675426) and AVIONICS (AER-8991, PR comment 8077714441); their
+findings are folded in, and section 15 lists where each landed.
 
 Direction (Bill, 2026-12-25): "we should consider an aircraft profile
 addition of max fuel imbalance warning rules. These can be complex or very
@@ -189,6 +191,7 @@ every tank valid and the condition held for the delay.
 | Rule | Input (contents) | Expected |
 |---|---|---|
 | SR22 | L 30.0, R 40.0 gal | Not raised: exactly at 10.0 is within it |
+| SR22 | L 6.1, R 16.1 gal | Not raised: 10.0 at 0.01 gal resolution (a plain float compare gives 10.000000000000002) |
 | SR22 | L 30.0, R 40.1 gal | Raised |
 | SR22 | Raised, then L 31.0, R 40.0 (9.0) | Clears: at or below 90 % of 10.0 |
 | SR22 | Raised, then L 30.5, R 40.0 (9.5) | Holds raised: between the thresholds |
@@ -212,7 +215,7 @@ came from. That is the whole of what is evaluated.
 | Constant limit between two summed groups (left main + left tip against right main + right tip) | **In** | Same comparison over sums. Needed for any airplane with tip or auxiliary tanks that the handbook treats as one side. |
 | The unit and source with each rule | **In** | The owner types the number the handbook prints, so it can be checked against the page. |
 | "Unknown" (no limit found), distinct from "no limit stated" and from zero | **In**, as a rule state | Section 3a. |
-| A rule the profile cannot express | **In**, as a rule state, `not_covered`, with the owner's note | Section 3a. The owner never enters a simplified number in its place without knowing. |
+| A rule the profile cannot express | **In**, as a rule state, `not_covered`, with the owner's note | Section 3a. The owner has a way to record it instead of a simplified number, and the editor asks (section 11). The schema cannot tell a real constant from a simplified one. |
 | Limit interpolated from the heavier tank's quantity (A320 inner tanks) | **Out** for the first build; recorded as `not_covered` | Section 3b. |
 | Maximum quantity per tank (MU-2 tips at landing) | **Out**; recorded as `not_covered` | Section 3b. |
 | Limit that changes with flight phase (A320 takeoff vs flight) | **Out** (Bill) | Needs a phase on the bus the stack does not have, and a wrong phase silently moves the limit. |
@@ -228,7 +231,9 @@ Each rule has a `state`:
 - `limit`: the handbook states a constant limit. The rule is evaluated.
 - `none`: the handbook says there is no limit, or the owner has read the
   limitations section and found none stated. Nothing is evaluated. This is a
-  positive statement, with a source.
+  positive statement, with a source, and the aircraft page shows it as "no
+  limit stated in <source>", never as a bare "no limit", which reads as
+  "imbalance does not matter on this airplane".
 - `unknown`: no handbook was available, or the owner could not tell (the early
   Viking). Nothing is evaluated, and the aircraft page says so in amber:
   "imbalance not monitored: limit unknown".
@@ -342,9 +347,13 @@ section 8 requires. The owner says which tanks are on which side.
   40 C: fuel at -20 C is 4.5 % denser than at 15 C. So a pound limit
   converted at a 15 C density lets the gallon difference run up to 4.5 %
   past the true limit in cold fuel before the line raises, 0.45 gal on a
-  10 gal equivalent, and raises up to 3.3 % early in hot fuel. That is
-  less than half the default clear margin (section 8). A limit stated in
-  gallons or litres has no temperature error at all. If Bill wants the
+  10 gal equivalent, and raises up to 3.3 % early in hot fuel. That bound
+  holds only down to -20 C: the table's slope is about 0.13 % per degree, so
+  fuel at -40 C would be about 7 % denser (an extrapolation, not a table
+  value). The table is for avgas; the only weight limit in section 2a, the
+  C-12's, is turbine fuel, whose coefficient differs. A limit stated in
+  gallons or litres has no temperature error at all. Temperature is not the
+  largest error in any case: section 8a is. If Bill wants the
   conservative side, the compile can add 4.5 % to the density for weight
   rules only; I do not recommend it (D4), because it makes the converted
   figure disagree with the handbook's own conversion, which uses one
@@ -381,8 +390,9 @@ not evaluable:
 
 - raises nothing, and drops any line it had raised;
 - resets its delay timer, so it needs a full `delay_s` of good data to raise;
-- sets its bit in the "not evaluable" half of the key (section 10), so no
-  other reader takes silence for balance.
+- sets its bit in the "not evaluable" half of the key (section 10). That
+  bit is for logs, tests and any later page; **nothing shows it to the
+  pilot**. The pilot's cue is the tank's own line, below.
 
 Why silent rather than its own line: a sum with one tank missing, counted as
 zero, is a false imbalance as often as a hidden one. And a second CAS line
@@ -392,10 +402,31 @@ failed tank is the tank's own:
 - a sender that **never reported** raises `FUEL QTY <n> NO DATA` when its tank
   is listed in `fuel_no_data_tanks`. The build should list every tank a rule
   names there (row IMB3), so that case is never silent;
-- a sender that **fails in flight** raises no CAS line today. Its gauge shows
-  the failed state, and the imbalance rule is quiet. Whether that gap needs a
-  CAS line is a FUELMM question for the tank, not for this rule (noted on
-  FUELMM5, section 14).
+- a sender that **fails in flight** (written, then old, bad or failed)
+  raises no CAS line today. Its gauge shows the failed state, and **imbalance
+  monitoring is lost without annunciation**. Safety and Compliance's
+  mechanism (R1): once the caution exists, a pilot can stop timing tank
+  changes and wait for it; the sender on the tank in use fails; nothing
+  raises; the tank runs dry with fuel on the other side, the accident this
+  feature is meant to prevent. So the fix is a dependency of the build, not
+  an open note: row IMB4 extends the tank's own line to a sender that was
+  written and has been old, bad or failed for 30 s (`FUEL QTY <n> FAIL`,
+  caution, for listed tanks). That one line covers both the gauge and the
+  lost monitoring, and IMB3 does not ship without it.
+
+**The evaluator stopping.** `FUELIMB` goes `old` 2 s after the plugin stops
+writing it. Nothing shows that to the pilot either, and this record does not
+propose a line for it: it is an accepted silent loss of a supplementary cue,
+recorded for the FHA row Safety and Compliance adds when IMB3 is built. The
+gauges, the totalizer and timed tank changes remain, as before the feature.
+
+**A simulator coupling (AVIONICS).** On a simulator source, `fuel_tanks.py`
+subtracts unusable fuel from the live `aircraft_profile.json`, while the
+evaluator adds back the `unusable_gal` installed in maintenance mode. A pull
+in flight that changes a tank's unusable fuel leaves that side's contents
+off by the change until the next maintenance install. It affects simulators
+only and needs no change. A real tank source must never take up that live
+re-read for a value an alert limit depends on.
 
 A tank that is **not fitted** cannot appear in a rule: the rule names tank
 ids, and a tank not in the profile is refused (section 11).
@@ -418,13 +449,46 @@ left it to this record). So:
   chattering the line.
 - **No filtering of `FUELQn` itself.** The delay is on the decision, not the
   value, so the gauges and the rule read the same numbers.
+- **Compare at a stated resolution: 0.01 gal.** Each side's sum, the
+  difference, `limit_gal` and `clear_gal` are rounded to 0.01 gal before
+  comparing (AVIONICS). A plain `diff > limit` breaks "exactly at the limit
+  is within it" for ordinary readings: 16.1 - 6.1 is 10.000000000000002 in
+  binary floating point, so a 10.0 limit would raise. AVIONICS counted 40
+  such pairs among tenth-of-a-gallon readings from 0.0 to 49.9; the 30.0 /
+  40.0 case in section 2e is exact and would hide the bug, so 2e now carries
+  6.1 / 16.1 as well.
+- **A gateway restart resets the timers**, so a raised rule needs a full
+  `delay_s` of good data to raise again. That is intended.
+
+What the pilot sees after correcting: with the default 90 % clear, the line
+stays up for about 5 minutes after the tank change, 4 minutes for a 10 gal
+limit to come down to 9 gal at 0.25 gal/min, plus the 60 s delay. That is
+expected, not a fault.
 
 The SR20 handbook states neither a delay nor a margin for its own line: it
 raises above the figure and clears below the same figure (section 2c).
 Whatever its avionics filter is not published, so these numbers are
-reasoned, not copied. The defaults are a recommendation for Bill (D5). A per-rule delay was
-considered and left out: the noise is the senders' and the airframe's, the
-same for every pair.
+reasoned, not copied. The defaults are a recommendation for Bill (D5). A
+per-rule delay was considered and left out: the noise is the senders' and
+the airframe's, the same for every pair. A long slip, or a twin on one engine
+with sideslip, can hold a false reading past 60 s; that is a nuisance, not a
+hazard (Safety and Compliance). A `FUELQ` log through a sustained slip on
+real senders would settle the 60 s; it is worth a field row later, not a
+gate.
+
+### 8a. The caution is at the measured limit
+
+The rule compares what the senders read. The error that matters is the
+error of the measured difference, the sum of two senders' errors, and no
+figure for it is known here: "Aircraft certification rules require accuracy
+in fuel gauges only when they read 'empty.' Any reading other than 'empty'
+should be verified" (FAA-H-8083-25C, ch. 7, p. 7-26, as quoted by Safety and
+Compliance; not re-read for this record). So the true difference can pass
+the handbook limit by up to the combined sender error before the line
+raises. On a 5 gal limit (DA42) even modest errors are a large fraction of
+it. The mitigation, if a measured sender error turns out to be large, is an
+advisory lead ahead of the limit, as Cirrus has (section 2c); it is not in
+the first build.
 
 ## 9. Delivery: the `fixgw:` block, compiled, installed on the ground
 
@@ -467,17 +531,31 @@ fixgw:
   `source` keeps the typed value and unit for the log.
 - No rules, or no `imbalance` object: the entry is absent, and config-pull
   removes what it wrote, as for the other `fixgw:` entries.
-- Where on the device the entry lands (a marked block in
-  `preferences.yaml.custom`, or an overlay like `tfcnet.yaml.custom`), and
-  which plugin reads it, is fix-gateway's choice (row IMB3). One constraint
-  from here: it must not need the fuel computer (`FUEL: false` ships), since
-  an airplane with tank senders and no flow sender still has an imbalance
-  limit.
+- **Where it lands (AVIONICS's choice, section 9 of their review):**
+  `connections/fuel_imbalance.yaml.custom`, owned whole by config-pull, as
+  the internet-traffic overlay is (TFCNET7): staged outside maintenance
+  mode, installed only in it, snapshotted and put back on rollback, removed
+  when the profile has no rules. Before installing, config-pull asks the
+  device's own fix-gateway whether it has the plugin; an older gateway gets
+  a skip and a message, not a file nothing reads. A marked block in
+  `preferences.yaml.custom` does not fit: those are top-level scalars edited
+  as text, not a nested list.
+- **Who reads it:** a new plugin, `fixgw.plugins.fuel_imbalance`, the only
+  writer of `FUELIMB`, with its own enable flag shipped **true**. With no
+  rules it does nothing. It is not part of `fuel` (which loads only under
+  `FUEL: true`, and `FUEL: false` ships) or `compute` (whose function list an
+  overlay would replace whole). So an airplane with tank senders and no flow
+  sender still gets the line.
+- **CAS reads the same file**, through a new option such as
+  `fuel_imbalance_config`, and builds one `FUELIMB<n>` entry per rule with
+  that rule's detail, as it builds `FUELQ<n>ND` from `fuel_no_data_tanks`
+  today. It also treats each rule's slots as listed in `fuel_no_data_tanks`,
+  as a union with the site's own list. config-pull never writes a
+  `cas.yaml.custom` overlay: an overlay list replaces the site's
+  `fuel_no_data_tanks` or the shipped `entries` whole.
 
-One observation outside this record's scope, for AVIONICS: the 5 s re-read of
-`aircraft_profile.json` means a pull in flight already changes the unusable
-fuel a simulator source subtracts. It touches simulator sources only, so it is
-noted, not filed.
+The 5 s re-read of `aircraft_profile.json` was confirmed by AVIONICS as
+simulator-only; section 7 states the one coupling it leaves.
 
 ## 10. FIX key and CAS line
 
@@ -489,19 +567,39 @@ section 9.1 block that AVIONICS carries to Bill:
 | `FUELIMB` | int | 0 to 65535 | 2000 ms | the imbalance evaluator (IMB3) | Bit `n-1`: rule `n` raised. Bit `8+n-1`: rule `n` not evaluable (section 7). Written once a second. |
 
 One key rather than one per rule, because the rule count is per airplane and
-the database would otherwise need an `r` variable. `tol` turns it `old` when
+the database would otherwise need a new variable (`r` is taken, by the
+encoder count). Bits for rules past the compiled count are always 0; with no
+rules the key is never written. `FUELSTAT`'s GAP bit is the precedent for a
+data-quality fact carried as a value bit. AVIONICS carries the block;
+Architecture drafts it under ORG-019 once Bill has ruled on section 13. `tol` turns it `old` when
 the evaluator stops, as the fuel computer's keys do.
 
 The CAS catalogue gains `FUELIMB<n>`, `FUEL IMBALANCE`, detail the rule's
 label, raised while bit `n-1` is set. Level: **caution** (D2), at the
 handbook limit, which is where Cirrus puts its own amber caution (section
-2c). Not a warning: the condition builds over minutes, and the pilot's
-response is a tank selection, not an immediate one. Cirrus's white advisory
+2c), and at the limit **as measured** (section 8a). Not a warning: the
+condition builds over minutes, and the response is not immediate.
+
+**The response is a cross-check, not a reflex** (Safety and Compliance, R4).
+The caution is computed from the same two senders the pilot then reads to
+choose a tank. A sender on the low tank that reads high without being
+flagged (a stuck float, an open circuit on a sender wired to read full) makes
+an apparent imbalance; selecting the tank the gauge shows as fuller then
+selects the nearly empty one. And a stuck sender on the tank in use holds the
+difference steady while that tank drains, so nothing raises. The line is
+supplementary: before selecting, cross-check fuel used and time on each tank
+against the gauges. Checklist wording is the owner's POH; this record only
+declines to describe the response as a tank selection. Safety and
+Compliance adds both mechanisms to the FHA when IMB3 is built. Cirrus's white advisory
 2 gal before the limit and red warning 2 gal past it are not proposed for the
 first build. Either can be added later as an optional per-rule `lead` or
-`trail` quantity without changing anything stored. This reads a value bit, not an
-annunciate flag, which is a small extension to CAS; FUELMM5's own
-Architecture line already allowed "a CAS `value:` entry".
+`trail` quantity without changing anything stored.
+
+CAS reads a value bit, not an annunciate flag. Today `value:` takes only
+`< <= == != > >=` (`cas.py` `OPERATORS`), so `FUELIMB & 1` is refused. IMB3
+adds an `&` operator, true when the result is non-zero, refused on a non-int
+key, with its own test. FUELMM5's own Architecture line already allowed "a
+CAS `value:` entry".
 
 ## 11. The editor
 
@@ -517,6 +615,14 @@ The SR22 is that row, filled in. A summed side is the same row with a
 multi-select (chips) in place of a single tank. "Add rule" adds a row. The
 state select at the end offers `limit`, `no limit stated`, `unknown`, `not
 supported`; the last swaps the number for a note box.
+
+**The question at the number** (Safety and Compliance, R2). The row opens on
+`limit`, so the easy path is to type a number. When the owner first types a
+value, the page shows beside the row: "Is this one fixed number in the
+handbook, the same in every phase of flight and at every fuel load, with no
+condition on another tank? If not, choose 'not supported' and copy what it
+says." The required `source` makes the owner open the page; this sentence is
+the other half.
 
 **Validation**, client and server alike, as the FUEL1 checks are
 (`fuelCheck` and its copy in `aircraft.html`, held equal by
@@ -555,8 +661,9 @@ Each row is one repo and one PR. None is promoted until Bill has read this.
 | Row | Size | Repo | What | Depends on |
 |---|---|---|---|---|
 | IMB1 | M | makerplane-data | `meta.fuel.fluid` and `meta.fuel.imbalance` in the profile: JSON Schema, `fuelCheck` (both copies), the Fuel card's rows, the tank-removal prompt, the fixture cases. Tests include each section 2 example as a valid profile, and the refusal of a rule naming a removed tank. | D1 |
-| IMB2 | S | makerplane-data | The compile into `fixgw: fuel_imbalance` in the served config, and config-pull's staged, maintenance-only install with removal and rollback. | IMB1, IMB3's file choice |
-| IMB3 | S | fix-gateway | FUELMM5, rewritten (section 14): the evaluator, `FUELIMB`, the CAS entries, `fuel_no_data_tanks` for each rule's tanks. | 9.1 block, D2 |
+| IMB2 | S | makerplane-data | The compile into `fixgw: fuel_imbalance` in the served config, and config-pull's staged, maintenance-only install of `connections/fuel_imbalance.yaml.custom` with the capability check, removal and rollback. | IMB1, IMB3 |
+| IMB3 | S | fix-gateway | FUELMM5, rewritten (section 14): the `fuel_imbalance` plugin, `FUELIMB`, CAS's `&` operator and its entries and no-data tanks built from the same file. Applying the rewrite to fix-gateway#587 is AER-8997 (AVIONICS). | 9.1 block, D2, IMB4 |
+| IMB4 | S | fix-gateway | (D7) A listed tank written and then old, bad or failed for 30 s raises `FUEL QTY <n> FAIL`, caution (section 7, Safety and Compliance R1). Owner AVIONICS. IMB3 does not ship before it. | D7 |
 
 ## 13. Decisions for Bill
 
@@ -566,16 +673,25 @@ Each row is one repo and one PR. None is promoted until Bill has read this.
   says plainly what it does not cover.
 - **D2: the line**, `FUEL IMBALANCE` as a caution at the handbook limit,
   detail the two sides. I recommend one caution, as Cirrus raises its amber
-  line at the limit; its advisory and warning tiers can follow. Whether it
-  is worth a line at all was already yours on FUELMM5.
+  line at the limit; its advisory and warning tiers can follow. The line
+  raises at the limit as the senders measure it, which can be late by their
+  combined error (section 8a); an advisory lead is the mitigation if that
+  error proves large. Whether it is worth a line at all was already yours
+  on FUELMM5.
 - **D3: no number on the line.** I recommend it, because the gauges are the
   number and they are in gallons.
 - **D4: temperature not modelled** for weight limits. I recommend it: the
-  error is under half a gallon on a 10 gal equivalent, from -20 C to 40 C.
+  error is under half a gallon on a 10 gal equivalent, from -20 C to 40 C, and smaller than the senders' own.
 - **D5: 60 s delay and a 10 % clear margin**, owner-adjustable within 10 to
   300 s and 0 to 50 %.
 - **D6: delivery through the `fixgw:` block, installed on the ground only**
   (section 9). I recommend it, because a limit should not change in flight.
+- **D7: a new tank line, `FUEL QTY <n> FAIL`**, caution, for a listed tank
+  whose sender was written and has been old, bad or failed for 30 s (row
+  IMB4), shipped before the imbalance line. I recommend it, because
+  otherwise a sender failing in flight silently ends the imbalance
+  monitoring a pilot may have come to rely on (section 7). It is a new
+  safety cue, so it is yours.
 
 ## 14. FUELMM5, rewritten to consume the rules
 
@@ -584,9 +700,16 @@ Bill has ruled on section 13. It is AVIONICS's item, in fix-gateway; this
 record proposes it, and AVIONICS applies it.
 
 > Definition of done:
-> - fix-gateway reads the compiled `fuel_imbalance` rules (makerplane-data
->   `docs/fuel_imbalance_rules.md` section 9) at start; with none, it writes
->   nothing and raises nothing.
+> - `fixgw.plugins.fuel_imbalance` reads `connections/fuel_imbalance.yaml`
+>   (+ `.custom`), the compiled rules (makerplane-data
+>   `docs/fuel_imbalance_rules.md` section 9), at start; with none, it writes
+>   nothing and raises nothing. Its enable flag ships true.
+> - "Written since start" means CAS's `seen()`: a plugin made the write, or
+>   it came after start. A value from an ini file is not a reading.
+> - A rule naming a slot with no `FUELQn` key is refused at start and logged
+>   by name; its not-evaluable bit stays set and the other rules run. A
+>   malformed file is logged and nothing is written, never a crash.
+> - Sums, difference and thresholds are compared at 0.01 gal.
 > - Each side's contents is the sum of `FUELQn + unusable_gal` over its
 >   slots. A rule raises after the difference stays above `limit_gal` for
 >   `delay_s`, and clears after it stays at or below `clear_gal` for
@@ -595,15 +718,37 @@ record proposes it, and AVIONICS applies it.
 >   evaluable" bit.
 > - `FUELIMB` (roadmap 9.1 block) carries both halves; CAS shows
 >   `FUELIMB<n>` `FUEL IMBALANCE`, caution, detail from the rule.
-> - Each rule's tanks are in `fuel_no_data_tanks`.
+> - CAS builds `FUELIMB<n>` (`value: FUELIMB & 2^(n-1)`, caution, detail
+>   the rule's) and treats each rule's slots as listed in
+>   `fuel_no_data_tanks`, from the same compiled file, as a union with the
+>   site's list; `value:` gains `&`, int keys only.
+> - A gateway restart resets the timers.
 > - Tests: raised, held between the thresholds, cleared; exactly at the limit
->   not raised; silent and flagged when one tank of a summed side fails;
->   runs with `FUEL: false`; each section 2 example as a fixture.
+>   not raised, including the non-exact pair 6.1 / 16.1 against 10.0; silent
+>   and flagged when one tank of a summed side fails; runs with `FUEL:
+>   false`; each section 2 example as a fixture.
 >
 > Architecture: the evaluator is not the fuel computer and does not need it
 > enabled. It never reads `aircraft_profile.json`; the compiled entry is
 > installed in maintenance mode only.
 >
-> Open, for the tank rather than the rule: a sender that fails in flight
-> raises no CAS line today (`cas.md`, `FUELQ<n>ND` covers never-written
-> only).
+> Depends on IMB4: a sender that fails in flight raises `FUEL QTY <n>
+> FAIL`. Until IMB4 lands, imbalance monitoring is lost without annunciation
+> when a sender fails in flight, so this item does not ship before it.
+
+## 15. Review findings and where they landed
+
+| Finding | From | Where |
+|---|---|---|
+| R1: a sender failing in flight loses imbalance monitoring with no line | Safety and Compliance | Section 7, row IMB4, section 14 "Depends on IMB4" |
+| R1: name a reader for the not-evaluable bit and for `FUELIMB` going old | Safety and Compliance | Section 7: logs and tests; an accepted silent loss, for the FHA |
+| R2: the states allow an honest record but do not prevent a simplified number | Safety and Compliance | Section 3 table reworded; section 11 "The question at the number"; `none` shown with its source |
+| R3: the error budget compared the wrong terms | Safety and Compliance | Sections 5 and 8a; D2 and D4 |
+| R4: the caution directs a tank selection from the same senders | Safety and Compliance | Section 10, "The response is a cross-check" |
+| 5-minute clear after a correction | Safety and Compliance | Section 8 |
+| Plugin, file and CAS wiring | AVIONICS | Section 9, rows IMB2 and IMB3, section 14 |
+| CAS `value:` needs `&` | AVIONICS | Section 10, section 14 |
+| `r` is the encoder count | AVIONICS | Section 10 |
+| Float comparison at the limit | AVIONICS | Section 8 (0.01 gal), section 2e, section 14 |
+| Restart resets timers; a slot with no key; `seen()` | AVIONICS | Sections 8 and 14 |
+| Simulator coupling of the 5 s re-read | AVIONICS | Section 7 |
