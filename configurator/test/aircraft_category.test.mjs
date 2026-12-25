@@ -24,11 +24,12 @@ import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
 const { normalizeProfile, PAGE_CATEGORIES } = new Function(
-  ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING"]
+  ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "RESERVES"]
     .map(n => extractConst(SRC, n)).join("\n") + "\n"
-  + ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues", "tankRedDepth",
+  + ["normalizeProfile", "newTankId", "migrateFuel", "migratePerformance", "adoptTankValues", "tankRedDepth",
      "syncTankBand"]
       .map(n => extractFunction(SRC, n)).join("\n")
+  + "\nlet migratedReserve = null;"
   + "\nreturn { normalizeProfile, PAGE_CATEGORIES: AIRCRAFT_CATEGORIES };")();
 
 const roundTrip = (profile) =>
