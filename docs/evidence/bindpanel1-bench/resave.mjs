@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// Copyright (c) 2026 Bill Mallard
+// SPDX-License-Identifier: Apache-2.0
 //
 // BINDPANEL1 bench evidence (AER-8922): open a stored panel and Save it
 // through the real editor.html functions, as the editor's Open then Save
