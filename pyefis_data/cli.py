@@ -987,6 +987,12 @@ def cmd_config_pull(args) -> int:
               f"(schema {prof['schema_version']})")
     elif prof.get("changed"):
         print("aircraft profile: removed (the configurator serves none)")
+    bound = summary.get("databindings") or {}
+    if bound.get("skipped"):
+        print(f"panel bindings not installed: {bound['skipped']}", file=sys.stderr)
+    elif bound.get("changed"):
+        print(f"panel bindings: {bound['bindings']}" if bound.get("bindings")
+              else "panel bindings: removed (the panel implies none)")
     roles = summary.get("main") or {}
     if roles:
         tones = roles.get("AuralEnabled")
