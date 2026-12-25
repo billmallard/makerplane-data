@@ -507,6 +507,52 @@ profile:
   edges, a performance figure), is a new config: the device reinstalls,
   restarts pyEfis and raises the panel-change cue (CERT17).
 
+### The panel's data bindings (BINDPANEL1)
+
+Some data bindings mean something only on a panel that has what they drive.
+The Tessera MAP page writes `TSBTN{id}53`..`63` and `66`..`68`, and those
+presses act only on a moving map following the `MAP*` keys the editor sets on
+every map (`layer_keys`, `map_style_key`, `nexrad_key`, `flight_category_key`,
+`orientation_key`, `nd_mode_key`). So the save carries them: a top-level
+`databindings:` list, one pyEfis binding record per key some map on the panel
+follows. A panel without a map saves no list.
+
+```yaml
+databindings:
+  - key: TSBTN{id}53
+    condition: true
+    action: toggle bit
+    args: MAPAIRPORTS
+  - key: TSBTN{id}59
+    condition: true
+    action: change value wrap
+    args: MAPSTYLE, 1, 2
+```
+
+- The records are pyEfis's stock ones (`databindings/stock.yaml`), unchanged.
+  `{id}` is left for pyEfis to fill in with the display's `nodeID`.
+- A map on keys of its own (`layer_keys: MAP2`) brings only the bindings for
+  the stock keys it still follows: the Tessera writes `MAP*`.
+- The list is derived at every save and never stored as editor state. A
+  `databindings:` typed into the Code pane is replaced on the next save.
+- **On the device** config-pull writes the list as
+  `databindings/managed.yaml`, `layer: panel` with the records as `items:`,
+  and points `DATABINDING_MANAGED` at it in `preferences.yaml.custom`. pyEfis
+  loads that layer after `DATABINDING_STOCK` and before the builder's
+  `DATABINDING_CONFIG`, a later layer's entry on a key replacing an earlier
+  one's (BINDMERGE1). The builder's own file is never touched, so it can still
+  override or remove (`action: none`) any panel binding.
+- A served config with no list removes the file and the token. The file is
+  part of the panel snapshot: a crashed install restores the one it replaced,
+  or removes one it created.
+- A record must be a mapping with a string `key` and `action` and no field
+  outside `key`, `condition`, `action`, `args`, `repeat_delay`,
+  `repeat_interval`. One bad record leaves the installed layer as it was. An
+  `evaluate` action anywhere in the config refuses the whole pull, as
+  everywhere else.
+- A pyEfis without the `DATABINDING_MANAGED` slot ignores the token, and its
+  stock layer still carries these bindings.
+
 ### Aircraft references: a gauge bound to a tank (FUEL1 F3)
 
 A bar or arc gauge can hold a reference to a fuel tank on the aircraft
@@ -557,7 +603,7 @@ options:                options:                    options:
 - **Saving an aircraft profile that orphans a binding** asks first:
   `POST /api/projects/:id/aircraft/orphans` with `{profile}` (or `{version}`)
   returns `{panels: [{device_id, device, version, gauges: [{at, option, id, label}]}]}`,
-  every device's latest saved panel with a gauge that resolves under the
+  every device's active panel (the one it is served) with a gauge that resolves under the
   active profile and would come out unbound. The aircraft page lists them and
   saves only on confirmation. It never refuses: removing a tank is legitimate.
 

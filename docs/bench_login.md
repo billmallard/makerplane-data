@@ -50,11 +50,17 @@ and board comments.
 
 ```bash
 cd makerplane-data/configurator
-node tools/bench_save.mjs devices                     # the Bench project's devices, latest version, last pull
+node tools/bench_save.mjs devices                     # the Bench project's devices, latest and active version, last pull
 node tools/bench_save.mjs save dev-pfd design.yaml \
      --instrument user_dial.yaml                      # one --instrument per user.* type the design uses
 #   saved v45 on device 1 "dev-pfd" (project 1 "Bench", https://pyefis-dev.aerocommons.org)
+node tools/bench_save.mjs save dev-pfd design.yaml --draft   # stored, not served
+node tools/bench_save.mjs activate dev-pfd 46                # served at the next pull
 ```
+
+A save goes live at the device's next pull, as the editor's Save does. With
+`--draft` it is stored and the device keeps the version it is served until
+`activate` names the new one (AGCFG1c).
 
 A device is named by its id or its exact name in the Bench project. A name that
 matches nothing, or more than one device, is refused rather than guessed. The

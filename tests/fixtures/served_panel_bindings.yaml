@@ -1,0 +1,83 @@
+main:
+  screenWidth: 1280
+  screenHeight: 800
+  defaultScreen: MAP
+screens:
+  MAP:
+    module: pyefis.screens.screenbuilder
+    title: MAP
+    layout:
+      rows: 110
+      columns: 200
+    instruments:
+      - type: moving_map
+        row: 0
+        column: 0
+        span:
+          rows: 110
+          columns: 200
+        options:
+          range_key: MAPRANGE
+          layer_keys: MAP
+          map_style_key: MAPSTYLE
+          nexrad_key: MAPRADAR
+          flight_category_key: MAPMETAR
+          orientation_key: MAPORIENT
+          nd_mode_key: MAPNDMODE
+databindings:
+  - key: TSBTN{id}53
+    condition: true
+    action: toggle bit
+    args: MAPAIRPORTS
+  - key: TSBTN{id}54
+    condition: true
+    action: toggle bit
+    args: MAPFIXES
+  - key: TSBTN{id}55
+    condition: true
+    action: toggle bit
+    args: MAPNAVAIDS
+  - key: TSBTN{id}56
+    condition: true
+    action: toggle bit
+    args: MAPAIRWAYS
+  - key: TSBTN{id}57
+    condition: true
+    action: toggle bit
+    args: MAPROADS
+  - key: TSBTN{id}58
+    condition: true
+    action: toggle bit
+    args: MAPRIVERS
+  - key: TSBTN{id}59
+    condition: true
+    action: change value wrap
+    args: MAPSTYLE, 1, 2
+  - key: TSBTN{id}60
+    condition: true
+    action: toggle bit
+    args: MAPRADAR
+  - key: TSBTN{id}61
+    condition: true
+    action: toggle bit
+    args: MAPMETAR
+  - key: TSBTN{id}62
+    condition: true
+    action: toggle bit
+    args: MAPTRAFFIC
+  - key: TSBTN{id}63
+    condition: true
+    action: toggle bit
+    args: MAPAIRSPACE
+  - key: TSBTN{id}66
+    condition: true
+    action: change value wrap
+    args: MAPORIENT, 1, 2
+  - key: TSBTN{id}67
+    condition: true
+    action: change value wrap
+    args: MAPNDMODE, 1, 3, skip 1 while MAPORIENT 1
+  - key: TSBTN{id}68
+    condition: true
+    action: toggle bit
+    args: MAPGLIDE
