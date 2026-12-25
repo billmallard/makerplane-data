@@ -11,6 +11,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import jsyaml from "js-yaml";
 import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const src = editorSource();
@@ -18,7 +20,7 @@ const body = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrum
   "panelDatabindings", "serializeDesign"]
   .map((f) => extractFunction(src, f)).join("\n\n");
 
-function editor(screens) {
+function editor(screens, window = {}) {   // no jsyaml: serializeDesign writes JSON
   const state = {
     schema: { common_options: {}, instruments: {
       moving_map: { options: {} },
@@ -31,9 +33,9 @@ function editor(screens) {
     screens: Object.entries(screens).map(([name, instruments]) =>
       ({ name, layout: { rows: 110, columns: 200 }, instruments })),
   };
-  const window = {};   // no jsyaml: serializeDesign writes JSON
-  return new Function("state", "window",
-    `function alert(m) { throw new Error(m); }\n${body}\nreturn { toPyefisDoc, panelDatabindings, serializeDesign };`)(state, window);
+  return new Function("state", "window", "jsyaml",
+    `function alert(m) { throw new Error(m); }\nfunction currentAdvisory() { return null; }\n${body}\n`
+    + "return { toPyefisDoc, panelDatabindings, serializeDesign };")(state, window, window.jsyaml);
 }
 const saved = (screens) => JSON.parse(editor(screens).serializeDesign());
 
@@ -87,4 +89,13 @@ test("panelDatabindings reads only moving maps", () => {
   const notMap = { PANEL: { instruments: [{ type: "airspeed_tape", options: { layer_keys: "MAP" } }] } };
   assert.deepEqual(panelDatabindings(notMap), []);
   assert.deepEqual(panelDatabindings(undefined), []);
+});
+
+test("the save is byte for byte the fixture config-pull's tests install", () => {
+  // tests/fixtures/served_panel_bindings.yaml is what tests/test_config_pull_bindings.py
+  // pulls; this keeps the two sides on one contract.
+  const url = new URL("../../tests/fixtures/served_panel_bindings.yaml", import.meta.url);
+  const panel = { type: "moving_map", row: 0, column: 0, span: { rows: 110, columns: 200 }, options: {} };
+  const text = editor({ MAP: [panel] }, { jsyaml }).serializeDesign();
+  assert.equal(text, readFileSync(url, "utf8"));
 });
