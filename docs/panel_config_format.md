@@ -557,7 +557,7 @@ options:                options:                    options:
 - **Saving an aircraft profile that orphans a binding** asks first:
   `POST /api/projects/:id/aircraft/orphans` with `{profile}` (or `{version}`)
   returns `{panels: [{device_id, device, version, gauges: [{at, option, id, label}]}]}`,
-  every device's latest saved panel with a gauge that resolves under the
+  every device's active panel (the one it is served) with a gauge that resolves under the
   active profile and would come out unbound. The aircraft page lists them and
   saves only on confirmation. It never refuses: removing a tank is legitimate.
 

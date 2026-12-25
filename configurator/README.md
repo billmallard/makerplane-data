@@ -82,8 +82,13 @@ Everything is same-origin, so the session cookie "just works" — no CORS.
 - `GET  /api/projects/:id` (project + its devices) · `DELETE /api/projects/:id`
 - `POST /api/projects/:id/devices` `{ name, kind?, width?, height? }`
 - `DELETE /api/devices/:id`
-- `PUT  /api/devices/:id/config` `{ yaml }` → writes a new version to R2 + a `configs` row
-- `GET  /api/devices/:id/config` → latest config YAML (from R2)
+- `PUT  /api/devices/:id/config` `{ yaml, activate? }` → writes a new version to R2 + a `configs` row;
+  `activate` (default `true`) makes it the version the device is served, `false` stores a draft
+- `POST /api/devices/:id/config/activate/:v` → make a saved version the one the device is served
+- `GET  /api/devices/:id/config[?version=N]` → newest (or version N) config YAML (from R2),
+  with `x-config-version` and `x-active-version`
+- `GET  /api/devices/:id/config/served[?version=N]` → the active (or version N) config as the
+  device's pull composes it
 
 All `/api` routes are **ownership-scoped**: queries join through `user_id`, so one
 user can never read or write another's projects/devices/configs.
@@ -99,7 +104,9 @@ user can never read or write another's projects/devices/configs.
 - **projects** — an aircraft / system design owned by a user.
 - **devices** — a device in a project (`kind` default `pyefis`, `name`, `width`,
   `height`). Pairing fields are already present for #65: `claim_code`,
-  `device_token_hash`, `claimed_at`, `last_pull_at`.
+  `device_token_hash`, `claimed_at`, `last_pull_at`. `active_config_version`
+  names the version the device is served and `config_activated_at` when it
+  became so (`0004`, AGCFG1c); a newer version is a draft until activated.
 - **configs** — versioned screen layouts; `yaml_r2_key` points at the R2 blob.
 
 Design blobs themselves live in **R2**, not D1.
