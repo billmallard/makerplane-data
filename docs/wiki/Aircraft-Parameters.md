@@ -241,7 +241,12 @@ They are saved as `meta.performance` in the profile
 | Glide ratio, clean | `glide_ratio` | N, for N:1 |
 | Glide arrival height | `glide_arrival_height_ft` | Feet above the ground, on the way and over the field |
 | Glide turn bank | `glide_turn_bank_deg` | Degrees, below 90 |
-| Reserve | `reserve_min` | Minutes of fuel you plan to land with |
+| Reserve, day VFR | `reserve_day_vfr_min` | Minutes at normal cruise; 14 CFR 91.151(a)(1) is the source of 30 |
+| Reserve, night VFR | `reserve_night_vfr_min` | Minutes at normal cruise; 14 CFR 91.151(a)(2) is the source of 45 |
+| Reserve, IFR | `reserve_ifr_min` | Minutes at normal cruise; 14 CFR 91.167(a)(3) is the source of 45 |
+| Cruise fuel flow | `cruise_ff_gph` | US gallons per hour, your planned figure |
+| Cruise true airspeed | `cruise_tas_kt` | Entered in the airspeed entry unit, stored in knots |
+| Alternate allowance | `alternate_allowance_gal` | US gallons for a missed approach and the climb out |
 | Minimum runway length | `min_runway_ft` | Feet |
 | Descent rate | `descent_fpm` | Feet per minute |
 
@@ -251,7 +256,11 @@ glide plugin, which draws the engine-out glide ring, an estimate of how far
 the aircraft can glide; it draws no ring until all four are set, and adds no
 margin. Best-glide speed goes in `aircraft.ini` as `IAS.Vg`, the other three
 into FIX-Gateway's preferences (see [[Pairing and Config Delivery]]). The
-reserve and descent rate are saved with the profile.
+reserves, the cruise numbers, the alternate allowance and the descent rate
+are saved with the profile; the fuel range rings will read them, and nothing
+on the display checks a reserve against a rule. A profile saved with the
+earlier single Reserve field has that number copied into all three reserves
+the next time the page opens it, and the page says so; saving keeps the copy.
 
 ## Checks
 

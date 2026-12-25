@@ -127,11 +127,14 @@ Mirror the instrument-schema pattern (pyEfis generates
 
 ## 5a. Performance section (PERF1, AER-7736)
 
-Seven numbers that in-flight features read. Brief:
+Twelve numbers that in-flight features read. Brief:
 `makerplane/briefs/aircraft_performance_profile.md` (maos-workspace), section
 1. It is a narrow section, not a ForeFlight-style performance profile: no
 cruise, climb or descent tables, because in flight the panel measures `GS`
-and fuel flow instead.
+and fuel flow instead. The planned cruise flow and TAS (FUELRING3) are two
+numbers off a nav log, not a table: the fuel plugin uses them only until the
+flight has settled, and for the reserve in gallons (pyEfis
+`docs/fuel_range_rings.md` sections 1 and 2.1).
 
 Stored as `meta.performance` on the profile version, holding only the
 fields that are set. Every field is optional, blank means absent, and none
@@ -143,15 +146,31 @@ has a default:
 | `glide_ratio` | N, for N:1 | Glide ratio, gear and flaps up | GLIDE1 (ring radius); **delivered** in the `fixgw:` block |
 | `glide_arrival_height_ft` | ft | Height above the ground the glide keeps, and over the field on arrival | GLIDE1; **delivered** in the `fixgw:` block |
 | `glide_turn_bank_deg` | deg, below 90 | Bank of the turn onto each radial | GLIDE1; **delivered** in the `fixgw:` block |
-| `reserve_min` | minutes | The fuel the pilot plans to land with | FUELC1's build rows (reserve ring) |
+| `reserve_day_vfr_min` | minutes at normal cruise | Reserve for VFR by day | FUELRING6 (reserve selection, `FUELRSV`) |
+| `reserve_night_vfr_min` | minutes at normal cruise | Reserve for VFR at night | FUELRING6 |
+| `reserve_ifr_min` | minutes at normal cruise | Reserve for IFR, day or night | FUELRING6 |
+| `cruise_ff_gph` | US gal/hr | Planned fuel flow at normal cruise | FUELRING2 (the PLANNED basis), FUELRING6 (`FUELRSVQ`) |
+| `cruise_tas_kt` | kt, entered through the kt/mph/kph selector | Planned true airspeed at normal cruise | FUELRING2 (the PLANNED basis) |
+| `alternate_allowance_gal` | US gal | Fuel for a missed approach at the destination and the climb out (D8) | FUELRING8 (subtracted from `FUELALTN`) |
 | `min_runway_ft` | ft | Shortest runway the pilot would accept in an emergency | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
 | `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
 
 The page's help text names the source: the POH, or flight test for an
-experimental amateur-built aircraft. For the reserve it cites 14 CFR
-91.151(a) (VFR) and 91.167 (IFR) by number and enforces neither: those are
-preflight requirements on the pilot, and the field records the pilot's own
-number.
+experimental amateur-built aircraft. Each reserve's help names its rule as
+the source of a number the pilot may type or exceed, and says the display
+does not check it: 14 CFR 91.151(a)(1) and 30 minutes (day VFR),
+91.151(a)(2) and 45 (night VFR), 91.167(a)(3) and 45 (IFR). Those are
+requirements on the pilot, and the fields record the pilot's own numbers.
+No text calls a number legal or required (pyEfis `docs/fuel_range_rings.md`
+section 2.3); the glass never names a rule.
+
+`reserve_min`, PERF1's single reserve, is replaced by the three (FUELRING3,
+makerplane-data#454). It never reached a device (#332). When the page loads
+a profile that holds it, it copies the number into each of the three that is
+unset, drops it, and says so on the card; the copy is saved with the next
+save, and nothing stored changes before then. The PUT still accepts
+`reserve_min`, under the same check, so a profile saved before FUELRING3 can
+be saved again by any client unedited.
 
 The PUT refuses (422) a `meta.performance` that is not an object, carries a
 field not in the table, holds a field that is not a number above 0, sets
@@ -179,8 +198,18 @@ aux fix-gateway added in GLIDE2; `glide_ratio`, `glide_arrival_height_ft` and
 plugin reads from fix-gateway's top-level preferences, and `config-pull`
 writes them there (docs/panel_config_format.md, "fix-gateway block: the
 glide numbers"). Each is absent when unset. No FIX key is added or changed.
-`reserve_min` and `descent_fpm` still reach no device. The help text calls
-the ring an estimate and names the POH as the source of each number.
+The help text calls the ring an estimate and names the POH as the source of
+each number.
+
+**Stored, not delivered: the reserves, the cruise numbers, the alternate
+allowance and `descent_fpm`.** The six FUELRING3 fields are delivered
+through the served `fixgw:` block into the `fuel` plugin's config, as GLIDE4
+delivers the glide numbers, once the plugin reads them: a field whose plugin
+side has not merged is stored and not delivered. As of fix-gateway `dev`
+09a30237 (2026-12-25) `plugins/fuel` reads none of the six (FUELRING2,
+fix-gateway#680; FUELRING6, #682; FUELRING8, #684), so the served config is
+the same with or without them, apart from the profile document (WEB5) that
+carries the whole profile.
 `test/performance_profile.test.mjs` covers each delivered field set and
 unset.
 
