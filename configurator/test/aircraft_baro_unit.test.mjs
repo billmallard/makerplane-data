@@ -18,10 +18,11 @@ const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
 // normalizeProfile also migrates meta.fuel to schema 2 (AER-5271), so its
 // helpers come along.
 const { normalizeProfile } = new Function(
-  ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING"].map(n => extractConst(SRC, n)).join("\n") + "\n"
-  + ["normalizeProfile", "newTankId", "migrateFuel", "adoptTankValues", "tankRedDepth",
+  ["BARO_UNITS", "AIRCRAFT_CATEGORIES", "FUEL_ROLES", "TANK_CEILING", "RESERVES"].map(n => extractConst(SRC, n)).join("\n") + "\n"
+  + ["normalizeProfile", "newTankId", "migrateFuel", "migratePerformance", "adoptTankValues", "tankRedDepth",
      "syncTankBand"]
       .map(n => extractFunction(SRC, n)).join("\n")
+  + "\nlet migratedReserve = null;"
   + "\nreturn { normalizeProfile };")();
 
 // The save/load path: PUT body JSON -> D1 TEXT -> GET JSON.parse -> normalize.

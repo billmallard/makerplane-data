@@ -7,6 +7,17 @@ and the `configurator`. Semver on the Python package; process in
 ## Unreleased
 
 ### Configurator
+- **Aircraft page: three reserves, the cruise numbers and an alternate
+  allowance (FUELRING3, makerplane-data#454).** The Performance card's single
+  Reserve becomes day VFR, night VFR and IFR reserves (`reserve_day_vfr_min`,
+  `reserve_night_vfr_min`, `reserve_ifr_min`), beside the planned
+  `cruise_ff_gph` and `cruise_tas_kt` and Bill's D8 `alternate_allowance_gal`:
+  every one optional, none with a default, each help text naming its rule as
+  the source of a number the pilot may type and saying the display does not
+  check it. A profile holding `reserve_min` has it copied into each unset
+  reserve when the page loads it, and the page says so; the PUT still takes
+  `reserve_min`. Stored, not delivered: fix-gateway's fuel plugin reads none
+  of the six on its `dev` branch yet, so the served config is unchanged.
 - **Aircraft page: the low CHT/EGT alarm warm-up is retired (AER-8800).**
   fix-gateway #679 no longer reads `TACHe.warmup`: each cylinder's low CHT and
   EGT alarm now waits after engine start until that cylinder is warm, or until

@@ -77,7 +77,9 @@ function makeDom() {
   for (const id of ["engines", "cylinders", "tanks", "speedunit", "barounit", "category", "twinspeeds",
                     "groups", "save", "msg", "proj-label", "registration", "icaoaddr",
                     "ownship-out", "icstations", "icmixer", "icauxduck", "intercom-out", "xpdrvfr", "xpdr-out", "tfcon", "tfcprov", "tfcradius", "tfckey", "tfc-out", "perf-vg-unit",
-                    "perf-best_glide_kt", "perf-glide_ratio", "perf-glide_arrival_height_ft", "perf-glide_turn_bank_deg", "perf-reserve_min",
+                    "perf-best_glide_kt", "perf-glide_ratio", "perf-glide_arrival_height_ft", "perf-glide_turn_bank_deg", "perf-reserve_day_vfr_min", "perf-reserve_night_vfr_min",
+                    "perf-reserve_ifr_min", "perf-cruise_ff_gph", "perf-cruise_tas_kt", "perf-alternate_allowance_gal",
+                    "perf-tas-unit", "perf-migrated",
                     "perf-min_runway_ft", "perf-descent_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p", tfcradius: "input", tfckey: "input", "tfc-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
@@ -99,12 +101,12 @@ function makeDom() {
 
 const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS", "AIRCRAFT_CATEGORIES",
   "N_LETTERS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX",
-  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS"];
+  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"];
 const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress",
   "ownshipStatus", "instances", "isSpeed", "toNative", "toDisplay", "fmt",
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
-  "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel",
+  "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel", "migratePerformance",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "perfToDisplay",
   "fillPerformance"];
@@ -128,7 +130,7 @@ function page(meta = {}, values = {}, schema = SCHEMA) {
   const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "TN", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
-     let savedVersion = null;
+     let savedVersion = null, migratedReserve = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,

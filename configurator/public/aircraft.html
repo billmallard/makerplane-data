@@ -193,15 +193,17 @@
   </div>
   <div class="card" id="performance">
     <h2>Performance</h2>
-    <p class="sub">Seven numbers that in-flight features read: engine-out
-      glide, fuel reserve, nearest-runway suitability and top of descent.
-      Every field is optional: blank means unset, and none has a default.
-      Take each from your POH, or for an experimental amateur-built aircraft
-      from your own flight testing. The four glide numbers are sent to the
-      display's engine-out glide ring, an estimate of how far the aircraft
-      can glide over the terrain and through the wind; it draws no ring until
-      all four are set, and adds no margin to any. The minimum runway length
-      is sent too; the reserve and descent rate are saved with the profile.</p>
+    <p class="sub">Twelve numbers that in-flight features read: engine-out
+      glide, fuel reserves and range, nearest-runway suitability and top of
+      descent. Every field is optional: blank means unset, and none has a
+      default. Take each from your POH, or for an experimental amateur-built
+      aircraft from your own flight testing. The four glide numbers are sent
+      to the display's engine-out glide ring, an estimate of how far the
+      aircraft can glide over the terrain and through the wind; it draws no
+      ring until all four are set, and adds no margin to any. The minimum
+      runway length is sent too. The reserves, the cruise numbers, the
+      alternate allowance and the descent rate are saved with the profile and
+      not yet sent: the display's fuel range rings will read them.</p>
     <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
       <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
       <p class="help">The speed for the greatest gliding distance in still air,
@@ -227,11 +229,45 @@
         engine failure, in degrees, below 90. It sets the height the turn
         costs the glide. From the POH's engine-out procedure, or your own
         flight testing.</p></div>
-    <div class="field setting"><label>Reserve (minutes)</label>
-      <input id="perf-reserve_min" type="number" step="any" min="0" data-perf="reserve_min">
-      <p class="help">The fuel you plan to land with, in minutes. 14 CFR
-        91.151(a) (VFR) and 91.167 (IFR) set the fuel requirements on the pilot;
-        this field records your number and enforces neither.</p></div>
+    <p class="help" id="perf-migrated" hidden></p>
+    <div class="field setting"><label>Reserve, day VFR (minutes)</label>
+      <input id="perf-reserve_day_vfr_min" type="number" step="any" min="0" data-perf="reserve_day_vfr_min">
+      <p class="help">The fuel you plan to land with on a VFR flight by day, as
+        minutes at your normal cruise. 14 CFR 91.151(a)(1) is the source of
+        30 minutes, a number you may type here or exceed. The display does not
+        check the rule, or this number against it.</p></div>
+    <div class="field setting"><label>Reserve, night VFR (minutes)</label>
+      <input id="perf-reserve_night_vfr_min" type="number" step="any" min="0" data-perf="reserve_night_vfr_min">
+      <p class="help">The same, for a VFR flight at night. 14 CFR 91.151(a)(2)
+        is the source of 45 minutes, a number you may type here or exceed. The
+        display does not check the rule.</p></div>
+    <div class="field setting"><label>Reserve, IFR (minutes)</label>
+      <input id="perf-reserve_ifr_min" type="number" step="any" min="0" data-perf="reserve_ifr_min">
+      <p class="help">The fuel you plan to have left after reaching the
+        alternate, or the destination when no alternate is required, as minutes
+        at your normal cruise. 14 CFR 91.167(a)(3) is the source of 45
+        minutes, a number you may type here or exceed. The display does not
+        check the rule, and does not know whether the flight is in IFR
+        conditions.</p></div>
+    <div class="field setting"><label>Cruise fuel flow (gal/hr)</label>
+      <input id="perf-cruise_ff_gph" type="number" step="any" min="0" data-perf="cruise_ff_gph">
+      <p class="help">Your planned fuel flow at normal cruise, the figure on
+        your nav log, in US gallons per hour. It turns the reserve minutes into
+        gallons, and gives the range figures before the flight has settled into
+        cruise. From the POH power table, or your own flight testing, at the
+        mixture you actually fly.</p></div>
+    <div class="field setting"><label>Cruise true airspeed (<span id="perf-tas-unit">kt</span>)</label>
+      <input id="perf-cruise_tas_kt" type="number" step="any" min="0" data-perf="cruise_tas_kt">
+      <p class="help">Your planned true airspeed at normal cruise, entered in
+        the airspeed entry unit above. It gives the range figures before the
+        flight has settled into cruise; once it has, the display measures its
+        own.</p></div>
+    <div class="field setting"><label>Alternate allowance (gal)</label>
+      <input id="perf-alternate_allowance_gal" type="number" step="any" min="0" data-perf="alternate_allowance_gal">
+      <p class="help">Fuel, in US gallons, for a missed approach at the
+        destination and the climb out of it. Taken off the estimate of fuel at
+        the alternate, which leaves both out and so reads high. Blank takes
+        nothing off.</p></div>
     <div class="field setting"><label>Minimum runway length (ft)</label>
       <input id="perf-min_runway_ft" type="number" step="any" min="0" data-perf="min_runway_ft">
       <p class="help">The shortest runway you would accept in an emergency.
@@ -305,6 +341,9 @@ let profile = { schema_version: 1,
                         twin_speeds:false },
                 values: {} };
 let savedVersion = null;
+// The minutes migratePerformance() copied from a pre-FUELRING3 reserve, shown
+// on the Performance card until the page is reloaded.
+let migratedReserve = null;
 // The stock-bar label rule (public/fuel_label.js, shared with the Worker and
 // the editor twin). Replaced at boot; until the module loads every label
 // passes here and the server's check still refuses a bad one.
@@ -327,6 +366,10 @@ function normalizeProfile(p) {
   if (!BARO_UNITS.includes(p.meta.baro_unit)) p.meta.baro_unit = "inHg";
   if (!AIRCRAFT_CATEGORIES.includes(p.meta.category)) p.meta.category = "fixed_wing";
   migrateFuel(p.meta, p.values, newTankId);
+  const moved = migratePerformance(p.meta);
+  if (moved != null) migratedReserve = moved;
+  if (p.meta.performance && typeof p.meta.performance === "object"
+      && !Object.keys(p.meta.performance).length) delete p.meta.performance;
   for (const t of p.meta.fuel.tanks) if (t && typeof t === "object") syncTankBand(t, p.values);
   return p;
 }
@@ -680,16 +723,43 @@ function internetTraffic() {
 // Copy of PERF_FIELDS and performanceErrors() in src/aircraft_profile.ts;
 // test/performance_profile.test.mjs holds the two equal, message for message,
 // over one table of profiles. Change both or neither. meta.performance holds
-// only the fields that are set; best_glide_kt is stored in knots.
+// only the fields that are set; best_glide_kt and cruise_tas_kt are stored in
+// knots.
 const PERF_FIELDS = [
   ["best_glide_kt", "Best-glide speed"],
   ["glide_ratio", "Glide ratio"],
   ["glide_arrival_height_ft", "Glide arrival height"],
   ["glide_turn_bank_deg", "Glide turn bank"],
-  ["reserve_min", "Reserve"],
+  ["reserve_day_vfr_min", "Reserve, day VFR"],
+  ["reserve_night_vfr_min", "Reserve, night VFR"],
+  ["reserve_ifr_min", "Reserve, IFR"],
+  ["cruise_ff_gph", "Cruise fuel flow"],
+  ["cruise_tas_kt", "Cruise true airspeed"],
+  ["alternate_allowance_gal", "Alternate allowance"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
 ];
+
+// PERF1's single reserve (FUELRING3): migratePerformance() replaces it on load.
+const LEGACY_PERF_FIELDS = [
+  ["reserve_min", "Reserve"],
+];
+const RESERVES = ["reserve_day_vfr_min", "reserve_night_vfr_min", "reserve_ifr_min"];
+
+// A profile saved before FUELRING3 has one reserve: copy it into each of the
+// three that is unset and drop it. Returns the minutes copied, or null when
+// there was nothing to copy. The page says so; the copy is saved with the
+// profile's next save, and until then nothing stored has changed.
+function migratePerformance(meta) {
+  const perf = meta && meta.performance;
+  if (!perf || typeof perf !== "object" || Array.isArray(perf) || !("reserve_min" in perf))
+    return null;
+  const v = perf.reserve_min;
+  delete perf.reserve_min;
+  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return null;
+  for (const k of RESERVES) if (perf[k] === undefined) perf[k] = v;
+  return v;
+}
 
 // `mark`, when given, is called with the field name of every error.
 function performanceErrors(meta, values, mark) {
@@ -698,10 +768,11 @@ function performanceErrors(meta, values, mark) {
   if (perf === undefined) return errs;
   if (!perf || typeof perf !== "object" || Array.isArray(perf))
     return ["meta.performance must be an object"];
-  const known = new Map(PERF_FIELDS);
+  const fields = [...PERF_FIELDS, ...LEGACY_PERF_FIELDS];
+  const known = new Map(fields);
   for (const k of Object.keys(perf))
     if (!known.has(k)) errs.push(`meta.performance: unknown field ${k}`);
-  for (const [k, label] of PERF_FIELDS) {
+  for (const [k, label] of fields) {
     const v = perf[k];
     if (v === undefined) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
@@ -728,12 +799,19 @@ function performanceErrors(meta, values, mark) {
 }
 
 // Best glide converts through the airspeed entry unit; the rest are as typed.
-function perfToDisplay(k, v) { return k === "best_glide_kt" ? v * KT[profile.meta.speed_unit] : v; }
-function perfToNative(k, v) { return k === "best_glide_kt" ? v / KT[profile.meta.speed_unit] : v; }
+const PERF_SPEEDS = ["best_glide_kt", "cruise_tas_kt"];
+function perfToDisplay(k, v) { return PERF_SPEEDS.includes(k) ? v * KT[profile.meta.speed_unit] : v; }
+function perfToNative(k, v) { return PERF_SPEEDS.includes(k) ? v / KT[profile.meta.speed_unit] : v; }
 
 function fillPerformance() {
   const perf = profile.meta.performance || {};
   $("perf-vg-unit").textContent = SPEED_UNIT_LABEL[profile.meta.speed_unit];
+  $("perf-tas-unit").textContent = SPEED_UNIT_LABEL[profile.meta.speed_unit];
+  $("perf-migrated").hidden = migratedReserve == null;
+  if (migratedReserve != null)
+    $("perf-migrated").textContent = `This profile had one reserve, ${fmt(migratedReserve)} min. `
+      + "It has been copied into the day VFR, night VFR and IFR reserves (any of them "
+      + "already set keeps its own number). Check each; the copy is kept when you save.";
   for (const [k] of PERF_FIELDS)
     $("perf-" + k).value = perf[k] == null ? "" : fmt(perfToDisplay(k, perf[k]));
 }
@@ -1256,7 +1334,7 @@ function validate() {
   $("tfckey").classList.toggle("err", tn.some(e => e.includes("api_key")));
   hard.push(...tn);
   // Performance: the same rules the save checks.
-  hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k).classList.add("err")));
+  hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k)?.classList.add("err")));
   // Fuel system: the same errors the server refuses, and its warnings.
   const fuel = fuelCheck(profile.meta, V);
   hard.push(...fuel.errors); errs.push(...fuel.warnings);
