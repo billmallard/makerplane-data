@@ -75,12 +75,13 @@ def test_every_kind_table_names_only_recorded_kinds():
 
 def test_the_scan_fails_on_a_kind_added_to_a_table_but_not_the_record():
     """The test above is only worth having if it fails on a miss: a table
-    that gained "charts" (pyefis_data.core had it, and KINDS never did)."""
+    that gained "charts" (pyefis_data.core had it long before KINDS did, SECT6).
+    "weather" stands in for it now that charts is recorded."""
     mod = types.ModuleType("fake")
-    mod.BULK_KINDS = ("water", "terrain", "charts")
-    mod.LABELS = {"navdata": "Airports", "charts": "Charts"}
+    mod.BULK_KINDS = ("water", "terrain", "weather")
+    mod.LABELS = {"navdata": "Airports", "weather": "Weather"}
     mod.OTHER = ("runways", "taxiways")         # names no kind: not a kind table
-    assert stray_kinds(mod) == ["fake.BULK_KINDS: ['charts']", "fake.LABELS: ['charts']"]
+    assert stray_kinds(mod) == ["fake.BULK_KINDS: ['weather']", "fake.LABELS: ['weather']"]
 
 
 def test_every_record_is_whole():
@@ -115,7 +116,7 @@ def test_the_device_installs_exactly_what_the_record_says():
     installable = {k for k, r in KIND_RECORDS.items() if r.installable}
     assert set(core.SQLITE_KINDS) | set(core.TILE_KINDS) == installable
     assert set(core.KIND_LABELS) <= set(KINDS)
-    assert "charts" not in core.BULK_KINDS
+    assert "charts" in core.BULK_KINDS and "charts" in core.PER_PROVIDER_KINDS
 
 
 def test_no_container_is_sniffed_outside_packmeta():

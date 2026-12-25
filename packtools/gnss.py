@@ -41,6 +41,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import cycles
+
 SCHEMA = "mp-gnss/1"
 
 NAVCEN = "https://navcen.uscg.gov"
@@ -96,8 +98,9 @@ MAX_ALMANAC_AGE_DAYS = 14
 # device has gone a week without a fresh pack, amber after two. NAVCEN
 # announces a scheduled outage 72 hours ahead, so a week-old pack can already
 # miss one. The device never stops using an old pack; RAIM3 applies its own
-# almanac age limit to the prediction.
-VALID_DAYS = 14
+# almanac age limit to the prediction. The daily cadence's window
+# (cycles.daily_cycle), so build-pack and run_cyclical date a pack alike.
+VALID_DAYS = cycles.DAILY_VALID_DAYS
 # NANUs are walked back this far by their number's DTG; older long-lived states
 # come from the constellation page's per-PRN links.
 LOOKBACK_DAYS = 45
@@ -536,6 +539,29 @@ def build(get: Getter, now: _dt.datetime, *, retrieved: str | None = None,
         "license_url": LICENSE_URL,
         "attribution": ATTRIBUTION,
     }
+
+
+def report_sources(doc: dict) -> list[dict]:
+    """The document's upstream files as the publish gate's PACK-004 sources:
+    each with its NAVCEN URL, sha256, retrieval time and edition (the almanac
+    week and TOA, a NANU's number, or the constellation page's retrieval)."""
+    alm, nanu = doc["almanac"], doc["nanu"]
+    out = []
+    for sec, src in [("almanac", s) for s in alm["sources"]] + \
+                    [("nanu", s) for s in nanu["sources"]]:
+        url = src["url"]
+        m = re.search(r"/(\d{7})\.nnu$", url)
+        if sec == "almanac":
+            edition = f"GPS week {alm['week']}, TOA {alm['toa_s']:.0f} s"
+        elif m:
+            edition = f"NANU {m.group(1)}"
+        elif url == CURRENT_NANU_URL:
+            edition = f"NANU {nanu['latest']}"
+        else:
+            edition = f"as retrieved {src['retrieved']}"
+        out.append({"name": url.rsplit("/", 1)[-1], "edition": edition, "url": url,
+                    "retrieved": src["retrieved"], "sha256": src["sha256"]})
+    return out
 
 
 def dumps(doc: dict) -> bytes:

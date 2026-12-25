@@ -679,6 +679,11 @@ _MAINTENANCE_HINT = ("on the ground, run `pyefis-data config-pull --maintenance`
 
 def _report_aircraft_ini(ini: dict) -> None:
     sha = (ini.get("sha256") or "")[:12]
+    if "IAS.Vg" in (ini.get("omitted") or []):
+        print("aircraft.ini: left out IAS.Vg (best-glide speed): this fix-gateway has no "
+              "Vg aux (it predates GLIDE2) and would refuse the whole file on it, so the "
+              "glide ring reads NO PERF. Update fix-gateway; the next profile change "
+              "pulled in maintenance mode installs the line", file=sys.stderr)
     if ini.get("skipped"):
         print(f"aircraft.ini not installed: {ini['skipped']}", file=sys.stderr)
     elif ini.get("state") == "installed":
@@ -702,8 +707,19 @@ def _report_aircraft_ini(ini: dict) -> None:
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
 
 
+def _report_glide(gl: dict) -> None:
+    if gl.get("skipped"):
+        print(f"fix-gateway glide numbers not written: {gl['skipped']}", file=sys.stderr)
+    elif gl.get("changed"):
+        g = gl.get("glide") or {}
+        print("fix-gateway glide numbers: " + (", ".join(f"{k} {v}" for k, v in g.items())
+                                               or "removed"))
+
+
 def _report_intercom(ic: dict) -> None:
     n, mixer = ic.get("stations"), ic.get("mixer")
+    if ic.get("aux_duck_db") is not None:
+        mixer = f"{mixer}, AUX duck {ic['aux_duck_db']} dB"
     if ic.get("skipped"):
         print(f"intercom not applied: {ic['skipped']}", file=sys.stderr)
     elif ic.get("state") == "installed" and ic.get("changed"):
@@ -718,6 +734,45 @@ def _report_intercom(ic: dict) -> None:
                 else "turning the audio plugin off")
         print(f"intercom ({what}) is staged; fix-gateway restarts only in "
               f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
+
+
+def _report_xpdr(xp: dict) -> None:
+    code = xp.get("vfr_code")
+    if xp.get("skipped"):
+        print(f"transponder VFR code not applied: {xp['skipped']}", file=sys.stderr)
+    elif xp.get("state") == "installed" and xp.get("changed"):
+        print(f"transponder: the VFR key sets {code} (vfr_code in fix-gateway's "
+              "connections/xplane.yaml)")
+    elif xp.get("state") == "removed" and xp.get("changed"):
+        print("transponder: VFR code removed from the profile; the line it replaced "
+              "is back")
+    if xp.get("warning"):
+        print(f"transponder: {xp['warning']}", file=sys.stderr)
+    if xp.get("state") == "pending":
+        what = f"VFR code {code}" if code is not None else "putting the VFR code back"
+        print(f"transponder ({what}) is staged; fix-gateway restarts only in "
+              f"maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
+
+
+def _report_tfcnet(tn: dict) -> None:
+    what = None
+    if tn.get("provider") is not None:
+        what = (f"{tn['provider']}, {tn['radius_nm']} nm"
+                + (", with your key" if tn.get("key") else ""))
+    if tn.get("skipped"):
+        print(f"internet traffic not applied: {tn['skipped']}", file=sys.stderr)
+    elif tn.get("state") == "installed" and tn.get("changed"):
+        print(f"internet traffic: fix-gateway's tfcnet plugin on ({what})")
+        if tn.get("include_added"):
+            print("internet traffic: added TFCNET_CONFIG to fix-gateway's default.yaml, "
+                  "which it no longer updates")
+    elif tn.get("state") == "removed" and tn.get("changed"):
+        print("internet traffic: off in the profile; fix-gateway's tfcnet plugin off")
+    if tn.get("warning"):
+        print(f"internet traffic: {tn['warning']}", file=sys.stderr)
+    if tn.get("state") == "pending":
+        print(f"internet traffic ({what or 'turning it off'}) is staged; fix-gateway "
+              f"restarts only in maintenance mode -- {_MAINTENANCE_HINT}", file=sys.stderr)
 
 
 def _restart_fixgw_checked(config_pull) -> bool:
@@ -789,12 +844,19 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool,
     fix-gateway and pyEfis after it. 0 unless fix-gateway refused one or a
     restart failed."""
     staged = config_pull.pending_intercom()
-    if config_pull.pending_ini() is None and staged is None \
+    staged_xp = config_pull.pending_xpdr()
+    staged_tn = config_pull.pending_tfcnet()
+    if config_pull.pending_ini() is None and staged is None and staged_xp is None \
+            and staged_tn is None \
             and not (maintenance and config_pull.variables_to_hand_back()):
         return 0
     if not maintenance:
         if staged is not None:
             _report_intercom({"state": "pending", **{k: v for k, v in staged.items() if k != "off"}})
+        if staged_xp is not None:
+            _report_xpdr({"state": "pending", **{k: v for k, v in staged_xp.items() if k != "off"}})
+        if staged_tn is not None:
+            _report_tfcnet({"state": "pending", **config_pull._tfcnet_public(staged_tn)})
         if config_pull.pending_ini() is not None:
             _report_aircraft_ini({"state": "pending", "sha256": config_pull.pending_ini()})
         return 0
@@ -802,12 +864,18 @@ def _pending_ini_step(config_pull, maintenance: bool, no_restart: bool,
     # The intercom first: the aircraft.ini dry run builds the database on h.
     ic = config_pull.install_pending_intercom()
     _report_intercom(ic)
+    xp = config_pull.install_pending_xpdr()
+    _report_xpdr(xp)
+    tn = config_pull.install_pending_tfcnet()
+    _report_tfcnet(tn)
     ini = config_pull.install_pending_ini()
     _report_aircraft_ini(ini)
     back = config_pull.hand_back_variables()
     _report_hand_back(back)
-    if not (ini.get("changed") or ic.get("changed") or back.get("changed")):
-        return 1 if (ini.get("skipped") or ic.get("skipped")) else 0
+    if not (ini.get("changed") or ic.get("changed") or xp.get("changed") or tn.get("changed")
+            or back.get("changed")):
+        return 1 if (ini.get("skipped") or ic.get("skipped") or xp.get("skipped")
+                     or tn.get("skipped")) else 0
     if no_restart:
         print("(skipped fix-gateway restart; --no-restart) restart it, then pyEfis, "
               "to apply its new config")
@@ -823,7 +891,8 @@ def cmd_config_pull(args) -> int:
 
     fix-gateway is restarted only with --maintenance: the aircraft is on the
     ground and a person said so (AVI-CON-4; Bill's ruling, AER-5973). Without
-    it a served aircraft.ini (ACINI1) and intercom section (AUD3) are
+    it a served aircraft.ini (ACINI1), intercom section (AUD3),
+    transponder VFR code (XPDR4) and internet traffic settings (TFCNET7) are
     staged, not installed."""
     import time
     from . import config_pull
@@ -918,6 +987,12 @@ def cmd_config_pull(args) -> int:
               f"(schema {prof['schema_version']})")
     elif prof.get("changed"):
         print("aircraft profile: removed (the configurator serves none)")
+    bound = summary.get("databindings") or {}
+    if bound.get("skipped"):
+        print(f"panel bindings not installed: {bound['skipped']}", file=sys.stderr)
+    elif bound.get("changed"):
+        print(f"panel bindings: {bound['bindings']}" if bound.get("bindings")
+              else "panel bindings: removed (the panel implies none)")
     roles = summary.get("main") or {}
     if roles:
         tones = roles.get("AuralEnabled")
@@ -932,18 +1007,28 @@ def cmd_config_pull(args) -> int:
         addr = fixgw.get("ownship_address")
         print(f"fix-gateway ownship address: {addr}" if addr
               else "fix-gateway ownship address: removed")
+    gl = summary.get("glide") or {}
+    _report_glide(gl)
     ic = summary.get("intercom") or {}
     _report_intercom(ic)
+    xp = summary.get("xpdr") or {}
+    _report_xpdr(xp)
+    tn = summary.get("tfcnet") or {}
+    _report_tfcnet(tn)
     ini = summary.get("aircraft_ini") or {}
     _report_aircraft_ini(ini)
     back = summary.get("variables") or {}
     _report_hand_back(back)
-    if fixgw.get("changed") and not maintenance:
-        print("fix-gateway not restarted (not in maintenance mode); the ownship "
-              "address applies when it next starts, or " + _MAINTENANCE_HINT,
+    if (fixgw.get("changed") or gl.get("changed")) and not maintenance:
+        what = " and ".join(w for w, c in (("the ownship address", fixgw.get("changed")),
+                                           ("the glide numbers", gl.get("changed"))) if c)
+        verb = "applies" if what == "the ownship address" else "apply"
+        print(f"fix-gateway not restarted (not in maintenance mode); {what} "
+              f"{verb} when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
-    fixgw_due = maintenance and (fixgw.get("changed") or ini.get("changed")
-                                 or ic.get("changed") or back.get("changed"))
+    fixgw_due = maintenance and (fixgw.get("changed") or gl.get("changed") or ini.get("changed")
+                                 or ic.get("changed") or xp.get("changed")
+                                 or tn.get("changed") or back.get("changed"))
     n = summary.get("screens", 1)
     if n > 1:
         print(f"installed panel config v{version} -- {n} screens "

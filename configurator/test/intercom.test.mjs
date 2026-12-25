@@ -9,7 +9,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import yaml from "js-yaml";
-import { INTERCOM_MAX_STATIONS, deviceIntercom, intercomErrors } from "../public/intercom.js";
+import { INTERCOM_AUX_DUCK_DEFAULT, INTERCOM_AUX_DUCK_MAX, INTERCOM_AUX_DUCK_MIN, INTERCOM_MAX_STATIONS,
+         deviceIntercom, intercomErrors } from "../public/intercom.js";
 import { aircraftProfileErrors } from "./support/profile_schema.mjs";
 import { deviceFixgw, serveDeviceConfig } from "../src/device_prefs.ts";
 
@@ -88,4 +89,33 @@ test("ETag: the station count and the mixer move it; no section leaves it as bef
   assert.doesNotMatch((await serveDeviceConfig(PANEL, 7, prof({}))).body, /^fixgw:/m);
   assert.equal(await at({ registration: "N825V" }),
                await at({ registration: "N825V", intercom: { stations: 9, mixer: "none" } }));
+});
+
+// ---- AUD3b: the AUX input's duck depth (fix-gateway AUD0e, AUDAUXDUCK) ----
+
+test("aux_duck_db is optional, a whole number of dB from 10 to 15", () => {
+  assert.equal(INTERCOM_AUX_DUCK_MIN, 10);
+  assert.equal(INTERCOM_AUX_DUCK_MAX, 15);
+  assert.equal(INTERCOM_AUX_DUCK_DEFAULT, 12);
+  assert.deepEqual(intercomErrors({ intercom: { stations: 4, mixer: "none" } }), []);
+  for (const d of [10, 12, 15])
+    assert.deepEqual(intercomErrors({ intercom: { stations: 4, mixer: "none", aux_duck_db: d } }), [], `duck ${d}`);
+  for (const d of [9, 16, 0, -12, 12.5, "12", null, true])
+    assert.deepEqual(intercomErrors({ intercom: { stations: 4, mixer: "none", aux_duck_db: d } }),
+                     ["meta.intercom.aux_duck_db must be a whole number of dB from 10 to 15"], `duck ${d}`);
+});
+
+test("the save refuses an aux_duck_db outside the range", () => {
+  assert.deepEqual(aircraftProfileErrors({ meta: { intercom: { stations: 4, mixer: "icom1", aux_duck_db: 15 } }, values: {} }), []);
+  assert.deepEqual(aircraftProfileErrors({ meta: { intercom: { stations: 4, mixer: "icom1", aux_duck_db: 20 } }, values: {} }),
+                   ["meta.intercom.aux_duck_db must be a whole number of dB from 10 to 15"]);
+});
+
+test("aux_duck_db rides in fixgw.intercom when set, and is absent when not", async () => {
+  const set = await serveDeviceConfig(PANEL, 7, prof({ intercom: { stations: 4, mixer: "icom1", aux_duck_db: 13 } }));
+  assert.deepEqual(yaml.load(set.body).fixgw, { intercom: { stations: 4, mixer: "icom1", aux_duck_db: 13 } });
+  const unset = await serveDeviceConfig(PANEL, 7, prof({ intercom: { stations: 4, mixer: "icom1" } }));
+  assert.doesNotMatch(unset.body, /aux_duck/);
+  assert.deepEqual(deviceIntercom({ intercom: { stations: 4, mixer: "icom1" } }), { stations: 4, mixer: "icom1" });
+  assert.notEqual(set.etag, unset.etag);
 });

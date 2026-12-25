@@ -260,10 +260,16 @@ def test_build_pack_defaults_for_gnss(tmp_path):
     assert e["license"] == gnss.LICENSE and "NAVCEN" in e["attribution"]
 
 
-def test_build_pack_refuses_to_publish_gnss(tmp_path):
-    with pytest.raises(SystemExit, match="no gnss checks"):
+def test_build_pack_upload_of_gnss_needs_fix_gateway(tmp_path, monkeypatch):
+    # Gated since RAIM1b: the publish path no longer refuses the kind, but it
+    # fails before any upload when ACC-001's reader (fix-gateway) is absent.
+    monkeypatch.delenv("FIXGW_SRC_DIR", raising=False)
+    sk, _pub = signing.generate_keypair()
+    (tmp_path / "k.sec").write_text(sk.to_b64())
+    with pytest.raises(SystemExit, match="no fix-gateway checkout"):
         packtool(["build-pack", str(_payload(tmp_path)), "--id", "gnss-global",
-                  "--kind", "gnss", "--upload"])
+                  "--kind", "gnss", "--sec", str(tmp_path / "k.sec"),
+                  "--out", str(tmp_path / "out"), "--upload"])
 
 
 def test_updater_installs_gnss(tmp_path):

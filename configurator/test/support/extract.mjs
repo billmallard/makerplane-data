@@ -10,9 +10,16 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as panelRules from "../../public/panel_rules.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const EDITOR_PATH = resolve(HERE, "..", "..", "public", "editor.html");
+
+// editor.html binds its top-level `panelRules` to public/panel_rules.js at
+// boot (AGCFG1a), and its optionRefusals and describedTypesIn call into it.
+// An extracted function reaches that name as a global, so bind it here: a
+// test of the editor's save runs the shared module, as the page does.
+globalThis.panelRules = panelRules;
 
 export function editorSource() {
   return readFileSync(EDITOR_PATH, "utf8");
