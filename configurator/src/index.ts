@@ -115,7 +115,17 @@ app.get("/api/projects/:id", async (c) => {
 
 // --- aircraft parameter profile (docs/canfix_configurator.md Phase A) ------
 
+// The active profile, or with ?version=N any saved one (a draft), so the
+// aircraft page can open and diff it (AGCFG1d).
 app.get("/api/projects/:id/aircraft", async (c) => {
+  const q = c.req.query("version");
+  if (q !== undefined) {
+    if (!/^[1-9][0-9]*$/.test(q)) return c.json({ error: "version must be a positive integer" }, 400);
+    const json = await aircraftProfileVersion(
+      c.env.DB, c.get("userId"), Number(c.req.param("id")), Number(q));
+    if (json === null) return c.json({ error: "not found" }, 404);
+    return c.json({ version: Number(q), profile: JSON.parse(json) });
+  }
   const row = await getAircraftProfile(
     c.env.DB, c.get("userId"), Number(c.req.param("id")));
   if (!row) return c.json({ profile: null });
