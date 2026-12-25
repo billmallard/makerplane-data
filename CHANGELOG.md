@@ -6,8 +6,110 @@ and the `configurator`. Semver on the Python package; process in
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-25
+
+Promotes the `dev` work since 0.10.0 (37 PRs). It exists to put two pack
+kinds on `main`: `charts` (VFR Sectional and TAC tiles), so its first
+production publish can run (SECT6, AER-8563), and the gated `gnss` pack,
+which the nightly then builds, gates and publishes every day (RAIM1b,
+AER-8765). It also carries one D1 migration (`0004`: a device is served its
+active config version, not its newest save), a server-side copy of the
+editor's option check, and config-pull changes: glide numbers, the
+transponder VFR code, internet traffic settings, owner-only files for the
+traffic key, and the panel's MAP page bindings as a managed layer.
+
+### Packs (packtools)
+- **`charts` is a recorded pack kind with a gated production publish
+  (SECT6, AER-8563, #438).** `packmeta` records `charts` (one zip per
+  `regions.yaml` region, installed per id as plates are, read in place as
+  `charts/<pack id>/current/charts.pack`). It has a blocking gate catalogue
+  (CHT-001 and the common checks), `make-charts --upload` publishes through
+  the same gate and manifest upsert as the other kinds, and `charts.yml`
+  gains a publish mode in the `signing` Environment beside its test mode.
+  Nothing publishes charts until a person or agent dispatches it.
+- **A chart build checks where its tiles draw NASR airports (SECT5,
+  AER-8405, #432).** Each chart's measured offset is compared with a limit
+  (about 300 m Sectional, 200 m TAC), and a chart past it writes no pack.
+- **`gnss` is gated, and the nightly publishes it daily (RAIM1b, AER-8765,
+  #445).** The kind's ungated exemption is gone: GNSS-001/002 check the
+  content, and ACC-001 opens each pack with fix-gateway's own reader
+  (`fixgw/raim/pack.py`, checked out read-only from fix-gateway `dev`).
+  Its cadence is `daily`, so `cyclical.yml` builds a new `gnss-global`
+  from USCG NAVCEN every run.
+- **The production publish refuses a kind that is not on `main` (AER-8411,
+  #428).** Before anything is uploaded or signed, a pack whose kind is not
+  in `packmeta.KINDS` on `origin/main` is refused, naming `main`'s commit.
+  A host with no git checkout or no `origin` refuses every production
+  publish.
+
+### Device updater (pyefis_data)
+- **The panel's MAP page bindings install as a managed layer (BINDPANEL1,
+  AER-8922, #473).** A save carries the Tessera MAP page bindings its
+  moving map implies, and config-pull writes them to
+  `databindings/managed.yaml` behind `DATABINDING_MANAGED`. A pyEfis
+  without that slot does not read the file.
+- **The glide numbers reach fix-gateway (GLIDE4, AER-8850, #460).** Best
+  glide is written as `IAS.Vg` in `aircraft.ini`, the other three as
+  preference lines.
+- **The transponder VFR code reaches fix-gateway (XPDR4, AER-8562, #437).**
+  config-pull writes it into the X-Plane connection's `xpdr:` block, the
+  first connection file it edits.
+- **Internet traffic (TFCNET7, AER-8791, #450, #452).** config-pull turns
+  fix-gateway's `tfcnet` plugin on or off from the profile, and adds or
+  removes `TFCNET_CONFIG` in a `default.yaml` fix-gateway no longer updates.
+- **Every file that can hold the traffic key is owner-only (TFCKEY1,
+  AER-8843, #458).** Before, only the fix-gateway overlay was written 0600.
+- **A served `include:` cannot name a file (SERVINC1, AER-8327, #418).**
+  config-pull refuses such a panel before it changes anything; the editor
+  writes only preference tokens.
+- **The AUX input's duck depth (AUD3b, AER-8258, #413).** An optional
+  `aux_duck_db` (10 to 15 dB) in the intercom section is written as
+  `audio_aux_duck:` in fix-gateway's preferences.
+- **The total fuel gauge's limits (FUELT1, AER-8257, #412).** `aircraft.ini`
+  gets `FUELQT.Min` 0 and `Max` the sum of the tank capacities.
+- **`FUELQn.redDepth` by the 25.1553 red band rule (FUELT2c, AER-8268,
+  #414):** written when unusable fuel exceeds the greater of 1 gal or 5 % of
+  capacity, and the save refuses a mismatch.
+
 ### Configurator
-- **Aircraft page: the low CHT/EGT alarm warm-up is retired (AER-8800).**
+- **A device is served its active config version (AGCFG1c, AER-8905,
+  #467).** Migration `0004_active_config_version.sql` adds
+  `devices.active_config_version` and `config_activated_at`, filled from
+  each device's newest save, so no device changes what it is served at
+  deploy. From then on a save can be a draft the device never sees, and a
+  new route activates a version. Additive only; the old Worker never reads
+  the columns.
+- **The server refuses what the editor refuses (AGCFG1b, AER-8869, #463).**
+  `PUT /api/devices/:id/config` runs the editor's option check against its
+  environment's schema and answers a bad panel with a structured 422. The
+  check moved into `public/panel_rules.js`, shared by the editor and the
+  Worker (AER-8849, #457).
+- **A load and save keeps the keys the editor does not own (EDPSAVE1,
+  AER-8842, #456):** every instrument and layout key with no UI is written
+  back, not dropped.
+- **Internet traffic card on the aircraft page (TFCNET7, AER-8791, #450):**
+  on/off, adsb.fi or adsb.lol, radius, and an optional adsb.lol key.
+- **Bench login, dev only (BENCHAUTH1, AER-8841, #459).** `pyefis-dev`
+  mints a one-hour session for one "bench agent" user, behind the
+  `DEV_AUTH` secret; `tools/bench_save.mjs` saves a design onto a device in
+  its Bench project. It refuses (404) whenever `ENV` is not `dev`, so it is
+  inert on `qa` and production.
+- **A DELETE that removes nothing answers 404 (AER-8841, #462)** for
+  `/api/projects/:id` and `/api/devices/:id`, instead of `{ok: true}`.
+- **The FUEL QTY NO DATA cue credits a tank's own gauge (AER-8773, #444).**
+- **Aircraft page: three reserves, the cruise numbers and an alternate
+  allowance (FUELRING3, AER-8914,
+  #468).** The Performance card's single
+  Reserve becomes day VFR, night VFR and IFR reserves (`reserve_day_vfr_min`,
+  `reserve_night_vfr_min`, `reserve_ifr_min`), beside the planned
+  `cruise_ff_gph` and `cruise_tas_kt` and Bill's D8 `alternate_allowance_gal`:
+  every one optional, none with a default, each help text naming its rule as
+  the source of a number the pilot may type and saying the display does not
+  check it. A profile holding `reserve_min` has it copied into each unset
+  reserve when the page loads it, and the page says so; the PUT still takes
+  `reserve_min`. Stored, not delivered: fix-gateway's fuel plugin reads none
+  of the six on its `dev` branch yet, so the served config is unchanged.
+- **Aircraft page: the low CHT/EGT alarm warm-up is retired (AER-8800, #453).**
   fix-gateway #679 no longer reads `TACHe.warmup`: each cylinder's low CHT and
   EGT alarm now waits after engine start until that cylinder is warm, or until
   IAS reaches `IAS.Vgnd`. Its schema marks the slot `"retired": true`, and the
@@ -16,6 +118,35 @@ and the `configurator`. Semver on the Python package; process in
   A profile saved earlier and not saved again still carries the line in
   config-pull; fix-gateway accepts it. A schema without the flag still shows
   the field, as before.
+- **Instrument art and the SVG converter (INS15, AER-8506, #436; INS16,
+  AER-8423, #430).** The twin validates, evaluates and paints instrument
+  `art`, and the Panel Editor converts an uploaded SVG face into an `art`
+  block or refuses it naming the rule and the element. The upload stays
+  hidden on production until `ART_MIN_PYEFIS` in `editor.html` names a
+  released pyEfis that draws art.
+- **Twins for new pyEfis instruments:** `xpdr`, with the VFR code on the
+  aircraft page (XPDR4, AER-8562, #437; placeholder-only until then,
+  AER-8494, #434), `audio_panel` (AUD4, AER-8495, #435), the HSI's
+  `readout_layout: inside` (AER-8718, #443), and piecewise-linear
+  `scale.points` (INS18, AER-8424, #431).
+- **The validator enforces pyEfis's B5 drawing-cost caps (INS19, AER-8567,
+  #439; INS20, AER-8704, #441):** 16 sides a frame for the value-bound run,
+  144 for the cached static rest, 256 for art.
+- **The dated Layout preview card is gone from the landing page (AER-8436,
+  #433).**
+
+### Workflows
+- **`manifest-admin.yml` refuses a dispatch by the agents' GitHub App
+  (ORG-023, #424).** A `human-dispatch` job fails for any `[bot]` actor,
+  and `admin`, which holds the signing secret, needs it.
+- **`cyclical.yml` checks out fix-gateway** (read only) for the `gnss` gate,
+  and `charts.yml` gains its publish mode (above).
+
+### Docs
+- **CLAUDE.md and the configurator README are current (#461):** no
+  hand-deploy instructions, and the pack list matches `packmeta`.
+- **Weekly wiki review, 2026-12-21 (AER-8603, #440).**
+- The `main` -> `dev` back-merge after 0.10.0 is #417.
 
 ## 0.10.0 — 2026-12-16
 

@@ -82,14 +82,20 @@
           "additionalProperties": false
         },
         "performance": {
-          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0, and glide_turn_bank_deg is below 90. best_glide_kt is in knots and must lie within [IAS.Vs, IAS.Vno] (beyond the schema).",
+          "description": "The Performance section (PERF1, docs/canfix_configurator.md section 5a). Each figure is optional and above 0, and glide_turn_bank_deg is below 90. best_glide_kt and cruise_tas_kt are in knots; best_glide_kt must lie within [IAS.Vs, IAS.Vno] (beyond the schema). Reserves are minutes, cruise_ff_gph US gal/hr, alternate_allowance_gal US gal (FUELRING3).",
           "type": "object",
           "properties": {
             "best_glide_kt": { "type": "number", "exclusiveMinimum": 0 },
             "glide_ratio": { "type": "number", "exclusiveMinimum": 0 },
             "glide_arrival_height_ft": { "type": "number", "exclusiveMinimum": 0 },
             "glide_turn_bank_deg": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90 },
-            "reserve_min": { "type": "number", "exclusiveMinimum": 0 },
+            "reserve_day_vfr_min": { "type": "number", "exclusiveMinimum": 0 },
+            "reserve_night_vfr_min": { "type": "number", "exclusiveMinimum": 0 },
+            "reserve_ifr_min": { "type": "number", "exclusiveMinimum": 0 },
+            "cruise_ff_gph": { "type": "number", "exclusiveMinimum": 0 },
+            "cruise_tas_kt": { "type": "number", "exclusiveMinimum": 0 },
+            "alternate_allowance_gal": { "type": "number", "exclusiveMinimum": 0 },
+            "reserve_min": { "type": "number", "exclusiveMinimum": 0, "description": "PERF1's single reserve, replaced by the three reserves (FUELRING3). Still valid; the configurator copies it into all three when it loads the profile." },
             "min_runway_ft": { "type": "number", "exclusiveMinimum": 0 },
             "descent_fpm": { "type": "number", "exclusiveMinimum": 0 }
           },

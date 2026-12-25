@@ -65,23 +65,40 @@ function chainErrors(values: Record<string, unknown>, inst: string,
 }
 
 // The Performance section, `meta.performance` (PERF1, docs/canfix_configurator.md
-// section 5a): seven optional numbers, each absent when unset. No defaults, no
+// section 5a): twelve optional numbers, each absent when unset. No defaults, no
 // tables. min_runway_ft reaches the device as the served preferences'
 // nearest.min_runway_ft (NRSTRWY1, device_prefs.ts); the four glide numbers
 // reach fix-gateway's glide plugin (GLIDE4): best_glide_kt as IAS.Vg in
 // aircraft.ini (public/aircraft_ini.js), the other three in the served fixgw
-// block under the plugin's preference names. best_glide_kt is stored in
-// knots, the FIX native unit of IAS, so it compares straight against IAS.Vs and
-// IAS.Vno. public/aircraft.html carries a copy of PERF_FIELDS and
-// performanceErrors() (test/performance_profile.test.mjs holds them equal).
+// block under the plugin's preference names. best_glide_kt and cruise_tas_kt
+// are stored in knots, the FIX native unit of IAS, so best glide compares
+// straight against IAS.Vs and IAS.Vno. The three reserves, the cruise flow and
+// TAS and the alternate allowance (FUELRING3, pyEfis docs/fuel_range_rings.md
+// section 3.1) are the fuel plugin's, and are stored and not delivered until
+// its side reads them. public/aircraft.html carries a copy of PERF_FIELDS,
+// LEGACY_PERF_FIELDS and performanceErrors()
+// (test/performance_profile.test.mjs holds them equal).
 export const PERF_FIELDS: [string, string][] = [
   ["best_glide_kt", "Best-glide speed"],
   ["glide_ratio", "Glide ratio"],
   ["glide_arrival_height_ft", "Glide arrival height"],
   ["glide_turn_bank_deg", "Glide turn bank"],
-  ["reserve_min", "Reserve"],
+  ["reserve_day_vfr_min", "Reserve, day VFR"],
+  ["reserve_night_vfr_min", "Reserve, night VFR"],
+  ["reserve_ifr_min", "Reserve, IFR"],
+  ["cruise_ff_gph", "Cruise fuel flow"],
+  ["cruise_tas_kt", "Cruise true airspeed"],
+  ["alternate_allowance_gal", "Alternate allowance"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
+];
+
+// PERF1's single reserve, which the three reserves replace (FUELRING3). It
+// reached no device, and the page copies it into all three when it loads a
+// profile that has it; the PUT still takes it, so a profile saved before
+// FUELRING3 saves again unedited, under the same check as any other field.
+export const LEGACY_PERF_FIELDS: [string, string][] = [
+  ["reserve_min", "Reserve"],
 ];
 
 // `mark`, when given, is called with the field name of every error.
@@ -92,10 +109,11 @@ export function performanceErrors(meta: any, values: any,
   if (perf === undefined) return errs;
   if (!perf || typeof perf !== "object" || Array.isArray(perf))
     return ["meta.performance must be an object"];
-  const known = new Map(PERF_FIELDS);
+  const fields = [...PERF_FIELDS, ...LEGACY_PERF_FIELDS];
+  const known = new Map(fields);
   for (const k of Object.keys(perf))
     if (!known.has(k)) errs.push(`meta.performance: unknown field ${k}`);
-  for (const [k, label] of PERF_FIELDS) {
+  for (const [k, label] of fields) {
     const v = perf[k];
     if (v === undefined) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {

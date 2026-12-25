@@ -35,6 +35,15 @@ added within version 1 (GLIDE4), beside the section's five figures
 other key, so a reader holding an older copy of the schema refuses a
 profile that sets either: take the current file.
 
+`meta.performance.reserve_day_vfr_min`, `reserve_night_vfr_min`,
+`reserve_ifr_min` (minutes), `cruise_ff_gph` (US gal/hr), `cruise_tas_kt`
+(kt) and `alternate_allowance_gal` (US gal), each above 0, were added within
+version 1 (FUELRING3, makerplane-data#454). They replace `reserve_min`,
+which stays valid: no existing profile becomes invalid, and the aircraft
+page copies a stored `reserve_min` into the three reserves when it loads the
+profile. As for GLIDE4, an older copy of the schema refuses a profile that
+sets any of the six.
+
 The configurator never wrote `schema_version` as required, so a profile
 saved without it is served with `1` (`deviceProfile`,
 `configurator/src/device_prefs.ts`).
