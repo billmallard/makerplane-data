@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import admin1, arinc424, device_probe, golden, packmeta, terrain_ref
+from . import admin1, arinc424, device_probe, gnss, golden, packmeta, terrain_ref
 from .manifest import NOTICE, ORIGINS
 from .packmeta import KIND_RECORDS, KINDS
 from .regions import load_regions, tile_sw_corner
@@ -105,6 +105,10 @@ TER_VOID_MAX_FRACTION = 0.5
 #: The v2 checks are new and QA has not reviewed them (plan section 4.4), so
 #: none of them can stop a publish yet: they carry ``review`` (below) and
 #: publish_blockers passes over them. Removing ``review`` is QA's call.
+#: CHT-001's limits are about 1.5 times the worst judged chart of edition
+#: 2026-12-24 (docs/charts.md, "Registration").
+CHT_PROVISIONAL = ("limits set from one edition (2026-12-24), about 1.5 times its worst "
+                   "judged chart; QA has not reviewed them")
 V2_REVIEW = ("catalogue v2 (TV7): QA has not reviewed this check's definition or "
              "threshold, so it cannot stop a publish yet")
 #: XS-001 / TER-005: an airport whose field elevation differs from the
@@ -413,11 +417,14 @@ def _c_device(ctx):
         return _not_run("Device acceptance was switched off for this run (--no-device).")
     if ctx.kind not in _PROBE_KINDS:
         return _not_run(f"No pyEfis reader probe is defined for kind {ctx.kind!r} in catalogue v1.")
+    repo = reader_repo(ctx.kind)
     if ctx.pyefis_src is None:
+        if repo == "fix-gateway":
+            return _not_run("No fix-gateway checkout was available (set FIXGW_SRC_DIR).")
         return _not_run("No pyEfis checkout was available (set PYEFIS_SRC_DIR or pass --pyefis-src).")
     res = run_device_probe(ctx.kind, ctx.path, ctx.pyefis_src)
     if res.get("unavailable"):
-        return _not_run(f"The pyEfis reader could not be loaded here: {res.get('error')}")
+        return _not_run(f"The {repo} reader could not be loaded here: {res.get('error')}")
     if not res.get("opened"):
         return ("fail", f"reader did not open the pack: {res.get('error')}", "")
     qs = res.get("queries") or []
@@ -430,7 +437,17 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "water", "terrain", "airspace")
+                "highways", "water", "terrain", "airspace", "charts", "gnss")
+
+#: Kinds the device reads through fix-gateway, not pyEfis: gnss, which
+#: RAIM3's ``fixgw/raim/pack.py`` reads from ``gnss/current/gnss.json``.
+#: Their probe runs beside a fix-gateway checkout (:func:`resolve_fixgw_src`).
+FIXGW_READER_KINDS = ("gnss",)
+
+
+def reader_repo(kind: str) -> str:
+    """The repo whose reader ACC-001 opens this kind's pack with."""
+    return "fix-gateway" if kind in FIXGW_READER_KINDS else "pyEfis"
 
 
 # --- checks: sqlite ---------------------------------------------------------
@@ -1892,7 +1909,9 @@ def _probe_coverage() -> str:
             f"airports (Canada), {_names(d._CA_POINTS)}; water, {_names(d._WATER_POINTS)}; "
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
-            "mosaic level")
+            "mosaic level; charts, the first tile of each level and a window over it; "
+            "gnss, fix-gateway's RAIM reader keeps every satellite and outage and reads "
+            "the almanac week the builder resolved")
 
 
 _COMMON = [
@@ -1916,8 +1935,8 @@ _COMMON = [
           "A recorded source that is not the one the build actually used, and an "
           "edition or sha256 that is well formed but wrong.",
           _c_sources),
-    Check("ACC-001", "Device acceptance: pyEfis's own reader opens the pack and "
-          "answers a fixed query set", True,
+    Check("ACC-001", "Device acceptance: the device's own reader (pyEfis's; "
+          "fix-gateway's for gnss) opens the pack and answers a fixed query set", True,
           "the reader opens the pack and every query returns data",
           "Wrong values the reader accepts. It shows the device can open and query "
           "these bytes, not that what it returns is right. The queries cover fixed "
@@ -1993,7 +2012,247 @@ _FEDERAL_GEO = [
           "handful of boxes, not a coastline.", _c_envelope, provisional=PROVISIONAL),
 ]
 
+# --- checks: charts (SECT5, SECT6) --------------------------------------------
+
+def _c_cht_index(ctx):
+    """The pack holds exactly the tiles its ``charts_index.json`` counts, per
+    tier and level, and at least one native Sectional tile."""
+    with zipfile.ZipFile(ctx.path) as z:
+        try:
+            index = json.loads(z.read("charts_index.json"))
+        except (KeyError, ValueError) as e:
+            return ("fail", f"charts_index.json unreadable: {e}", "")
+        held: dict[str, int] = {}
+        for n in z.namelist():
+            parts = n.split("/")
+            if len(parts) == 4 and parts[3].endswith(".png"):
+                held[f"{parts[0]}/{parts[1]}"] = held.get(f"{parts[0]}/{parts[1]}", 0) + 1
+    want = {k: int(v) for k, v in (index.get("tiles") or {}).items()}
+    native = f"sec/k{(index.get('tiers') or {}).get('sec', {}).get('native', 2)}"
+    if held != want:
+        diff = sorted(f"{k}: {held.get(k, 0)} held, {want.get(k, 0)} indexed"
+                      for k in set(held) | set(want) if held.get(k, 0) != want.get(k, 0))
+        return ("fail", "; ".join(diff), "")
+    if not held.get(native):
+        return ("fail", f"no {native} tile", "")
+    return ("pass", ", ".join(f"{k} {v}" for k, v in sorted(held.items()))
+            + f"; {len(index.get('charts') or [])} chart(s)", "")
+
+
+def _c_cht_registration(ctx):
+    """SECT5's measurement on the built pack: per chart its index names,
+    NASR's airports against where the native tiles draw them
+    (packtools/chart_registration.py, docs/charts.md "Registration")."""
+    from . import chart_registration as reg
+    from . import vfr_crops
+    if ctx.airports is None:
+        return _not_run("Needs a NASR airports pack (--airports; charts.yml fetches "
+                        "airports-conus through the signed manifest) to place each "
+                        "chart's airports.", "no-airports")
+    with zipfile.ZipFile(ctx.path) as z:
+        charts = json.loads(z.read("charts_index.json"))["charts"]
+    results = reg.measure(reg.zip_reader(ctx.path), vfr_crops.load(), ctx.airports, charts)
+    block = reg.report(results)
+    try:
+        apts = packmeta.read(ctx.airports)
+        label = f"{apts.id} {apts.cycle}"
+    except (sqlite3.Error, KeyError, ValueError, OSError):
+        label = Path(ctx.airports).name          # a bare NASR sqlite, no pack_meta
+    ctx.metrics["CHT-001"] = dict(block, airports=label)
+    judged = [r for r in results.values() if reg.judged(r)]
+    bad = reg.problems(results)
+    worst = max((r.summary()["median_m"] for r in judged if r.found), default=None)
+    head = (f"{len(judged)} of {len(results)} chart(s) judged against {label}"
+            + (f"; worst judged median {worst:.0f} m" if worst is not None else ""))
+    if bad:
+        return ("fail", head + "; " + "; ".join(bad), "")
+    if not judged:
+        return ("fail", head + ": no chart has enough measurable airports to judge", "")
+    return ("pass", head, "")
+
+
+# --- checks: gnss (RAIM1b) ----------------------------------------------------
+
+def _gnss_doc(ctx) -> dict:
+    return json.loads(ctx.path.read_text(encoding="utf-8"))
+
+
+def _gnss_time(text, where: str) -> _dt.datetime:
+    if not (isinstance(text, str) and _UTC.fullmatch(text)):
+        raise ValueError(f"{where} is not an ISO UTC time: {text!r}")
+    return _dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _gnss_sources(section: dict, where: str) -> list[str]:
+    srcs = section.get("sources")
+    if not (isinstance(srcs, list) and srcs):
+        return [f"{where}: no sources"]
+    return [f"{where}: source {s.get('url')!r} is not a NAVCEN URL with a 64-hex sha256"
+            for s in srcs if not (isinstance(s, dict)
+                                  and str(s.get("url", "")).startswith(gnss.NAVCEN + "/")
+                                  and _HEX64.match(str(s.get("sha256", ""))))]
+
+
+#: mp-gnss/1 satellite key -> (type, physical range), from the builder's
+#: YUMA table: the bytes being signed must still satisfy what was parsed.
+_GNSS_SAT = {key: (typ, rng) for key, typ, rng in gnss._YUMA_FIELDS.values() if key != "week"}
+
+
+def _gnss_problems(doc: dict, meta) -> tuple[list[str], dict]:
+    """Everything wrong with an mp-gnss/1 document as published, and what was
+    measured. Read from the pack's own bytes, not from the builder's parse."""
+    bad, seen, generated = [], {}, None
+    if doc.get("schema") != gnss.SCHEMA:
+        return [f"schema is {doc.get('schema')!r}, not {gnss.SCHEMA}"], seen
+    alm, nanu = doc.get("almanac"), doc.get("nanu")
+    if not isinstance(alm, dict) or not isinstance(nanu, dict):
+        return ["almanac or nanu section missing"], seen
+    sats = alm.get("satellites")
+    sats = sats if isinstance(sats, list) else []
+    prns = []
+    for i, sat in enumerate(sats):
+        if not isinstance(sat, dict):
+            bad.append(f"satellite {i}: not an object")
+            continue
+        for key, (typ, rng) in _GNSS_SAT.items():
+            v = sat.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) \
+                    or (typ is int and not isinstance(v, int)) or not math.isfinite(v):
+                bad.append(f"satellite {i}: {key} is {v!r}")
+            elif not rng[0] <= v <= rng[1]:
+                bad.append(f"satellite {i} (PRN {sat.get('prn')}): {key} = {v} outside {rng}")
+        if sat.get("toa_s") != alm.get("toa_s"):
+            bad.append(f"satellite {i}: toa_s differs from the almanac's")
+        prns.append(sat.get("prn"))
+    if len(set(map(str, prns))) != len(prns):
+        bad.append("a PRN appears twice")
+    if len(sats) < gnss.MIN_SATELLITES:
+        bad.append(f"{len(sats)} satellites, below the floor of {gnss.MIN_SATELLITES}")
+    seen["satellites"] = len(sats)
+    try:
+        week, toa_s = int(alm["week"]), float(alm["toa_s"])
+        toa = _gnss_time(alm.get("toa_gps"), "almanac.toa_gps")
+        if alm.get("week_mod1024") != week % 1024:
+            bad.append(f"week_mod1024 {alm.get('week_mod1024')} is not week {week} mod 1024")
+        if toa != gnss.GPS_EPOCH + _dt.timedelta(weeks=week, seconds=toa_s):
+            bad.append(f"toa_gps {alm['toa_gps']} is not week {week} + {toa_s:.0f} s")
+        generated = _gnss_time(doc.get("generated"), "generated")
+        age = (generated - toa).total_seconds() / 86400
+        seen.update(toa_gps=alm["toa_gps"], age_days=round(age, 2))
+        if not -7 <= age <= gnss.MAX_ALMANAC_AGE_DAYS:
+            bad.append(f"almanac TOA is {age:.1f} days before generation "
+                       f"(allowed -7..{gnss.MAX_ALMANAC_AGE_DAYS})")
+    except (KeyError, TypeError, ValueError) as e:
+        bad.append(f"almanac time: {e}")
+    considered = nanu.get("considered")
+    considered = considered if isinstance(considered, list) else []
+    latest = nanu.get("latest")
+    if not considered or latest != max(considered, default=None):
+        bad.append(f"nanu.latest {latest!r} is not the highest NANU considered")
+    seen["nanu_latest"] = latest
+    try:
+        _gnss_time(nanu.get("latest_dtg"), "nanu.latest_dtg")
+    except ValueError as e:
+        bad.append(str(e))
+    windows = nanu.get("outages")
+    windows = windows if isinstance(windows, list) else None
+    if windows is None:
+        bad.append("nanu.outages is not a list")
+    for i, w in enumerate(windows or []):
+        where = f"outage {i}"
+        try:
+            if not (isinstance(w.get("prn"), int) and 1 <= w["prn"] <= 32):
+                raise ValueError(f"{where}: prn {w.get('prn')!r}")
+            if gnss.NANU_TYPES.get(w.get("type")) not in ("window", "replace"):
+                raise ValueError(f"{where}: type {w.get('type')!r} sets no window")
+            if w.get("nanu") not in considered:
+                raise ValueError(f"{where}: NANU {w.get('nanu')!r} was not considered")
+            start = _gnss_time(w.get("start"), f"{where} start")
+            if w.get("stop") is not None and _gnss_time(w["stop"], f"{where} stop") < start:
+                raise ValueError(f"{where}: stop is before start")
+        except (AttributeError, ValueError) as e:
+            bad.append(str(e) if isinstance(e, ValueError) else f"{where}: not an object")
+    seen["outages"] = len(windows or [])
+    bad += _gnss_sources(alm, "almanac") + _gnss_sources(nanu, "nanu")
+    # Currency: the daily cadence (cycles.daily_cycle), as build-pack and
+    # run_cyclical stamp it.
+    try:
+        eff = _dt.date.fromisoformat(meta.effective or "")
+        if meta.cycle != eff.strftime("%y%m%d"):
+            bad.append(f"cycle {meta.cycle} is not the effective date {eff} as YYMMDD")
+        if meta.expires != (eff + _dt.timedelta(days=gnss.VALID_DAYS)).isoformat():
+            bad.append(f"expires {meta.expires} is not {gnss.VALID_DAYS} days after {eff}")
+        if generated is not None and generated.date() != eff:
+            bad.append(f"generated {doc['generated']} is not on the effective date {eff}")
+    except ValueError as e:
+        bad.append(f"pack_meta currency: {e}")
+    return bad, seen
+
+
+def _c_gnss_content(ctx):
+    try:
+        doc = _gnss_doc(ctx)
+    except (OSError, ValueError) as e:
+        return ("fail", f"not a JSON document: {e}", "")
+    bad, seen = _gnss_problems(doc, ctx.meta)
+    ctx.metrics["GNSS-002"] = {k: seen.get(k) for k in ("toa_gps", "nanu_latest", "satellites")}
+    if bad:
+        more = f" (+{len(bad) - 5} more)" if len(bad) > 5 else ""
+        return ("fail", "; ".join(bad[:5]) + more, "")
+    return ("pass", f"{seen['satellites']} satellites, almanac TOA {seen['toa_gps']} "
+                    f"({seen['age_days']:+.1f} days at generation), {seen['outages']} outage "
+                    f"window(s), newest NANU {seen['nanu_latest']}", "")
+
+
+def _c_gnss_newer(ctx):
+    if ctx.previous is None:
+        return _no_previous(ctx)
+    prev = ctx.prev_metric("GNSS-002")
+    cur = ctx.metrics.get("GNSS-002") or {}
+    if not prev or None in (prev.get("toa_gps"), prev.get("nanu_latest")):
+        return _not_run("The previous edition's record carries no GNSS-002 metric to compare "
+                        "against.", "no-previous-metric")
+    if None in (cur.get("toa_gps"), cur.get("nanu_latest")):
+        return ("fail", "this pack's almanac TOA or newest NANU could not be read (GNSS-001)", "")
+    older = []
+    if cur["toa_gps"] < prev["toa_gps"]:
+        older.append(f"almanac TOA {cur['toa_gps']} is before the previous {prev['toa_gps']}")
+    if cur["nanu_latest"] < prev["nanu_latest"]:
+        older.append(f"newest NANU {cur['nanu_latest']} is below the previous "
+                     f"{prev['nanu_latest']}")
+    if older:
+        return ("fail", "; ".join(older), "")
+    return ("pass", f"almanac TOA {prev['toa_gps']} -> {cur['toa_gps']}, newest NANU "
+                    f"{prev['nanu_latest']} -> {cur['nanu_latest']}", "")
+
+
+_GNSS_CHECKS = [
+    Check("GNSS-001", "The mp-gnss/1 document is whole, in range and current", True,
+          f"schema mp-gnss/1; at least {gnss.MIN_SATELLITES} satellites, unique PRNs, every "
+          "almanac field present and inside the builder's GPS-orbit range; toa_gps equal to "
+          f"the full week plus toa_s and -7..{gnss.MAX_ALMANAC_AGE_DAYS} days before "
+          "generation; every outage on PRN 1-32 from a window-setting NANU the build "
+          "considered, stop not before start; NAVCEN sources with sha256 for both sections; "
+          f"cycle the effective date as YYMMDD and expiry {gnss.VALID_DAYS} days after it",
+          "An almanac or a NANU outage that is well formed and in range but wrong: the "
+          "values are NAVCEN's, checked against the physical range of a GPS orbit, not "
+          "against the broadcast almanac. A constellation the almanac reports unhealthy: "
+          f"the {gnss.MIN_SATELLITES}-satellite floor counts almanac entries, not healthy "
+          "satellites, so an almanac with every satellite unhealthy passes. A NANU the "
+          "build never read (the walk stops 45 days back; older states come only from the "
+          "constellation page's links). And the corrections in GENERAL NANUs, which are carried as text and never applied.",
+          _c_gnss_content, "RAIM1b"),
+    Check("GNSS-002", "Not older than the previous edition", True,
+          "the almanac TOA and the newest NANU number are each at or after the previous "
+          "edition's",
+          "A newer pack that is wrong, a satellite dropped while the TOA moves forward, and "
+          "a rebuild from the same NAVCEN files (equal TOA and NANU pass).",
+          _c_gnss_newer, "RAIM1b", exempt=(FIRST_EDITION,)),
+]
+
+
 _KIND_CHECKS: dict[str, list[Check]] = {
+    "gnss": _GNSS_CHECKS,
     "obstacles": [
         Check("OBS-001", "The obstacles table clears its row floor", True,
               "at or above the floor: half an observed build (half of the 657,181 "
@@ -2186,6 +2445,26 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "voids in the mip levels and mosaic (only native tiles are read).",
               _c_ter_tile_void, "TV7"),
     ],
+    "charts": [
+        Check("CHT-002", "Every tile the chart index counts is in the pack", True,
+              "per tier and level, the PNG members equal charts_index.json's tile counts, "
+              "and there is at least one native Sectional tile",
+              "A tile that is present but wrong, and a tile the build never made: the "
+              "index is written from the same tile list as the members, so this catches "
+              "a truncated or altered pack, not a gap in coverage (the build's tile-count "
+              "floor does that, docs/charts.md).", _c_cht_index, "SECT6"),
+        Check("CHT-001", "Registration: each chart's airports where NASR puts them", True,
+              "per judged chart (at least 8 measurable airports): median residual at most "
+              "400 m on a Sectional and 250 m on a TAC, median offset at most 300 m and "
+              "200 m, at least 25% of candidates found; and at least one chart judged. "
+              "Needs an airports pack (--airports)",
+              "A whole-chart shift smaller than the offset limit less the chart's own FAA "
+              "offset (about 300 m on a Sectional, 200 m on a TAC), so a datum slip or a "
+              "half-pixel error; any chart with fewer than 8 measurable airports in this "
+              "pack, which is measured and reported but not judged; and anything away "
+              "from airport symbols, such as a mis-coloured tile or a wrong label.",
+              _c_cht_registration, "SECT5", provisional=CHT_PROVISIONAL),
+    ],
 }
 
 _OSM_CHECKS = [
@@ -2334,6 +2613,10 @@ PROTECTS = {
     "TER-005": ("accuracy",),
     "TER-007": ("completeness",),
     "TER-008": ("completeness",),
+    "GNSS-001": ("format", "completeness", "timeliness"),
+    "GNSS-002": ("timeliness",),
+    "CHT-001": ("accuracy",),
+    "CHT-002": ("completeness", "format"),
     "OSM-001": ("completeness",),
     "OSM-002": ("completeness",),
     "OSM-006": ("completeness",),
@@ -2400,11 +2683,38 @@ def resolve_pyefis_src(explicit: str | Path | None = None) -> Path | None:
     return None
 
 
+def resolve_fixgw_src(explicit: str | Path | None = None) -> Path | None:
+    """The fix-gateway ``src`` dir to probe a :data:`FIXGW_READER_KINDS` pack
+    with: ``explicit``, else ``FIXGW_SRC_DIR``. It must hold the RAIM pack
+    reader, so an older fix-gateway reads as no checkout at all."""
+    for c in (explicit, os.environ.get("FIXGW_SRC_DIR")):
+        if c and (Path(c) / "fixgw" / "raim" / "pack.py").is_file():
+            return Path(c)
+    return None
+
+
+def resolve_reader_src(kind: str, pyefis_src: str | Path | None = None) -> Path | None:
+    """The checkout ACC-001 needs for ``kind``: fix-gateway's for
+    :data:`FIXGW_READER_KINDS`, else pyEfis's (``pyefis_src`` or the env)."""
+    if kind in FIXGW_READER_KINDS:
+        return resolve_fixgw_src()
+    return resolve_pyefis_src(pyefis_src)
+
+
+#: Secrets the publishing job holds that a device probe never sees.
+PROBE_WITHHELD_ENV = frozenset({"MINISIGN_SECRET_KEY", "R2_ACCESS_KEY_ID",
+                                "R2_SECRET_ACCESS_KEY", "R2_ENDPOINT", "GH_TOKEN",
+                                "GITHUB_TOKEN", "CLOUDFLARE_API_TOKEN"})
+
+
 def run_device_probe(kind: str, path: Path, pyefis_src: Path, *, timeout: int = 900) -> dict:
-    """Run ``packtools.device_probe`` in its own process with pyEfis on
-    ``PYTHONPATH``. pyEfis is never imported into this process."""
+    """Run ``packtools.device_probe`` in its own process with the reader's
+    checkout (pyEfis, or fix-gateway for gnss) on ``PYTHONPATH``. Neither is
+    ever imported into this process."""
     here = Path(__file__).resolve().parent.parent
-    env = dict(os.environ)
+    # The reader is another repo's code (a dev branch, in the cyclical job):
+    # it gets no signing key and no store credentials.
+    env = {k: v for k, v in os.environ.items() if k not in PROBE_WITHHELD_ENV}
     env["PYTHONPATH"] = os.pathsep.join(
         p for p in (str(pyefis_src), str(here), env.get("PYTHONPATH", "")) if p)
     env.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -2497,7 +2807,8 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
     if packmeta.container(path) != box:
         raise ReportError(f"{path.name} is a {packmeta.container(path)} file, but a "
                           f"{meta.kind} pack is a {box} pack")
-    src = resolve_pyefis_src(pyefis_src) if probe else None
+    src = resolve_reader_src(meta.kind, pyefis_src) if probe else None
+    reader = reader_repo(meta.kind)
     refs = dict(builder_refs or {})
     # The pyEfis commit the pack itself says built it (CERT5a) outranks the
     # probe checkout's HEAD, which is only the reader the checks ran.
@@ -2506,10 +2817,10 @@ def build_report(pack_path: str | Path, *, record: str = "build", origin: str | 
             raise ReportError(f"builder_refs pyEfis {refs['pyEfis']} contradicts the pack's "
                               f"pack_meta pyefis_commit {meta.pyefis_commit}")
         refs["pyEfis"] = meta.pyefis_commit
-    if src is not None and "pyEfis" not in refs:
+    if src is not None and reader not in refs:
         sha = _git_head(src)
         if sha:
-            refs["pyEfis"] = sha
+            refs[reader] = sha
     ctx = Ctx(path=path, meta=meta, kind=meta.kind, is_zip=box == "zip",
               origin=origin if origin is not None else ORIGIN_BY_KIND.get(meta.kind, ""),
               previous=previous, inputs=Path(inputs) if inputs else None,

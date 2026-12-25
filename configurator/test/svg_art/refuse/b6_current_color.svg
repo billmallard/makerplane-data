@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 100 100">
+<g color="#cc3300"><circle id="c" cx="5" cy="5" r="4" fill="currentColor"/></g>
+<path id="p" d="M 0 0 L 10 0" stroke="orange"/>
+</svg>

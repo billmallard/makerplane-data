@@ -233,6 +233,109 @@ test("the painter builds SVG nodes and sets text as text (B8)", () => {
   assert.equal(dimmed.attrs["stroke-opacity"], "0.4");
 });
 
+// INS16: a face with art, the curve op, both gradient forms and weight
+// (pyEfis docs/instrument_art_spec.md sections 3 and 4).
+const ART_DIAL = `
+format: makerplane.instrument/1
+type: user.art_dial
+label: Art dial
+family: scale_gauge
+options:
+  - {name: dbkey, kind: fixkey, default: OILP1}
+  - {name: show_art, kind: boolean, default: true}
+inputs:
+  value: {option: dbkey}
+canvas: {width: 200, height: 200}
+scale:
+  input: value
+  range: {from: aux.Min, to: aux.Max}
+  angle: {start: -135, sweep: 270}
+art:
+  visible_if: show_art
+  gradients:
+    bezel: {linear: [0, 0, 0, 200], stops: [[0, "#ffffff30"], [1, "#00000020"]]}
+    glass: {radial: [0, 0, 1], matrix: [90, 0, 0, 80, 100, 100], stops: [[0, "#3a3a3a"], [1, "#7a7a7a"]]}
+  draw:
+    - circle: {cx: 100, cy: 100, r: 90, fill: gradient.glass}
+    - curve: {d: "M 10 10 L 190 10 Q 100 50 10 10 Z", fill: gradient.bezel, stroke: "#c0c0c0", width: 2, cap: round}
+    - text: {x: 100, y: 60, text: OIL PSI, size: 12, fill: "#ffffff", anchor: middle, weight: bold}
+draw:
+  - pointer: {pivot: {x: 100, y: 100}, shape: [[-3, 10], [0, -80], [3, 10]], fill: ink.primary}
+`;
+const artDial = () => {
+  const { doc, refusals } = draw.validateText(ART_DIAL, VOPTS);
+  assert.deepEqual(refusals.map(draw.refusalText), []);
+  return doc;
+};
+const runArt = (span = [400, 400], options = {}) => draw.evaluate(artDial(), {
+  state: { value: draw.previewState("live", 50, AUX) }, tokens: TOKENS, span, options,
+});
+
+test("art comes first, each op from art[i], and its visible_if hides the whole layer", () => {
+  const list = runArt();
+  assert.deepEqual(list.ops.map((o) => Object.values(o)[0].from), ["art[0]", "art[1]", "art[2]", "draw[0]"]);
+  assert.deepEqual(runArt([400, 400], { show_art: false }).ops.map((o) => Object.values(o)[0].from), ["draw[0]"]);
+  assert.deepEqual(draw.validateDisplayList(list, DL_SCHEMA), []);
+});
+
+test("a curve maps like a polygon; cap and join resolve with a stroke, fill_rule with a fill", () => {
+  const [curve] = opsOf(runArt(), "curve");
+  assert.equal(curve.d, "M 20 20 L 380 20 Q 200 100 20 20 Z");
+  assert.deepEqual([curve.cap, curve.join, curve.fill_rule, curve.width], ["round", "miter", "nonzero", 4]);
+  // Half a pixel off the grid: toFixed(2), trailing zeros dropped.
+  assert.equal(opsOf(runArt([401, 401]), "curve")[0].d, "M 20.05 20.05 L 380.95 20.05 Q 200.5 100.25 20.05 20.05 Z");
+});
+
+test("a gradient with a matrix stays in gradient space; one without maps its points", () => {
+  const list = runArt([400, 200]);
+  const [circle] = opsOf(list, "circle");
+  assert.deepEqual(circle.fill.radial, [0, 0, 1]);
+  // span (scale 1, x offset 100) times the file's matrix
+  assert.deepEqual(circle.fill.matrix, [90, 0, 0, 80, 200, 100]);
+  assert.deepEqual(opsOf(list, "curve")[0].fill.linear, [100, 0, 100, 200]);
+});
+
+test("a curve point past 99999.99 px stops the evaluation, never a partial list", () => {
+  const doc = artDial();
+  doc.art.draw[1].curve.d = "M 0 0 L 99999 99999";
+  assert.throws(() => draw.evaluate(doc, { state: { value: draw.previewState("live", 50, AUX) }, tokens: TOKENS, span: [400, 400] }),
+    draw.EvaluationLimit);
+});
+
+test("weight is written only when the element sets it", () => {
+  assert.equal(opsOf(runArt(), "text", "art[2]")[0].weight, "bold");
+  assert.ok(!("weight" in opsOf(run("live"), "text", "draw[4]")[0]));
+});
+
+test("the painter draws a curve, gradients through one defs, and bold as text (B8)", () => {
+  const list = runArt();
+  list.ops[2].text.text = "<b>OIL</b>";
+  const svg = draw.paintSvg(list, fakeDocument());
+  const [defs, circle, path, text] = svg.children;
+  assert.equal(defs.name, "defs");
+  assert.deepEqual(defs.children.map((n) => n.name), ["radialGradient", "linearGradient"]);
+  const [radial, linear] = defs.children;
+  assert.equal(circle.attrs.fill, `url(#${radial.attrs.id})`);
+  assert.equal(radial.attrs.gradientTransform, "matrix(180 0 0 160 200 200)");
+  assert.equal(radial.attrs.gradientUnits, "userSpaceOnUse");
+  assert.deepEqual(linear.children.map((s) => [s.attrs.offset, s.attrs["stop-color"], s.attrs["stop-opacity"]]),
+    [["0", "#ffffff", "0.19"], ["1", "#000000", "0.13"]]);
+  assert.equal(path.name, "path");
+  assert.equal(path.attrs.fill, `url(#${linear.attrs.id})`);
+  assert.deepEqual([path.attrs["stroke-linecap"], path.attrs["stroke-linejoin"], path.attrs["fill-rule"]], ["round", "miter", "nonzero"]);
+  assert.deepEqual([text.name, text.attrs["font-weight"], text.textContent], ["text", "bold", "<b>OIL</b>"]);
+  // A second paint on the same page names its gradients apart.
+  const again = draw.paintSvg(runArt(), fakeDocument());
+  assert.notEqual(again.children[0].children[0].attrs.id, radial.attrs.id);
+});
+
+test("a file over 64 KiB is read only for its art: without art it is refused as before", () => {
+  const pad = `\n# ${"x".repeat(70 * 1024)}\n`;
+  assert.deepEqual(rulesOf(DIAL + pad), ["B5"]);
+  assert.deepEqual(rulesOf(ART_DIAL + pad), []);
+  assert.deepEqual(rulesOf(ART_DIAL + `\n# ${"x".repeat(260 * 1024)}\n`), ["B5"]);
+});
+
 test("nothing in the module parses markup", () => {
   const src = readFileSync(new URL("../public/instrument_draw.js", import.meta.url), "utf8")
     .split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
@@ -256,4 +359,20 @@ test("pyEfis's conformance corpus passes exactly (PYEFIS_DIR)", { skip: !PYEFIS_
   const { failures, counts } = runConformance(PYEFIS_DIR);
   assert.deepEqual(failures, []);
   assert.ok(counts.descriptions > 0 && counts.schemas === 2, JSON.stringify(counts));
+});
+
+test("B5 drawing cost: the twin computes pyEfis's number exactly and refuses past each cap (INS19, INS20)", () => {
+  const { doc } = draw.parse(Buffer.from(DIAL), jsyaml);
+  // pyEfis drawing_cost on the same text, to the last bit.
+  assert.deepEqual(draw.drawingCost(doc), { frame: 1.3405937243723862, static: 87.97694873050075, art: 0 });
+  // The value-bound run: from the first pointer, readout or fill_bar to the last.
+  assert.deepEqual(draw.frameRun(["circle", "pointer", "circle", "readout", "text"]), [1, 4]);
+  assert.deepEqual(draw.frameRun(["circle", "text"]), [2, 2]);
+  const zigzag = Array.from({ length: 64 }, (_, i) => `[${(i % 2) * 100}, ${(i * 7) % 100}]`).join(", ");
+  const wide = DIAL.replace("\ndraw:\n", `\ndraw:\n  - polyline: {points: [${zigzag}], stroke: ink.primary, width: 100}\n`);
+  assert.deepEqual(rulesOf(wide), ["B5"]);
+  const art = `${DIAL}art:\n  draw:\n${"    - circle: {cx: 100, cy: 100, r: 100, fill: \"#808080\"}\n".repeat(100)}`;
+  const { doc: artDoc } = draw.parse(Buffer.from(art), jsyaml);
+  assert.ok(draw.drawingCost(artDoc).art > draw.MAX_ART_COST);
+  assert.deepEqual(rulesOf(art), ["B5"]);
 });

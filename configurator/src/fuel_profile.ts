@@ -22,6 +22,15 @@ export const TANK_LABEL_MAX = 12;
 
 type Msgs = { errors: string[]; warnings: string[] };
 
+// The depth (gal) of a tank's red band below FUELQn.Min, or 0 for no band:
+// unusable fuel, when it exceeds the greater of 1 gal or 5 % of the whole-tank
+// capacity (14 CFR 25.1553; Bill's ruling on fix-gateway#579). Strictly above,
+// since the rule says "exceeds". cap / 20 is the correctly rounded quotient, so
+// an unusable typed at exactly 5 % compares equal; 0.05 * cap need not.
+export function tankRedDepth(cap: number, unu: number): number {
+  return unu > Math.max(1, cap / 20) ? unu : 0;
+}
+
 // Every rule meta.fuel breaks. errors refuse the save (422); warnings are
 // shown on the page and still save. A missing meta.fuel, or a schema-1
 // positional array from a page loaded before schema 2, is not checked: the
@@ -41,8 +50,9 @@ export function fuelCheck(meta: any, values: any): Msgs {
   const name = (t: any, i: number) =>
     t && typeof t.label === "string" && t.label.trim() ? t.label.trim() : `tank ${i + 1}`;
   const ids = new Map(), slots = new Map(), labels = new Map();
+  let capTotal = 0, capAll = tanks.length > 0;
   tanks.forEach((t: any, i: number) => {
-    if (!t || typeof t !== "object") { errors.push(`tank ${i + 1}: must be an object`); return; }
+    if (!t || typeof t !== "object") { errors.push(`tank ${i + 1}: must be an object`); capAll = false; return; }
     const n = name(t, i);
     if (typeof t.id !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(t.id))
       errors.push(`${n}: id must be 1-32 letters, digits, _ or -`);
@@ -64,6 +74,8 @@ export function fuelCheck(meta: any, values: any): Msgs {
     else slots.set(t.slot, i);
     const cap = t.capacity, unu = t.unusable == null ? 0 : t.unusable;
     const capSet = cap !== null && cap !== undefined;
+    if (capSet && typeof cap === "number" && Number.isFinite(cap) && cap > 0) capTotal += cap;
+    else capAll = false;
     if (capSet && (typeof cap !== "number" || !Number.isFinite(cap) || cap <= 0))
       errors.push(`${n}: capacity must be a number above 0`);
     else if (typeof unu !== "number" || !Number.isFinite(unu) || unu < 0)
@@ -74,8 +86,21 @@ export function fuelCheck(meta: any, values: any): Msgs {
       const max = V[`FUELQ${t.slot}.Max`];
       if (typeof max !== "number" || Math.abs(max - (cap - unu)) > 1e-6)
         errors.push(`${n}: FUELQ${t.slot}.Max must be capacity - unusable (${cap - unu})`);
+      const red = V[`FUELQ${t.slot}.redDepth`], want = tankRedDepth(cap, unu);
+      if (want && (typeof red !== "number" || Math.abs(red - want) > 1e-6))
+        errors.push(`${n}: FUELQ${t.slot}.redDepth must be the unusable fuel (${want}), `
+          + "which exceeds the greater of 1 gal or 5 % of capacity");
+      else if (!want && red !== undefined)
+        errors.push(`${n}: FUELQ${t.slot}.redDepth must be left out: the unusable fuel `
+          + "does not exceed the greater of 1 gal or 5 % of capacity");
     }
   });
+  // FUELQT, the total gauge (FUELT1): Max is the sum of the capacities, not
+  // of the usable fuel. Unset is fine, aircraft.ini writes the sum; a value
+  // that disagrees is refused. No total while a tank has no capacity.
+  const total = Math.round(capTotal * 1e6) / 1e6, tmax = V["FUELQT.Max"];
+  if (capAll && typeof tmax === "number" && Math.abs(tmax - total) > 1e-6)
+    errors.push(`total: FUELQT.Max must be the sum of the tank capacities (${total})`);
   // Edges, once every id is known.
   const fed = new Set(), out = new Map();
   tanks.forEach((t: any, i: number) => {

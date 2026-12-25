@@ -71,15 +71,16 @@ All `/api/*` routes need a session and answer `401` without one.
 | `POST /api/projects/:id/devices` | Add a device (`{name}`) |
 | `PATCH /api/devices/:id` | Set a device's display roles: `{aural: true\|false\|null, node_id: 1-5\|null}`, null meaning automatic. A node another device in the project has set gets `409` |
 | `DELETE /api/devices/:id` | Delete a device |
-| `GET`, `PUT /api/devices/:id/config` | The newest saved panel; save a new version (`{yaml, instruments}`). `instruments` maps each described (`user.*`) type the panel uses to its description file; each is checked again, and a missing or refused file gets `422` with the rule it breaks |
-| `GET /api/devices/:id/instruments` | The description files saved with the newest panel, `{instruments: {<type>: <file>}}` |
-| `GET /api/devices/:id/config/served` | The newest saved panel exactly as the device's next pull receives it, with its ETag (**Download YAML**) |
+| `GET`, `PUT /api/devices/:id/config` | The newest saved panel (any version with `?version=N`; `x-config-version` names it and `x-active-version` the one the device runs); save a new version (`{yaml, instruments, activate}`). `activate` defaults to `true`, so a save goes live as it always has; `false` stores a draft the device is not served until it is activated. `instruments` maps each described (`user.*`) type the panel uses to its description file; each is checked again, and a missing or refused file gets `422` with the rule it breaks. An option the schema rules out gets `422` with `errors: [{rule, where, type, option, value, allowed, message}]`, the editor's own check (`public/panel_rules.js`) |
+| `POST /api/devices/:id/config/activate/:v` | Make a saved version the one the device is served at its next pull (a draft, or an earlier version as a rollback) |
+| `GET /api/devices/:id/instruments` | The description files saved with the newest panel (or `?version=N`), `{instruments: {<type>: <file>}}` |
+| `GET /api/devices/:id/config/served` | The active panel exactly as the device's next pull receives it, with its ETag (**Download YAML**). `?version=N` composes another version, a draft, the same way |
 | `GET /api/devices/:id/preferences` | The `preferences` and `fixgw` blocks the device would be sent |
 | `POST /api/devices/:id/pair` | Start pairing: `{claim_code, expires_in}` |
-| `GET`, `PUT /api/projects/:id/aircraft` | The active aircraft profile; save a new version (`{profile}`) |
+| `GET`, `PUT /api/projects/:id/aircraft` | The active aircraft profile; save a new version (`{profile, activate}`; `activate` defaults to `true`, `false` keeps the active profile and stores a draft) |
 | `GET /api/projects/:id/aircraft/versions` | Every profile version |
 | `POST /api/projects/:id/aircraft/activate/:v` | Make an earlier version active |
-| `POST /api/projects/:id/aircraft/orphans` | Which devices' newest panels have a tank-bound gauge that a candidate profile (`{profile}` or `{version}`) would leave unbound |
+| `POST /api/projects/:id/aircraft/orphans` | Which devices' active panels have a tank-bound gauge that a candidate profile (`{profile}` or `{version}`) would leave unbound |
 | `GET /api/projects/:id/aircraft/refs?source=aircraft.fuel.tanks` | The tanks a gauge can be bound to, and the last label of each removed one. Also by device: `/api/devices/:id/aircraft/refs` |
 
 The device API:
@@ -87,7 +88,7 @@ The device API:
 | Route | Auth | Does |
 |---|---|---|
 | `POST /device/pair` | A pairing code | Redeem it for a device token |
-| `GET /device/config` | `Authorization: Bearer <token>` | The newest panel, with ETag and `304` support |
+| `GET /device/config` | `Authorization: Bearer <token>` | The active panel (the version last activated, not the newest save), with ETag and `304` support |
 
 Both are described on [[Pairing and Config Delivery]]. A profile save is
 validated on the server, and a profile that breaks a rule gets `422`; see

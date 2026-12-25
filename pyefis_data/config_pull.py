@@ -63,6 +63,14 @@ removes only a line config-pull wrote. fix-gateway's file is snapshotted with
 the panel, and a crashed install restores it. fix-gateway is restarted only
 when its file changed.
 
+**Glide numbers** (GLIDE4, AER-8850): the ``fixgw:`` block may also carry
+``glide_ratio``, ``glide_arrival_height_ft`` and ``glide_turn_bank_deg``, the
+profile's Performance numbers fix-gateway's glide plugin reads from its
+top-level preferences. Each is written the same way, as a marked top-level
+line in ``preferences.yaml.custom``, recorded, and removed only while it holds
+the recorded value. No default and no margin: a number the profile does not
+set is not written. The fourth, best glide, is ``IAS.Vg`` in aircraft.ini.
+
 **aircraft.ini** (ACINI1, AER-5993; docs/canfix_configurator.md section 7):
 the ``fixgw:`` block may carry ``aircraft_ini``, the aircraft profile's values
 compiled into fix-gateway's init_data dialect, with ``aircraft_ini_sha256``.
@@ -75,7 +83,10 @@ loader, since one key or value its database refuses stops fix-gateway at
 startup, then written as ``init_data/aircraft.ini``, listed last under
 ``initialization files`` in ``default.yaml`` (idempotent, edited as text and
 re-parsed, like the ownship line), and fix-gateway is restarted and checked.
-If fix-gateway does not stay up, both files are put back. Outside maintenance
+If fix-gateway does not stay up, both files are put back. A file setting
+``IAS.Vg`` is first checked against the device's own fix-gateway: one older
+than GLIDE2 has no Vg aux and would refuse the whole file on it, so that line
+is left out, the rest installed, and the pull says so (GLIDE4). Outside maintenance
 mode nothing fix-gateway reads changes; the staged file waits for the next
 ``config-pull --maintenance``. Both writes are fsynced: a ``default.yaml``
 lost to a power cut stops fix-gateway.
@@ -117,19 +128,39 @@ variables.yaml is edited, as before. Every file is snapshotted with the
 others (variables.yaml with its mtime) and put back on rollback.
 
 **Headset stations** (AUD3, makerplane-data#294): the ``fixgw:`` block may
-carry ``intercom: {stations, mixer}``, the profile's intercom section.
+carry ``intercom: {stations, mixer}``, the profile's intercom section, and
+in it an optional ``aux_duck_db`` (AUD3b).
 fix-gateway has the per-station audio keys (AUD1RX..AUD<h>RX and the rest)
 only for stations up to ``h``. The install writes three marked lines into
 fix-gateway's preferences.yaml.custom: ``variables: h`` (fix-gateway #408
 applies it over ``database/variables.yaml``), ``enabled: AUDIO: true`` (load
 the ``audio`` plugin) and ``audio_mixer`` (the plugin's mixer, fix-gateway
-#407). ``variables.yaml`` itself is never edited: fix-gateway stops updating
+#407). A section with ``aux_duck_db`` adds a fourth, ``audio_aux_duck``
+(fix-gateway AUD0e, ``AUDAUXDUCK``); without it nothing is written and the
+gateway's default holds. ``variables.yaml`` itself is never edited: fix-gateway stops updating
 a shipped file once it is edited. The ``h:`` line an earlier config-pull
 added there is removed. The file is edited as text and re-parsed, as for the
 ownship line, and the lines need a fix-gateway that has the plugin and the
 override, so the device's own fix-gateway is asked first. Staged outside
 maintenance mode. A profile with no section removes the lines config-pull
 recorded writing, where they still hold that value.
+
+**Internet traffic** (TFCNET7, makerplane-data#442): the ``fixgw:`` block
+carries ``tfcnet: {provider, radius_nm[, api_key]}`` when the profile turns
+internet traffic on. The install writes ``enabled: TFCNET: true``, marked,
+into fix-gateway's preferences.yaml.custom and the three settings into
+``connections/tfcnet.yaml.custom``, the overlay fix-gateway lays over the
+shipped connection file, so that file stays unedited. config-pull owns the
+overlay whole and writes it owner-only (it can hold the pilot's adsb.lol
+key); one it did not write is never replaced. One traffic source per
+installation: beside a stratux plugin that runs with ``traffic: true`` the
+install is refused, as fix-gateway refuses it at start. A default.yaml
+fix-gateway no longer updates (config-pull's own aircraft.ini entry edits
+it) lacks the connection's ``TFCNET_CONFIG`` entry, so the install adds it
+there, marked, and removes it again with the flag. Staged outside
+maintenance mode; the device's own fix-gateway is asked first whether it has
+the plugin and overlays. A profile with internet traffic off removes the
+flag and the overlay config-pull wrote.
 
 Every fix-gateway restart, including the one the ownship address asks for,
 happens only in maintenance mode.
@@ -167,6 +198,18 @@ removes one it created. Nothing fix-gateway reads changes, so it needs no
 maintenance mode. The device never edits the file: the configurator is its
 editor, and the next pull replaces it.
 
+**Panel data bindings** (BINDPANEL1, makerplane-data#331): the served YAML may
+carry a top-level ``databindings:`` list, the bindings the panel implies (the
+Tessera MAP page bindings, when a moving map follows their keys), in pyEfis's
+binding record form with ``{id}`` left for pyEfis to fill in. They are written
+to ``databindings/managed.yaml`` as the ``panel`` layer, and
+``DATABINDING_MANAGED`` is pointed at it in preferences.yaml.custom; pyEfis
+loads that layer after its stock bindings and before the builder's
+``DATABINDING_CONFIG``, the later layer winning on a key. A served config with
+no bindings removes both the file and the token. The file is part of the panel
+snapshot, so a crashed install restores the one it replaced, or removes one it
+created. A malformed list changes nothing.
+
 The shipped config files are never modified. Before each install the current
 panel state is snapshotted to ``.panel_backup/`` so a config that crashes pyEfis
 is rolled back to the last working panel. Every write is atomic (temp +
@@ -175,9 +218,11 @@ is rolled back to the last working panel. Every write is atomic (temp +
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 import urllib.error
@@ -214,6 +259,13 @@ _FIXGW_KEY = "ownship_address"
 _FIXGW_BACKUP = "fixgw/preferences.yaml.custom"
 _FIXGW_MARK = ("# ownship_address: set by pyefis-data config-pull from the "
                "configurator's aircraft profile.")
+# The glide numbers (GLIDE4): the top-level preference names fix-gateway's
+# glide plugin reads (plugins/glide PERF_SETTINGS), each a marked line in its
+# preferences.yaml.custom. Written as plain decimals, which every YAML reads
+# as a number.
+_GLIDE_KEYS = ("glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg")
+_GLIDE_MARK = "# GLIDE4: set by pyefis-data config-pull from the aircraft profile"
+_GLIDE_NUMBER = re.compile(r"\d+(\.\d+)?")
 
 # aircraft.ini (ACINI1): where it goes, how default.yaml lists it, where it
 # waits for maintenance mode, and its snapshot copies under .panel_backup/.
@@ -227,6 +279,9 @@ _MAIN_BACKUP = "fixgw/default.yaml"
 # blank, '#' comment, or a plain FIX key (with aux) and a number.
 _INI_LINE = re.compile(
     r"[A-Za-z0-9]+(\.[A-Za-z0-9]+)? = [-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?")
+# Best-glide IAS (GLIDE4), an aux fix-gateway has only since GLIDE2; an
+# older one refuses the whole file on it.
+_INI_VG = re.compile(r"^[ \t]*IAS\.Vg = (\S+)[ \t]*(\n|$)", re.M)
 
 # fix-gateway's database variables (FUEL1h, brief F8): ``t`` is the tank
 # count, and FUELQ1..FUELQ<t> are the only tank keys its database has. An
@@ -254,9 +309,49 @@ _INI_CYL = re.compile(r"(?:CHT|EGT)[1-9](\d+)(\.[A-Za-z0-9]+)? =")
 # (doc/audio_panel_keys.md sections 2.1 and 5.3).
 _INTERCOM_MAX = 8
 _INTERCOM_MIXERS = ("none", "icom1", "xplane")
+# AUDAUXDUCK's range as fix-gateway ships it (AUD0e, doc/plugins/audio.md
+# "Configuration"), the optional ``aux_duck_db`` (AUD3b).
+_INTERCOM_AUX_DUCK = (10, 15)
 # The comment on the ``h:`` line makerplane-data #302 added to variables.yaml,
 # so the install can recognise that line and remove it.
 _VARS_H_COMMENT = "Headset stations (set by pyefis-data config-pull from the aircraft profile)"
+
+
+# The X-Plane transponder adapter's VFR code (XPDR4; fix-gateway
+# plugins/xplane/xpdr.py, doc/transponder_control_spec.md section 6): the
+# code its VFR verb sets, ``vfr_code`` in the ``xpdr:`` block of the
+# ``xplane:`` connection. Not a FIX key and not a preference, so it is written
+# in the connection file itself, on the one line, marked. Written quoted:
+# fix-gateway's SafeLoader reads an unquoted 0017 as the octal number 15.
+_XPLANE_REL = "connections/xplane.yaml"
+_XPLANE_BACKUP = "fixgw/xplane.yaml"
+_XPDR_MARK = "# XPDR4: set by pyefis-data config-pull from the aircraft profile"
+_XPDR_CODE = re.compile(r"[0-7]{4}")
+
+# Internet traffic (TFCNET7; fix-gateway plugins/tfcnet, doc/plugins/tfcnet.md):
+# the ``tfcnet`` plugin's enable flag, marked, in preferences.yaml.custom, and
+# its provider, radius and key in the overlay fix-gateway lays over the
+# shipped connection file (cfg.py, <file>.custom), which config-pull owns
+# whole. The overlay can hold the pilot's adsb.lol key, so it is written
+# owner-only. The provider names, radius range and key alphabet are the
+# configurator's (public/internet_traffic.js).
+_TFCNET_REL = "connections/tfcnet.yaml.custom"
+_TFCNET_BACKUP = "fixgw/tfcnet.yaml.custom"
+_TFCNET_MARK = "# TFCNET7: set by pyefis-data config-pull from the aircraft profile"
+# The connection's entry in default.yaml's ``connections: include:``, which an
+# edited copy of default.yaml never gets from fix-gateway.
+_TFCNET_INCLUDE = "TFCNET_CONFIG"
+_TFCNET_PROVIDERS = ("adsb.fi", "adsb.lol")
+_TFCNET_RADIUS = (1, 250)
+_TFCNET_KEY = re.compile(r"[A-Za-z0-9._~+/=:-]{1,256}")
+_TFCNET_HEADER = (
+    "# Internet traffic settings (TFCNET7), written by pyefis-data config-pull\n"
+    "# from the configurator's aircraft profile; fix-gateway lays them over\n"
+    "# connections/tfcnet.yaml. config-pull replaces or removes this file:\n"
+    "# change the profile, not this file.\n")
+# The one other traffic source (fix-gateway doc/plugins/tfcnet.md, "One
+# traffic source per installation"): its connection file.
+_STRATUX_REL = "connections/stratux.yaml"
 
 
 def _vars_line(key: str) -> re.Pattern:
@@ -273,6 +368,15 @@ _DESC_TYPE = re.compile(r"user\.[a-z0-9_]+")
 # The aircraft profile document (WEB5), beside the panel config. Readers:
 # docs/panel_config_format.md, "The aircraft profile document".
 _PROFILE_REL = "aircraft_profile.json"
+
+# The panel's data bindings (BINDPANEL1): the file config-pull owns, the
+# preference token pyEfis includes it through (between DATABINDING_STOCK and
+# DATABINDING_CONFIG), its layer name, and the fields a served record may
+# carry (pyEfis hmi/data.py's binding record; an ``include`` is not one).
+_BINDINGS_MANAGED = "databindings/managed.yaml"
+_BINDINGS_TOKEN = "DATABINDING_MANAGED"
+_BINDINGS_LAYER = "panel"
+_BINDING_FIELDS = {"key", "condition", "action", "args", "repeat_delay", "repeat_interval"}
 
 # Where the makerplane-data updater installs each pack, relative to its data
 # root (data.yaml `root:`, default ~/makerplane-data; /data/makerplane-data on
@@ -387,21 +491,36 @@ def fetch_config(cfg) -> tuple[str, int | None, str | None]:
         return (f"error:{e}", None, None, None)
 
 
-def _atomic_write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def _durable_write(path: Path, text: str) -> None:
-    """_atomic_write that also survives a power cut: fsync the temp file
-    before the rename and the directory after it (docs: crash consistency).
-    Used for the fix-gateway files, where a lost or empty default.yaml stops
-    fix-gateway at the next start."""
+def _atomic_write(path: Path, text: str, mode: int | None = None) -> None:
+    """Write ``text`` to ``path`` through a temp file and a rename. ``mode``,
+    when given, is set on the temp file before anything is written to it
+    (0o600 for a file that can hold the internet traffic key, TFCKEY1)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
+        if mode is not None:
+            os.fchmod(f.fileno(), mode)
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def _copy_text(src: Path, dst: Path) -> None:
+    """Copy ``src``'s text to ``dst`` at ``src``'s mode, so a backup of an
+    owner-only file stays owner-only."""
+    _atomic_write(dst, src.read_text("utf-8"), mode=stat.S_IMODE(src.stat().st_mode))
+
+
+def _durable_write(path: Path, text: str, mode: int | None = None) -> None:
+    """_atomic_write that also survives a power cut: fsync the temp file
+    before the rename and the directory after it (docs: crash consistency).
+    Used for the fix-gateway files, where a lost or empty default.yaml stops
+    fix-gateway at the next start. ``mode``, when given, is set on the temp
+    file before anything is written to it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        if mode is not None:
+            os.fchmod(f.fileno(), mode)
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
@@ -616,6 +735,8 @@ def _managed_rel_paths(cd: Path) -> list[str]:
     rels += _managed_descriptions(cd)
     if (cd / _PROFILE_REL).exists():
         rels.append(_PROFILE_REL)
+    if (cd / _BINDINGS_MANAGED).exists():
+        rels.append(_BINDINGS_MANAGED)
     return rels
 
 
@@ -733,9 +854,67 @@ def _apply_profile(cd: Path, block) -> dict:
         return {"installed": False, "changed": True}
     changed = _read_text(path) != served["json"]
     if changed:
-        _atomic_write(path, served["json"])
+        _atomic_write(path, served["json"], mode=0o600)   # can hold the traffic key
+    else:
+        os.chmod(path, 0o600)                 # one written before TFCKEY1
     return {"installed": True, "changed": changed, "version": served["version"],
             "schema_version": served["schema_version"]}
+
+
+def _served_databindings(block):
+    """The records of a served ``databindings:`` list.
+
+    ``[]`` when the list is absent or empty (the panel implies no binding);
+    ``(_MALFORMED, reason)`` when it is not a list of mappings, each with a
+    string ``key`` and ``action`` and no field outside _BINDING_FIELDS. One
+    bad record spoils the list. Never raises."""
+    if block is None:
+        return []
+    if not isinstance(block, list):
+        return (_MALFORMED, "databindings is not a list")
+    for i, rec in enumerate(block):
+        if not isinstance(rec, dict):
+            return (_MALFORMED, f"binding {i} is not a mapping")
+        extra = sorted(str(k) for k in rec if k not in _BINDING_FIELDS)
+        if extra:
+            return (_MALFORMED, f"binding {i} carries {', '.join(extra)}")
+        if not (isinstance(rec.get("key"), str) and rec["key"]
+                and isinstance(rec.get("action"), str) and rec["action"]):
+            return (_MALFORMED, f"binding {i}: key or action is not a string")
+    return list(block)
+
+
+def _apply_databindings(cd: Path, block) -> dict:
+    """Write the served bindings as ``databindings/managed.yaml`` (the
+    ``panel`` layer) and point DATABINDING_MANAGED at it, or remove both when
+    the served config carries none. Returns ``{"bindings": n, "changed":
+    bool}``, or ``{"changed": False, "skipped": reason}`` when a malformed
+    list changed nothing."""
+    import yaml
+    path = cd / _BINDINGS_MANAGED
+    served = _served_databindings(block)
+    custom = _load_custom(cd)
+    inc = custom.get("includes") if isinstance(custom.get("includes"), dict) else {}
+    if isinstance(served, tuple):
+        return {"changed": False, "skipped": served[1]}
+    if not served:
+        changed = path.exists() or _BINDINGS_TOKEN in inc
+        path.unlink(missing_ok=True)
+        if inc.pop(_BINDINGS_TOKEN, None) is not None:
+            _write_custom(cd, custom)
+        return {"bindings": 0, "changed": changed}
+    text = ("# The panel's data bindings, written by pyefis-data config-pull from\n"
+            "# the configurator (BINDPANEL1). Replaced at every pull: edit your\n"
+            "# own bindings in databindings/default.yaml, which loads after this.\n"
+            + yaml.safe_dump({"layer": _BINDINGS_LAYER, "items": served}, sort_keys=False))
+    changed = _read_text(path) != text or inc.get(_BINDINGS_TOKEN) != _BINDINGS_MANAGED
+    if _read_text(path) != text:
+        _atomic_write(path, text)
+    if inc.get(_BINDINGS_TOKEN) != _BINDINGS_MANAGED:
+        inc[_BINDINGS_TOKEN] = _BINDINGS_MANAGED
+        custom["includes"] = inc
+        _write_custom(cd, custom)
+    return {"bindings": len(served), "changed": changed}
 
 
 def _snapshot(cd: Path, fcd: Path | None = None) -> None:
@@ -749,9 +928,7 @@ def _snapshot(cd: Path, fcd: Path | None = None) -> None:
     for rel in _managed_rel_paths(cd):
         src = cd / rel
         if src.exists():
-            dst = bk / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            _copy_text(src, bk / rel)
             present.append(rel)
     (bk / "manifest.txt").write_text("\n".join(present), encoding="utf-8")
     _snapshot_fixgw(bk, fcd)
@@ -771,7 +948,8 @@ def snapshot(cd: Path | None = None, fcd: Path | None = None) -> None:
 
 def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
     """Add the fix-gateway files config-pull writes (preferences.yaml.custom,
-    init_data/aircraft.ini, default.yaml, database/variables.yaml) to the
+    init_data/aircraft.ini, default.yaml, database/variables.yaml,
+    connections/xplane.yaml, connections/tfcnet.yaml.custom) to the
     snapshot: each one's text (and mtime, which fix-gateway reads as its
     edited mark), or an ``absent`` marker when there is none, so rollback
     can remove a file the failed install created. Nothing when fix-gateway
@@ -779,12 +957,13 @@ def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
     if fcd is None or not fcd.is_dir():
         return
     for rel, saved in ((_FIXGW_CUSTOM, _FIXGW_BACKUP), (_INI_REL, _INI_BACKUP),
-                       (_FIXGW_MAIN, _MAIN_BACKUP), (_VARS_REL, _VARS_BACKUP)):
+                       (_FIXGW_MAIN, _MAIN_BACKUP), (_VARS_REL, _VARS_BACKUP),
+                       (_XPLANE_REL, _XPLANE_BACKUP), (_TFCNET_REL, _TFCNET_BACKUP)):
         src = fcd / rel
         dst = bk / saved
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.exists():
-            dst.write_text(src.read_text("utf-8"), encoding="utf-8")
+            _copy_text(src, dst)
             st = src.stat()                   # fix-gateway's edited mark
             os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
         else:
@@ -848,7 +1027,8 @@ def _update_record(cd: Path, key: str, value) -> None:
         rec.pop(key, None)
     else:
         rec[key] = value
-    _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False))
+    _atomic_write(cd / _PREFS_RECORD, yaml.safe_dump(rec, sort_keys=False),
+                  mode=0o600)                 # a pending tfcnet holds the traffic key
 
 
 def _served_nearest(prefs):
@@ -1089,6 +1269,81 @@ def _apply_fixgw(cd: Path, fcd: Path | None, block) -> dict:
     return result
 
 
+def _served_glide(block):
+    """The glide numbers of a served ``fixgw:`` block (GLIDE4), as
+    ``{name: number}`` for each of _GLIDE_KEYS it sets: {} when it sets none
+    or there is no block (the profile does not manage them).
+    ``(_MALFORMED, reason)`` when one is not a plain decimal number in the
+    range the glide plugin takes: above 0, and a bank below 90. Never
+    raises."""
+    if block is None:
+        return {}
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    out = {}
+    for k in _GLIDE_KEYS:
+        v = block.get(k)
+        if v is None:
+            continue
+        if (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                or v <= 0 or (k == "glide_turn_bank_deg" and v >= 90)
+                or not _GLIDE_NUMBER.fullmatch(repr(v))):
+            return (_MALFORMED, f"{k} is not a number in the glide plugin's range: {v!r}")
+        out[k] = v
+    return out
+
+
+def _apply_glide(cd: Path, fcd: Path | None, block) -> dict:
+    """Write the served glide numbers (GLIDE4) into fix-gateway's
+    preferences.yaml.custom, one marked top-level line each, where its glide
+    plugin reads them when its connection file sets none. Returns
+    ``{"glide": {name: value now served}, "changed": bool}`` plus a
+    ``skipped`` reason when nothing could be done.
+
+    As for the ownship address: the file is edited as text and must re-parse
+    to exactly the old mapping with only these keys changed, or nothing is
+    written. A number the profile no longer sets is removed only while the
+    file still holds the value config-pull recorded writing; one changed by
+    hand is left. No default and no margin: each is written as served. A
+    malformed block changes nothing."""
+    import yaml
+    served = _served_glide(block)
+    if isinstance(served, tuple):
+        return {"glide": {}, "changed": False, "skipped": served[1]}
+    ours = _load_record(cd).get("fixgw_glide")
+    ours = ours if isinstance(ours, dict) else {}
+    res = {"glide": served, "changed": False}
+    if not served and not ours:
+        return res
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    path = fcd / _FIXGW_CUSTOM
+    cur = _custom_doc(fcd)
+    if cur is None:
+        return dict(res, skipped=f"{path} is not a readable YAML mapping")
+    text, doc = cur
+    new, want = text, dict(doc)
+    for k in _GLIDE_KEYS:
+        if k in served:
+            if doc.get(k) != served[k] and new is not None:
+                new = _text_set_top(new, k, repr(served[k]), _GLIDE_MARK)
+            want[k] = served[k]
+        elif k in ours and k in doc and doc[k] == ours[k] and new is not None:
+            new = _text_drop_top(new, k)
+            want.pop(k)
+    try:
+        ok = new is not None and (yaml.safe_load(new) or {}) == want
+    except Exception:
+        ok = False
+    if not ok:
+        return dict(res, skipped=f"could not edit {path} safely")
+    if new != text:
+        _durable_write(path, new)
+        res["changed"] = True
+    _update_record(cd, "fixgw_glide", served or None)
+    return res
+
+
 def _served_ini(block):
     """The ``aircraft_ini`` text of a served ``fixgw:`` block.
 
@@ -1286,16 +1541,16 @@ def _enrol_ini(text: str) -> str | None:
     return new if ok else None
 
 
-# Run by fix-gateway's own interpreter: build its database from its own
-# config the way fixgw/server.py does at startup, then load every init file
-# it lists, with the live aircraft.ini swapped for the staged one. Prints one
-# line per assignment fix-gateway would refuse (each one would stop it).
-_DRY_RUN = r"""
+# Run by fix-gateway's own interpreter, ahead of the scripts below: build its
+# database from its own config the way fixgw/server.py does at startup.
+# Returns the main config and its directory.
+_DB_LOAD = r"""
 import os, sys, logging
 logging.disable(logging.CRITICAL)
-cfg_file, staged, live = sys.argv[1:4]
-bad = 0
-try:
+
+
+def load_db(cfg_file):
+    import inspect
     import yaml
     from fixgw import cfg, database
     path = os.path.dirname(cfg_file)
@@ -1315,12 +1570,23 @@ try:
     # A variables: block in the preferences overrides variables.yaml, as
     # fixgw/server.py passes it, since fix-gateway #408 (an older one has
     # no overrides argument and no such block).
-    import inspect
     dbfile = config["database file"].format(CONFIG=path)
     if "overrides" in inspect.signature(database.init).parameters:
         database.init(dbfile, overrides=prefs.get("variables"))
     else:
         database.init(dbfile)
+    return config, path
+"""
+
+# Then load every init file it lists, with the live aircraft.ini swapped for
+# the staged one. Prints one line per assignment fix-gateway would refuse
+# (each one would stop it).
+_DRY_RUN = _DB_LOAD + r"""
+cfg_file, staged, live = sys.argv[1:4]
+bad = 0
+try:
+    from fixgw import database
+    config, path = load_db(cfg_file)
     files = [f.format(CONFIG=path) for f in (config.get("initialization files") or [])]
     files = [f for f in files if os.path.realpath(f) != os.path.realpath(live)] + [staged]
     # load_init_file expands a templated key (CHTec -> CHT11..CHT1c) first,
@@ -1399,6 +1665,65 @@ def validate_ini(fcd: Path, staged: Path) -> tuple[bool | None, str]:
     if out.returncode == 1:
         return (False, "fix-gateway would refuse: " + msg)
     return (None, msg or f"fix-gateway dry run exited {out.returncode}")
+
+
+# Or write one key: exit 0 when the database takes it, 1 when it has no such
+# key or aux (the KeyError that stops fix-gateway at startup), 2 when that
+# could not be found out.
+_KEY_PROBE = _DB_LOAD + r"""
+cfg_file, key, value = sys.argv[1:4]
+try:
+    from fixgw import database
+    load_db(cfg_file)
+except Exception as e:
+    print("probe could not run: %s: %s" % (type(e).__name__, e))
+    sys.stdout.flush()
+    os._exit(2)
+try:
+    database.write(key, value)
+except KeyError:
+    os._exit(1)
+except Exception as e:
+    print("%s: %s" % (type(e).__name__, e))
+    sys.stdout.flush()
+    os._exit(2)
+os._exit(0)
+"""
+
+
+def fixgw_has_key(fcd: Path, key: str, value: str) -> bool | None:
+    """Whether this device's fix-gateway database has ``key`` (an aux too,
+    ``IAS.Vg``), its database built from ``fcd`` as fix-gateway builds it:
+    True when it takes ``value`` there, False when it has no such key or
+    aux, None when that cannot be found out here. Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return None
+    try:
+        out = subprocess.run([py[0], "-c", _KEY_PROBE, str(fcd / _FIXGW_MAIN), key, value],
+                             cwd=py[1], capture_output=True, text=True, timeout=120)
+    except Exception:
+        return None
+    return {0: True, 1: False}.get(out.returncode)
+
+
+def _ini_without_vg(text: str) -> str:
+    """``text`` without its ``IAS.Vg`` line, for a fix-gateway that has no
+    such aux; ``text`` itself when it has none."""
+    if not _INI_VG.search(text):
+        return text
+    out = re.sub(r"\n{3,}", "\n\n", _INI_VG.sub("", text))
+    return out.rstrip("\n") + "\n" if out.strip() else ""
+
+
+def _vg_absent(fcd: Path, text: str) -> bool:
+    """True when ``text`` sets IAS.Vg and this device's fix-gateway has no
+    Vg aux (one older than GLIDE2), which would refuse the whole file. False
+    when it has one, or when that cannot be found out: the dry run then
+    decides, as for any other line."""
+    m = _INI_VG.search(text)
+    return m is not None and fixgw_has_key(fcd, "IAS.Vg", m.group(1)) is False
 
 
 _DROPS_PROBE = ("import sys\nfrom fixgw import database\n"
@@ -1622,7 +1947,10 @@ def _apply_aircraft_ini(cd: Path, fcd: Path | None, block, maintenance: bool) ->
     vars_text = _read_text(fcd / _VARS_REL)
     tanks_ok = not need or (_var_now(fcd, vars_text, "t") or 0) >= need
     have_c = _var_now(fcd, vars_text, "c")
-    if (_read_text(fcd / _INI_REL) == served and main is not None
+    live = _read_text(fcd / _INI_REL)
+    if ((live == served or (live != served and live == _ini_without_vg(served)
+                            and _vg_absent(fcd, served)))
+            and main is not None
             and _enrol_ini(main) == main and tanks_ok
             and (not cyls or have_c == cyls or (
                 have_c is not None and _cylinders_to_set(have_c, cyls) == have_c))
@@ -1666,11 +1994,20 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     except OSError:
         old_mtime = None
     text = staged.read_text("utf-8")
+    omit = {}
+    if _vg_absent(fcd, text):
+        # GLIDE4: install the rest; the glide ring reads NO PERF until
+        # fix-gateway has the aux and the file is pulled again.
+        text = _ini_without_vg(text)
+        _stage_ini(cd, fcd, text)
+        sha = _ini_sha(text)
+        omit = {"omitted": ["IAS.Vg"]}
     need = _ini_tanks(text)
     cyls = _ini_cylinders(text)
     t_was, c_was = _var_now(fcd, old_vars, "t"), _var_now(fcd, old_vars, "c")
     new_vars, new_custom, want_c = old_vars, old_custom, cyls
-    keep = lambda why: {"state": "pending", "changed": False, "sha256": sha, "skipped": why}
+    keep = lambda why: {"state": "pending", "changed": False, "sha256": sha, "skipped": why,
+                        **omit}
     restore = _restorable_vars(fcd)
     if (need or cyls or restore is not None) and fixgw_takes_overrides():
         counts = {}
@@ -1718,6 +2055,7 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     t_now, c_now = _var_now(fcd, new_vars, "t"), _var_now(fcd, new_vars, "c")
 
     def stopped(res: dict) -> dict:
+        res.update(omit)
         if new_custom != old_custom:
             if old_custom is None:
                 custom_path.unlink(missing_ok=True)
@@ -1742,7 +2080,7 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
     if new_main != main:
         _durable_write(fcd / _FIXGW_MAIN, new_main)
     _drop_pending(cd, fcd)
-    res = {"state": "installed", "changed": True, "sha256": sha}
+    res = {"state": "installed", "changed": True, "sha256": sha, **omit}
     if t_now != t_was:
         res["tanks"] = need
     if c_now != c_was:
@@ -1756,12 +2094,13 @@ def install_pending_ini(cd: Path | None = None, fcd: Path | None = None) -> dict
 
 def _served_intercom(block):
     """The ``intercom`` section of a served ``fixgw:`` block (AUD3), as
-    ``{"stations": 1..8, "mixer": "none"|"icom1"|"xplane"}``.
+    ``{"stations": 1..8, "mixer": "none"|"icom1"|"xplane"}``, plus
+    ``"aux_duck_db": 10..15`` when the section sets it (AUD3b).
 
     None when the block is absent or carries no section (the profile does
     not manage the audio panel); ``(_MALFORMED, reason)`` when it is not a
-    mapping of an in-range whole ``stations`` and a known ``mixer``. Never
-    raises."""
+    mapping of an in-range whole ``stations``, a known ``mixer`` and, when
+    present, an in-range whole ``aux_duck_db``. Never raises."""
     if block is None:
         return None
     if not isinstance(block, dict):
@@ -1776,13 +2115,20 @@ def _served_intercom(block):
         return (_MALFORMED, f"intercom stations is not a whole number from 1 to {_INTERCOM_MAX}")
     if ic.get("mixer") not in _INTERCOM_MIXERS:
         return (_MALFORMED, f"intercom mixer is not one of {', '.join(_INTERCOM_MIXERS)}")
-    return {"stations": n, "mixer": ic["mixer"]}
+    out = {"stations": n, "mixer": ic["mixer"]}
+    if "aux_duck_db" in ic:
+        d, (lo, hi) = ic["aux_duck_db"], _INTERCOM_AUX_DUCK
+        if not (isinstance(d, int) and not isinstance(d, bool) and lo <= d <= hi):
+            return (_MALFORMED, f"intercom aux_duck_db is not a whole number from {lo} to {hi}")
+        out["aux_duck_db"] = d
+    return out
 
 
 # The lines config-pull owns in fix-gateway's preferences.yaml.custom for the
 # intercom (AUD3; fix-gateway connections/audio.yaml and #408): the station
 # count as a ``variables:`` override, the ``audio`` plugin's enable flag and
-# its mixer. Each carries this mark, so a reader can tell them from the
+# its mixer, and the AUX duck depth when the profile sets one (AUD3b). Each
+# carries this mark, so a reader can tell them from the
 # builder's own lines.
 _IC_MARK = "# AUD3: set by pyefis-data config-pull from the aircraft profile"
 
@@ -1807,13 +2153,13 @@ def _block_children(lines: list[str], head: int) -> tuple[list[int], int]:
     return kids, end
 
 
-def _text_set_top(text: str, key: str, value: str) -> str | None:
+def _text_set_top(text: str, key: str, value: str, mark: str = _IC_MARK) -> str | None:
     """``text`` with the top-level ``key:`` holding ``value`` (YAML text),
     marked. An existing scalar line is replaced in place; a block form is
     refused (None)."""
     lines = text.splitlines(keepends=True)
     hits = _top_header(lines, key)
-    line = f"{key}: {value}  {_IC_MARK}\n"
+    line = f"{key}: {value}  {mark}\n"
     if len(hits) > 1:
         return None
     if hits:
@@ -1890,8 +2236,10 @@ def _text_drop_child(text: str, section: str, key: str) -> str | None:
 
 def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
     """The preferences mapping ``doc`` with the intercom lines set to
-    ``want`` ({stations, mixer}), or, for None, with the ones config-pull
-    recorded writing (``ours``) removed where they still hold that value."""
+    ``want`` ({stations, mixer[, aux_duck_db]}), or, for None, with the ones
+    config-pull recorded writing (``ours``) removed where they still hold
+    that value. The ``audio_aux_duck`` line config-pull wrote goes the same
+    way when ``want`` no longer sets a depth; one it did not write stays."""
     new = dict(doc)
     def child(section):
         v = new.get(section)
@@ -1900,6 +2248,10 @@ def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
         new["variables"] = dict(child("variables"), h=want["stations"])
         new["enabled"] = dict(child("enabled"), AUDIO=True)
         new["audio_mixer"] = want["mixer"]
+        if "aux_duck_db" in want:
+            new["audio_aux_duck"] = want["aux_duck_db"]
+        elif ours and "aux_duck_db" in ours and new.get("audio_aux_duck") == ours["aux_duck_db"]:
+            new.pop("audio_aux_duck", None)
         return new
     if not ours:
         return new
@@ -1914,6 +2266,8 @@ def _intercom_doc(doc: dict, want: dict | None, ours: dict | None) -> dict:
                 new.pop(section, None)
     if new.get("audio_mixer") == ours.get("mixer"):
         new.pop("audio_mixer", None)
+    if "aux_duck_db" in ours and new.get("audio_aux_duck") == ours["aux_duck_db"]:
+        new.pop("audio_aux_duck", None)
     return new
 
 
@@ -1929,12 +2283,16 @@ def _intercom_text(text: str, doc: dict, want: dict | None, ours: dict | None) -
                      lambda t: _text_set_child(t, "enabled", "AUDIO", "true"),
                      lambda t: _text_set_top(t, "audio_mixer", f'"{want["mixer"]}"')):
             new = step(new) if new is not None else None
+        if "aux_duck_db" in want and new is not None:
+            new = _text_set_top(new, "audio_aux_duck", str(want["aux_duck_db"]))
     else:
         for section, key in (("variables", "h"), ("enabled", "AUDIO")):
             if key in (doc.get(section) or {}) and key not in (target.get(section) or {}):
                 new = _text_drop_child(new, section, key) if new is not None else None
         if "audio_mixer" in doc and "audio_mixer" not in target:
             new = _text_drop_top(new, "audio_mixer") if new is not None else None
+    if "audio_aux_duck" in doc and "audio_aux_duck" not in target:
+        new = _text_drop_top(new, "audio_aux_duck") if new is not None else None
     if new is None:
         return None
     try:
@@ -2009,6 +2367,13 @@ def _audio_listed(fcd: Path) -> bool | None:
     include:``; None when the file cannot be read. fix-gateway adds it to an
     unedited copy itself; an edited one (a hand edit, or config-pull's own
     aircraft.ini entry) is never updated, so the plugin cannot load there."""
+    return _connection_listed(fcd, "AUDIO_CONFIG", "audio.yaml")
+
+
+def _connection_listed(fcd: Path, key: str, name: str) -> bool | None:
+    """Whether fix-gateway's default.yaml lists a connection (``key``, or a
+    path ending in ``name``) under ``connections: include:``; None when the
+    file cannot be read."""
     import yaml
     try:
         doc = yaml.safe_load(_read_text(fcd / _FIXGW_MAIN) or "")
@@ -2017,8 +2382,7 @@ def _audio_listed(fcd: Path) -> bool | None:
     inc = ((doc or {}).get("connections") or {}).get("include") if isinstance(doc, dict) else None
     if not isinstance(inc, list):
         return None
-    return any(e == "AUDIO_CONFIG" or (isinstance(e, str) and e.endswith("audio.yaml"))
-               for e in inc)
+    return any(e == key or (isinstance(e, str) and e.endswith(name)) for e in inc)
 
 
 def pending_intercom(cd: Path | None = None) -> dict | None:
@@ -2041,7 +2405,8 @@ def _ours_intercom(cd: Path) -> dict | None:
 def _apply_intercom(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
     """Bring fix-gateway's audio panel to the served intercom section (AUD3):
     in its preferences.yaml.custom, ``variables: h`` (the station count),
-    ``enabled: AUDIO: true`` (load the ``audio`` plugin) and ``audio_mixer``.
+    ``enabled: AUDIO: true`` (load the ``audio`` plugin) and ``audio_mixer``,
+    plus ``audio_aux_duck`` when the section sets ``aux_duck_db`` (AUD3b).
     A profile with no section removes the lines config-pull wrote. Staged
     outside maintenance mode, written in it. Returns ``{"state": ...,
     "changed": bool}`` plus ``stations`` and ``mixer`` when the profile has a
@@ -2061,7 +2426,9 @@ def _apply_intercom(cd: Path, fcd: Path | None, block, maintenance: bool) -> dic
         return dict(res, skipped="no fix-gateway config dir")
     cur = _custom_doc(fcd)
     stale = _drop_stale_h(_read_text(fcd / _VARS_REL)) != _read_text(fcd / _VARS_REL)
-    if cur is not None and not stale and served is not None and _intercom_now(cur[1]) == served:
+    if (cur is not None and not stale and served is not None
+            and _intercom_now(cur[1]) is not None
+            and _intercom_doc(cur[1], served, ours) == cur[1]):
         _update_record(cd, "fixgw_intercom_pending", None)
         if ours != served:
             _update_record(cd, "fixgw_intercom", served)
@@ -2120,6 +2487,650 @@ def install_pending_intercom(cd: Path | None = None, fcd: Path | None = None) ->
     return res
 
 
+def _served_xpdr(block):
+    """The ``xpdr`` section of a served ``fixgw:`` block (XPDR4), as
+    ``{"vfr_code": "dddd"}``. None when the block is absent or carries no
+    section (the profile does not manage the code); ``(_MALFORMED, reason)``
+    when it is not a mapping of a four-digit 0-7 string. Never raises."""
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    x = block.get("xpdr")
+    if x is None:
+        return None
+    if not isinstance(x, dict):
+        return (_MALFORMED, "xpdr is not a mapping")
+    code = x.get("vfr_code")
+    if not (isinstance(code, str) and _XPDR_CODE.fullmatch(code)) or set(x) != {"vfr_code"}:
+        return (_MALFORMED, "xpdr vfr_code is not four digits 0-7")
+    return {"vfr_code": code}
+
+
+def _xpdr_lines(lines: list[str]) -> tuple[int, int, list[int]] | None:
+    """Where the ``xpdr:`` block of the ``xplane:`` connection sits in
+    xplane.yaml's ``lines``: (its header's index, the index of its last
+    child line, the indices of its ``vfr_code:`` lines). None when there is
+    no such block, or more than one, or it is not a plain block mapping
+    with children (a flow form, a value on the header line)."""
+    tops = _top_header(lines, "xplane")
+    if len(tops) != 1:
+        return None
+    kids, _ = _block_children(lines, tops[0])
+    if not kids:
+        return None
+    ind = lambda i: len(lines[i]) - len(lines[i].lstrip(" \t"))
+    child = ind(kids[0])
+    heads = [i for i in kids if ind(i) == child
+             and re.match(r"[ \t]+xpdr[ \t]*:", lines[i])]
+    if len(heads) != 1:
+        return None
+    h = heads[0]
+    if not re.match(r"[ \t]+xpdr[ \t]*:[ \t]*(#.*)?$", lines[h].rstrip("\r\n")):
+        return None
+    under = []
+    for i in kids[kids.index(h) + 1:]:
+        if ind(i) <= child:
+            break
+        under.append(i)
+    if not under:
+        return None
+    grand = ind(under[0])
+    if any(ind(i) < grand for i in under):
+        return None
+    codes = [i for i in under if ind(i) == grand
+             and re.match(r"[ \t]+vfr_code[ \t]*:", lines[i])]
+    return h, under[-1], codes
+
+
+def _xplane_doc(text: str | None):
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text and text.strip() else None
+    except Exception:
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _xpdr_block(doc) -> dict | None:
+    x = doc.get("xplane") if isinstance(doc, dict) else None
+    x = x.get("xpdr") if isinstance(x, dict) else None
+    return x if isinstance(x, dict) else None
+
+
+def _xpdr_code_of(value) -> str | None:
+    """A ``vfr_code`` value as fix-gateway's adapter reads it (``int()``,
+    then four digits 0-7), as the code string; None when it reads none."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    code = "%04d" % n if 0 <= n <= 7777 else ""
+    return code if _XPDR_CODE.fullmatch(code) else None
+
+
+def _xpdr_now(fcd: Path) -> dict | None:
+    """The X-Plane transponder adapter's settings in fix-gateway's
+    connections/xplane.yaml: ``{"enabled": bool, "code": "dddd" | None,
+    "line": the vfr_code line or None}``. None when the file or its
+    ``xpdr:`` block cannot be read."""
+    text = _read_text(fcd / _XPLANE_REL)
+    blk = _xpdr_block(_xplane_doc(text))
+    at = _xpdr_lines(text.splitlines(keepends=True)) if blk is not None else None
+    if at is None or len(at[2]) > 1:
+        return None
+    line = text.splitlines(keepends=True)[at[2][0]] if at[2] else None
+    return {"enabled": blk.get("enabled", False) is True,
+            "code": _xpdr_code_of(blk.get("vfr_code", 1200)), "line": line}
+
+
+def _xpdr_text(text: str, line: str | None) -> str | None:
+    """xplane.yaml ``text`` with the ``xpdr:`` block's ``vfr_code:`` line
+    replaced by ``line`` (added after the block's last line when there is
+    none), or removed for None, keeping every other line and comment. None
+    when the block cannot be edited safely or the result would not re-parse
+    to the same mapping with only that one value changed."""
+    import yaml
+    lines = text.splitlines(keepends=True)
+    at = _xpdr_lines(lines)
+    if at is None or len(at[2]) > 1:
+        return None
+    _h, last, codes = at
+    if line is not None and not line.endswith("\n"):
+        line += "\n"
+    if codes:
+        if line is None:
+            del lines[codes[0]]
+        else:
+            lines[codes[0]] = line
+    elif line is not None:
+        if not lines[last].endswith("\n"):
+            lines[last] += "\n"
+        lines.insert(last + 1, line)
+    new = "".join(lines)
+    old_doc, new_doc = _xplane_doc(text), _xplane_doc(new)
+    if old_doc is None or new_doc is None:
+        return None
+    want = yaml.safe_load(line.strip()) if line is not None else {}
+    if not isinstance(want, dict) or set(want) - {"vfr_code"}:
+        return None
+    import copy
+    target = copy.deepcopy(old_doc)
+    blk = _xpdr_block(target)
+    blk.pop("vfr_code", None)
+    blk.update(want)
+    return new if new_doc == target else None
+
+
+def _xpdr_line_for(text: str, code: str) -> str:
+    """The marked ``vfr_code:`` line for ``code``, at the indent of the
+    ``xpdr:`` block's children in ``text`` (which _xpdr_lines must find)."""
+    lines = text.splitlines(keepends=True)
+    h, last, _codes = _xpdr_lines(lines)
+    first = next(l for l in lines[h + 1:last + 1]
+                 if l.strip() and not l.lstrip().startswith("#"))
+    indent = first[:len(first) - len(first.lstrip(" \t"))]
+    return f'{indent}vfr_code: "{code}"  {_XPDR_MARK}\n'
+
+
+def _xpdr_idle(fcd: Path, now: dict) -> str | None:
+    """Why the code is not written although the profile sets one: the
+    adapter is off in a copy fix-gateway still marks as shipped. The code
+    does nothing there, and an edit would stop fix-gateway updating the
+    file. None when it may be written."""
+    path = fcd / _XPLANE_REL
+    try:
+        unedited = os.path.getmtime(path) == _FIXGW_UNEDITED
+    except OSError:
+        return None
+    if unedited and not now["enabled"]:
+        return (f"the X-Plane transponder adapter is off ({path} as shipped, "
+                "xpdr: enabled: false); the code is written once it is on")
+    return None
+
+
+def _xpdr_ours_now(ours: dict | None, now: dict | None) -> bool:
+    """True when the ``vfr_code:`` line is still the one config-pull wrote."""
+    return (ours is not None and now is not None and now["line"] is not None
+            and _XPDR_MARK in now["line"] and now["code"] == ours["vfr_code"])
+
+
+def pending_xpdr(cd: Path | None = None) -> dict | None:
+    """The VFR code change staged for maintenance mode: ``{"vfr_code":
+    "dddd"}`` to set, ``{"off": True}`` to put back the line config-pull
+    replaced, or None. Never raises."""
+    p = _load_record(cd or config_dir()).get("fixgw_xpdr_pending")
+    if isinstance(p, dict) and p.get("off") is True:
+        return {"off": True}
+    if isinstance(p, dict) and not isinstance(_served_xpdr({"xpdr": p}), tuple):
+        return _served_xpdr({"xpdr": p})
+    return None
+
+
+def _ours_xpdr(cd: Path) -> dict | None:
+    """What config-pull last wrote: ``{"vfr_code": ..., "was": the line it
+    replaced or None, "was_sha256", "unedited": bool}``."""
+    rec = _load_record(cd).get("fixgw_xpdr")
+    return rec if isinstance(rec, dict) and isinstance(rec.get("vfr_code"), str) else None
+
+
+def _apply_xpdr(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
+    """Bring the X-Plane transponder adapter's VFR code to the served
+    ``xpdr`` section (XPDR4): ``vfr_code`` in the ``xpdr:`` block of
+    fix-gateway's connections/xplane.yaml. A profile with no section puts
+    back the line config-pull replaced. Staged outside maintenance mode,
+    written in it. Returns ``{"state": ..., "changed": bool}`` plus
+    ``vfr_code`` when the profile has a section, and a ``skipped`` reason
+    when nothing could be done. ``state`` is None (not managed),
+    ``unchanged``, ``pending``, ``installed`` or ``removed``."""
+    served = _served_xpdr(block)
+    if isinstance(served, tuple):
+        return {"state": None, "changed": False, "skipped": served[1]}
+    ours = _ours_xpdr(cd)
+    if served is None and ours is None:
+        if pending_xpdr(cd) is not None:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+        return {"state": None, "changed": False}
+    res = {"state": None, "changed": False, **(served or {})}
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    now = _xpdr_now(fcd)
+    if served is not None and now is not None:
+        if now["code"] == served["vfr_code"]:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+            return dict(res, state="unchanged")
+        idle = _xpdr_idle(fcd, now)
+        if idle:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+            return dict(res, skipped=idle)
+    if served is None and not _xpdr_ours_now(ours, now):
+        # The line is no longer the one config-pull wrote: someone's edit.
+        _update_record(cd, "fixgw_xpdr_pending", None)
+        _update_record(cd, "fixgw_xpdr", None)
+        return res
+    _update_record(cd, "fixgw_xpdr_pending", served or {"off": True})
+    if not maintenance:
+        return dict(res, state="pending")
+    return dict(res, **install_pending_xpdr(cd, fcd))
+
+
+def install_pending_xpdr(cd: Path | None = None, fcd: Path | None = None) -> dict:
+    """Write the staged VFR code into fix-gateway's connections/xplane.yaml
+    (maintenance mode only -- the caller decides that). Same result shape
+    as _apply_xpdr. A file without an ``xpdr:`` block (a fix-gateway older
+    than XPDR1, or a copy edited before it), or one that cannot be edited
+    safely, keeps the change staged. A copy fix-gateway still marks unedited
+    whose adapter is off is left alone: the code does nothing there, and an
+    edit would stop fix-gateway updating the file."""
+    cd = cd or config_dir()
+    fcd = fcd or fixgw_config_dir()
+    want = pending_xpdr(cd)
+    if want is None:
+        return {"state": None, "changed": False}
+    on = "off" not in want
+    res = {"state": "pending", "changed": False, **(want if on else {})}
+    path = fcd / _XPLANE_REL
+    text = _read_text(path)
+    now = _xpdr_now(fcd) if text is not None else None
+    if now is None:
+        return dict(res, skipped=f"{path} has no xpdr: block config-pull can edit "
+                                 "(fix-gateway XPDR1 ships one)")
+    ours = _ours_xpdr(cd)
+    if on:
+        idle = _xpdr_idle(fcd, now)
+        if idle:
+            _update_record(cd, "fixgw_xpdr_pending", None)
+            return dict(res, state=None, skipped=idle)
+        new = _xpdr_text(text, _xpdr_line_for(text, want["vfr_code"]))
+    elif not _xpdr_ours_now(ours, now):
+        _update_record(cd, "fixgw_xpdr_pending", None)
+        _update_record(cd, "fixgw_xpdr", None)
+        return {"state": None, "changed": False}
+    else:
+        new = _xpdr_text(text, ours.get("was"))
+    if new is None:
+        return dict(res, skipped=f"could not edit {path} safely")
+    unedited = os.path.getmtime(path) == _FIXGW_UNEDITED
+    changed = new != text
+    if changed:
+        _durable_write(path, new)
+    if on:
+        # A line config-pull wrote before, for another code: keep what it replaced.
+        keep = ours is not None and now["line"] is not None and _XPDR_MARK in now["line"]
+        _update_record(cd, "fixgw_xpdr", {
+            "vfr_code": want["vfr_code"],
+            "was": ours.get("was") if keep else now["line"],
+            "was_sha256": ours.get("was_sha256") if keep else _ini_sha(text),
+            "unedited": bool(ours.get("unedited")) if keep else unedited})
+    else:
+        if ours.get("unedited") and _ini_sha(new) == ours.get("was_sha256"):
+            os.utime(path, (_FIXGW_UNEDITED, _FIXGW_UNEDITED))   # shipped again
+        _update_record(cd, "fixgw_xpdr", None)
+    _update_record(cd, "fixgw_xpdr_pending", None)
+    res = dict(res, state="installed" if on else "removed", changed=changed)
+    if on and changed and unedited:
+        res["warning"] = (f"{path} was as fix-gateway shipped it; now edited, "
+                          "fix-gateway no longer updates it (it writes the shipped "
+                          "copy beside it as xplane.yaml.dist)")
+    return res
+
+
+def _served_tfcnet(block):
+    """The ``tfcnet`` section of a served ``fixgw:`` block (TFCNET7), as
+    ``{"provider": "adsb.fi"|"adsb.lol", "radius_nm": 1..250}`` plus
+    ``"api_key"`` when the section carries one. The configurator serves the
+    section only when the profile turns internet traffic on.
+
+    None when the block is absent or carries no section (internet traffic
+    is off, or not managed); ``(_MALFORMED, reason)`` when it is not a
+    mapping of a known provider, an in-range whole radius and, when
+    present, a key in the configurator's alphabet. Never raises."""
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    t = block.get("tfcnet")
+    if t is None:
+        return None
+    if not isinstance(t, dict):
+        return (_MALFORMED, "tfcnet is not a mapping")
+    if t.get("provider") not in _TFCNET_PROVIDERS:
+        return (_MALFORMED, f"tfcnet provider is not one of {', '.join(_TFCNET_PROVIDERS)}")
+    r, (lo, hi) = t.get("radius_nm"), _TFCNET_RADIUS
+    if not (isinstance(r, int) and not isinstance(r, bool) and lo <= r <= hi):
+        return (_MALFORMED, f"tfcnet radius_nm is not a whole number from {lo} to {hi}")
+    out = {"provider": t["provider"], "radius_nm": r}
+    if "api_key" in t:
+        k = t["api_key"]
+        if not (isinstance(k, str) and _TFCNET_KEY.fullmatch(k)):
+            return (_MALFORMED, "tfcnet api_key is not up to 256 letters, digits and . _ ~ + / = : -")
+        out["api_key"] = k
+    if set(t) - {"provider", "radius_nm", "api_key"}:
+        return (_MALFORMED, "tfcnet carries a setting config-pull does not write")
+    return out
+
+
+def _tfcnet_overlay(want: dict) -> str:
+    """The connections/tfcnet.yaml.custom config-pull writes for ``want``.
+    Quoted, so a provider or key is always read back as a string."""
+    text = _TFCNET_HEADER + "tfcnet:\n" + f'  provider: "{want["provider"]}"\n' \
+        + f"  radius_nm: {want['radius_nm']}\n"
+    if "api_key" in want:
+        text += f'  api_key: "{want["api_key"]}"\n'
+    return text
+
+
+def _write_tfcnet(path: Path, text: str) -> None:
+    _durable_write(path, text, mode=0o600)
+
+
+def _tfcnet_public(want: dict | None) -> dict:
+    """What a result may carry of ``want``: never the key itself, which
+    the CLI prints from the result."""
+    if not want or "off" in want:
+        return {}
+    return {"provider": want["provider"], "radius_nm": want["radius_nm"],
+            "key": "api_key" in want}
+
+
+def _merge_over(base, over):
+    """``over`` laid over ``base`` as fix-gateway's cfg.merge_dict does:
+    mappings merge key by key, anything else replaces."""
+    if not (isinstance(base, dict) and isinstance(over, dict)):
+        return over
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge_over(out[k], v) if isinstance(out.get(k), dict) and isinstance(v, dict) else v
+    return out
+
+
+def _with_overlay(fcd: Path, rel: str):
+    """fix-gateway's config file ``rel`` with its ``.custom`` overlay laid
+    over it, parsed, or None when either cannot be read or parsed."""
+    import yaml
+    try:
+        doc = yaml.safe_load(_read_text(fcd / rel) or "") or {}
+        over = yaml.safe_load(_read_text(fcd / (rel + ".custom")) or "") or {}
+    except Exception:
+        return None
+    return _merge_over(doc, over) if isinstance(doc, dict) and isinstance(over, dict) else None
+
+
+def _stratux_traffic(fcd: Path) -> str | None:
+    """Why the tfcnet plugin cannot be turned on here, or None: fix-gateway's
+    stratux plugin is enabled with ``traffic`` on (its default), and it loads
+    first, so it holds the traffic block and the tfcnet plugin would only log
+    why it stays off (fix-gateway doc/plugins/tfcnet.md, "One traffic source
+    per installation"). The files that cannot be read are taken as no stratux
+    traffic: fix-gateway's own check at start still holds."""
+    prefs = _with_overlay(fcd, "preferences.yaml")
+    en = prefs.get("enabled") if isinstance(prefs, dict) else None
+    if not (isinstance(en, dict) and en.get("STRATUX") is True):
+        return None
+    inc = prefs.get("includes")
+    rel = inc.get("STRATUX_CONFIG") if isinstance(inc, dict) else None
+    conn = _with_overlay(fcd, rel if isinstance(rel, str) and rel else _STRATUX_REL)
+    st = conn.get("stratux") if isinstance(conn, dict) else None
+    if isinstance(st, dict) and st.get("traffic", True) is False:
+        return None
+    return ("fix-gateway's stratux plugin is on with traffic: true, and there is one "
+            "traffic source per installation: set traffic: false on its stratux "
+            "connection, or turn internet traffic off in the configurator")
+
+
+def _tfcnet_on(doc: dict) -> bool:
+    en = doc.get("enabled")
+    return isinstance(en, dict) and en.get("TFCNET") is True
+
+
+_TFCNET_PROBE = ("import sys\nimport fixgw.plugins.tfcnet\nfrom fixgw import cfg\n"
+                 "sys.exit(0 if getattr(cfg, 'OVERLAY_SUFFIX', None) == '.custom' else 1)\n")
+
+
+def fixgw_has_tfcnet() -> bool | None:
+    """True when this device's fix-gateway has the ``tfcnet`` plugin and
+    lays a ``.custom`` overlay over each config file (fix-gateway TFCNET2
+    and its cfg overlays); False when it lacks either; None when that cannot
+    be found out here. Never raises."""
+    found = _fixgw_unit()
+    py = _fixgw_python(found[1], found[0]) if found is not None else None
+    if py is None:
+        return None
+    try:
+        out = subprocess.run([py[0], "-c", _TFCNET_PROBE], cwd=py[1],
+                             capture_output=True, text=True, timeout=60)
+    except Exception:
+        return None
+    return out.returncode == 0
+
+
+def pending_tfcnet(cd: Path | None = None) -> dict | None:
+    """The internet traffic change staged for maintenance mode: the served
+    section to set, ``{"off": True}`` to remove what config-pull wrote, or
+    None. Never raises."""
+    p = _load_record(cd or config_dir()).get("fixgw_tfcnet_pending")
+    if isinstance(p, dict) and p.get("off") is True:
+        return {"off": True}
+    if isinstance(p, dict) and not isinstance(_served_tfcnet({"tfcnet": p}), tuple):
+        return _served_tfcnet({"tfcnet": p})
+    return None
+
+
+def _ours_tfcnet(cd: Path) -> dict | None:
+    """What config-pull last installed: ``{"sha256": the overlay it wrote}``."""
+    rec = _load_record(cd).get("fixgw_tfcnet")
+    return rec if isinstance(rec, dict) and isinstance(rec.get("sha256"), str) else None
+
+
+def _apply_tfcnet(cd: Path, fcd: Path | None, block, maintenance: bool) -> dict:
+    """Bring fix-gateway's tfcnet plugin to the served ``tfcnet`` section
+    (TFCNET7): ``enabled: TFCNET: true`` in its preferences.yaml.custom and
+    the provider, radius and key in connections/tfcnet.yaml.custom. A profile
+    with no section (internet traffic off) removes what config-pull wrote.
+    Refused beside a stratux plugin with traffic on. Staged outside
+    maintenance mode, written in it. Returns ``{"state": ..., "changed":
+    bool}`` plus ``provider``, ``radius_nm`` and ``key`` (whether a key is
+    set, never the key) when the profile turns it on, and a ``skipped``
+    reason when nothing could be done. ``state`` is None (not managed),
+    ``unchanged``, ``pending``, ``installed`` or ``removed``."""
+    served = _served_tfcnet(block)
+    if isinstance(served, tuple):
+        return {"state": None, "changed": False, "skipped": served[1]}
+    ours = _ours_tfcnet(cd)
+    if served is None and ours is None:
+        if pending_tfcnet(cd) is not None:
+            _update_record(cd, "fixgw_tfcnet_pending", None)
+        return {"state": None, "changed": False}
+    res = {"state": None, "changed": False, **_tfcnet_public(served)}
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    cur = _custom_doc(fcd)
+    if served is not None:
+        busy = _stratux_traffic(fcd)
+        if busy:
+            _update_record(cd, "fixgw_tfcnet_pending", None)
+            return dict(res, skipped=busy)
+        want = _tfcnet_overlay(served)
+        if (cur is not None and _tfcnet_on(cur[1]) and _read_text(fcd / _TFCNET_REL) == want
+                and _connection_listed(fcd, _TFCNET_INCLUDE, "tfcnet.yaml") is not False):
+            _update_record(cd, "fixgw_tfcnet_pending", None)
+            if ours is None or ours["sha256"] != _ini_sha(want):
+                _update_record(cd, "fixgw_tfcnet", {"sha256": _ini_sha(want)})
+            return dict(res, state="unchanged")
+    elif not _tfcnet_left(fcd, cur, ours):
+        # Nothing config-pull wrote is still there: someone's edit.
+        _update_record(cd, "fixgw_tfcnet_pending", None)
+        _update_record(cd, "fixgw_tfcnet", None)
+        return res
+    _update_record(cd, "fixgw_tfcnet_pending", served or {"off": True})
+    if not maintenance:
+        return dict(res, state="pending")
+    return dict(res, **install_pending_tfcnet(cd, fcd))
+
+
+def _tfcnet_left(fcd: Path, cur, ours: dict | None) -> bool:
+    """Whether anything config-pull wrote for the tfcnet plugin is still in
+    place: the enable flag, or the overlay as it wrote it."""
+    text = _read_text(fcd / _TFCNET_REL)
+    return bool((cur is not None and _tfcnet_on(cur[1]))
+                or (ours and text is not None and _ini_sha(text) == ours["sha256"]))
+
+
+def _tfcnet_include(text: str, add: bool) -> str | None:
+    """default.yaml ``text`` with ``TFCNET_CONFIG`` appended, marked, to
+    ``connections: include:`` (``add``), or with the line config-pull added
+    removed. ``text`` itself when there is nothing to do; None when the file
+    cannot be edited safely. fix-gateway adds the entry to an unedited copy
+    itself; a copy edited before (config-pull's own aircraft.ini entry is
+    one) is never updated, so without this the plugin never loads there.
+    Edited as text and re-parsed, like _enrol_ini."""
+    import yaml
+    try:
+        doc = yaml.safe_load(text) if text.strip() else {}
+    except Exception:
+        return None
+    con = doc.get("connections") if isinstance(doc, dict) else None
+    inc = con.get("include") if isinstance(con, dict) else None
+    if not isinstance(inc, list):
+        return None
+    lines = text.splitlines(keepends=True)
+    if add:
+        if _TFCNET_INCLUDE in inc:
+            return text
+        tops = _top_header(lines, "connections")
+        if len(tops) != 1:
+            return None
+        kids, _ = _block_children(lines, tops[0])
+        heads = [i for i in kids
+                 if re.match(r"[ \t]+include[ \t]*:[ \t]*(#.*)?$", lines[i].rstrip("\r\n"))]
+        if len(heads) != 1:
+            return None
+        hind = len(lines[heads[0]]) - len(lines[heads[0]].lstrip(" \t"))
+        items = []
+        for i in range(heads[0] + 1, len(lines)):
+            body = lines[i].rstrip("\r\n")
+            if not body.strip() or body.lstrip().startswith("#"):
+                continue
+            m = re.match(r"([ \t]*)- ", body)
+            if not m or len(m.group(1)) < hind:
+                break
+            items.append(i)
+        indent = re.match(r"([ \t]*)- ", lines[items[0]]).group(1) if items else " " * (hind + 2)
+        at = (items[-1] if items else heads[0]) + 1
+        new_lines = list(lines)
+        if not new_lines[at - 1].endswith("\n"):
+            new_lines[at - 1] += "\n"
+        new_lines.insert(at, f"{indent}- {_TFCNET_INCLUDE}  {_TFCNET_MARK}\n")
+        want = inc + [_TFCNET_INCLUDE]
+    else:
+        ours = [i for i, l in enumerate(lines)
+                if _TFCNET_MARK in l and re.match(r"[ \t]*- " + _TFCNET_INCLUDE + r"[ \t]+#", l)]
+        if not ours:
+            return text
+        if len(ours) != 1 or inc.count(_TFCNET_INCLUDE) != 1:
+            return None
+        new_lines = [l for i, l in enumerate(lines) if i != ours[0]]
+        want = [e for e in inc if e != _TFCNET_INCLUDE]
+    new = "".join(new_lines)
+    target = dict(doc, connections=dict(con, include=want))
+    try:
+        ok = yaml.safe_load(new) == target
+    except Exception:
+        ok = False
+    return new if ok else None
+
+
+def install_pending_tfcnet(cd: Path | None = None, fcd: Path | None = None) -> dict:
+    """Write the staged internet traffic change (maintenance mode only --
+    the caller decides that). Same result shape as _apply_tfcnet. Turning
+    it on needs a fix-gateway with the tfcnet plugin and config overlays,
+    asked of the device's own fix-gateway first, and no stratux traffic
+    source; an overlay config-pull did not write is never replaced. Without
+    those, or a preferences file that cannot be edited safely, the change
+    stays staged (a stratux refusal is dropped: the next pull asks again).
+    Turning it off removes the enable flag and the overlay config-pull
+    wrote; an overlay someone has since edited stays. The ``TFCNET_CONFIG``
+    entry is added to a default.yaml that lacks it, and removed with the
+    flag."""
+    cd = cd or config_dir()
+    fcd = fcd or fixgw_config_dir()
+    want = pending_tfcnet(cd)
+    if want is None:
+        return {"state": None, "changed": False}
+    on = "off" not in want
+    res = {"state": "pending", "changed": False, **_tfcnet_public(want)}
+    ours = _ours_tfcnet(cd)
+    over = fcd / _TFCNET_REL
+    over_now = _read_text(over)
+    if on:
+        has = fixgw_has_tfcnet()
+        if not has:
+            return dict(res, skipped="this device's fix-gateway has no tfcnet plugin or config "
+                                     "overlays (fix-gateway TFCNET2); update it, then pull "
+                                     "again in maintenance mode" if has is False
+                        else "could not ask this device's fix-gateway whether it has the "
+                             "tfcnet plugin")
+        busy = _stratux_traffic(fcd)
+        if busy:
+            _update_record(cd, "fixgw_tfcnet_pending", None)
+            return dict(res, state=None, skipped=busy)
+        if over_now is not None and not (ours and _ini_sha(over_now) == ours["sha256"]):
+            return dict(res, skipped=f"{over} was not written by config-pull; move it aside "
+                                     "to let the profile set internet traffic")
+    path = fcd / _FIXGW_CUSTOM
+    cur = _custom_doc(fcd)
+    new = None
+    if cur is not None:
+        import yaml
+        text, doc = cur
+        if on:
+            new = _text_set_child(text, "enabled", "TFCNET", "true", mark=_TFCNET_MARK)
+            target = dict(doc, enabled=dict(doc.get("enabled") or {}, TFCNET=True)) \
+                if isinstance(doc.get("enabled") or {}, dict) else None
+        elif _tfcnet_on(doc):
+            new = _text_drop_child(text, "enabled", "TFCNET")
+            en = {k: v for k, v in doc["enabled"].items() if k != "TFCNET"}
+            target = dict(doc, enabled=en) if en else {k: v for k, v in doc.items() if k != "enabled"}
+        else:
+            new, target = text, doc
+        try:
+            if new is not None and (yaml.safe_load(new) or {}) != target:
+                new = None
+        except Exception:
+            new = None
+    if new is None:
+        return dict(res, skipped=f"could not edit {path} safely")
+    main = fcd / _FIXGW_MAIN
+    main_now = _read_text(main)
+    main_new = main_now
+    if main_now is not None and (on or _TFCNET_MARK in main_now):
+        main_new = _tfcnet_include(main_now, on)
+        if main_new is None:
+            if on:
+                return dict(res, skipped=f"{main} does not list TFCNET_CONFIG under "
+                                         "connections, and config-pull could not add it safely")
+            main_new = main_now                   # off: the flag alone keeps it from loading
+    over_new = _tfcnet_overlay(want) if on else None
+    changed = new != cur[0]
+    if on and over_now != over_new:
+        _write_tfcnet(over, over_new)
+        changed = True
+    elif not on and over_now is not None and ours and _ini_sha(over_now) == ours["sha256"]:
+        over.unlink()
+        changed = True
+    if main_new != main_now:
+        _durable_write(main, main_new)
+        changed = True
+    if new != cur[0]:
+        _durable_write(path, new)
+    _update_record(cd, "fixgw_tfcnet", {"sha256": _ini_sha(over_new)} if on else None)
+    _update_record(cd, "fixgw_tfcnet_pending", None)
+    res = dict(res, state="installed" if on else "removed", changed=changed)
+    if on and main_new != main_now:
+        res["include_added"] = True
+    return res
+
+
 def _clear_managed_includes(inc: dict, boot: str) -> None:
     """Drop any include keys a prior install (single OR multi) added, so the two
     shapes can switch cleanly and a shrinking screen set leaves no stale entries.
@@ -2156,6 +3167,37 @@ def _finds_evaluate(node, seen: set | None = None) -> bool:
     return any(_finds_evaluate(v, seen) for v in node)
 
 
+def _include_paths(node, seen: set | None = None) -> list:
+    """Every ``include`` value in ``node`` that is not a preference token
+    (SERVINC1). pyEfis's cfg.from_yaml merges the named file in wherever an
+    ``include`` key sits, a string or a list, at any depth or as a list item;
+    a value with ``/`` or ``.`` is a file path, and config-pull writes served
+    bytes into files (the instrument descriptions), so a path could pull a
+    foreign ``module`` or ``evaluate`` into a screen past _code_in_config.
+    The editor writes only tokens (``HMI_ENCODER_BUTTONS``), which resolve
+    through the device's own preferences; _VVFR_DB_INCLUDE is the one path
+    the installer adds itself, to a device stub no pull writes, so a screen
+    already listing it passes. ``seen`` stops a YAML alias cycle."""
+    seen = set() if seen is None else seen
+    if not isinstance(node, (dict, list)) or id(node) in seen:
+        return []
+    seen.add(id(node))
+    found = []
+    if isinstance(node, dict):
+        if "include" in node:
+            inc = node["include"]
+            for v in inc if isinstance(inc, list) else [inc]:
+                if v != _VVFR_DB_INCLUDE and not (
+                        isinstance(v, str) and v and "/" not in v and "." not in v):
+                    found.append(v)
+        children = node.values()
+    else:
+        children = node
+    for v in children:
+        found += _include_paths(v, seen)
+    return found
+
+
 def _code_in_config(doc: dict) -> str | None:
     """Why a served config is refused for carrying code, or None (SERVCODE1).
 
@@ -2164,7 +3206,8 @@ def _code_in_config(doc: dict) -> str | None:
     panel written in the account could run code on the display. The editor
     only ever writes the screenbuilder module and never ``evaluate``. A
     screen with no ``module`` imports nothing (pyEfis fails on the missing
-    key, and the pull rolls back), so it is left to that path."""
+    key, and the pull rolls back), so it is left to that path -- unless an
+    ``include`` could supply the module, which _include_paths refuses."""
     for name, screen in doc["screens"].items():
         if not isinstance(screen, dict) or "module" not in screen:
             continue
@@ -2174,6 +3217,10 @@ def _code_in_config(doc: dict) -> str | None:
                     f"{_SCREEN_MODULE} is installed")
     if _finds_evaluate(doc):
         return "config uses the 'evaluate' action, which runs Python on the display"
+    paths = _include_paths(doc)
+    if paths:
+        return (f"config includes {paths[0]!r}; a served config may include "
+                "only preference tokens, not files")
     return None
 
 
@@ -2188,12 +3235,15 @@ def install_config(yaml_text: str, cd: Path | None = None,
     ``maintenance`` (the aircraft is on the ground and a person said so)
     lets a served aircraft.ini and headset station count be installed;
     without it they are only staged. Returns a summary dict (always with
-    ``boot_screen`` + ``screens``, ``intercom`` from _apply_intercom,
+    ``boot_screen`` + ``screens``, ``glide`` from _apply_glide,
+    ``intercom`` from _apply_intercom,
+    ``xpdr`` from _apply_xpdr, ``tfcnet`` from _apply_tfcnet,
     ``aircraft_ini`` from _apply_aircraft_ini and ``variables`` from
     hand_back_variables). Raises
     ValueError if the config isn't native form (e.g. an old design blob), so the
     caller can tell the user to re-save, or if it carries code (a foreign
-    screen module or the ``evaluate`` action, _code_in_config); either way
+    screen module, the ``evaluate`` action, or an ``include`` of a file,
+    _code_in_config); either way
     nothing on the device has been changed.
     """
     import yaml
@@ -2224,10 +3274,14 @@ def install_config(yaml_text: str, cd: Path | None = None,
                                  data_root)
     summary["instruments"] = _apply_descriptions(cd, doc.get("instrument_descriptions"))
     summary["profile"] = _apply_profile(cd, doc.get("profile"))
+    summary["databindings"] = _apply_databindings(cd, doc.get("databindings"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
+    summary["glide"] = _apply_glide(cd, fcd, doc.get("fixgw"))
     # Before aircraft.ini: its dry run builds fix-gateway's database on the
     # preferences' ``variables:``, and h decides which station keys exist.
     summary["intercom"] = _apply_intercom(cd, fcd, doc.get("fixgw"), maintenance)
+    summary["xpdr"] = _apply_xpdr(cd, fcd, doc.get("fixgw"), maintenance)
+    summary["tfcnet"] = _apply_tfcnet(cd, fcd, doc.get("fixgw"), maintenance)
     summary["aircraft_ini"] = _apply_aircraft_ini(cd, fcd, doc.get("fixgw"), maintenance)
     # After it: an install that already handed variables.yaml back leaves nothing.
     summary["variables"] = (hand_back_variables(fcd) if maintenance and fcd is not None
@@ -2594,9 +3648,9 @@ def restart_and_verify(wait_s: int = 16, scope: str | None = None) -> str:
 def rollback(cd: Path | None = None) -> str:
     """Revert to the last working config after a failed swap: restore every file
     captured in the pre-install ``.panel_backup/`` snapshot (the override + all
-    managed screen/button files, instrument descriptions and the profile
-    document), and remove a description or profile document the failed
-    install added. Falls back to the pristine (stock) override if
+    managed screen/button files, instrument descriptions, the profile
+    document and the panel bindings), and remove a description, profile
+    document or panel bindings file the failed install added. Falls back to the pristine (stock) override if
     there's no snapshot. The caller restarts pyEfis afterwards."""
     cd = cd or config_dir()
     manifest = cd / _BACKUP_DIR / "manifest.txt"
@@ -2607,14 +3661,16 @@ def rollback(cd: Path | None = None) -> str:
         for rel in _managed_descriptions(cd):
             if rel not in rels:
                 (cd / rel).unlink(missing_ok=True)
-        # And a profile document the failed install created.
+        # And a profile document or panel bindings the failed install created.
         if _PROFILE_REL not in rels:
             (cd / _PROFILE_REL).unlink(missing_ok=True)
+        if _BINDINGS_MANAGED not in rels:
+            (cd / _BINDINGS_MANAGED).unlink(missing_ok=True)
         restored_any = False
         for rel in rels:
             src = cd / _BACKUP_DIR / rel
             if src.exists():
-                _atomic_write(cd / rel, src.read_text("utf-8"))
+                _copy_text(src, cd / rel)
                 restored_any = True
         if restored_any:
             # A preferences record the failed install created (none before it)
@@ -2635,6 +3691,7 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
     default.yaml first, so it never lists an aircraft.ini that is then
     removed, then aircraft.ini, then variables.yaml, so the tank and
     cylinder counts only drop once no file names the higher slots, then
+    connections/xplane.yaml, then connections/tfcnet.yaml.custom, then
     preferences.yaml.custom.
     Returns True if any file changed, so the caller knows to restart
     fix-gateway."""
@@ -2645,6 +3702,8 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
     for rel, saved_rel, write in ((_FIXGW_MAIN, _MAIN_BACKUP, _durable_write),
                                   (_INI_REL, _INI_BACKUP, _durable_write),
                                   (_VARS_REL, _VARS_BACKUP, _durable_write),
+                                  (_XPLANE_REL, _XPLANE_BACKUP, _durable_write),
+                                  (_TFCNET_REL, _TFCNET_BACKUP, _write_tfcnet),
                                   (_FIXGW_CUSTOM, _FIXGW_BACKUP, _atomic_write)):
         path = fcd / rel
         saved = bk / saved_rel
@@ -2652,12 +3711,12 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
             text = saved.read_text("utf-8")
             if not path.exists() or path.read_text("utf-8") != text:
                 write(path, text)
-                if rel == _VARS_REL:            # and its edited mark with it
+                if rel in (_VARS_REL, _XPLANE_REL):   # and its edited mark with it
                     st = saved.stat()
                     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
                 changed = True
         elif (bk / (saved_rel + ".absent")).exists() and path.exists() \
-                and rel not in (_FIXGW_MAIN, _VARS_REL):   # config-pull never creates these
+                and rel not in (_FIXGW_MAIN, _VARS_REL, _XPLANE_REL):   # config-pull never creates these
             path.unlink()
             changed = True
     return changed

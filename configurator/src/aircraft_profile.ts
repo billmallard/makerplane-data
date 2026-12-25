@@ -8,7 +8,9 @@
 import { ownshipErrors } from "./ownship.ts";
 import { fuelCheck } from "./fuel_profile.ts";
 import { intercomErrors } from "../public/intercom.js";
-import { withHottest } from "../public/aircraft_ini.js";
+import { transponderErrors } from "../public/transponder.js";
+import { internetTrafficErrors } from "../public/internet_traffic.js";
+import { withFuelTotal, withHottest } from "../public/aircraft_ini.js";
 
 export const MAX_PROFILE_BYTES = 256 * 1024;
 
@@ -63,18 +65,40 @@ function chainErrors(values: Record<string, unknown>, inst: string,
 }
 
 // The Performance section, `meta.performance` (PERF1, docs/canfix_configurator.md
-// section 5a): five optional numbers, each absent when unset. No defaults, no
-// tables. Only min_runway_ft reaches the device (NRSTRWY1, as the served
-// preferences' nearest.min_runway_ft, device_prefs.ts). best_glide_kt is stored in
-// knots, the FIX native unit of IAS, so it compares straight against IAS.Vs and
-// IAS.Vno. public/aircraft.html carries a copy of PERF_FIELDS and
-// performanceErrors() (test/performance_profile.test.mjs holds them equal).
+// section 5a): twelve optional numbers, each absent when unset. No defaults, no
+// tables. min_runway_ft reaches the device as the served preferences'
+// nearest.min_runway_ft (NRSTRWY1, device_prefs.ts); the four glide numbers
+// reach fix-gateway's glide plugin (GLIDE4): best_glide_kt as IAS.Vg in
+// aircraft.ini (public/aircraft_ini.js), the other three in the served fixgw
+// block under the plugin's preference names. best_glide_kt and cruise_tas_kt
+// are stored in knots, the FIX native unit of IAS, so best glide compares
+// straight against IAS.Vs and IAS.Vno. The three reserves, the cruise flow and
+// TAS and the alternate allowance (FUELRING3, pyEfis docs/fuel_range_rings.md
+// section 3.1) are the fuel plugin's, and are stored and not delivered until
+// its side reads them. public/aircraft.html carries a copy of PERF_FIELDS,
+// LEGACY_PERF_FIELDS and performanceErrors()
+// (test/performance_profile.test.mjs holds them equal).
 export const PERF_FIELDS: [string, string][] = [
   ["best_glide_kt", "Best-glide speed"],
   ["glide_ratio", "Glide ratio"],
-  ["reserve_min", "Reserve"],
+  ["glide_arrival_height_ft", "Glide arrival height"],
+  ["glide_turn_bank_deg", "Glide turn bank"],
+  ["reserve_day_vfr_min", "Reserve, day VFR"],
+  ["reserve_night_vfr_min", "Reserve, night VFR"],
+  ["reserve_ifr_min", "Reserve, IFR"],
+  ["cruise_ff_gph", "Cruise fuel flow"],
+  ["cruise_tas_kt", "Cruise true airspeed"],
+  ["alternate_allowance_gal", "Alternate allowance"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
+];
+
+// PERF1's single reserve, which the three reserves replace (FUELRING3). It
+// reached no device, and the page copies it into all three when it loads a
+// profile that has it; the PUT still takes it, so a profile saved before
+// FUELRING3 saves again unedited, under the same check as any other field.
+export const LEGACY_PERF_FIELDS: [string, string][] = [
+  ["reserve_min", "Reserve"],
 ];
 
 // `mark`, when given, is called with the field name of every error.
@@ -85,15 +109,21 @@ export function performanceErrors(meta: any, values: any,
   if (perf === undefined) return errs;
   if (!perf || typeof perf !== "object" || Array.isArray(perf))
     return ["meta.performance must be an object"];
-  const known = new Map(PERF_FIELDS);
+  const fields = [...PERF_FIELDS, ...LEGACY_PERF_FIELDS];
+  const known = new Map(fields);
   for (const k of Object.keys(perf))
     if (!known.has(k)) errs.push(`meta.performance: unknown field ${k}`);
-  for (const [k, label] of PERF_FIELDS) {
+  for (const [k, label] of fields) {
     const v = perf[k];
     if (v === undefined) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
       errs.push(`${label}: must be a number above 0`); mark?.(k);
     }
+  }
+  // The glide plugin reads a bank of 90 deg or more as unset.
+  const bank = perf.glide_turn_bank_deg;
+  if (typeof bank === "number" && Number.isFinite(bank) && bank >= 90) {
+    errs.push(`Glide turn bank (${bank} deg) must be below 90 deg`); mark?.("glide_turn_bank_deg");
   }
   // Best glide inside [Vs, Vno], against whichever of the two is set.
   const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
@@ -131,6 +161,8 @@ export function aircraftProfileErrors(profile: object): string[] {
     // show; only the errors refuse the save.
     errs.push(...fuelCheck(meta, p.values).errors);
     errs.push(...intercomErrors(meta));
+    errs.push(...transponderErrors(meta));
+    errs.push(...internetTrafficErrors(meta));
     errs.push(...performanceErrors(meta, p.values));
   }
 
@@ -147,8 +179,9 @@ export function aircraftProfileErrors(profile: object): string[] {
   errs.push(...chainErrors(values, "IAS", AIRSPEED_CHAIN));
   errs.push(...chainErrors(values, "IAS", VFE_CHAIN));
   // Bands as aircraft.ini carries them: a hottest-cylinder aux left blank
-  // follows the every-cylinder value, so an override is ordered against it.
-  const bands = withHottest(values);
+  // follows the every-cylinder value, so an override is ordered against it;
+  // a blank total fuel aux follows the tanks (FUELT1).
+  const bands = withFuelTotal(withHottest(values), meta);
   const insts = new Set(Object.keys(bands).map(k => k.split(".")[0]));
   for (const inst of insts)
     if (inst !== "IAS") errs.push(...chainErrors(bands, inst, BAND_CHAIN));

@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 100 100">
+<defs><symbol id="sym" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol></defs>
+<use id="u" href="#sym" width="20" height="20"/>
+</svg>

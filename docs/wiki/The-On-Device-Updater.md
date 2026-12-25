@@ -106,7 +106,7 @@ setting explained is at
 | `base_url` | `https://navdata.aerocommons.org` | Where the catalog and packs come from |
 | `root` | `~/makerplane-data` | The data root, where packs are installed. `config-pull` points the panel's synthetic vision and moving-map airspace at packs under it |
 | `track_kinds` | `[navdata, navaids, obstacles, cifp, procedures, gnss, airspace, magmodel]` | Kinds tracked automatically, every pack of the kind |
-| `regions` | `[]` | Regions to track for the large kinds: terrain, water, roads, plates |
+| `regions` | `[]` | Regions to track for the large kinds: terrain, water, roads, plates, VFR charts |
 | `packs` | `[]` | Extra pack ids to track, such as `airports-canada` |
 | `stage_next` | `true` | Download the next cycle before it takes effect |
 | `auto_update` | `true` | Let the daily timer run its update (below) |
@@ -184,7 +184,7 @@ with values shortened:
   "advisories": {"enabled": false},
   "panel_change": {"pending": false, "config_hash": null, "config_version": null,
                    "changed": null, "trigger": null, "acknowledged": null},
-  "updater": {"version": "0.9.0", "build": "baseline-2026-12-03"}
+  "updater": {"version": "0.10.0", "build": "baseline-2026-12-03"}
 }
 ```
 
@@ -196,7 +196,7 @@ read at all, `status --json` prints `{"ok": false, "error": "...", "packs":
 []}`, with the `updater` block. `panel_change` is described below.
 
 `updater` names the build of `pyefis-data` that wrote the file; pyEfis shows
-it on its About screen as `pyefis-data 0.9.0, baseline-2026-12-03`, beside
+it on its About screen as `pyefis-data 0.10.0, baseline-2026-12-03`, beside
 its own build and fix-gateway's. `version` is the package version. `build`
 takes the form pyEfis and fix-gateway use: the `baseline-YYYY-MM-DD` tag at
 the running commit (the latest cut when there are several), else `commit`
@@ -254,6 +254,7 @@ and each file's header says where it goes.
 | `pyefis-config-pull.service` | user | At boot, after pyEfis starts: `pyefis-data config-pull --wait-online 60`. No timer, so the display is never restarted in flight |
 | `99-makerplane-data.rules` | udev | Starts the USB import when a partition with a filesystem is plugged in |
 | `makerplane-usb-import@.service` | system | Runs `usb-import.sh` for that partition |
+| `50-makerplane-fixgw.rules` | polkit | Lets members of the `makerplane-fixgw` group start, stop and restart a system `fixgw.service` or `fixgateway.service`, so `config-pull --maintenance` can restart it ([[Pairing and Config Delivery]]) |
 
 ```bash
 systemctl --user enable --now pyefis-data.timer

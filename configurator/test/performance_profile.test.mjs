@@ -12,16 +12,16 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractConst, extractFunction } from "./support/extract.mjs";
-import { performanceErrors as serverPerformanceErrors, PERF_FIELDS }
+import { performanceErrors as serverPerformanceErrors, PERF_FIELDS, LEGACY_PERF_FIELDS }
   from "../src/aircraft_profile.ts";
 import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
-import { devicePreferences, deviceFixgw } from "../src/device_prefs.ts";
+import { devicePreferences, deviceFixgw, serveDeviceConfig } from "../src/device_prefs.ts";
 import { buildAircraftIni } from "../public/aircraft_ini.js";
 
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
-const CONSTS = ["KT", "PERF_FIELDS"];
-const FNS = ["performanceErrors", "perfToDisplay", "perfToNative", "setPerformance"];
+const CONSTS = ["KT", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"];
+const FNS = ["performanceErrors", "perfToDisplay", "perfToNative", "setPerformance", "migratePerformance"];
 // perfToDisplay/perfToNative read the page's global profile; the test sets it.
 const page = new Function(
   CONSTS.map(n => extractConst(SRC, n)).join("\n") + "\n"
@@ -34,19 +34,31 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 test("the page's field list is the server's", () => {
   assert.deepEqual(page.PERF_FIELDS, PERF_FIELDS);
+  assert.deepEqual(page.LEGACY_PERF_FIELDS, LEGACY_PERF_FIELDS);
+  // FUELRING3's names are the contract with fix-gateway's fuel plugin.
   assert.deepEqual(PERF_FIELDS.map(f => f[0]),
-    ["best_glide_kt", "glide_ratio", "reserve_min", "min_runway_ft", "descent_fpm"]);
+    ["best_glide_kt", "glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg",
+     "reserve_day_vfr_min", "reserve_night_vfr_min", "reserve_ifr_min",
+     "cruise_ff_gph", "cruise_tas_kt", "alternate_allowance_gal",
+     "min_runway_ft", "descent_fpm"]);
+  assert.deepEqual(LEGACY_PERF_FIELDS.map(f => f[0]), ["reserve_min"]);
 });
 
 // ---- validation: one table, both copies ----------------------------------------
 const SPEEDS = { "IAS.Vs0": 45, "IAS.Vs": 50, "IAS.Vno": 122, "IAS.Vne": 139 };
-const ALL = { best_glide_kt: 70, glide_ratio: 9, reserve_min: 45, min_runway_ft: 2000, descent_fpm: 500 };
+const FUEL = { reserve_day_vfr_min: 30, reserve_night_vfr_min: 45, reserve_ifr_min: 45,
+  cruise_ff_gph: 9.5, cruise_tas_kt: 142, alternate_allowance_gal: 2.5 };
+const ALL = { best_glide_kt: 70, glide_ratio: 9, glide_arrival_height_ft: 1000,
+  glide_turn_bank_deg: 30, ...FUEL, min_runway_ft: 2000, descent_fpm: 500 };
 
 const CASES = [
   // [name, meta, values, error regex or null, fields the page marks]
   ["no performance section", {}, SPEEDS, null, []],
-  ["all five set", { performance: ALL }, SPEEDS, null, []],
-  ["one field set", { performance: { reserve_min: 30 } }, {}, null, []],
+  ["all twelve set", { performance: ALL }, SPEEDS, null, []],
+  ["one field set", { performance: { reserve_ifr_min: 45 } }, {}, null, []],
+  ["a pre-FUELRING3 reserve still saves", { performance: { reserve_min: 30 } }, {}, null, []],
+  ["the old reserve beside the new", { performance: { reserve_min: 30, reserve_day_vfr_min: 30 } }, {}, null, []],
+  ["fractional fuel numbers", { performance: { cruise_ff_gph: 8.7, alternate_allowance_gal: 1.5 } }, {}, null, []],
   ["an empty section", { performance: {} }, {}, null, []],
   ["fractional values", { performance: { glide_ratio: 8.5, best_glide_kt: 68.7 } }, SPEEDS, null, []],
   ["not an object", { performance: [] }, {}, /^meta\.performance must be an object$/, []],
@@ -56,8 +68,29 @@ const CASES = [
   ["zero", { performance: { glide_ratio: 0 } }, {}, /^Glide ratio: must be a number above 0$/, ["glide_ratio"]],
   ["negative", { performance: { descent_fpm: -500 } }, {}, /^Descent rate: must be a number above 0$/, ["descent_fpm"]],
   ["a string", { performance: { reserve_min: "45" } }, {}, /^Reserve: must be a number above 0$/, ["reserve_min"]],
+  ["day VFR reserve zero", { performance: { reserve_day_vfr_min: 0 } }, {},
+    /^Reserve, day VFR: must be a number above 0$/, ["reserve_day_vfr_min"]],
+  ["night VFR reserve a string", { performance: { reserve_night_vfr_min: "45" } }, {},
+    /^Reserve, night VFR: must be a number above 0$/, ["reserve_night_vfr_min"]],
+  ["IFR reserve negative", { performance: { reserve_ifr_min: -45 } }, {},
+    /^Reserve, IFR: must be a number above 0$/, ["reserve_ifr_min"]],
+  ["cruise flow zero", { performance: { cruise_ff_gph: 0 } }, {},
+    /^Cruise fuel flow: must be a number above 0$/, ["cruise_ff_gph"]],
+  ["cruise TAS null", { performance: { cruise_tas_kt: null } }, {},
+    /^Cruise true airspeed: must be a number above 0$/, ["cruise_tas_kt"]],
+  ["alternate allowance zero", { performance: { alternate_allowance_gal: 0 } }, {},
+    /^Alternate allowance: must be a number above 0$/, ["alternate_allowance_gal"]],
   ["null field", { performance: { min_runway_ft: null } }, {},
     /^Minimum runway length: must be a number above 0$/, ["min_runway_ft"]],
+  ["arrival height zero", { performance: { glide_arrival_height_ft: 0 } }, {},
+    /^Glide arrival height: must be a number above 0$/, ["glide_arrival_height_ft"]],
+  ["turn bank negative", { performance: { glide_turn_bank_deg: -30 } }, {},
+    /^Glide turn bank: must be a number above 0$/, ["glide_turn_bank_deg"]],
+  ["turn bank 90", { performance: { glide_turn_bank_deg: 90 } }, {},
+    /^Glide turn bank \(90 deg\) must be below 90 deg$/, ["glide_turn_bank_deg"]],
+  ["turn bank just below 90", { performance: { glide_turn_bank_deg: 89.5 } }, {}, null, []],
+  ["fractional glide numbers", { performance: { glide_arrival_height_ft: 750.5, glide_turn_bank_deg: 22.5 } },
+    {}, null, []],
   ["best glide below Vs", { performance: { best_glide_kt: 49 } }, SPEEDS,
     /^Best-glide speed \(49 kt\) must be at least Vs \(50 kt\)$/, ["best_glide_kt"]],
   ["best glide above Vno", { performance: { best_glide_kt: 123 } }, SPEEDS,
@@ -100,23 +133,37 @@ test("best glide is entered in the speed unit and stored in knots", () => {
   assert.ok(Math.abs(meta.performance.best_glide_kt - 130 / 1.852) < 1e-9);
 });
 
+test("cruise TAS is entered in the speed unit and stored in knots", () => {
+  const meta = { speed_unit: "mph" };
+  page.use({ meta });
+  page.setPerformance(meta, "cruise_tas_kt", "163.4");
+  assert.ok(Math.abs(meta.performance.cruise_tas_kt - 163.4 / 1.15078) < 1e-9);
+  assert.equal(Math.round(page.perfToDisplay("cruise_tas_kt", meta.performance.cruise_tas_kt) * 10) / 10, 163.4);
+  meta.speed_unit = "kt";
+  page.setPerformance(meta, "cruise_tas_kt", "142");
+  assert.equal(meta.performance.cruise_tas_kt, 142);
+});
+
 test("the other fields are stored as typed, in any speed unit", () => {
   const meta = { speed_unit: "kph" };
   page.use({ meta });
   page.setPerformance(meta, "glide_ratio", "9.2");
-  page.setPerformance(meta, "reserve_min", " 45 ");
+  page.setPerformance(meta, "reserve_night_vfr_min", " 45 ");
+  page.setPerformance(meta, "cruise_ff_gph", "9.5");
+  page.setPerformance(meta, "alternate_allowance_gal", "2");
   page.setPerformance(meta, "min_runway_ft", "2400");
   page.setPerformance(meta, "descent_fpm", "500");
   assert.deepEqual(meta.performance,
-    { glide_ratio: 9.2, reserve_min: 45, min_runway_ft: 2400, descent_fpm: 500 });
+    { glide_ratio: 9.2, reserve_night_vfr_min: 45, cruise_ff_gph: 9.5, alternate_allowance_gal: 2,
+      min_runway_ft: 2400, descent_fpm: 500 });
 });
 
 test("blank unsets a field, and an empty section is removed", () => {
   const meta = { speed_unit: "kt" };
   page.use({ meta });
-  page.setPerformance(meta, "reserve_min", "30");
+  page.setPerformance(meta, "reserve_ifr_min", "30");
   page.setPerformance(meta, "glide_ratio", "8");
-  page.setPerformance(meta, "reserve_min", "");
+  page.setPerformance(meta, "reserve_ifr_min", "");
   assert.deepEqual(meta.performance, { glide_ratio: 8 });
   page.setPerformance(meta, "glide_ratio", "  ");
   assert.equal("performance" in meta, false);
@@ -128,19 +175,135 @@ test("no field has a default: a new profile carries no performance section", () 
   const card = SRC.slice(SRC.indexOf('<div class="card" id="performance">'), SRC.indexOf('<div id="groups">'));
   assert.ok(card.length > 0);
   assert.doesNotMatch(card, /placeholder|value=/, "no input is pre-filled or hinted with a number");
-  assert.match(card, /91\.151\(a\)/);
-  assert.match(card, /91\.167/);
-  assert.doesNotMatch(card, /certif|approved|compliant/i);
+  assert.match(card, /91\.151\(a\)\(1\) is the source of\s+30 minutes/);
+  assert.match(card, /91\.151\(a\)\(2\)\s+is the source of 45 minutes/);
+  assert.match(card, /91\.167\(a\)\(3\) is the source of 45\s+minutes/);
+  assert.equal(card.match(/does not\s+check the rule/g).length, 3, "each reserve says the display does not check it");
+  assert.doesNotMatch(card, /certif|approved|compliant|legal|required minimum/i);
 });
 
-// ---- delivery: min_runway_ft only (NRSTRWY1) -----------------------------------------
-test("only min_runway_ft reaches the served config, as preferences.nearest", () => {
-  const base = { schema_version: 1, meta: { speed_unit: "kt", baro_unit: "inHg" }, values: SPEEDS };
-  const withPerf = clone(base); withPerf.meta.performance = ALL;
-  assert.deepEqual(devicePreferences(withPerf),
-    { ...devicePreferences(base), nearest: { min_runway_ft: ALL.min_runway_ft } });
-  const noRwy = clone(withPerf); delete noRwy.meta.performance.min_runway_ft;
-  assert.deepEqual(devicePreferences(noRwy), devicePreferences(base));
-  assert.deepEqual(deviceFixgw(withPerf), deviceFixgw(base));
-  assert.equal(buildAircraftIni(withPerf, ["h"]), buildAircraftIni(base, ["h"]));
+// ---- migration (FUELRING3) ------------------------------------------------------
+// PERF1's reserve_min is copied into each of the three reserves that is unset,
+// then dropped. A profile without it is left exactly as it was.
+test("migration: reserve_min is copied into all three and dropped", () => {
+  const meta = { performance: { reserve_min: 45, glide_ratio: 9 } };
+  assert.equal(page.migratePerformance(meta), 45);
+  assert.deepEqual(meta.performance,
+    { glide_ratio: 9, reserve_day_vfr_min: 45, reserve_night_vfr_min: 45, reserve_ifr_min: 45 });
+  // Run twice, nothing more happens.
+  assert.equal(page.migratePerformance(meta), null);
+  assert.deepEqual(meta.performance,
+    { glide_ratio: 9, reserve_day_vfr_min: 45, reserve_night_vfr_min: 45, reserve_ifr_min: 45 });
+});
+
+test("migration: a reserve already set keeps its own number", () => {
+  const meta = { performance: { reserve_min: 30, reserve_night_vfr_min: 60 } };
+  assert.equal(page.migratePerformance(meta), 30);
+  assert.deepEqual(meta.performance,
+    { reserve_day_vfr_min: 30, reserve_night_vfr_min: 60, reserve_ifr_min: 30 });
+});
+
+test("migration: nothing to copy leaves the profile alone", () => {
+  for (const meta of [{}, { performance: { glide_ratio: 9 } }, { performance: [] }, { performance: null }]) {
+    const before = clone(meta);
+    assert.equal(page.migratePerformance(meta), null);
+    assert.deepEqual(meta, before);
+  }
+  // A reserve the save would refuse is dropped, not copied.
+  const bad = { performance: { reserve_min: "45", glide_ratio: 9 } };
+  assert.equal(page.migratePerformance(bad), null);
+  assert.deepEqual(bad.performance, { glide_ratio: 9 });
+});
+
+test("migration: the migrated profile passes the PUT and carries no reserve_min", () => {
+  const meta = { performance: { reserve_min: 45 } };
+  page.migratePerformance(meta);
+  const r = checkAircraftProfilePut({ profile: { meta, values: {} } });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.equal("reserve_min" in meta.performance, false);
+});
+
+// ---- delivery (NRSTRWY1, GLIDE4) ---------------------------------------------------
+// min_runway_ft reaches the served preferences; the glide numbers reach
+// fix-gateway: best glide as IAS.Vg in aircraft.ini, the other three in the
+// fixgw block; the reserves, cruise numbers, alternate allowance and descent
+// rate reach nothing yet (FUELRING3: fix-gateway's fuel plugin reads none of
+// them on its dev branch, and a field whose plugin side has not merged is
+// stored and not delivered).
+const BASE = { schema_version: 1, meta: { speed_unit: "kt", baro_unit: "inHg" }, values: SPEEDS };
+const withPerf = (perf) => { const p = clone(BASE); p.meta.performance = perf; return p; };
+
+test("min_runway_ft reaches the served config as preferences.nearest, and only it", () => {
+  assert.deepEqual(devicePreferences(withPerf(ALL)),
+    { ...devicePreferences(BASE), nearest: { min_runway_ft: ALL.min_runway_ft } });
+  const noRwy = clone(ALL); delete noRwy.min_runway_ft;
+  assert.deepEqual(devicePreferences(withPerf(noRwy)), devicePreferences(BASE));
+});
+
+test("best glide compiles to IAS.Vg in aircraft.ini; unset, no line", () => {
+  const set = buildAircraftIni(withPerf({ best_glide_kt: 68.5 }), ["h"]);
+  assert.match(set, /^IAS\.Vg = 68\.5$/m);
+  assert.equal(set.replace("IAS.Vg = 68.5\n", ""), buildAircraftIni(BASE, ["h"]),
+    "the one line is the only difference");
+  for (const perf of [{}, { glide_ratio: 9 }, { best_glide_kt: 0 }]) {
+    const ini = buildAircraftIni(withPerf(perf), ["h"]);
+    assert.doesNotMatch(ini, /Vg/);
+    assert.equal(ini, buildAircraftIni(BASE, ["h"]));
+  }
+  // Stored in knots, so an mph profile still writes knots.
+  const mph = withPerf({ best_glide_kt: 70 }); mph.meta.speed_unit = "mph";
+  assert.match(buildAircraftIni(mph, []), /^IAS\.Vg = 70$/m);
+  // The section's number, over an IAS.Vg in the values.
+  const both = withPerf({ best_glide_kt: 72 }); both.values["IAS.Vg"] = 65;
+  assert.match(buildAircraftIni(both, []), /^IAS\.Vg = 72$/m);
+  // A profile with no values but a best-glide speed still sends a file.
+  assert.equal(deviceFixgw({ meta: { performance: { best_glide_kt: 70 } } }).aircraft_ini
+    .split("\n").filter(l => l && !l.startsWith("#")).join("\n"), "IAS.Vg = 70");
+});
+
+test("the other three glide numbers ride the fixgw block under the plugin's names", () => {
+  const fg = deviceFixgw(withPerf(ALL));
+  assert.equal(fg.glide_ratio, 9);
+  assert.equal(fg.glide_arrival_height_ft, 1000);
+  assert.equal(fg.glide_turn_bank_deg, 30);
+  for (const k of ["reserve_min", ...Object.keys(FUEL), "descent_fpm", "min_runway_ft", "best_glide_kt"])
+    assert.equal(k in fg, false, k);
+  // Each independent, and absent when unset: no default for any.
+  const one = deviceFixgw(withPerf({ glide_turn_bank_deg: 25 }));
+  assert.equal(one.glide_turn_bank_deg, 25);
+  assert.equal("glide_ratio" in one, false);
+  assert.equal("glide_arrival_height_ft" in one, false);
+  const none = deviceFixgw(withPerf({ reserve_min: 45, ...FUEL, descent_fpm: 500, min_runway_ft: 2000 }));
+  assert.deepEqual(none, deviceFixgw(BASE));
+  for (const k of ["glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg"])
+    assert.equal(k in deviceFixgw(BASE), false);
+});
+
+test("a glide number the save refuses, or YAML would misread, is not served", () => {
+  for (const perf of [{ glide_ratio: 0 }, { glide_ratio: -9 }, { glide_ratio: "9" },
+                      { glide_turn_bank_deg: 90 }, { glide_arrival_height_ft: 1e-7 },
+                      { glide_ratio: Infinity }])
+    assert.deepEqual(deviceFixgw(withPerf(perf)), deviceFixgw(BASE), JSON.stringify(perf));
+});
+
+test("the served config carries the glide lines, each only when set", async () => {
+  const p = withPerf({ glide_ratio: 8.5, glide_arrival_height_ft: 1000, glide_turn_bank_deg: 30 });
+  const { body } = await serveDeviceConfig("screens:\n  PFD: {}\n", 3, p);
+  assert.match(body, /^fixgw:\n(  .*\n)*  glide_ratio: 8\.5\n  glide_arrival_height_ft: 1000\n  glide_turn_bank_deg: 30\n/m);
+  const unset = await serveDeviceConfig("screens:\n  PFD: {}\n", 3, BASE);
+  assert.doesNotMatch(unset.body, /glide/);
+});
+
+test("FUELRING3's fields are stored, and the served config is the same with or without them", async () => {
+  const panel = "screens:\n  PFD: {}\n";
+  const serve = (perf) => serveDeviceConfig(panel, 3, withPerf(perf), undefined, undefined, {}, {}, 2);
+  const without = await serve({ glide_ratio: 9 });
+  const withFuel = await serve({ glide_ratio: 9, ...FUEL });
+  // The profile document rides with them (WEB5), so only the profile block
+  // differs: the fixgw and preferences blocks, and the aircraft.ini, do not.
+  const head = (b) => b.slice(0, b.indexOf("\nprofile:"));
+  assert.equal(head(withFuel.body), head(without.body));
+  for (const k of Object.keys(FUEL))
+    assert.doesNotMatch(head(withFuel.body), new RegExp(k));
+  assert.match(withFuel.body, /"cruise_ff_gph": 9\.5/, "the stored document carries them");
 });
