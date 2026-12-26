@@ -2,10 +2,10 @@
 
 # Fuel imbalance rules in the aircraft profile (design record)
 
-Status: **PROPOSED**. Written 2026-12-25 as FUELIMB1 (makerplane-data#464,
-AER-8968, CAP-304). No code. The design comes back to Bill before anything is
-built: his choices are section 13, and the build is drafted as rows in
-section 12, none promoted. Reviewed by Safety and Compliance (AER-8989, PR
+Status: **ACCEPTED** (Bill, 2026-12-26, on AER-8968: all seven
+recommendations in section 13, as written). Written 2026-12-25 as FUELIMB1
+(makerplane-data#464, AER-8968, CAP-304). No code. The build is drafted as
+rows in section 12, each still waiting on its own promotion. Reviewed by Safety and Compliance (AER-8989, PR
 comment 8077675426) and AVIONICS (AER-8991, PR comment 8077714441); their
 findings are folded in, and section 15 lists where each landed.
 
@@ -669,7 +669,9 @@ and FUELIMB4 (IMB4), each `needs-Bill`. IMB3 is FUELMM5 itself
 | IMB3 | S | fix-gateway | FUELMM5, rewritten (section 14): the `fuel_imbalance` plugin, `FUELIMB`, CAS's `&` operator and its entries and no-data tanks built from the same file. Applying the rewrite to fix-gateway#587 is AER-8997 (AVIONICS). | 9.1 block, D2, IMB4 |
 | IMB4 | S | fix-gateway | (D7) A listed tank written and then old, bad or failed for 30 s raises `FUEL QTY <n> FAIL`, caution (section 7, Safety and Compliance R1). Owner AVIONICS. IMB3 does not ship before it. | D7 |
 
-## 13. Decisions for Bill
+## 13. Decisions (accepted by Bill, 2026-12-26)
+
+Bill accepted each recommendation below as written.
 
 - **D1: the rule shape** of section 3: constant limits between two tanks or
   two summed sides, four states, and the rest recorded as `not_covered`. I
