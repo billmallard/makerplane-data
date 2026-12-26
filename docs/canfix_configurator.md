@@ -201,15 +201,19 @@ glide numbers"). Each is absent when unset. No FIX key is added or changed.
 The help text calls the ring an estimate and names the POH as the source of
 each number.
 
-**Stored, not delivered: the reserves, the cruise numbers, the alternate
-allowance and `descent_fpm`.** The six FUELRING3 fields are delivered
-through the served `fixgw:` block into the `fuel` plugin's config, as GLIDE4
-delivers the glide numbers, once the plugin reads them: a field whose plugin
-side has not merged is stored and not delivered. As of fix-gateway `dev`
-09a30237 (2026-12-25) `plugins/fuel` reads none of the six (FUELRING2,
-fix-gateway#680; FUELRING6, #682; FUELRING8, #684), so the served config is
-the same with or without them, apart from the profile document (WEB5) that
-carries the whole profile.
+**Delivered: the cruise numbers. Stored, not delivered: the reserves, the
+alternate allowance and `descent_fpm`.** The six FUELRING3 fields are
+delivered through the served `fixgw:` block into the `fuel` plugin's config,
+as GLIDE4 delivers the glide numbers, once the plugin reads them: a field
+whose plugin side has not merged is stored and not delivered. fix-gateway
+`dev` 19e73b7d (2026-12-26, FUELRING2, fix-gateway#680) reads `cruise_ff_gph`
+and `cruise_tas_kt`, both or neither, so the block carries them as
+`fuel: {cruise_ff_gph, cruise_tas_kt}` when the profile sets both, and
+config-pull writes them into `connections/fuel.yaml.custom`
+(docs/panel_config_format.md, "fix-gateway block: the cruise numbers"). The
+plugin reads none of the three reserves (FUELRING6, #682) or the alternate
+allowance (FUELRING8, #684) yet; those ride only in the profile document
+(WEB5) that carries the whole profile.
 `test/performance_profile.test.mjs` covers each delivered field set and
 unset.
 
