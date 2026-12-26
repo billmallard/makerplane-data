@@ -17,6 +17,7 @@
     "migrate:local": "wrangler d1 migrations apply makerplane_configurator --local"
   },
   "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
     "hono": "^4.6.0",
     "js-yaml": "^4.1.0"
   },
