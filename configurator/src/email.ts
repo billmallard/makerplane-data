@@ -7,7 +7,7 @@ import type { Context } from "hono";
 import { randomToken, sha256B64url } from "./crypto";
 import { linkIdentity, upsertUser } from "./db";
 import { sendMagicLink } from "./mail";
-import { startSession } from "./session";
+import { startSession, takeSignInReturn } from "./session";
 import type { Env } from "./types";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -43,5 +43,5 @@ export async function emailVerify(c: Context<Env>): Promise<Response> {
   const user = await upsertUser(c.env.DB, email, null);
   await linkIdentity(c.env.DB, user.id, "email", email);
   await startSession(c, user.id);
-  return c.redirect(c.env.APP_URL);
+  return c.redirect(takeSignInReturn(c));
 }
