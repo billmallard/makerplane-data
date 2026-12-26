@@ -35,7 +35,7 @@ import { effectiveRoles, MAX_NODE } from "./device_roles";
 import { assetKey, refSources, schemaRefs } from "./editor_schema";
 import { emailRequest, emailVerify } from "./email";
 import { googleCallback, googleStart } from "./google";
-import { activateProfile, getProfile, listProfileVersions, saveProfile } from "./profiles";
+import { activateProfile, getProfile, getProfileVersion, listProfileVersions, saveProfile } from "./profiles";
 import { endSession, requireUser } from "./session";
 import type { ConfigPick } from "./db";
 import type { Env, Refusal } from "./types";
@@ -99,8 +99,18 @@ app.get("/api/projects/:id", async (c) => {
 
 // --- aircraft parameter profile (docs/canfix_configurator.md Phase A) ------
 
+// The active profile, or with ?version=N any saved one (a draft), so the
+// aircraft page can open and diff it (AGCFG1d).
 app.get("/api/projects/:id/aircraft", async (c) => {
-  const got = await getProfile(c.env, c.get("principal"), Number(c.req.param("id")));
+  const projectId = Number(c.req.param("id"));
+  const q = c.req.query("version");
+  if (q !== undefined) {
+    if (!/^[1-9][0-9]*$/.test(q)) return c.json({ error: "version must be a positive integer" }, 400);
+    const got = await getProfileVersion(c.env, c.get("principal"), projectId, Number(q));
+    if (!got.ok) return refuse(c, got);
+    return c.json(got.profile);
+  }
+  const got = await getProfile(c.env, c.get("principal"), projectId);
   if (!got.ok) return refuse(c, got);
   return c.json(got.profile ?? { profile: null });
 });

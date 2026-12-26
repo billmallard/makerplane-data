@@ -73,8 +73,11 @@ pyEfis screen YAML. What you place is what the device loads.
 | **Guides** | Overlays: `center`, `thirds`, `golden φ`, `basic-T` (attitude, airspeed, altimeter, HSI and heading boxes) or `PFD + EMS (⅔)` |
 | **Theme** | What colour tokens preview as (below). One theme today: `pyEfis built-in` |
 | **Code** | Shows the YAML pane |
-| **Save** | Saves a new version of the device's panel |
-| **Download YAML** | Downloads the last saved version exactly as the device's next pull receives it, aircraft-profile additions included ([[Pairing and Config Delivery]]) |
+| *version note* | Which version is open and which one the device runs: `draft v3, device runs v2`, amber while a draft is open |
+| **Versions** | Every saved version: open one, see what it changes against the active one, activate it (below) |
+| **Save as draft** | Saves a new version the device is not served until you activate it |
+| **Save** | Saves a new version and makes it the one the device is served at its next pull |
+| **Download YAML** | Downloads the active version exactly as the device's next pull receives it, aircraft-profile additions included ([[Pairing and Config Delivery]]) |
 | **Done** | Back to the dashboard |
 
 While you drag, an instrument aligns to the edges and centres of the canvas,
@@ -295,8 +298,11 @@ text as it was when that version was saved. pyEfis ignores comments.
 
 ### Saving
 
-**Save** stores the panel as a new version for the device and reports
-`Saved (vN)`. Every save is kept. What is saved is native pyEfis YAML: a `main`
+**Save** stores the panel as a new version for the device, makes it the version
+the device is served, and reports `Saved vN: the device installs it at its next
+pull.` **Save as draft** stores the new version without changing what the
+device is served and reports `Saved draft vN: the device still runs vM.` Every
+save is kept. What is saved is native pyEfis YAML: a `main`
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
@@ -310,6 +316,21 @@ refused the same way, with a `422` naming each value. It also checks the
 description files of any described instruments (below); the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
+
+### Drafts and versions
+
+The editor opens the newest save, which may be a draft; the version note beside
+**Versions** says so (`draft v3, device runs v2`). **Versions** lists every
+saved version, newest first, as `active` (what the device is served), `draft`
+(saved after the active one) or `earlier`. Each row has:
+
+- **Open**: puts that version on the canvas, so a draft can be looked at in
+  the live previews before it goes anywhere. If the canvas has unsaved edits
+  the editor asks first. A save after opening makes a new version from it.
+- **Diff**: the version's saved YAML against the active version's, line by
+  line, with three lines of context and the unchanged runs folded.
+- **Activate**: makes that version the one the device is served. The device
+  installs it at its next pull. Activating an earlier version is a rollback.
 
 ## Instrument previews
 

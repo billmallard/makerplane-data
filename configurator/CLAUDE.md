@@ -162,6 +162,12 @@ Vanilla JS, no build step. Key internals:
   in editor.html is null until a released pyEfis draws art: until then the
   upload is not offered on the production host. Set it when that release is
   cut.
+- **Drafts and versions** (AGCFG1d): the header's version note, **Versions**
+  (Open / Diff / Activate) and **Save as draft** in the editor and on
+  `aircraft.html`. The words and the line diff are `public/config_versions.js`,
+  shared by both pages; which version is active is the Worker's (AGCFG1c), read
+  from `x-config-version`/`x-active-version` and `/aircraft/versions`.
+  `test/config_versions.test.mjs` runs the page functions against the Worker.
 - Other features in the same file: layers/z-order (a tab_section's children
   too, and dragging an instrument into or out of a tab, `moveIntoTab`/
   `moveOutOfTab`), screen-size + DPI targeting,

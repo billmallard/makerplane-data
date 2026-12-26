@@ -14,7 +14,9 @@
            display:flex; align-items:center; gap:14px; }
   header h1 { font-size:18px; margin:0; color:var(--navy); }
   header .muted { color:var(--muted); font-size:13.5px; }
-  header .right { margin-left:auto; display:flex; gap:10px; align-items:center; }
+  header .right { margin-left:auto; display:flex; gap:10px; align-items:center;
+                  flex-wrap:wrap; justify-content:flex-end; }
+  header .btn { white-space:nowrap; }
   main { max-width: 980px; margin: 22px auto 80px; padding: 0 18px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:12px;
           padding:16px 20px; margin-bottom:16px; }
@@ -49,6 +51,29 @@
   .pill { font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:20px;
           background:#eef1f6; color:var(--navy); white-space:nowrap; }
   #msg { margin-left:8px; font-size:13.5px; }
+  .pill.draft { background:#fff3dc; color:var(--amber); }
+  .ver-back { position:fixed; inset:0; background:rgba(22,50,79,.45); display:flex;
+              align-items:center; justify-content:center; z-index:50; }
+  .ver-dialog { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 20px;
+                width:min(820px,94vw); max-height:92vh; overflow:auto; }
+  .ver-dialog h2 { margin:0 0 6px; font-size:16px; color:var(--navy); }
+  .ver-dialog p { margin:0 0 10px; color:var(--muted); font-size:13.5px; }
+  .ver-dialog table { border-collapse:collapse; width:100%; margin:4px 0 12px; font-size:14px; }
+  .ver-dialog td { padding:5px 8px; border-top:1px solid var(--line); }
+  .ver-dialog td.when { color:var(--muted); font-size:13px; }
+  .ver-dialog td.acts { text-align:right; white-space:nowrap; }
+  .ver-dialog td.acts .btn { margin-left:6px; padding:4px 10px; }
+  .ver-dialog .btn:disabled { opacity:.45; cursor:default; border-color:var(--line); color:var(--navy); }
+  .ver-dialog .ver-active { color:var(--green); font-weight:600; }
+  .ver-dialog .ver-draft { color:var(--amber); font-weight:600; }
+  .ver-dialog .acts-row { display:flex; justify-content:flex-end; }
+  .ver-diff { border:1px solid var(--line); border-radius:8px; padding:6px 0; margin:0 0 12px;
+              font:12.5px/1.45 ui-monospace, "DejaVu Sans Mono", monospace; max-height:46vh; overflow:auto; background:#fafbfc; }
+  .ver-diff div { padding:0 10px; white-space:pre; }
+  .ver-diff .d-add { background:#e6f4ea; color:#14532d; }
+  .ver-diff .d-del { background:#fdecea; color:#7f1d1d; }
+  .ver-diff .d-skip { color:var(--muted); font-style:italic; }
+  .ver-diff .d-mark { display:inline-block; width:1.6em; }
 </style>
 </head>
 <body>
@@ -66,7 +91,9 @@
     </select>
     <button class="btn" id="import">Import .ini</button>
     <button class="btn" id="download">Download aircraft.ini</button>
-    <button class="btn primary" id="save">Save</button>
+    <button class="btn" id="versions-btn" title="Every saved version: open one, see what it changes, make it the one devices use">Versions</button>
+    <button class="btn" id="save-draft" title="Save a new version without changing what any device is served">Save as draft</button>
+    <button class="btn primary" id="save" title="Save a new version and make it the one every device is served at its next pull">Save</button>
     <span id="msg"></span>
     <a class="btn" href="/">Back</a>
   </div>
@@ -340,7 +367,13 @@ let profile = { schema_version: 1,
                         baro_unit:"inHg", category:"fixed_wing", engine_type:"piston",
                         twin_speeds:false },
                 values: {} };
-let savedVersion = null;
+let savedVersion = null;   // the saved version open in the form
+// Saved versions (AGCFG1d): /config_versions.js once loaded, the project's
+// versions newest first (profileVersions), and the form as last opened or
+// saved, so opening another version asks before it drops unsaved edits.
+let CV = null;
+let versions = [];
+let savedText = null;
 // The minutes migratePerformance() copied from a pre-FUELRING3 reserve, shown
 // on the Performance card until the page is reloaded.
 let migratedReserve = null;
@@ -1409,6 +1442,7 @@ async function boot() {
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   try { XP = await import("/transponder.js"); } catch (_) { /* server still checks */ }
   try { TN = await import("/internet_traffic.js"); } catch (_) { /* server still checks */ }
+  try { CV = await import("/config_versions.js"); } catch (_) { /* Versions says so */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
   $("schema-ver").textContent = "v" + s.schema_version + ", " + s.generated;
@@ -1418,17 +1452,130 @@ async function boot() {
     if (!PROJECT) { location.href = "/"; return; }
     const pr = await fetch("/api/projects/" + PROJECT, { credentials: "same-origin" });
     if (pr.ok) $("proj-label").textContent = (await pr.json()).project.name;
-    const res = await fetch(`/api/projects/${PROJECT}/aircraft`, { credentials: "same-origin" });
-    if (res.ok) {
-      const doc = await res.json();
-      if (doc.profile) {
-        profile = normalizeProfile(doc.profile); savedVersion = doc.version;
-        $("ver-label").textContent = "v" + doc.version + " active";
-      }
-    }
+    // The newest save opens, as in the editor: a draft is what you were
+    // last working on, and the pill says which version devices use.
+    await refreshVersions();
+    const doc = await readProfile(versions.length ? versions[0].version : null);
+    if (doc && doc.profile) { profile = normalizeProfile(doc.profile); savedVersion = doc.version; }
   } else { $("proj-label").textContent = "demo mode (not saved)"; }
   profile = normalizeProfile(profile);   // a new profile starts on schema 2 too
-  render();
+  render(); renderVersionNote();
+  savedText = savedVersion == null ? null : JSON.stringify(profile);
+}
+
+// ---- versions: drafts, a diff against the active version, Activate (AGCFG1d) --
+// Which version is active is the Worker's (AGCFG1c); this page shows it and
+// asks it to move.
+
+// A saved version's {version, profile}, or the active one when `version` is
+// null; null when there is none.
+async function readProfile(version) {
+  const q = version == null ? "" : `?version=${version}`;
+  const res = await fetch(`/api/projects/${PROJECT}/aircraft${q}`, { credentials: "same-origin" });
+  if (!res.ok) return null;
+  const doc = await res.json();
+  return doc.profile ? doc : null;
+}
+async function refreshVersions() {
+  if (!CV) return;
+  const res = await fetch(`/api/projects/${PROJECT}/aircraft/versions`, { credentials: "same-origin" });
+  versions = res.ok ? CV.profileVersions((await res.json()).versions) : [];
+}
+function renderVersionNote() {
+  const pill = $("ver-label");
+  if (!CV) { pill.textContent = savedVersion == null ? "no profile yet" : "v" + savedVersion; return; }
+  pill.textContent = CV.versionSummary(versions, savedVersion, "devices use");
+  const open = versions.find(v => v.version === savedVersion);
+  pill.classList.toggle("draft", !!open && open.state !== "active");
+}
+function formUnsaved() { return savedText !== null && JSON.stringify(profile) !== savedText; }
+
+// The diff text of a profile: its JSON, one key per line.
+function profileText(p) { return p ? JSON.stringify(p, null, 2) : ""; }
+
+function diffElement(rows) {
+  const pre = document.createElement("pre"); pre.className = "ver-diff";
+  const cls = { "+": "d-add", "-": "d-del", "=": "", skip: "d-skip" };
+  const mark = { "+": "+", "-": "-", "=": "", skip: "" };
+  for (const r of rows) {
+    const d = document.createElement("div"); d.className = cls[r.op];
+    const m = document.createElement("span"); m.className = "d-mark"; m.textContent = mark[r.op];
+    d.append(m, r.op === "skip" ? `... ${r.text}` : r.text);
+    pre.appendChild(d);
+  }
+  return pre;
+}
+
+function closeVersions() { const b = document.querySelector(".ver-back"); if (b) b.remove(); }
+
+// Every saved version newest first, each with Open (into the form, the
+// draft's preview), Diff (against the active version) and Activate.
+// `diffOf` opens it with that version's diff shown.
+async function showVersions(diffOf = null) {
+  closeVersions();
+  if (DEMO) { $("msg").textContent = "demo mode - nothing saved"; return; }
+  if (!CV) { $("msg").textContent = "the version list did not load; reload the page"; return; }
+  const mk = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const back = mk("div", { className: "ver-back" });
+  const box = mk("div", { className: "ver-dialog" });
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  back.appendChild(box);
+  back.addEventListener("click", e => { if (e.target === back) closeVersions(); });
+  box.append(mk("h2", { textContent: "Versions of this aircraft profile" }),
+    mk("p", { textContent: CV.versionSummary(versions, savedVersion, "devices use")
+      + ". A draft reaches no device until you activate it; every device in the project installs the active version at its next pull." }));
+  if (!versions.length) box.appendChild(mk("p", { textContent: "Nothing saved yet." }));
+  const table = mk("table");
+  for (const r of versions) {
+    const acts = mk("td", { className: "acts" });
+    acts.appendChild(mk("button", { className: "btn", textContent: "Open", title: "Show this version in the form",
+      disabled: r.version === savedVersion && !formUnsaved(), onclick: () => openVersion(r.version) }));
+    if (r.state !== "active") {
+      acts.appendChild(mk("button", { className: "btn", textContent: "Diff", title: "What this version changes against the active one",
+        onclick: () => showVersions(r.version) }));
+      acts.appendChild(mk("button", { className: "btn", textContent: "Activate", title: "Make this the version every device uses",
+        onclick: () => activateVersion(r.version) }));
+    }
+    table.appendChild(mk("tr", {},
+      mk("td", {}, mk("span", { className: "ver-" + r.state, textContent: CV.versionLabel(r, savedVersion) })),
+      mk("td", { className: "when", textContent: r.created_at ? r.created_at + " UTC" : "" }), acts));
+  }
+  if (versions.length) box.appendChild(table);
+  const slot = mk("div");
+  box.append(slot, mk("div", { className: "acts-row" }, mk("button", { className: "btn", textContent: "Close", onclick: closeVersions })));
+  document.body.appendChild(back);
+  if (diffOf) {
+    slot.appendChild(mk("p", { textContent: `Comparing v${diffOf}...` }));
+    const active = CV.activeOf(versions);
+    const [a, b] = await Promise.all([active == null ? null : readProfile(active), readProfile(diffOf)]);
+    if (!b) { slot.replaceChildren(mk("p", { textContent: `v${diffOf} could not be read` })); return; }
+    const ops = CV.lineDiff(profileText(a && a.profile), profileText(b.profile));
+    slot.replaceChildren(mk("h2", { textContent: CV.diffTitle(diffOf, active, ops) }), diffElement(CV.diffRows(ops)));
+  }
+}
+
+async function openVersion(v) {
+  if (formUnsaved() && !confirm(`Open v${v}? The changes in the form since the last save are lost.`)) return;
+  const doc = await readProfile(v);
+  if (!doc) { $("msg").textContent = `v${v} could not be opened`; return; }
+  closeVersions();
+  profile = normalizeProfile(doc.profile); savedVersion = doc.version;
+  render(); renderVersionNote();
+  savedText = JSON.stringify(profile);
+  $("msg").textContent = `opened v${v}; Save makes a new version from it`;
+}
+
+// Activating changes what every device is served, so it asks first which
+// published panels the version would orphan, as Save does.
+async function activateVersion(v) {
+  if (!confirm(`Make v${v} the profile every device in this project uses? Each installs it at its next pull.`)) return;
+  if (!(await confirmOrphans({ version: v }))) { $("msg").textContent = "not activated"; return; }
+  const res = await fetch(`/api/projects/${PROJECT}/aircraft/activate/${v}`, { method: "POST", credentials: "same-origin" });
+  if (!res.ok) { $("msg").textContent = `v${v} was not activated (${res.status})`; return; }
+  await refreshVersions();
+  renderVersionNote();
+  $("msg").innerHTML = `<span class="ok">v${v} active</span>`;
+  showVersions();
 }
 
 // Saving makes the profile active, so first ask the Worker which published
@@ -1461,18 +1608,22 @@ function orphanWarning(panels) {
     + " until you bind it to another tank in the editor. Save anyway?";
 }
 
-$("save").addEventListener("click", async () => {
+// `activate` false stores a draft (AGCFG1d): no device's served config
+// changes, so there is nothing to orphan until it is activated.
+async function saveProfile(activate) {
   if (validate().hard.length) { $("msg").textContent = "fix the errors first"; return; }
   if (DEMO) { $("msg").textContent = "demo mode - not saved"; return; }
-  if (!(await confirmOrphans({ profile }))) { $("msg").textContent = "not saved"; return; }
+  if (activate && !(await confirmOrphans({ profile }))) { $("msg").textContent = "not saved"; return; }
   const res = await fetch(`/api/projects/${PROJECT}/aircraft`, {
     method: "PUT", credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ profile }),
+    body: JSON.stringify({ profile, activate }),
   });
   if (res.ok) { const d = await res.json(); savedVersion = d.version;
-    $("ver-label").textContent = "v" + d.version + " active";
-    $("msg").innerHTML = '<span class="ok">saved</span>';
+    savedText = JSON.stringify(profile);
+    await refreshVersions();
+    renderVersionNote();
+    $("msg").innerHTML = d.active ? '<span class="ok">saved</span>' : `<span class="ok">saved draft v${d.version}</span>`;
   } else if (res.status === 422) {
     // The server enforces the section-6 ordering the form only warns about
     // (AER-5060); say which rule, and leave the message up (no 4 s clear).
@@ -1481,7 +1632,10 @@ $("save").addEventListener("click", async () => {
     return;
   } else $("msg").textContent = "save failed (" + res.status + ")";
   setTimeout(() => $("msg").textContent = "", 4000);
-});
+}
+$("save").addEventListener("click", () => saveProfile(true));
+$("save-draft").addEventListener("click", () => saveProfile(false));
+$("versions-btn").addEventListener("click", () => showVersions());
 
 $("download").addEventListener("click", () => {
   if (validate().hard.length) { $("msg").textContent = "fix the errors first"; return; }

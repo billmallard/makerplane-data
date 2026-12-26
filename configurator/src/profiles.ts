@@ -6,6 +6,7 @@
 
 import {
   activateAircraftProfileVersion,
+  aircraftProfileVersion,
   getAircraftProfile,
   listAircraftProfileVersions,
   saveAircraftProfile,
@@ -30,6 +31,19 @@ export async function getProfile(
     created_at: row.created_at as string,
     profile: JSON.parse(String(row.json)),
   } };
+}
+
+// One saved version of the project's profile, a draft included, so the
+// aircraft page can open and diff it (AGCFG1d). 404 when the project is not
+// the caller's or has no such version.
+export async function getProfileVersion(
+  env: Bindings, p: Principal, projectId: number, version: number,
+): Promise<{ ok: true; profile: { version: number; profile: unknown } } | Refusal> {
+  const refused = needScope(p, "read");
+  if (refused) return refused;
+  const json = await aircraftProfileVersion(env.DB, p.userId, projectId, version);
+  if (json === null) return { ok: false, status: 404, body: { error: "not found" } };
+  return { ok: true, profile: { version, profile: JSON.parse(json) } };
 }
 
 // Every saved version of the project's profile, newest first ([] when the
