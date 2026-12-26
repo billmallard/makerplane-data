@@ -21,8 +21,28 @@ export interface Bindings {
   MAIL_FROM?: string;
 }
 
+// Who is calling (AGCFG1e): a signed-in person (the session cookie) or a
+// builder's own agent (an OAuth grant, AGCFG1f). requireUser sets one for
+// every /api request; the services in configs.ts and profiles.ts take it and
+// make every ownership and right check there, so /api and /mcp share them.
+// `scopes`: "read" (get, validate) and "draft" (save a version). Activation
+// is not a scope: it belongs to kind "session" alone (CAP-1007).
+export interface Principal {
+  userId: number;
+  kind: "session" | "oauth";
+  scopes: readonly string[];
+}
+
 export interface Variables {
   userId: number;
+  principal: Principal;
+}
+
+// A service's refusal: the status and the JSON body a route answers with.
+export interface Refusal {
+  ok: false;
+  status: 400 | 403 | 404 | 413 | 422 | 503;
+  body: Record<string, unknown>;
 }
 
 export type Env = { Bindings: Bindings; Variables: Variables };

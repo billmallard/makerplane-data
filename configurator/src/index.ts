@@ -3,12 +3,8 @@
 // configuration manager. See ../../docs/system_designer.md.
 
 import { Hono, type Context } from "hono";
-import yaml from "js-yaml";
 
 import {
-  activateAircraftProfileVersion,
-  activateConfigVersion,
-  activeAircraftProfile,
   aircraftProfileHistory,
   aircraftProfileVersion,
   claimDevice,
@@ -22,46 +18,34 @@ import {
   getDevice,
   getProject,
   getUser,
-  insertConfig,
-  listAircraftProfileVersions,
   listDevices,
   listProjects,
-  nextConfigVersion,
   projectDeviceRoles,
-  saveAircraftProfile,
   setClaimCode,
   setDeviceRoles,
   touchLastPull,
 } from "./db";
-import { checkAircraftProfilePut } from "./aircraft_profile";
 import { orphanedBy } from "./aircraft_refs";
-import { FALLBACK_REFS, refItems, refsFromSchema, retiredLabels, type RefTable } from "../public/aircraft_refs.js";
+import { refItems, retiredLabels } from "../public/aircraft_refs.js";
 import { benchSession } from "./bench_auth";
+import { activateConfig, composeServed, getConfig, saveConfig, storedDescriptions } from "./configs";
 import { claimCode, randomToken, sha256B64url } from "./crypto";
-import { deviceFixgw, devicePreferences, serveDeviceConfig } from "./device_prefs";
-import { effectiveRoles, MAX_NODE, servedRoles } from "./device_roles";
+import { deviceFixgw, devicePreferences } from "./device_prefs";
+import { effectiveRoles, MAX_NODE } from "./device_roles";
+import { assetKey, refSources, schemaRefs } from "./editor_schema";
 import { emailRequest, emailVerify } from "./email";
 import { googleCallback, googleStart } from "./google";
-import { checkDescriptions, describedTypesIn, descriptionsKey, parseStoredDescriptions } from "./instrument_descriptions";
-import DESCRIPTION_SCHEMA from "../public/instrument_description.schema.json";
-import { optionRefusals } from "../public/panel_rules.js";
+import { activateProfile, getProfile, getProfileVersion, listProfileVersions, saveProfile } from "./profiles";
 import { endSession, requireUser } from "./session";
 import type { ConfigPick } from "./db";
-import type { Env } from "./types";
+import type { Env, Refusal } from "./types";
 
 const PAIR_TTL_SECONDS = 15 * 60;
 
-// R2 key/prefix composition per environment — see docs/environments.md §3.
-// PROD uses the bare prefixes it has always used; DEV/QA nest under an env
-// segment. D1 is per-env, so a stored config key already carries the right
-// prefix on read — only the write path and the public /assets/* path compose it.
-// A missing ENV is treated as prod, so an un-migrated prod deploy is unchanged.
-const isProdEnv = (env?: string) => !env || env === "prod";
-const configPrefix = (env?: string) => (isProdEnv(env) ? "configs" : `configs-${env}`);
-const assetKey = (env: string | undefined, key: string) =>
-  isProdEnv(env) ? key : key.replace(/^assets\/editor\//, `assets/editor/${env}/`);
-
 const app = new Hono<Env>();
+
+// A service's refusal (configs.ts, profiles.ts) as the response it names.
+const refuse = (c: Context<Env>, r: Refusal) => c.json(r.body, r.status);
 
 app.get("/healthz", (c) => c.json({ service: "makerplane-configurator", ok: true }));
 
@@ -115,44 +99,41 @@ app.get("/api/projects/:id", async (c) => {
 
 // --- aircraft parameter profile (docs/canfix_configurator.md Phase A) ------
 
+// The active profile, or with ?version=N any saved one (a draft), so the
+// aircraft page can open and diff it (AGCFG1d).
 app.get("/api/projects/:id/aircraft", async (c) => {
-  const row = await getAircraftProfile(
-    c.env.DB, c.get("userId"), Number(c.req.param("id")));
-  if (!row) return c.json({ profile: null });
-  return c.json({
-    version: row.version,
-    created_at: row.created_at,
-    profile: JSON.parse(String(row.json)),
-  });
+  const projectId = Number(c.req.param("id"));
+  const q = c.req.query("version");
+  if (q !== undefined) {
+    if (!/^[1-9][0-9]*$/.test(q)) return c.json({ error: "version must be a positive integer" }, 400);
+    const got = await getProfileVersion(c.env, c.get("principal"), projectId, Number(q));
+    if (!got.ok) return refuse(c, got);
+    return c.json(got.profile);
+  }
+  const got = await getProfile(c.env, c.get("principal"), projectId);
+  if (!got.ok) return refuse(c, got);
+  return c.json(got.profile ?? { profile: null });
 });
 
 // `activate` (default true for a signed-in person, AGCFG1c): false stores the
 // version as a draft, and the active profile every device is served with stays.
 app.put("/api/projects/:id/aircraft", async (c) => {
   const body = await c.req.json<unknown>().catch(() => ({}));
-  const checked = checkAircraftProfilePut(body);
-  if (!checked.ok)
-    return c.json({ error: checked.error, errors: checked.errors }, checked.status);
-  const activate = activateFlag(body);
-  if (activate === null) return c.json({ error: "activate must be true or false" }, 400);
-  const saved = await saveAircraftProfile(
-    c.env.DB, c.get("userId"), Number(c.req.param("id")), checked.text, activate);
-  if (!saved) return c.json({ error: "not found" }, 404);
+  const saved = await saveProfile(c.env, c.get("principal"), Number(c.req.param("id")), body);
+  if (!saved.ok) return refuse(c, saved);
   return c.json({ ok: true, version: saved.version, active: saved.active });
 });
 
 app.get("/api/projects/:id/aircraft/versions", async (c) => {
-  return c.json({
-    versions: await listAircraftProfileVersions(
-      c.env.DB, c.get("userId"), Number(c.req.param("id"))),
-  });
+  const got = await listProfileVersions(c.env, c.get("principal"), Number(c.req.param("id")));
+  if (!got.ok) return refuse(c, got);
+  return c.json({ versions: got.versions });
 });
 
 app.post("/api/projects/:id/aircraft/activate/:v", async (c) => {
-  const ok = await activateAircraftProfileVersion(
-    c.env.DB, c.get("userId"), Number(c.req.param("id")),
-    Number(c.req.param("v")));
-  return ok ? c.json({ ok: true }) : c.json({ error: "not found" }, 404);
+  const done = await activateProfile(c.env, c.get("principal"),
+    Number(c.req.param("id")), Number(c.req.param("v")));
+  return done.ok ? c.json({ ok: true }) : refuse(c, done);
 });
 
 // Which published panels a profile would orphan if it became active: every
@@ -189,14 +170,6 @@ app.post("/api/projects/:id/aircraft/orphans", async (c) => {
 
 // --- which saved version (AGCFG1c) -----------------------------------------
 
-// A save's `activate`: true when absent (a signed-in person's save goes live,
-// as Save always has), the boolean when given, null for anything else.
-function activateFlag(body: unknown): boolean | null {
-  const v = (body as { activate?: unknown } | null)?.activate;
-  if (v === undefined) return true;
-  return typeof v === "boolean" ? v : null;
-}
-
 // `?version=N` as a version pick, `dflt` when absent, null when it is not a
 // positive integer.
 function versionPick(c: Context<Env>, dflt: ConfigPick): ConfigPick | null {
@@ -214,95 +187,6 @@ function versionHeaders(cfg: { version: number; active_version: number | null })
 }
 
 // --- aircraft references (docs/fuel_provider_model.md section 5, F3) -------
-
-// The schema.json this environment serves the editor, parsed: one read for
-// every check made against it. Cached per isolate for SCHEMA_TTL_MS; null when
-// it is missing or does not parse.
-const SCHEMA_TTL_MS = 60_000;
-type EditorSchema = Parameters<typeof optionRefusals>[1];
-let editorSchemaCache: { env: string; at: number; schema: EditorSchema | null } | null = null;
-
-async function editorSchema(env: Env["Bindings"]): Promise<EditorSchema | null> {
-  const now = Date.now();
-  const which = env.ENV || "prod";
-  if (editorSchemaCache && editorSchemaCache.env === which && now - editorSchemaCache.at < SCHEMA_TTL_MS)
-    return editorSchemaCache.schema;
-  let schema: EditorSchema | null = null;
-  try {
-    const obj = await env.CONFIGS.get(assetKey(env.ENV, "assets/editor/schema.json"));
-    const parsed = obj ? JSON.parse(await obj.text()) : null;
-    if (parsed && typeof parsed.instruments === "object" && parsed.instruments) schema = parsed;
-  } catch { schema = null; }
-  editorSchemaCache = { env: which, at: now, schema };
-  return schema;
-}
-
-// The reference table is read off the editor's schema (refsFromSchema), so the
-// served config, the download and the preview agree and a new pyEfis type with
-// a tank option needs no edit here. A schema that is missing or does not parse
-// serves FALLBACK_REFS, which is what was served before (INS4).
-async function schemaRefs(env: Env["Bindings"]): Promise<RefTable> {
-  const schema = await editorSchema(env);
-  let refs: RefTable | null = null;
-  try { if (schema) refs = refsFromSchema(schema); } catch { refs = null; }
-  return refs || FALLBACK_REFS;
-}
-
-// The shipped instrument type names (the schema's `instruments`), which a
-// description's type may not shadow (rule B9). null when the schema cannot be
-// read, and then a description is not accepted.
-async function shippedTypes(env: Env["Bindings"]): Promise<string[] | null> {
-  const schema = await editorSchema(env);
-  return schema ? Object.keys(schema.instruments) : null;
-}
-
-// Whether a saved document places any instrument, on any screen.
-const placesInstruments = (doc: unknown) =>
-  Object.values((doc as { screens?: Record<string, unknown> } | null)?.screens || {})
-    .some((sc) => Array.isArray((sc as { instruments?: unknown } | null)?.instruments)
-      && ((sc as { instruments: unknown[] }).instruments.length > 0));
-
-// The instrument descriptions stored with a saved panel version (INS11), {}
-// for a version saved without any.
-async function storedDescriptions(env: Env["Bindings"], yamlKey: string): Promise<Record<string, string>> {
-  const obj = await env.CONFIGS.get(descriptionsKey(yamlKey));
-  return parseStoredDescriptions(obj ? await obj.text() : null);
-}
-
-const refSources = (refs: RefTable) => new Set(Object.values(refs).map((r) => r.source));
-
-// The last label of every id the active profile no longer has, across every
-// reference source: what an orphaned gauge keeps as its name.
-async function retiredForProject(
-  db: D1Database, projectId: number, profile: unknown, refs: RefTable,
-): Promise<Record<string, string>> {
-  const history = await aircraftProfileHistory(db, projectId);
-  const out: Record<string, string> = {};
-  for (const source of refSources(refs)) Object.assign(out, retiredLabels(history, source, profile));
-  return out;
-}
-
-// One saved version of a device's config composed exactly as the device pull
-// serves it: references resolved against the project's active profile, the
-// preferences, fixgw, roles, profile and descriptions blocks, and the ETag.
-// The pull and the download both come here, so they cannot drift. null when
-// the version's blob is missing.
-async function composeServed(
-  env: Env["Bindings"],
-  deviceId: number,
-  projectId: number,
-  cfg: { version: number; yaml_r2_key: string },
-): Promise<{ body: string; etag: string } | null> {
-  const obj = await env.CONFIGS.get(String(cfg.yaml_r2_key));
-  if (!obj) return null;
-  const active = await activeAircraftProfile(env.DB, projectId);
-  const profile = active ? active.json : null;
-  const refs = await schemaRefs(env);
-  const roles = servedRoles(await projectDeviceRoles(env.DB, projectId), deviceId);
-  return serveDeviceConfig(await obj.text(), String(cfg.version), profile,
-    () => retiredForProject(env.DB, projectId, profile, refs), refs, roles,
-    await storedDescriptions(env, String(cfg.yaml_r2_key)), active ? active.version : null);
-}
 
 // What the editor's picker and preview read: the items a source offers on
 // the active profile ([{id, label, slot, slot_key, ...}]) and the last label
@@ -397,81 +281,39 @@ app.delete("/api/devices/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// Save a new version of a device's screen config: YAML blob -> R2, row -> D1.
-// `instruments` ({type: description file}) carries the file of every user.*
-// type the design uses (INS11). Each is validated again here with the
-// editor's own validator and refused with its rule id; the ones the design
-// uses are stored beside the YAML, before the row that makes the version
-// pullable. Before any of that, the design's options are checked against this
-// environment's schema with the editor's own module (BRF65, AGCFG1b), so a
-// write that never went through the editor is refused as the editor would
-// refuse it: 422, {errors: [{rule, where, type, option, value, allowed,
-// message}]}. A design that places instruments is never stored unchecked:
-// with no schema to check it against, the save is a 503. `activate` (default
-// true for a signed-in person, AGCFG1c) makes the new version the one the
-// device is served; false stores a draft the device never pulls until it is
-// activated (POST .../config/activate/:v).
+// Save a new version of a device's screen config (configs.saveConfig: the
+// editor's own panel and instrument-description checks, then YAML blob -> R2,
+// row -> D1). `instruments` ({type: description file}) carries the file of
+// every user.* type the design uses (INS11). A write that never went through
+// the editor is refused as the editor would refuse it: 422, {errors: [{rule,
+// where, type, option, value, allowed, message}]}, or 503 when there is no
+// schema to check a design that places instruments against. `activate`
+// (default true for a signed-in person, AGCFG1c) makes the new version the one
+// the device is served; false stores a draft the device never pulls until it
+// is activated (POST .../config/activate/:v).
 app.put("/api/devices/:id/config", async (c) => {
-  const userId = c.get("userId");
-  const deviceId = Number(c.req.param("id"));
-  const device = await getDevice(c.env.DB, userId, deviceId);
-  if (!device) return c.json({ error: "device not found" }, 404);
-  const body = await c.req.json<{ yaml?: string; instruments?: unknown; activate?: unknown }>()
-    .catch(() => ({ yaml: undefined }) as { yaml?: string; instruments?: unknown; activate?: unknown });
-  if (typeof body.yaml !== "string" || body.yaml.length === 0) {
-    return c.json({ error: "yaml required" }, 400);
-  }
-  const activate = activateFlag(body);
-  if (activate === null) return c.json({ error: "activate must be true or false" }, 400);
-  let doc: unknown = null;
-  try { doc = yaml.load(body.yaml); } catch { doc = null; }
-  const schema = await editorSchema(c.env);
-  if (!schema && placesInstruments(doc))
-    return c.json({ error: "cannot check the panel now (no editor schema); try again" }, 503);
-  const refused = schema ? optionRefusals(doc, schema) : [];
-  if (refused.length)
-    return c.json({ error: refused.slice(0, 4).map((r) => r.message).join("; ")
-      + (refused.length > 4 ? `; and ${refused.length - 4} more` : ""),
-      errors: refused.map((r) => ({ rule: "BRF65", ...r })) }, 422);
-  let descriptions: Record<string, string> = {};
-  if (describedTypesIn(doc).length || body.instruments !== undefined) {
-    const shipped = await shippedTypes(c.env);
-    if (!shipped && describedTypesIn(doc).length)
-      return c.json({ error: "cannot check instrument descriptions now (no editor schema); try again" }, 503);
-    const checked = checkDescriptions(doc, body.instruments, {
-      jsyaml: yaml, schema: DESCRIPTION_SCHEMA, shippedTypes: shipped || [] });
-    if (!checked.ok) {
-      const { ok: _ok, status, ...err } = checked;
-      return c.json(err, status);
-    }
-    descriptions = checked.stored;
-  }
-  const version = await nextConfigVersion(c.env.DB, deviceId);
-  const key = `${configPrefix(c.env.ENV)}/${userId}/${deviceId}/v${version}.yaml`;
-  if (Object.keys(descriptions).length)
-    await c.env.CONFIGS.put(descriptionsKey(key), JSON.stringify(descriptions));
-  await c.env.CONFIGS.put(key, body.yaml);
-  await insertConfig(c.env.DB, deviceId, version, key, activate);
-  return c.json({ ok: true, version, active: activate });
+  const body = await c.req.json<{ yaml?: unknown; instruments?: unknown; activate?: unknown }>()
+    .catch(() => ({ yaml: undefined }) as { yaml?: unknown; instruments?: unknown; activate?: unknown });
+  const saved = await saveConfig(c.env, c.get("principal"), Number(c.req.param("id")), body);
+  if (!saved.ok) return refuse(c, saved);
+  return c.json({ ok: true, version: saved.version, active: saved.active });
 });
 
 // Make a saved version the one the device is served at its next pull.
 app.post("/api/devices/:id/config/activate/:v", async (c) => {
   const v = c.req.param("v");
   if (!/^[1-9][0-9]*$/.test(v)) return c.json({ error: "version must be a positive integer" }, 400);
-  const ok = await activateConfigVersion(c.env.DB, c.get("userId"), Number(c.req.param("id")), Number(v));
-  return ok ? c.json({ ok: true, active_version: Number(v) }) : c.json({ error: "not found" }, 404);
+  const done = await activateConfig(c.env, c.get("principal"), Number(c.req.param("id")), Number(v));
+  return done.ok ? c.json({ ok: true, active_version: done.active_version }) : refuse(c, done);
 });
 
 // The caller's device and the saved version a page reads (`?version=N`, else
 // `dflt`; cfg null when there is no such version), or the response that
 // refuses the request.
 async function pickedConfig(c: Context<Env>, dflt: ConfigPick) {
-  const device = await getDevice(c.env.DB, c.get("userId"), Number(c.req.param("id")));
-  if (!device) return { refused: c.json({ error: "device not found" }, 404) };
-  const pick = versionPick(c, dflt);
-  if (pick === null) return { refused: c.json({ error: "version must be a positive integer" }, 400) };
-  return { device, pick, cfg: await configFor(c.env.DB, Number(device["id"]), pick) };
+  const got = await getConfig(c.env, c.get("principal"), Number(c.req.param("id")), versionPick(c, dflt));
+  if (!got.ok) return { refused: refuse(c, got) };
+  return { device: got.device, pick: got.pick, cfg: got.cfg };
 }
 
 // The instrument description files stored with a saved version (INS11), so

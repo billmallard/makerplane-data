@@ -78,8 +78,16 @@ then deploys that environment. A merge to `main` is a production release
   `tools/bench_save.mjs`). Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
   `/api/projects/:id/devices`, `/api/devices/:id[/config]`. Every `/api` query is
   **ownership-scoped through `user_id`**.
+- **`src/configs.ts`**, **`src/profiles.ts`** — the services (get, validate,
+  save, activate) for device configs and aircraft profiles (AGCFG1e). Each
+  takes a `Principal {userId, kind: "session" | "oauth", scopes}`
+  (`src/types.ts`, rights in `src/principal.ts`) and makes the ownership and
+  right checks itself, so `/api` and `/mcp` share one writer. Only a
+  `session` principal can activate. **`src/editor_schema.ts`** — the
+  environment's `schema.json` read and what is derived from it.
 - **`src/db.ts`** — all D1 SQL. **`src/session.ts`** — stateless signed cookie
-  (`sid` = `b64url(JSON{uid,exp}).hmac`, 30 d) + `requireUser`.
+  (`sid` = `b64url(JSON{uid,exp}).hmac`, 30 d) + `requireUser`, which sets
+  the session's principal.
   **`src/google.ts`**, **`src/email.ts`/`src/mail.ts`**, **`src/crypto.ts`**
   (Web Crypto only). **`src/types.ts`** — `Bindings`.
 - **`wrangler.jsonc`** — bindings (`DB` D1, `KV`, `CONFIGS` R2 `makerplane-configs`,
@@ -154,6 +162,12 @@ Vanilla JS, no build step. Key internals:
   in editor.html is null until a released pyEfis draws art: until then the
   upload is not offered on the production host. Set it when that release is
   cut.
+- **Drafts and versions** (AGCFG1d): the header's version note, **Versions**
+  (Open / Diff / Activate) and **Save as draft** in the editor and on
+  `aircraft.html`. The words and the line diff are `public/config_versions.js`,
+  shared by both pages; which version is active is the Worker's (AGCFG1c), read
+  from `x-config-version`/`x-active-version` and `/aircraft/versions`.
+  `test/config_versions.test.mjs` runs the page functions against the Worker.
 - Other features in the same file: layers/z-order (a tab_section's children
   too, and dragging an instrument into or out of a tab, `moveIntoTab`/
   `moveOutOfTab`), screen-size + DPI targeting,

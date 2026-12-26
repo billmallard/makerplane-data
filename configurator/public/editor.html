@@ -103,6 +103,22 @@
   .art-dialog .art-refusals b { color: #ff7b72; }
   .art-dialog .art-reminder { border-left: 3px solid #e3b341; padding: 4px 10px; background: #2b2111; color: #e3b341; margin: 8px 0; }
   .art-dialog .art-release { color: #8b949e; }
+  #ver-note.ver-draft-note { color: #e3b341; }
+  .ver-dialog { width: min(820px, 94vw); }
+  .ver-dialog table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; }
+  .ver-dialog td { padding: 4px 8px; border-top: 1px solid #21262d; }
+  .ver-dialog td.acts { text-align: right; white-space: nowrap; }
+  .ver-dialog td.acts button { margin-left: 6px; padding: 3px 9px; }
+  .ver-dialog button:disabled { opacity: .45; cursor: default; border-color: #30363d; }
+  .ver-dialog .ver-active { color: #3fb950; font-weight: 600; }
+  .ver-dialog .ver-draft { color: #e3b341; font-weight: 600; }
+  .ver-diff { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 6px 0; margin: 0;
+    font: 12px/1.45 "DejaVu Sans Mono", ui-monospace, monospace; max-height: 46vh; overflow: auto; }
+  .ver-diff div { padding: 0 10px; white-space: pre; }
+  .ver-diff .d-add { background: #12261e; color: #7ee787; }
+  .ver-diff .d-del { background: #2d1416; color: #ffa198; }
+  .ver-diff .d-skip { color: #8b949e; font-style: italic; }
+  .ver-diff .d-mark { display:inline-block; width:1.6em; }
   .art-dialog .art-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .pal-item .lbl { font-size: 12px; color: #e6edf3; }
   .pal-group { position: relative; width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
@@ -397,7 +413,10 @@
   <span class="spacer"></span>
   <span id="status"></span>
   <button id="del">Delete</button>
-  <button id="save" class="btn primary">Save</button>
+  <span class="muted" id="ver-note" title="The version open here and the one the device is served at its next pull"></span>
+  <button id="versions-btn" title="Every saved version: open one, see what it changes, make it the one the device is served">Versions</button>
+  <button id="save-draft" title="Save a new version without changing what the device is served">Save as draft</button>
+  <button id="save" class="btn primary" title="Save a new version and make it the one the device is served at its next pull">Save</button>
   <button id="download" title="The saved config exactly as the device's next pull receives it">Download YAML</button>
   <a class="btn" href="/">Done</a>
 </header>
@@ -495,6 +514,15 @@ const state = {
   snap: false,
   guides: "none",
   groups: [], groupsById: {},
+  // Saved versions (AGCFG1d): the newest save, the one the device is served
+  // and the one open on the canvas, as the Worker names them
+  // (x-config-version / x-active-version); null until a load or save says.
+  // `savedYaml` is the canvas as last opened or saved, so opening another
+  // version asks before it drops unsaved edits. `versionsMod` is
+  // /config_versions.js, null until it loads.
+  versions: { latest: null, active: null, open: null },
+  savedYaml: null,
+  versionsMod: null,
 };
 state.layout = state.screens[0].layout;
 state.instruments = state.screens[0].instruments;
@@ -6665,9 +6693,13 @@ document.addEventListener("keydown", (e) => {
 
 $("guides-sel").addEventListener("change", (e) => { state.guides = e.target.value; renderGuides(); });
 
-$("save").addEventListener("click", save);
+$("save").addEventListener("click", () => save(true));
+$("save-draft").addEventListener("click", () => save(false));
+$("versions-btn").addEventListener("click", () => showVersions());
 $("download").addEventListener("click", downloadServed);
-async function save() {
+// `activate` false stores a draft (AGCFG1d): a new version the device is not
+// served until it is activated from Versions.
+async function save(activate = true) {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
   const yaml = serializeDesign();
   const doc = jsyaml.load(yaml);
@@ -6694,9 +6726,18 @@ async function save() {
   const res = await fetch(`/api/devices/${deviceId}/config`, {
     method: "PUT", credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ yaml, instruments: Object.fromEntries(described.map((t) => [t, state.described[t].text])) }),
+    body: JSON.stringify({ yaml, activate,
+      instruments: Object.fromEntries(described.map((t) => [t, state.described[t].text])) }),
   });
-  if (res.ok) { const { version } = await res.json(); setStatus("Saved (v" + version + ")"); }
+  if (res.ok) {
+    const { version, active } = await res.json();
+    state.versions.latest = version; state.versions.open = version;
+    if (active) state.versions.active = version;
+    state.savedYaml = yaml;
+    renderVersionNote();
+    setStatus(active ? `Saved v${version}: the device installs it at its next pull.`
+      : `Saved draft v${version}: the device still runs ${state.versions.active ? "v" + state.versions.active : "nothing"}.`);
+  }
   else if (res.status === 401) { setStatus("Signed out - reload."); }
   else {
     const err = await res.json().catch(() => ({}));
@@ -6719,28 +6760,156 @@ async function downloadServed() {
   URL.revokeObjectURL(a.href);
 }
 
-async function load() {
-  if (!deviceId) return;
-  const res = await fetch(`/api/devices/${deviceId}/config`, { credentials: "same-origin" });
-  if (!res.ok) return; // 404 = new device, start empty
+// The newest save, or with `version` any saved one, onto the canvas. The
+// Worker names the version read and the one the device is served in its
+// headers; the newest read also says how many there are. False when nothing
+// was read (a new device starts empty).
+async function load(version) {
+  if (!deviceId) return false;
+  const q = version ? `?version=${version}` : "";
+  const res = await fetch(`/api/devices/${deviceId}/config${q}`, { credentials: "same-origin" });
+  if (!res.ok) { renderVersionNote(); return false; } // 404 = new device, start empty
+  noteVersions(res.headers, !version);
   try {
     const text = await res.text();
     const doc = window.jsyaml ? jsyaml.load(text) : JSON.parse(text);
-    await loadDescriptions();
+    await loadDescriptions(version);
     const parsed = fromStoredDoc(doc);
     if (parsed) applyState(parsed);
   } catch (_) { /* unreadable / not ours; start empty */ }
+  state.savedYaml = serializeDesign();
+  renderVersionNote();
+  return true;
 }
 
 // The description files saved with the design (INS11), registered before the
 // design is applied so its described instruments draw. A file the rules now
 // refuse is not registered; save() then names it.
-async function loadDescriptions() {
+async function loadDescriptions(version) {
   if (!state.instrumentDraw) return;
-  const res = await fetch(`/api/devices/${deviceId}/instruments`, { credentials: "same-origin" });
+  const q = version ? `?version=${version}` : "";
+  const res = await fetch(`/api/devices/${deviceId}/instruments${q}`, { credentials: "same-origin" });
   if (!res.ok) return;
   const { instruments } = await res.json().catch(() => ({}));
   for (const text of Object.values(instruments || {})) if (typeof text === "string") addDescription(text);
+}
+
+// --- versions: drafts, a diff against the active version, Activate ---------
+// AGCFG1d (makerplane-data#449). What a version is and which one is active
+// are the Worker's (AGCFG1c); this only shows them and asks it to move.
+
+// The version read and the one the device is served, from a config read's
+// headers. `newest` when the read was the newest save, which numbers them all.
+function noteVersions(headers, newest) {
+  const n = (h) => { const v = Number(headers.get(h)); return Number.isInteger(v) && v > 0 ? v : null; };
+  state.versions.open = n("x-config-version");
+  state.versions.active = n("x-active-version");
+  if (newest) state.versions.latest = state.versions.open;
+}
+function versionList() {
+  return state.versionsMod ? state.versionsMod.deviceVersions(state.versions.latest, state.versions.active) : [];
+}
+function renderVersionNote() {
+  const m = state.versionsMod;
+  const list = versionList(), open = list.find((v) => v.version === state.versions.open);
+  $("ver-note").textContent = m && deviceId ? m.versionSummary(list, state.versions.open) : "";
+  $("ver-note").classList.toggle("ver-draft-note", !!open && open.state !== "active");
+}
+// Edits on the canvas not yet saved as any version.
+function canvasUnsaved() { return state.savedYaml !== null && serializeDesign() !== state.savedYaml; }
+
+async function configText(version) {
+  const res = await fetch(`/api/devices/${deviceId}/config?version=${version}`, { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`v${version} could not be read (${res.status})`);
+  return res.text();
+}
+
+// A diff drawn as a <pre> of rows, one per line ("+", "-" or unchanged), and
+// a row for each run of unchanged lines left out.
+function diffElement(rows) {
+  const pre = document.createElement("pre"); pre.className = "ver-diff";
+  const cls = { "+": "d-add", "-": "d-del", "=": "", skip: "d-skip" };
+  const mark = { "+": "+", "-": "-", "=": "", skip: "" };
+  for (const r of rows) {
+    const d = document.createElement("div"); d.className = cls[r.op];
+    const m = document.createElement("span"); m.className = "d-mark"; m.textContent = mark[r.op];
+    d.append(m, r.op === "skip" ? `... ${r.text}` : r.text);
+    pre.appendChild(d);
+  }
+  return pre;
+}
+
+function closeVersions() {
+  const back = document.querySelector(".ver-back");
+  if (back) back.remove();
+}
+
+// The Versions dialog: every saved version newest first, each with Open
+// (onto the canvas, the draft's preview), Diff (against the active version)
+// and Activate. `diffOf` opens it with that version's diff shown.
+async function showVersions(diffOf = null) {
+  closeVersions();
+  if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
+  const m = state.versionsMod;
+  if (!m) { setStatus("The version list did not load; reload the page."); return; }
+  const mk = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const back = mk("div", { className: "art-back ver-back" });
+  const box = mk("div", { className: "art-dialog ver-dialog" });
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  back.appendChild(box);
+  back.addEventListener("click", (e) => { if (e.target === back) closeVersions(); });
+  const list = versionList();
+  box.append(mk("h2", { textContent: "Versions of this panel" }),
+    mk("p", { textContent: m.versionSummary(list, state.versions.open)
+      + ". A draft reaches the device only when you activate it; the device installs the active version at its next pull." }));
+  if (!list.length) box.appendChild(mk("p", { textContent: "Nothing saved yet." }));
+  const table = mk("table");
+  for (const r of list) {
+    const acts = mk("td", { className: "acts" });
+    acts.appendChild(mk("button", { textContent: "Open", title: "Show this version on the canvas",
+      disabled: r.version === state.versions.open && !canvasUnsaved(), onclick: () => openVersion(r.version) }));
+    if (r.state !== "active") {
+      acts.appendChild(mk("button", { textContent: "Diff", title: "What this version changes against the active one",
+        onclick: () => showVersions(r.version) }));
+      acts.appendChild(mk("button", { textContent: "Activate", title: "Make this the version the device is served",
+        onclick: () => activateVersion(r.version) }));
+    }
+    table.appendChild(mk("tr", {},
+      mk("td", {}, mk("span", { className: "ver-" + r.state, textContent: m.versionLabel(r, state.versions.open) })), acts));
+  }
+  if (list.length) box.appendChild(table);
+  const slot = mk("div");
+  box.appendChild(slot);
+  box.appendChild(mk("div", { className: "art-actions" }, mk("button", { textContent: "Close", onclick: closeVersions })));
+  document.body.appendChild(back);
+  if (diffOf) {
+    slot.appendChild(mk("p", { textContent: `Comparing v${diffOf}...` }));
+    try {
+      const active = state.versions.active;
+      const ops = m.lineDiff(active ? await configText(active) : "", await configText(diffOf));
+      slot.replaceChildren(mk("h2", { textContent: m.diffTitle(diffOf, active, ops) }), diffElement(m.diffRows(ops)));
+    } catch (e) { slot.replaceChildren(mk("p", { textContent: e.message })); }
+  }
+}
+
+async function openVersion(v) {
+  if (canvasUnsaved() && !confirm(`Open v${v}? The changes on the canvas since the last save are lost.`)) return;
+  closeVersions();
+  setStatus(`Opening v${v}...`);
+  if (!(await load(v))) { setStatus(`v${v} could not be opened.`); return; }
+  syncScreenControls(); sizeCanvas();
+  renderScreensBar(); renderCanvas(); renderProps(); updateReadout(); renderGuides();
+  setStatus(`Opened v${v}. Save makes a new version from it.`);
+}
+
+async function activateVersion(v) {
+  if (!confirm(`Make v${v} the version the device is served? It installs at the device's next pull.`)) return;
+  const res = await fetch(`/api/devices/${deviceId}/config/activate/${v}`, { method: "POST", credentials: "same-origin" });
+  if (!res.ok) { setStatus(`v${v} was not activated (${res.status}).`); return; }
+  state.versions.active = v;
+  renderVersionNote();
+  setStatus(`v${v} is active: the device installs it at its next pull.`);
+  showVersions();
 }
 
 function setStatus(s) { $("status").textContent = s; }
@@ -8543,6 +8712,7 @@ async function boot() {
   try { state.fuelLabel = await import("/fuel_label.js"); } catch (_) { /* bar names draw whole */ }
   try { state.layoutAdvisory = await import("/layout_advisory.js"); } catch (_) { /* no advisory shown or saved */ }
   try { panelRules = await import("/panel_rules.js"); } catch (_) { /* nothing saves: see optionRefusals */ }
+  try { state.versionsMod = await import("/config_versions.js"); } catch (_) { /* Versions says so */ }
   await loadInstrumentDraw();
   try {
     const fk = await (await fetch(ASSETS + "/fix_keys.json")).json();

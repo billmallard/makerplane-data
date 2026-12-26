@@ -55,9 +55,10 @@ function editor(w, instruments, schema = SCHEMA) {
     schema, groupsById: {}, layoutAdvisory: null, described: {}, defaultScreen: "MAP",
     screen: { width: 1280, height: 800, inches: null },
     screens: [{ name: "MAP", layout: { rows: 110, columns: 200 }, instruments }],
+    versions: { latest: null, active: null, open: null },
   };
-  const save = new Function("state", "window", "jsyaml", "deviceId", "setStatus", "fetch",
-    `${body}\nreturn save;`)(state, { jsyaml }, jsyaml, w.device, (s) => status.push(s), w.fetch);
+  const save = new Function("state", "window", "jsyaml", "deviceId", "setStatus", "fetch", "renderVersionNote",
+    `${body}\nreturn save;`)(state, { jsyaml }, jsyaml, w.device, (s) => status.push(s), w.fetch, () => {});
   return { save, status };
 }
 
@@ -87,7 +88,7 @@ test("an editor save still passes: the YAML the editor sends is stored as the ne
   const w = await world();
   const e = editor(w, [at("moving_map", { range_nm: 500, nd_mode: "ctr", declutter: "2", not_in_schema: 12345 })]);
   await e.save();
-  assert.equal(e.status.at(-1), "Saved (v1)");
+  assert.equal(e.status.at(-1), "Saved v1: the device installs it at its next pull.");
   assert.deepEqual(w.versions(), [1]);
   const [key] = w.stored();
   const opts = jsyaml.load(await (await w.env.CONFIGS.get(key)).text()).screens.MAP.instruments[0].options;
