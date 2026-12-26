@@ -77,7 +77,15 @@ then deploys that environment. A merge to `main` is a production release
   `../docs/bench_login.md`; agents save bench designs with
   `tools/bench_save.mjs`). Protected (`requireUser`): `/api/me`, `/api/projects[/:id]`,
   `/api/projects/:id/devices`, `/api/devices/:id[/config]`. Every `/api` query is
-  **ownership-scoped through `user_id`**.
+  **ownership-scoped through `user_id`**. `app` is a named export; the
+  default export is `withAgentAccess(app)`.
+- **`src/oauth.ts`**, **`src/mcp.ts`** — a builder's own agent (AGCFG1f,
+  `../docs/agent_access.md`), **DEV only**: with `ENV` "dev" and `OAUTH_KV`
+  bound, `workers-oauth-provider` fronts the app, owns the OAuth endpoints and
+  checks the token on `/mcp`; our consent page is `/oauth/authorize`. Read
+  tools only, through the services below as an `oauth` principal. Anywhere
+  else the default export is the app, byte for byte
+  (`test/agent_access.test.mjs`).
 - **`src/configs.ts`**, **`src/profiles.ts`** — the services (get, validate,
   save, activate) for device configs and aircraft profiles (AGCFG1e). Each
   takes a `Principal {userId, kind: "session" | "oauth", scopes}`
