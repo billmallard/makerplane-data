@@ -35,6 +35,7 @@ import { effectiveRoles, MAX_NODE } from "./device_roles";
 import { assetKey, refSources, schemaRefs } from "./editor_schema";
 import { emailRequest, emailVerify } from "./email";
 import { googleCallback, googleStart } from "./google";
+import { withAgentAccess } from "./oauth";
 import { activateProfile, getProfile, getProfileVersion, listProfileVersions, saveProfile } from "./profiles";
 import { endSession, requireUser } from "./session";
 import type { ConfigPick } from "./db";
@@ -456,4 +457,8 @@ app.get("/assets/*", async (c) => {
 // the ASSETS binding -- same origin as the API so the session cookie applies.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app;
+// The app as it answers every route above. The Worker is the app, behind the
+// OAuth provider on DEV (/mcp, oauth.ts, AGCFG1f); every route here answers
+// the same through either.
+export { app };
+export default withAgentAccess(app);
