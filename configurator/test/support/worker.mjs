@@ -26,6 +26,7 @@ export async function loadModule(path) {
     bundle: true, format: "esm", platform: "neutral", write: false,
     mainFields: ["module", "main"], conditions: ["worker", "import"],
     loader: { ".json": "json" }, logLevel: "error",
+    alias: { "cloudflare:workers": join(ROOT, "test", "support", "cloudflare_workers.mjs") },
   });
   const file = join(mkdtempSync(join(tmpdir(), "worker-")), "index.mjs");
   writeFileSync(file, out.outputFiles[0].text);
@@ -70,12 +71,37 @@ export function fakeD1() {
   };
 }
 
-function fakeKV() {
+// KV's get/put/delete/list over a map, with the `json` read, key metadata
+// and expiry that workers-oauth-provider uses (oauth.ts, AGCFG1f).
+export function fakeKV() {
   const m = new Map();
+  const live = (k) => {
+    const e = m.get(k);
+    if (e && e.expiration && e.expiration <= Date.now() / 1000) { m.delete(k); return null; }
+    return e || null;
+  };
   return {
-    async get(k) { return m.has(k) ? m.get(k) : null; },
-    async put(k, v) { m.set(k, String(v)); },
+    entries: m,
+    async get(k, opts) {
+      const e = live(k);
+      if (!e) return null;
+      return (opts === "json" || opts?.type === "json") ? JSON.parse(e.value) : e.value;
+    },
+    async put(k, v, opts = {}) {
+      const expiration = opts.expiration ?? (opts.expirationTtl ? Math.floor(Date.now() / 1000) + opts.expirationTtl : undefined);
+      m.set(k, { value: String(v), metadata: opts.metadata, expiration });
+    },
     async delete(k) { m.delete(k); },
+    async list({ prefix = "", limit = 1000, cursor } = {}) {
+      const names = [...m.keys()].filter((k) => k.startsWith(prefix) && live(k)).sort();
+      const start = cursor ? Number(cursor) : 0;
+      const page = names.slice(start, start + limit);
+      const done = start + limit >= names.length;
+      return {
+        keys: page.map((name) => ({ name, metadata: m.get(name).metadata, expiration: m.get(name).expiration })),
+        list_complete: done, ...(done ? {} : { cursor: String(start + limit) }),
+      };
+    },
   };
 }
 
@@ -93,9 +119,12 @@ function fakeR2() {
 }
 
 // Bindings for one environment. `vars` overrides ENV, DEV_AUTH and the rest.
+// OAUTH_KV is KV, as wrangler.jsonc binds DEV's one namespace under both
+// names; it only takes effect where ENV is "dev" (oauth.ts).
 export function bindings(vars = {}) {
+  const kv = fakeKV();
   return {
-    DB: fakeD1(), KV: fakeKV(), CONFIGS: fakeR2(),
+    DB: fakeD1(), KV: kv, OAUTH_KV: kv, CONFIGS: fakeR2(),
     ASSETS: { fetch: async () => new Response("not found", { status: 404 }) },
     SESSION_SECRET: "test-session-secret",
     GOOGLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "x",

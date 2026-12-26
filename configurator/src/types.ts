@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Shared types for the configurator Worker.
 
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+
 export interface Bindings {
   DB: D1Database;
   KV: KVNamespace;
@@ -19,6 +21,12 @@ export interface Bindings {
   DEV_AUTH?: string;
   MAIL_API_KEY?: string;
   MAIL_FROM?: string;
+  // A builder's own agent (AGCFG1f, oauth.ts): the OAuth grants and tokens
+  // workers-oauth-provider keeps. Bound on dev only, to DEV's KV namespace;
+  // without it /mcp and the OAuth endpoints do not exist. OAUTH_PROVIDER is
+  // the provider's helpers, which it sets for the requests it hands on.
+  OAUTH_KV?: KVNamespace;
+  OAUTH_PROVIDER?: OAuthHelpers;
 }
 
 // Who is calling (AGCFG1e): a signed-in person (the session cookie) or a
