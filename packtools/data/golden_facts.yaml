@@ -472,3 +472,103 @@ facts:
   source: "FAA Chart Supplement, Southwest, 29 OCT 2026 to 24 DEC 2026, page 283"
   source_url: https://aeronav.faa.gov/afd/29oct2026/sw_283_29OCT2026.pdf
   added: 2026-11-01
+
+# SVSRWY2: Aspen 15/33's runway profile against nine USGS 3DEP point
+# queries (EPQS), evenly spaced on the straight line between the NASR
+# runway-end positions of 15 (along 0) and 33 (along 1). The pyEfis #1044
+# table. The profile is built from 3DEP too (1/3 arc-second tiles, where
+# EPQS answers from the best 3DEP layer it holds), so these check the
+# profile step's sampling, orientation and anchoring against an
+# independent read of the same survey, not 3DEP against the world. EPQS
+# matched NASR's end elevations within 0.2 ft and both touchdown-zone
+# elevations (7737.2, 7820.5) on 2026-12-27.
+
+- id: rwyprof-ASE-15-33-0
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.0}
+  value: 7680.5
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 0% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.873148&y=39.232176&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-12_5
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.125}
+  value: 7695.1
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 12.5% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.871920&y=39.229601&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-25
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.25}
+  value: 7715.2
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 25% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.870691&y=39.227027&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-37_5
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.375}
+  value: 7737.2
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 37.5% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.869463&y=39.224453&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-50
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.5}
+  value: 7757.8
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 50% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.868234&y=39.221878&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-62_5
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.625}
+  value: 7777.0
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 62.5% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.867006&y=39.219304&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-75
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.75}
+  value: 7799.7
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 75% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.865777&y=39.216729&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-87_5
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 0.875}
+  value: 7820.5
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 87.5% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.864549&y=39.214155&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27
+
+- id: rwyprof-ASE-15-33-100
+  kind: navdata
+  fact: runway_profile_ft
+  key: {airport: "ASE", runway: "15/33", along: 1.0}
+  value: 7838.0
+  tolerance: 1.0
+  source: "USGS 3DEP Elevation Point Query Service, 100% along 15 -> 33, queried 2026-12-27"
+  source_url: https://epqs.nationalmap.gov/v1/json?x=-106.863320&y=39.211580&wkid=4326&units=Feet&includeDate=false
+  added: 2026-12-27

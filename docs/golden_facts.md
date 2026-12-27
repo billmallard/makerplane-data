@@ -58,6 +58,7 @@ so a fact is data, never SQL. To add a type, open an issue or change
 | `navaid_frequency_mhz` | navaids | `navaid`, `type` | `navaids.freq` | `type` as in the pack: `VOR/DME`, `VORTAC`, `TACAN`, `NDB`, ... (the Chart Supplement's `VORW/DME` is `VOR/DME`, `VORTACW` is `VORTAC`). Use `tolerance: 0.001`. |
 | `navaid_elevation_ft` | navaids | `navaid`, `type` | `navaids.elev_ft` | The figure before the slash in the Chart Supplement's `3598/14E`. |
 | `obstacle_amsl_ft` | obstacles | `oas_no` | `obstacles.amsl_ft` | `oas_no` is the DOF obstacle number, for example `04-086611`. |
+| `runway_profile_ft` | navdata | `airport`, `runway`, `along` | `runway_profiles.heights_ft`, linear between points | `along` is the fraction of the way from the end named first in `runway` (0) to the other (1). The source is the USGS 3DEP point query (EPQS) at that point on the line between the NASR end positions, not the Chart Supplement ([runway_profiles.md](runway_profiles.md)). |
 
 A key that names more than one row is reported as `ambiguous` rather than
 guessed. Navaid identifiers are reused (`BOS` is both a VOR/DME and a VOT),

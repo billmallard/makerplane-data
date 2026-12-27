@@ -14,6 +14,7 @@ contributor adds data, never SQL.
 from __future__ import annotations
 
 import datetime as _dt
+import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,7 +43,27 @@ FACT_TYPES = {
     "obstacle_amsl_ft": (
         "obstacles", ("oas_no",),
         "SELECT amsl_ft FROM obstacles WHERE oas_no = ?"),
+    # SVSRWY2: the runway surface at a fraction ``along`` the profile, 0 at
+    # its from_end_id (the end named first in the runway id), 1 at the
+    # other, linear between the stored points.
+    "runway_profile_ft": (
+        "navdata", ("airport", "runway", "along"),
+        "SELECT p.heights_ft FROM runway_profiles p JOIN airports a USING (site_no) "
+        "WHERE a.icao = ? AND p.rwy_id = ?"),
 }
+
+
+def _profile_at(heights_json: str, key: tuple) -> float:
+    h = json.loads(heights_json)
+    x = min(max(float(key[2]), 0.0), 1.0) * (len(h) - 1)
+    k = min(int(x), len(h) - 2)
+    return h[k] + (h[k + 1] - h[k]) * (x - k)
+
+
+#: fact type -> how to turn the query's value into the fact's number, for a
+#: type whose key has a field the SQL does not take (the SQL takes the
+#: leading key fields, one per placeholder).
+_POST = {"runway_profile_ft": _profile_at}
 
 REQUIRED = ("id", "kind", "fact", "key", "value", "tolerance", "source", "source_url", "added")
 
@@ -99,6 +120,14 @@ def load(path: str | Path | None = None) -> list[Fact]:
         if sorted(key) != sorted(fields):
             errs.append(f"{where}: key needs exactly {', '.join(fields)}")
             continue
+        if "along" in key:
+            try:
+                ok = 0.0 <= float(key["along"]) <= 1.0
+            except (TypeError, ValueError):
+                ok = False
+            if not ok:
+                errs.append(f"{where}: along must be a number from 0 to 1")
+                continue
         try:
             value, tol = float(f["value"]), float(f["tolerance"])
         except (TypeError, ValueError):
@@ -129,7 +158,7 @@ def check(con: sqlite3.Connection, facts: list[Fact]) -> list[dict]:
     for f in facts:
         _kind, _fields, sql = FACT_TYPES[f.fact]
         try:
-            vals = [r[0] for r in con.execute(sql, f.key).fetchall()]
+            vals = [r[0] for r in con.execute(sql, f.key[:sql.count("?")]).fetchall()]
         except sqlite3.Error as e:
             vals, err = [], str(e)
         else:
@@ -142,7 +171,8 @@ def check(con: sqlite3.Connection, facts: list[Fact]) -> list[dict]:
         elif len(vals) > 1:
             row.update(outcome="ambiguous", found=vals[:5])
         else:
-            got = float(vals[0])
+            post = _POST.get(f.fact)
+            got = float(post(vals[0], f.key) if post else vals[0])
             row.update(found=got,
                        outcome="match" if abs(got - f.value) <= f.tolerance + 1e-9 else "differs")
         out.append(row)

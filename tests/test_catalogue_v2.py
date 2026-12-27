@@ -256,6 +256,10 @@ def test_the_packaged_golden_facts_load_and_each_cites_its_source():
     assert len(facts) >= 40
     assert {f.kind for f in facts} == {"navdata", "navaids"}
     for f in facts:
+        if f.fact == "runway_profile_ft":       # SVSRWY2: the USGS 3DEP point query
+            assert f.source_url.startswith("https://epqs.nationalmap.gov/v1/json?"), f.id
+            assert "USGS 3DEP" in f.source
+            continue
         assert f.source_url.startswith("https://aeronav.faa.gov/afd/"), f.id
         assert "Chart Supplement" in f.source
 
