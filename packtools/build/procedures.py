@@ -19,7 +19,10 @@ leaves it blank -- and absent from packs built before it. ``airway_legs`` and
 ``MY``), so a reader can tell same-ident fixes apart; NULL where blank, and
 absent from packs built before it. ``legs.vertical_angle_deg`` (AER-9154) is
 the leg's coded Vertical Angle (5.70) in degrees, negative descending, NULL
-where blank, and absent from packs built before it.
+where blank, and absent from packs built before it. ``legs.threshold_elev_ft``
+(AER-9164) is the Landing Threshold Elevation (5.68) of the runway a leg's
+fix names, from that runway's ``PG`` record; NULL on a leg whose fix is not
+a runway and where the field is blank, and absent from packs built before it.
 Schema is brief section 3.3/3.4's, with one addition: ``idx_awy_ident`` is a
 UNIQUE index (AER-1979) so a route ident colliding across areas fails the
 build loudly instead of silently merging two airways into one row -- see
@@ -118,7 +121,8 @@ CREATE TABLE legs (
     centre_lon      REAL,
     arc_radius_nm   REAL,       -- RF legs only: great_circle(centre, fix); convenience for the renderer
     fix_region      TEXT,       -- the leg record's fix ICAO code (K2, MY); NULL = blank
-    vertical_angle_deg REAL     -- 5.70 as coded, degrees, negative = descending; NULL = blank
+    vertical_angle_deg REAL,    -- 5.70 as coded, degrees, negative = descending; NULL = blank
+    threshold_elev_ft  INTEGER  -- runway fixes only: the PG record's 5.68, feet MSL; NULL = blank / not a runway
 );
 CREATE TABLE service_levels (
     proc_id     INTEGER NOT NULL REFERENCES procedures(id),  -- the approach
@@ -350,6 +354,15 @@ def _procedure_legs(path: Path, fix_index) -> Iterator[arinc424.ProcedureLegReco
         raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
 
 
+def _threshold_index(path: Path) -> dict[tuple[str, str], int | None]:
+    """``build_threshold_index``, with an elevation it cannot read turned
+    into a refusal."""
+    try:
+        return arinc424.build_threshold_index(path)
+    except ValueError as e:
+        raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
+
+
 def _build_procedures(con: sqlite3.Connection, path: Path,
                        fix_index, cycle: str, unresolved: dict) -> int:
     # Keyed by (airport, kind, ident) so legs from every transition of the
@@ -360,6 +373,7 @@ def _build_procedures(con: sqlite3.Connection, path: Path,
     proc_ids: dict[tuple[str, str, str], int] = {}
     proc_rnp: dict[tuple[str, str, str], float] = {}
     trans_ids: dict[tuple[int, str, str], int] = {}
+    thresholds = _threshold_index(path)
     n = 0
     for leg in _procedure_legs(path, fix_index):
         proc_key = (leg.airport, leg.kind, leg.proc_ident)
@@ -415,19 +429,23 @@ def _build_procedures(con: sqlite3.Connection, path: Path,
                 and leg.fix_lat is not None):
             arc_radius_nm = great_circle_nm(
                 (leg.centre_lat, leg.centre_lon), (leg.fix_lat, leg.fix_lon))
+        # A procedure names only its own airport's runways (module docstring
+        # of arinc424), so the leg's airport scopes the lookup.
+        threshold_elev_ft = (thresholds.get((leg.airport, leg.fix_id))
+                             if leg.fix_section == "PG" else None)
         con.execute(
             "INSERT INTO legs (transition_id, seq, path_term, fix_id, fix_lat, "
             "fix_lon, fix_type, recd_navaid, theta, rho, course, dist_nm, "
             "time_min, alt_desc, alt1_ft, alt2_ft, speed_kt, turn_dir, rnp, "
             "flags, centre_fix, centre_lat, centre_lon, arc_radius_nm, fix_region, "
-            "vertical_angle_deg) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "vertical_angle_deg, threshold_elev_ft) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (trans_id, leg.seq, leg.path_term, leg.fix_id, leg.fix_lat, leg.fix_lon,
              leg.fix_type, leg.recd_navaid, leg.theta, leg.rho, leg.course,
              leg.dist_nm, leg.time_min, leg.alt_desc, leg.alt1_ft, leg.alt2_ft,
              leg.speed_kt, leg.turn_dir, leg.rnp, leg.flags,
              leg.centre_fix, leg.centre_lat, leg.centre_lon, arc_radius_nm,
-             leg.fix_icao, leg.vertical_angle_deg))
+             leg.fix_icao, leg.vertical_angle_deg, threshold_elev_ft))
         n += 1
     con.commit()
     return n
