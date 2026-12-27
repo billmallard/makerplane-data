@@ -404,7 +404,8 @@ def flapping(crop, copies):
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         tag = copies[min(len(downloader.urls), len(copies) - 1)]
         with zipfile.ZipFile(dest, "w") as z:
-            z.writestr(f"sub/{crop.file}", tag)
+            # A fixed date: the same copy must zip to the same sha256 in any second.
+            z.writestr(zipfile.ZipInfo(f"sub/{crop.file}", (2026, 12, 23, 17, 17, 56)), tag)
         downloader.urls.append(url)
     downloader.urls = []
     return downloader
