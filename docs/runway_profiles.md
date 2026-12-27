@@ -185,12 +185,39 @@ within 0.05 ft of it at 3,355.
   3620.4). No profile anchored to those ends can match such a TDZE.
 - **64 are further from the TDZE than the straight line**, by 3 to 17 ft.
   Many are runways NASR publishes as level, both ends and the TDZE the same
-  figure (6A1, LQR, N85, ADT, Y58, NVD: the profile finds 3 to 9 ft of crown
-  or hump the published figures cannot show). The largest are HIF 14/32
-  (+17.1 ft), 10X 17/35 (+15.4) and K07 09/27 (+9.7).
+  figure (6A1, LQR, N85, ADT, Y58, NVD): the profile finds 3 to 9 ft of
+  crown or hump that the published figures cannot show.
 - 3 others.
 
-EPQS spot check of the largest of the 64: see "Spot check" below.
+**Which side is right.** For every end that is more than 3 ft from its
+TDZE *and* further from it than the straight line (124 ends, a wider set
+than the 64, since it includes ends from the first group), the profile's
+highest touchdown-zone point was compared with EPQS at the same spot. EPQS
+is a separate USGS service over 3DEP, and it does not read the same raster
+as the 1/3 arc-second tiles everywhere (at HIF, below, the two differ by
+10 ft), so it is a second read of the ground, though not an independent
+survey:
+
+| Profile minus EPQS at the touchdown-zone peak | Ends |
+|---|---|
+| within 1 ft | 95 |
+| 1 to 2 ft | 19 |
+| 2 to 3 ft | 8 |
+| over 3 ft | 2 |
+
+Where the profile and NASR disagree, the ground sides with the profile at
+114 of 124 ends within 2 ft. At N85 13/31, for instance, NASR's ends are
+444.0 and 458.7 ft with TDZEs to match, and both the profile and EPQS put
+the middle of the runway at 467 to 468 ft.
+
+**The one profile defect found: HIF 14/32** (Hill AFB, the 2 ends over
+3 ft). The 1/3 arc-second tile reads up to 10 ft above EPQS along the first
+half (25% along: profile 4798.6, EPQS 4788.2, NASR TDZE 4786.0), while EPQS
+agrees with NASR. Its end residual (1.4 ft) and grade change are inside the
+rules, so nothing in the step catches it. Which 3DEP source each reads
+there was not established. It is
+one runway of 6,201 in this check; a layer defect that does not reach the
+touchdown zone of an end with a TDZE would not show here at all.
 
 ### Build time and size
 
