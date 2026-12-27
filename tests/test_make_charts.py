@@ -394,6 +394,93 @@ def test_charts_are_chosen_by_the_regions_they_touch():
     assert "Denver SEC.tif" not in only and "New York SEC.tif" in only
 
 
+
+# --- one set of bytes per chart (CHTPIN1) ------------------------------------------------
+
+def flapping(crop, copies):
+    """A downloader that serves the next of ``copies`` (bytes tagging the zip)
+    on each call, the way the FAA served two Jacksonville.zips in one run."""
+    def downloader(url, dest):
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        tag = copies[min(len(downloader.urls), len(copies) - 1)]
+        with zipfile.ZipFile(dest, "w") as z:
+            z.writestr(f"sub/{crop.file}", tag)
+        downloader.urls.append(url)
+    downloader.urls = []
+    return downloader
+
+
+def zip_sha(tmp_path, crop, tag):
+    one = flapping(crop, [tag])
+    one("u", tmp_path / "sha.zip")
+    return signing.sha256_file(tmp_path / "sha.zip")
+
+
+def pinned_build(tmp_path, copies, pins):
+    r, band, lut = raster(), index_band(), palette(0)
+    crop = crop_on(r)
+    table = CropTable(reviewed_editions=["2026-10-29"], crops={crop.file: crop})
+    dl = flapping(crop, copies)
+    run = lambda: mc.run(cycle=CYCLE, out_dir=tmp_path / "out", work_dir=tmp_path / "work",
+                         table=table, jobs=1, downloader=dl, reader=lambda tif: (band, lut, r, None),
+                         projection_check=lambda *a: [], log=lambda *a: None, pins=pins(crop))
+    return run, dl
+
+
+URL = "https://aeronav.faa.gov/visual/10-29-2026/sectional-files/Test.zip"
+
+
+def test_a_pinned_zip_that_comes_back_different_is_fetched_again(tmp_path):
+    good = zip_sha(tmp_path, crop_on(raster()), b"9b8f")
+    run, dl = pinned_build(tmp_path, [b"2ecb", b"9b8f"], lambda crop: {URL: good})
+    result = run()
+    assert len(dl.urls) == 2
+    assert result.report["sources"][0]["sha256"] == good
+
+
+def test_a_pinned_zip_that_never_matches_writes_no_pack(tmp_path):
+    good = zip_sha(tmp_path, crop_on(raster()), b"9b8f")
+    run, dl = pinned_build(tmp_path, [b"2ecb"], lambda crop: {URL: good})
+    with pytest.raises(mc.ChartsBuildError, match="not the pinned"):
+        run()
+    assert len(dl.urls) == mc.PIN_ATTEMPTS
+    assert not list((tmp_path / "out").rglob("*.pack"))
+
+
+def test_two_regions_pinned_from_one_fetch_build_from_the_same_bytes(tmp_path):
+    """The run's plan fetches each zip once; every region job then holds that
+    copy, even when the FAA hands the next fetch a different one."""
+    r = raster()
+    crop = crop_on(r)
+    table = CropTable(reviewed_editions=["2026-10-29"], crops={crop.file: crop})
+    plan_dl = flapping(crop, [b"9b8f"])
+    pins = mc.pin_sources(CYCLE, work_dir=tmp_path / "plan", table=table,
+                          downloader=plan_dl, log=lambda *a: None)
+    assert list(pins) == [URL] and plan_dl.urls == [URL]
+    shas = set()
+    for job, copies in (("a", [b"9b8f"]), ("b", [b"2ecb", b"9b8f"])):
+        run, _ = pinned_build(tmp_path / job, copies, lambda crop: pins)
+        shas.add(run().report["sources"][0]["sha256"])
+    assert shas == {pins[URL]}
+
+
+def test_a_given_pin_is_not_fetched_and_an_unknown_one_is_refused(tmp_path):
+    r = raster()
+    crop = crop_on(r)
+    table = CropTable(reviewed_editions=["2026-10-29"], crops={crop.file: crop})
+    dl = flapping(crop, [b"x"])
+    pins = mc.pin_sources(CYCLE, work_dir=tmp_path, table=table, downloader=dl,
+                          given={URL: "9b8f" + "0" * 60}, log=lambda *a: None)
+    assert pins == {URL: "9b8f" + "0" * 60} and dl.urls == []
+    with pytest.raises(mc.ChartsBuildError, match="not a source of this build"):
+        mc.pin_sources(CYCLE, work_dir=tmp_path, table=table, downloader=dl,
+                       given={URL.replace("10-29", "12-24"): "0" * 64}, log=lambda *a: None)
+    with pytest.raises(mc.ChartsBuildError, match="not a sha256"):
+        mc.pin_sources(CYCLE, work_dir=tmp_path, table=table, downloader=dl,
+                       given={URL: "9b8f2afd..."}, log=lambda *a: None)
+
+
+
 # --- the test location -----------------------------------------------------------------
 
 def test_a_test_build_is_signed_with_a_throwaway_key(tmp_path):
