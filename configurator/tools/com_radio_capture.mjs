@@ -26,14 +26,17 @@ const NAV = process.env.RADIO === "nav";
 const CONSTS = ["AP_FONT_METRICS", "CR_FONT_METRICS", "CR_COLORS", "CR_KIND", "NR_FONT_METRICS", "NR_COLORS",
   "NR_KIND", "DEJAVU_ASCENT"];
 const FUNCS = ["fontScale", "apColor", "apFontMetrics", "apFitToMask", "editIconGeom", "editIconSvg",
-  "apEsc", "apRectSvg", "crBool", "crRadioId", "crFixed", "crRound", "crAdj", "crGeom", "crTextSvg", "crSvg"];
+  "apEsc", "apRectSvg", "crBool", "crRadioId", "crFixed", "crRound", "crAdj", "crCourseText", "crGeom", "crTextSvg",
+  "crSvg"];
 const { crGeom, crSvg, CR_KIND, NR_KIND } = new Function(`
   ${CONSTS.map((c) => extractConst(src, c)).join("\n")}
   ${FUNCS.map((f) => extractFunction(src, f)).join("\n\n")}
   return { crGeom, crSvg, CR_KIND, NR_KIND };
 `)();
 const fixture = NAV ? "nav_radio_pyefis.json" : "com_radio_pyefis.json";
-const pv = JSON.parse(readFileSync(new URL(`../test/fixtures/${fixture}`, import.meta.url), "utf8")).schema_preview;
+// PREVIEW (optional JSON) is merged over the schema's preview, as the oracle's --render takes it.
+const pv = { ...JSON.parse(readFileSync(new URL(`../test/fixtures/${fixture}`, import.meta.url), "utf8")).schema_preview,
+  ...JSON.parse(process.env.PREVIEW || "{}") };
 const svg = crSvg(crGeom(JSON.parse(process.env.OPTIONS || "{}"), pv, w, h, NAV ? NR_KIND : CR_KIND));
 
 // The editor's own @font-face set.
@@ -52,7 +55,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const page = await browser.newPage({ viewport: { width: w + 20, height: h + 20 }, deviceScaleFactor: 1 });
 await page.route("http://cap.test/**", (route) => {
   const name = new URL(route.request().url()).pathname.slice(1);
-  if (name === "") return route.fulfill({ body: html, contentType: "text/html" });
+  // utf-8, or NavRadio's "090\u00b0" decodes as Latin-1 ("090\u00c2\u00b0").
+  if (name === "") return route.fulfill({ body: html, contentType: "text/html; charset=utf-8" });
   return route.fulfill({ body: readFileSync(resolve(process.env.FONT_DIR, name)), contentType: "font/ttf" });
 });
 await page.goto("http://cap.test/");
