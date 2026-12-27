@@ -112,6 +112,11 @@ PROJ_TOL_PX = 0.01
 INTERIOR_MARGIN_PX = 2.0
 
 
+#: Fetches of a pinned zip before a build refuses it (CHTPIN1). The FAA's
+#: CDN has served two different files at one URL within minutes.
+PIN_ATTEMPTS = 3
+
+
 class ChartsBuildError(RuntimeError):
     """One or more build checks failed. ``problems`` lists every one."""
 
@@ -746,8 +751,14 @@ def select_charts(table: CropTable, regions: dict[str, Region],
     return out
 
 
-def fetch_chart(cycle: Cycle, crop: Crop, work: Path, *, downloader=None, log=print) -> Path:
-    """Download ``crop``'s zip (once per zip) and extract its GeoTIFF."""
+def fetch_chart(cycle: Cycle, crop: Crop, work: Path, *, downloader=None, pins=None,
+                log=print) -> Path:
+    """Download ``crop``'s zip (once per zip) and extract its GeoTIFF.
+
+    ``pins`` maps a zip's URL to the sha256 this build must read (CHTPIN1).
+    A pinned zip that comes back as other bytes is fetched again, up to
+    :data:`PIN_ATTEMPTS` times, and then refused: the same URL has served
+    two different files to two jobs of one run."""
     tif = work / "tif" / crop.file
     if tif.exists():
         return tif
@@ -755,8 +766,21 @@ def fetch_chart(cycle: Cycle, crop: Crop, work: Path, *, downloader=None, log=pr
     if not zpath.exists():
         from . import fetch as _fetch
         url = vfr_chart_zip_url(cycle, crop.product, crop.zip)
-        log(f"  fetch {url}")
-        (downloader or _fetch.download)(url, zpath)
+        want = (pins or {}).get(url)
+        for attempt in range(1, PIN_ATTEMPTS + 1):
+            log(f"  fetch {url}")
+            (downloader or _fetch.download)(url, zpath)
+            if want is None:
+                break
+            got = signing.sha256_file(zpath)
+            if got == want:
+                break
+            log(f"!! {crop.zip}.zip: sha256 {got[:12]}... is not the pinned {want[:12]}... "
+                f"(fetch {attempt} of {PIN_ATTEMPTS})")
+            zpath.unlink()
+        else:
+            raise ChartsBuildError([f"{crop.zip}.zip: the FAA served sha256 {got}, not the "
+                                    f"pinned {want}, on {PIN_ATTEMPTS} fetches of {url}"])
     tif.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zpath) as z:
         names = [n for n in z.namelist() if Path(n).name == crop.file]
@@ -767,6 +791,57 @@ def fetch_chart(cycle: Cycle, crop: Crop, work: Path, *, downloader=None, log=pr
             shutil.copyfileobj(src, dst, 1 << 20)
         part.replace(tif)
     return tif
+
+
+def source_urls(cycle: Cycle, table: CropTable, regions: dict[str, Region],
+                only_regions: list[str] | None = None,
+                only_charts: list[str] | None = None) -> list[str]:
+    """Every zip URL a build of these regions reads, once each."""
+    chosen = select_charts(table, regions, only_regions, only_charts)
+    return sorted({vfr_chart_zip_url(cycle, table.crops[f].product, table.crops[f].zip)
+                   for f in chosen})
+
+
+def pin_sources(cycle: Cycle, *, work_dir: str | Path, table: CropTable | None = None,
+                regions_path: str | Path | None = None,
+                only_regions: list[str] | None = None, only_charts: list[str] | None = None,
+                given: dict[str, str] | None = None, downloader=None,
+                log=print) -> dict[str, str]:
+    """URL -> sha256 for every zip a build of these regions reads (CHTPIN1).
+
+    A run's plan calls this once and hands the result to every region job
+    (``make-charts --pins``). ``given`` pins are taken as they stand and not
+    fetched: a person holding a region to a copy another region was built
+    from. Each other zip is fetched once, hashed and deleted. A given pin
+    that is not a source of this build, or not a sha256, is refused, so a
+    typo cannot leave a zip unpinned."""
+    from . import fetch as _fetch
+    from . import vfr_crops
+
+    table = table or vfr_crops.load()
+    regions = load_regions(regions_path)
+    urls = source_urls(cycle, table, regions, list(only_regions or DEFAULT_REGIONS), only_charts)
+    given = dict(given or {})
+    problems = [f"pin {u}: not a source of this build (edition {cycle.effective}, "
+                f"regions {', '.join(only_regions or DEFAULT_REGIONS)})"
+                for u in sorted(set(given) - set(urls))]
+    problems += [f"pin {u}: {s!r} is not a sha256" for u, s in sorted(given.items())
+                 if len(s) != 64 or any(c not in "0123456789abcdef" for c in s)]
+    if problems:
+        raise ChartsBuildError(problems)
+    work = Path(work_dir)
+    pins = {}
+    for url in urls:
+        if url in given:
+            pins[url] = given[url]
+            log(f"  pin {url} {given[url][:12]}... (given)")
+            continue
+        zpath = work / "pin.zip"
+        (downloader or _fetch.download)(url, zpath)
+        pins[url] = signing.sha256_file(zpath)
+        zpath.unlink()
+        log(f"  pin {url} {pins[url][:12]}...")
+    return pins
 
 
 @dataclass
@@ -780,7 +855,7 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
         only_regions: list[str] | None = None, only_charts: list[str] | None = None,
         jobs: int = 0, keep_downloads: bool = False, downloader=None, reader=None,
         projection_check=None, airports: str | Path | None = None,
-        log=print) -> BuildResult:
+        pins: dict[str, str] | None = None, log=print) -> BuildResult:
     """Build ``charts-<region>`` packs for one edition. Any failed build check
     raises :class:`ChartsBuildError` after every chart has been tried, and no
     pack is written. ``only_charts`` (a smoke build) tags the packs
@@ -790,6 +865,10 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
     registration check (SECT5, :mod:`chart_registration`). Without it the
     check does not run and the report says so; ``packtool make-charts``
     requires it unless told to skip.
+
+    ``pins`` (URL -> sha256, from :func:`pin_sources`) holds every zip to
+    the bytes the run's plan fetched, so each region of one run builds a
+    shared chart from the same copy (CHTPIN1).
 
     ``reader`` and ``projection_check`` stand in for :func:`read_chart` and
     :func:`projection_problems` in tests."""
@@ -835,7 +914,7 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
         for f in files:
             crop = table.crops[f]
             try:
-                tif = fetch_chart(cycle, crop, work, downloader=downloader, log=log)
+                tif = fetch_chart(cycle, crop, work, downloader=downloader, pins=pins, log=log)
                 index, palette, raster, crs = reader(tif)
             except ChartsBuildError as e:
                 problems += e.problems

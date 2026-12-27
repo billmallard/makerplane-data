@@ -1056,6 +1056,7 @@ def cmd_make_charts(args) -> int:
     cur, nxt = cycles.current_and_next("vfr", today=date)
     cycle = nxt if args.edition == "next" else cur
     regions = args.region or None
+    pins = json.loads(Path(args.pins).read_text()) if args.pins else None
     store = secret = None
     if args.upload:
         from .upload import R2Store
@@ -1074,7 +1075,7 @@ def cmd_make_charts(args) -> int:
         result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
                                  only_regions=regions, only_charts=args.charts or None,
                                  jobs=args.jobs, keep_downloads=args.keep_downloads,
-                                 airports=args.airports)
+                                 airports=args.airports, pins=pins)
     except make_charts.ChartsBuildError as e:
         if args.report:
             Path(args.report).write_text(
@@ -1105,6 +1106,31 @@ def cmd_make_charts(args) -> int:
             tag = f"{cycle.cycle}-partial" if args.charts else cycle.cycle
             label = "+".join(sorted(p.region for p in result.packs)) or "none"
             make_charts.upload_test(R2Store.from_env(args.bucket), result.packs, files, tag, label)
+    return 0
+
+
+def cmd_chart_pins(args) -> int:
+    """Fetch each zip a chart build of these regions reads, once, and write
+    URL -> sha256 for its region jobs (``make-charts --pins``, CHTPIN1)."""
+    from . import make_charts
+
+    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    cur, nxt = cycles.current_and_next("vfr", today=date)
+    cycle = nxt if args.edition == "next" else cur
+    given = json.loads(Path(args.given).read_text()) if args.given else {}
+    for item in args.pin or []:
+        url, sep, sha = item.rpartition("=")
+        if not sep:
+            raise SystemExit(f"--pin {item!r}: expected URL=SHA256")
+        given[url] = sha
+    try:
+        pins = make_charts.pin_sources(cycle, work_dir=args.work, only_regions=args.region or None,
+                                       only_charts=args.charts or None, given=given)
+    except make_charts.ChartsBuildError as e:
+        print("chart-pins: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
+        return 1
+    Path(args.out).write_text(json.dumps(pins, indent=1, sort_keys=True) + "\n")
+    print(f"pinned {len(pins)} zip(s) for edition {cycle.effective} ({len(given)} given)")
     return 0
 
 
@@ -1547,7 +1573,23 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--pyefis-src", dest="pyefis_src",
                     help="pyEfis checkout's src/ for device acceptance (ACC-001) "
                          "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
+    mc.add_argument("--pins", help="URL -> sha256 JSON (packtool chart-pins): a zip that "
+                    "comes back as other bytes is fetched again, then refused (CHTPIN1)")
     mc.set_defaults(func=cmd_make_charts)
+
+    cp = sub.add_parser("chart-pins", help="fetch each zip a chart build reads, once, and "
+                        "write URL -> sha256 pins for make-charts --pins (CHTPIN1)")
+    cp.add_argument("--edition", choices=("current", "next"), default="next")
+    cp.add_argument("--date", help="treat this ISO date as today")
+    cp.add_argument("--region", action="append",
+                    help="region key, repeatable (default: the five US regions)")
+    cp.add_argument("--charts", nargs="*", help="only these sheets (name or file)")
+    cp.add_argument("--pin", action="append", metavar="URL=SHA256",
+                    help="hold this zip to these bytes instead of fetching it (repeatable)")
+    cp.add_argument("--given", help="JSON object of URL -> sha256, as --pin")
+    cp.add_argument("--work", default="work/chart-pins", help="download scratch dir")
+    cp.add_argument("--out", required=True, help="write the pins (JSON) here")
+    cp.set_defaults(func=cmd_chart_pins)
 
     cr = sub.add_parser("chart-registration", help="measure a built charts pack's "
                         "registration: NASR airports against the tiles (SECT5)")
