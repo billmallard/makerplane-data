@@ -16,6 +16,13 @@ and the `configurator`. Semver on the Python package; process in
   every 2613 record follows stops the build. Additive: `schema_version`
   4 -> 5, existing tables unchanged. See
   [docs/service_levels.md](docs/service_levels.md).
+- **The procedures pack's runway legs carry the runway's threshold
+  elevation (VNAV2b, AER-9164).** `legs.threshold_elev_ft` is the Landing
+  Threshold Elevation (ARINC 424 5.68) from the runway's `PG` record, on
+  every leg whose fix is a runway, NULL elsewhere and where blank. The
+  runway leg's coded altitude less it is the approach's TCH, which places
+  the GPIP. One new column: `schema_version` does not move. See
+  [docs/threshold_elevation.md](docs/threshold_elevation.md).
 
 ## 0.11.0 — 2026-12-25
 
