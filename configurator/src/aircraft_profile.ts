@@ -74,8 +74,9 @@ function chainErrors(values: Record<string, unknown>, inst: string,
 // are stored in knots, the FIX native unit of IAS, so best glide compares
 // straight against IAS.Vs and IAS.Vno. The three reserves, the cruise flow and
 // TAS and the alternate allowance (FUELRING3, pyEfis docs/fuel_range_rings.md
-// section 3.1) are the fuel plugin's, and are stored and not delivered until
-// its side reads them. public/aircraft.html carries a copy of PERF_FIELDS,
+// section 3.1) are the fuel plugin's: the cruise flow and TAS reach it in the
+// served fixgw block when both are set (FUELRING2, device_prefs.ts); the rest
+// are stored and not delivered until its side reads them. public/aircraft.html carries a copy of PERF_FIELDS,
 // LEGACY_PERF_FIELDS and performanceErrors()
 // (test/performance_profile.test.mjs holds them equal).
 export const PERF_FIELDS: [string, string][] = [

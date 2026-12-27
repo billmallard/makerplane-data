@@ -55,6 +55,14 @@
 // fix-gateway's preferences.yaml.custom, as it does the ownship address. The
 // fourth, best-glide speed, is IAS.Vg in aircraft_ini.
 //
+// The Performance section's cruise numbers (FUELRING3) ride there too, as
+// `fuel: {cruise_ff_gph, cruise_tas_kt}`, only when both are set: the names
+// fix-gateway's fuel plugin reads from its connection config (FUELRING2),
+// which takes both or neither. config-pull writes them into
+// connections/fuel.yaml.custom, the overlay fix-gateway lays over the shipped
+// connection file. The reserves and the alternate allowance are stored and
+// not delivered until the plugin reads them (FUELRING6, FUELRING8).
+//
 // The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
 // section 8a) rides as a top-level `profile:` block: the active version's
 // JSON document with its schema version, version number and sha256.
@@ -146,6 +154,7 @@ export interface DeviceFixgw {
   glide_ratio?: number;
   glide_arrival_height_ft?: number;
   glide_turn_bank_deg?: number;
+  fuel?: Fuel;
   aircraft_ini?: string;
   intercom?: Intercom;
   xpdr?: Transponder;
@@ -182,6 +191,28 @@ function deviceGlide(meta: unknown): Partial<Record<(typeof GLIDE_PREFS)[number]
   return out;
 }
 
+// The fuel plugin's cruise numbers (fix-gateway plugins/fuel, FUELRING2),
+// which are also the Performance section's field names.
+export const FUEL_PREFS = ["cruise_ff_gph", "cruise_tas_kt"] as const;
+export type Fuel = Record<(typeof FUEL_PREFS)[number], number>;
+
+// The cruise numbers, as the fuel plugin reads them: both or neither, since
+// the plugin takes one without the other as no planned basis at all. The same
+// rules as deviceGlide: a value the save would refuse, or one PyYAML would not
+// read back as a number, is not served, and none has a default.
+function deviceFuel(meta: unknown): Fuel | null {
+  const perf = meta && typeof meta === "object" ? (meta as { performance?: unknown }).performance : undefined;
+  if (!perf || typeof perf !== "object" || Array.isArray(perf)) return null;
+  const out: Partial<Fuel> = {};
+  for (const k of FUEL_PREFS) {
+    const v = (perf as Record<string, unknown>)[k];
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0 || !/^\d+(\.\d+)?$/.test(String(v)))
+      return null;
+    out[k] = v;
+  }
+  return out as Fuel;
+}
+
 export function deviceFixgw(profile: unknown): DeviceFixgw {
   let doc: unknown = profile;
   if (typeof doc === "string") {
@@ -192,6 +223,8 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   const addr = ownshipAddress((doc as { meta?: unknown }).meta);
   if (addr !== null) out.ownship_address = addr;
   Object.assign(out, deviceGlide((doc as { meta?: unknown }).meta));
+  const fuel = deviceFuel((doc as { meta?: unknown }).meta);
+  if (fuel !== null) out.fuel = fuel;
   if (aircraftIniLines(doc).length) out.aircraft_ini = buildAircraftIni(doc, AIRCRAFT_INI_HEADER);
   const intercom = deviceIntercom((doc as { meta?: unknown }).meta);
   if (intercom !== null) out.intercom = intercom;
@@ -319,7 +352,7 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
-    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined)
+    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined) || fixgw.fuel !== undefined
     || fixgw.intercom !== undefined || fixgw.xpdr !== undefined || fixgw.tfcnet !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
@@ -348,6 +381,8 @@ export async function serveDeviceConfig(
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
     for (const k of GLIDE_PREFS)
       if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
+    if (fixgw.fuel !== undefined)
+      body += "  fuel:\n" + FUEL_PREFS.map((k) => `    ${k}: ${fixgw.fuel![k]}\n`).join("");
     if (fixgw.intercom !== undefined)
       body += `  intercom:\n    stations: ${fixgw.intercom.stations}\n`
         + `    mixer: ${fixgw.intercom.mixer}\n`

@@ -273,7 +273,7 @@ test("the other three glide numbers ride the fixgw block under the plugin's name
   assert.equal(one.glide_turn_bank_deg, 25);
   assert.equal("glide_ratio" in one, false);
   assert.equal("glide_arrival_height_ft" in one, false);
-  const none = deviceFixgw(withPerf({ reserve_min: 45, ...FUEL, descent_fpm: 500, min_runway_ft: 2000 }));
+  const { fuel, ...none } = deviceFixgw(withPerf({ reserve_min: 45, ...FUEL, descent_fpm: 500, min_runway_ft: 2000 }));
   assert.deepEqual(none, deviceFixgw(BASE));
   for (const k of ["glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg"])
     assert.equal(k in deviceFixgw(BASE), false);
@@ -294,16 +294,35 @@ test("the served config carries the glide lines, each only when set", async () =
   assert.doesNotMatch(unset.body, /glide/);
 });
 
-test("FUELRING3's fields are stored, and the served config is the same with or without them", async () => {
+test("the cruise flow and TAS ride the fixgw block as fuel:, only when both are set", () => {
+  const fg = deviceFixgw(withPerf(ALL));
+  assert.deepEqual(fg.fuel, { cruise_ff_gph: 9.5, cruise_tas_kt: 142 });
+  // The fuel plugin takes one without the other as no planned basis.
+  assert.equal("fuel" in deviceFixgw(withPerf({ cruise_ff_gph: 9.5 })), false);
+  assert.equal("fuel" in deviceFixgw(withPerf({ cruise_tas_kt: 142 })), false);
+  assert.equal("fuel" in deviceFixgw(BASE), false);
+  // A number the save refuses, or YAML would misread, serves neither.
+  for (const bad of [0, -1, "9.5", Infinity, 1e-7])
+    assert.equal("fuel" in deviceFixgw(withPerf({ cruise_ff_gph: bad, cruise_tas_kt: 142 })), false,
+                 String(bad));
+});
+
+test("the served config carries the cruise numbers; the reserves and allowance are stored, not served", async () => {
   const panel = "screens:\n  PFD: {}\n";
   const serve = (perf) => serveDeviceConfig(panel, 3, withPerf(perf), undefined, undefined, {}, {}, 2);
-  const without = await serve({ glide_ratio: 9 });
-  const withFuel = await serve({ glide_ratio: 9, ...FUEL });
-  // The profile document rides with them (WEB5), so only the profile block
-  // differs: the fixgw and preferences blocks, and the aircraft.ini, do not.
   const head = (b) => b.slice(0, b.indexOf("\nprofile:"));
-  assert.equal(head(withFuel.body), head(without.body));
-  for (const k of Object.keys(FUEL))
-    assert.doesNotMatch(head(withFuel.body), new RegExp(k));
-  assert.match(withFuel.body, /"cruise_ff_gph": 9\.5/, "the stored document carries them");
+  const both = await serve({ glide_ratio: 9, ...FUEL });
+  assert.match(head(both.body),
+    /^fixgw:\n(  .*\n)*  fuel:\n    cruise_ff_gph: 9\.5\n    cruise_tas_kt: 142\n/m);
+  for (const k of ["reserve_day_vfr_min", "reserve_night_vfr_min", "reserve_ifr_min",
+                   "alternate_allowance_gal"])
+    assert.doesNotMatch(head(both.body), new RegExp(k), k);
+  assert.match(both.body, /"reserve_ifr_min": 45/, "the stored document carries them");
+  // Without the pair, the fixgw block is the same as with no fuel field at all.
+  const { cruise_ff_gph, cruise_tas_kt, ...rest } = FUEL;
+  const without = await serve({ glide_ratio: 9 });
+  assert.equal(head((await serve({ glide_ratio: 9, ...rest, cruise_ff_gph })).body), head(without.body));
+  assert.doesNotMatch(head(without.body), /fuel:/);
+  // The pair alone is enough to serve a fixgw block.
+  assert.match((await serve({ cruise_ff_gph: 9.5, cruise_tas_kt: 142 })).body, /^fixgw:\n  fuel:\n/m);
 });

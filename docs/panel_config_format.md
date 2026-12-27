@@ -404,6 +404,35 @@ fixgw:
   connection file wins over these.
 - The fourth number, best-glide speed, is `IAS.Vg` in `aircraft.ini` (below).
 
+### fix-gateway block: the cruise numbers (FUELRING3)
+
+fix-gateway's fuel plugin gives `FUELDEST` and `FUELRNG` a PLANNED figure
+before the flight first settles when it has the planned cruise flow and TAS
+(FUELRING2), and takes one without the other as neither. The block carries
+both, under the names the plugin reads from its connection config, only when
+the profile's Performance section sets both:
+
+```yaml
+fixgw:
+  fuel:
+    cruise_ff_gph: 9.5   # US gal/hr
+    cruise_tas_kt: 142   # kt
+```
+
+- Plain decimals, as stored: no default, no margin, and the same refusals as
+  the glide numbers. The ETag hash covers them.
+- On the device, `config-pull` writes them into
+  `connections/fuel.yaml.custom`, the overlay fix-gateway lays over the
+  shipped `connections/fuel.yaml`, which stays unedited. config-pull owns the
+  overlay whole and records the sha256 of what it wrote: an overlay it did
+  not write is never replaced (the pull says so), and one edited since is
+  left when the profile stops setting the numbers. A section that is not
+  exactly the two, each above 0, changes nothing. fix-gateway reads them when
+  it next starts, and is restarted for them only in maintenance mode. The
+  overlay is snapshotted with the panel, and a crashed install restores it.
+- The three reserves and the alternate allowance are stored in the profile and
+  not served until the fuel plugin reads them (FUELRING6, FUELRING8).
+
 ### fix-gateway block: aircraft.ini (ACINI1)
 
 When the profile holds at least one parameter value, the `fixgw:` block also
