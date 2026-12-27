@@ -306,6 +306,36 @@
       <input id="perf-descent_fpm" type="number" step="any" min="0" data-perf="descent_fpm">
       <p class="help">Your normal en-route descent rate, in feet per minute.</p></div>
   </div>
+  <div class="card" id="takeoff-trim">
+    <h2>Takeoff trim</h2>
+    <p class="sub">The trim range to set for takeoff, from your POH or your
+      own flight testing. A trim indicator on the panel (a bar gauge in the
+      trim style) draws it as a green band. Each end is a percent of the
+      trim's travel from neutral to the stop on that side, -100 to 100:
+      positive is nose up, right wing down and nose right. Every field is
+      optional: leave an axis blank for no band, as on an axis with no trim
+      sensor. Sent to the display as <code>TRIMP.takeoffLow</code> and
+      <code>TRIMP.takeoffHigh</code> (and the same on <code>TRIMR</code> and
+      <code>TRIMY</code>) in <code>aircraft.ini</code>, which needs a
+      fix-gateway that knows them: an older one refuses the file and keeps
+      the last one it had.</p>
+    <div class="grid">
+      <div class="field"><label>Pitch low (%)</label>
+        <input id="trim-TRIMP-low" type="number" step="any" min="-100" max="100" data-fk="TRIMP.takeoffLow" data-trim></div>
+      <div class="field"><label>Pitch high (%)</label>
+        <input id="trim-TRIMP-high" type="number" step="any" min="-100" max="100" data-fk="TRIMP.takeoffHigh" data-trim></div>
+      <div class="field"><label>Roll low (%)</label>
+        <input id="trim-TRIMR-low" type="number" step="any" min="-100" max="100" data-fk="TRIMR.takeoffLow" data-trim></div>
+      <div class="field"><label>Roll high (%)</label>
+        <input id="trim-TRIMR-high" type="number" step="any" min="-100" max="100" data-fk="TRIMR.takeoffHigh" data-trim></div>
+      <div class="field"><label>Yaw low (%)</label>
+        <input id="trim-TRIMY-low" type="number" step="any" min="-100" max="100" data-fk="TRIMY.takeoffLow" data-trim></div>
+      <div class="field"><label>Yaw high (%)</label>
+        <input id="trim-TRIMY-high" type="number" step="any" min="-100" max="100" data-fk="TRIMY.takeoffHigh" data-trim></div>
+    </div>
+    <p class="help">Pitch: positive nose up. Roll: positive right wing down.
+      Yaw: positive nose right. The low end must be below the high end.</p>
+  </div>
   <div id="groups"></div>
   <p class="footer-note">Aircraft Parameter Profile — schema from fix-gateway
     (<span id="schema-ver"></span>). These settings reach every paired
@@ -722,6 +752,26 @@ function transponderStatus(meta) {
   return `The VFR key sets ${t.vfr_code}.`;
 }
 
+// ---- takeoff trim (TRIMIND1) ----------------------------------------------------
+// The rules are /takeoff_trim.js, loaded at boot like /transponder.js. Until it
+// loads the server still checks. The values are TRIMP/TRIMR/TRIMY.takeoffLow
+// and .takeoffHigh in profile.values, so aircraft.ini carries them as it does
+// the V-speeds.
+let TT = { takeoffTrimErrors: () => [], takeoffTrimWarnings: () => [] };
+
+function fillTakeoffTrim() {
+  document.querySelectorAll("input[data-trim]").forEach(inp => {
+    const v = profile.values[inp.dataset.fk];
+    inp.value = typeof v === "number" && Number.isFinite(v) ? fmt(v) : "";
+  });
+}
+
+// Percent of travel, as typed; blank removes the value. Wired once at load.
+function wireTakeoffTrim() {
+  document.querySelectorAll("input[data-trim]").forEach(inp =>
+    inp.addEventListener("input", () => setEntry(inp.dataset.fk, inp.value, "trim")));
+}
+
 // ---- internet traffic (TFCNET7) -------------------------------------------------
 // The rules are /internet_traffic.js, loaded at boot like /intercom.js. Until
 // it loads the server still checks.
@@ -1109,6 +1159,7 @@ function fillCounts() {
   fillTransponder();
   fillInternetTraffic();
   fillPerformance();
+  fillTakeoffTrim();
 }
 
 function render() {
@@ -1369,6 +1420,9 @@ function validate() {
   hard.push(...tn);
   // Performance: the same rules the save checks.
   hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k)?.classList.add("err")));
+  // Takeoff trim: the same rules the save checks, and a lone end is a warning.
+  hard.push(...TT.takeoffTrimErrors(V, mark));
+  errs.push(...TT.takeoffTrimWarnings(V));
   // Fuel system: the same errors the server refuses, and its warnings.
   const fuel = fuelCheck(profile.meta, V);
   hard.push(...fuel.errors); errs.push(...fuel.warnings);
@@ -1443,6 +1497,7 @@ async function boot() {
   try { IC = await import("/intercom.js"); } catch (_) { /* server still checks */ }
   try { XP = await import("/transponder.js"); } catch (_) { /* server still checks */ }
   try { TN = await import("/internet_traffic.js"); } catch (_) { /* server still checks */ }
+  try { TT = await import("/takeoff_trim.js"); } catch (_) { /* server still checks */ }
   try { CV = await import("/config_versions.js"); } catch (_) { /* Versions says so */ }
   const s = await fetch("/assets/editor/aircraft_params_schema.json").then(r => r.json());
   schema = s;
@@ -1716,6 +1771,7 @@ $("tfckey").addEventListener("input", e => {
 });
 for (const [k] of PERF_FIELDS)
   $("perf-" + k).addEventListener("input", e => { setPerformance(profile.meta, k, e.target.value); validate(); });
+wireTakeoffTrim();
 $("speedunit").addEventListener("change", e => { profile.meta.speed_unit = e.target.value; render(); });
 $("barounit").addEventListener("change", e => { profile.meta.baro_unit = e.target.value; });
 $("category").addEventListener("change", e => { profile.meta.category = e.target.value; });

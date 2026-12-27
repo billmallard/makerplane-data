@@ -723,6 +723,7 @@ function barNameLine(name, family, px, width) {
 
 function buildBarGauge(inst, vertical) {
   const o = inst.options || {};
+  if (o.bar_style === "trim") return buildTrimGauge(inst, vertical);
   const r = rect(inst);
   const fail = o.unbound === true;
   const family = o.font_family || "DejaVu Sans Condensed";
@@ -750,6 +751,172 @@ function buildBarGauge(inst, vertical) {
   track.appendChild(mark); wrap.appendChild(track);
   const val = document.createElement("div"); val.className = "g-val";
   val.textContent = fail ? GAUGE_FAIL.value : sampleGaugeValue(o); val.style.fontSize = valSz + "px"; wrap.appendChild(val);
+  return wrap;
+}
+
+// The trim style of the bar gauges (TRIMIND1, pyEfis#1019, pyEfis
+// docs/trim_indicator.md): a dark scale, a white neutral mark at 0, a
+// pointer beside the scale (right of a vertical one, under a horizontal
+// one), high_label and low_label at the ends, and a green band from the
+// key's takeoffLow to takeoffHigh aux when both are set. Failed, old or
+// unbound: a red X and no pointer, since one held at 0 would read neutral.
+// The widget tests `bar_style == "trim"` exactly, so the twin does too.
+const BAR_STYLES = ["bar", "trim"];  // [0]: the widget's default
+// The trim keys' range (fix-gateway database/trims.yaml), which the preview
+// draws every trim-style gauge on: the editor has no key min/max.
+const TRIM_KEY_RANGE = [-100, 100];
+// The preview's trim position: nose up of neutral, inside a typical band.
+const TRIM_PREVIEW_VALUE = 20;
+// Colours as rgba: helpers.TRIM_SCALE_COLOR, the gauge's good and bad sets
+// (Qt white/green, gray/darkGray), helpers.SUSPECT_TAPE_COLOR for a bad
+// value and FAILED_TAPE_X_COLOR. test/trim_bar_twin.test.mjs pins them.
+const TRIM_COLORS = {
+  scale: [64, 64, 64, 255], x: [255, 0, 0, 255], outline: [0, 0, 0, 255], suspect: [255, 176, 0, 255],
+  good: { text: [255, 255, 255, 255], pen: [255, 255, 255, 255], safe: [0, 255, 0, 255] },
+  bad: { text: [160, 160, 164, 255], pen: [160, 160, 164, 255], safe: [128, 128, 128, 255] },
+};
+
+// '{:.{dp}f}'.format(value), half-even on an exact binary tie as Python is.
+function pyFixed(v, dp) {
+  if (dp === 1) return pyFixed1(v);
+  if (dp <= 0) { const r = pyRound(v); return (v < 0 && r === 0 ? "-" : "") + r.toFixed(0); }
+  return v.toFixed(dp);
+}
+
+// VerticalBar / HorizontalBar paintEvent in the trim style, as draw ops in
+// widget px, in the order and shape tools/trim_bar_oracle.py records off the
+// real widgets: text (its rect, alignment flags and pixel size), rect,
+// poly and line, each with its fill and pen as rgba. pose = { value,
+// band: [takeoffLow, takeoffHigh] | null, flag: null | "bad" | "old" | "fail" }.
+function trimBarOps(o, vertical, w, h, pose) {
+  const qRound = (d) => Math.floor(d + 0.5);
+  const [lo, hi] = TRIM_KEY_RANGE;
+  const failed = pose.flag === "fail" || pose.flag === "old";
+  const set = pose.flag ? TRIM_COLORS.bad : TRIM_COLORS.good;
+  const valueColor = pose.flag === "bad" ? TRIM_COLORS.suspect : set.text;
+  const value = failed ? 0 : pose.value;
+  const dp = Number.isInteger(o.decimal_places) ? o.decimal_places : 1;
+  const valueText = failed ? "xxx" : pyFixed(value, dp);
+  const showName = o.show_name !== false, showValue = o.show_value !== false, showUnits = o.show_units !== false;
+  const high = o.high_label ? String(o.high_label) : "", low = o.low_label ? String(o.low_label) : "";
+  const textPen = (c) => ({ rgba: c, width: 1 });
+  const text = (x, y, tw, th, t, align, px, c) => ({ op: "text", x, y, w: tw, h: th, text: t, align, px, pen: textPen(c) });
+  const rectOp = (x, y, rw, rh, fill) => ({ op: "rect", x, y, w: rw, h: rh, fill, pen: null });
+  const interp = (v, range) => (hi !== lo ? ((v - lo) / (hi - lo)) * range : 0);
+  let band = pose.band && pose.band.length === 2 && pose.band.every(Number.isFinite) ? pose.band : null;
+  if (band) { const b0 = Math.max(band[0], lo), b1 = Math.min(band[1], hi); band = b0 < b1 ? [b0, b1] : null; }
+  const ops = [];
+  const C = 4 | 128, LB = 1 | 64, RB = 2 | 64, HB = 4 | 64;
+  let scale, pointer, xLine;
+  if (vertical) {
+    const gap = 3, sfp = o.small_font_percent ?? 0.08;
+    const small = qRound(h * sfp), big = qRound(h * 0.10), labelH = qRound(h * sfp);
+    const barWidth = w * 0.3, lineLeft = (w - w * 0.5) / 2;
+    let barTop = showName ? small + gap : 1, barBottom = h;
+    if (showValue) barBottom -= big + gap;
+    if (showUnits) barBottom -= small + gap;
+    let highRect = null, lowRect = null;
+    if (high) { highRect = [0, barTop, w, labelH]; barTop += labelH + gap; }
+    if (low) { barBottom -= labelH + gap; lowRect = [0, barBottom + gap, w, labelH]; }
+    const barLeft = (w - barWidth) / 2, barRight = barLeft + barWidth, barHeight = barBottom - barTop;
+    const valueY = (v) => Math.min(Math.max(barBottom - interp(v, barHeight), barTop), barBottom);
+    if (showName) ops.push(text(0, 0, w, small, String(o.name ?? ""), C, small, set.text));
+    if (showValue) ops.push(text(0, barBottom + gap, w - 4, big, valueText, C, big, valueColor));
+    if (showUnits) ops.push(text(0, h - small - gap, w - 4, small + gap, "", C, small, set.text));
+    scale = [barLeft, barTop, barWidth, barHeight];
+    ops.push(rectOp(...scale, TRIM_COLORS.scale));
+    if (band) { const yHi = valueY(band[1]), yLo = valueY(band[0]);
+                ops.push(rectOp(barLeft, yHi, barWidth, yLo - yHi, set.safe)); }
+    if (lo < 0 && 0 < hi) ops.push(rectOp(lineLeft, valueY(0) - 1, barRight - lineLeft, 2, set.text));
+    if (highRect) ops.push(text(...highRect, high, C, labelH, set.text));
+    if (lowRect) ops.push(text(...lowRect, low, C, labelH, set.text));
+    const y = valueY(value), half = barWidth * 0.4;
+    pointer = [[barRight, y], [barRight + barWidth * 0.8, y - half], [barRight + barWidth * 0.8, y + half]];
+  } else {
+    const s = h / 12, big = qRound(s * 4), small = qRound(s * 2), labelPx = qRound(s * 2);
+    const barHeight = s * 4.5, barTop = s * 2.7;
+    const valueRect = [1, s * 8, w - 5, s * 4], labelRect = [1, s * 9.6, w - 2, s * 2.4];
+    const valueX = (v) => Math.min(Math.max(interp(v, w), 0), w);
+    if (showName) ops.push(text(1, 0, w, s * 2.4, String(o.name ?? ""), 0, small, set.text));
+    if (showUnits) ops.push(text(...valueRect, "", 2, small, set.text));
+    if (showValue) ops.push(text(...valueRect, valueText, high || low ? HB : LB, big, valueColor));
+    scale = [0, barTop, w, barHeight];
+    ops.push(rectOp(...scale, TRIM_COLORS.scale));
+    if (band) { const x0 = valueX(band[0]), x1 = valueX(band[1]);
+                ops.push(rectOp(x0, barTop, x1 - x0, barHeight, set.safe)); }
+    if (lo < 0 && 0 < hi) { const top = barTop - s * 0.6;
+                            ops.push(rectOp(valueX(0) - 1, top, 2, barTop + barHeight - top, set.text)); }
+    if (low) ops.push(text(...labelRect, low, LB, labelPx, set.text));
+    if (high) ops.push(text(...labelRect, high, RB, labelPx, set.text));
+    const x = valueX(value), bottom = barTop + barHeight, depth = s * 1.6;
+    pointer = [[x, bottom], [x - depth * 0.6, bottom + depth], [x + depth * 0.6, bottom + depth]];
+  }
+  if (failed) {
+    // helpers.draw_failed_tape_x: corner to corner, inset half the stroke.
+    const [sx, sy, sw, sh] = scale, pw = Math.max(3, Math.min(sw, sh) * 0.06);
+    const l = sx + pw / 2, t = sy + pw / 2, r = sx + sw - pw / 2, b = sy + sh - pw / 2;
+    const pen = { rgba: TRIM_COLORS.x, width: pw };
+    ops.push({ op: "line", x1: l, y1: t, x2: r, y2: b, pen }, { op: "line", x1: l, y1: b, x2: r, y2: t, pen });
+  } else {
+    ops.push({ op: "poly", pts: pointer, fill: set.pen, pen: { rgba: TRIM_COLORS.outline, width: 1 } });
+  }
+  return ops;
+}
+
+// The served aircraft.ini's `KEY.aux = <number>` lines as { "KEY.aux": n }:
+// what the device's fix-gateway will hold, so the preview draws the takeoff
+// band the device will. {} for no file.
+function iniAuxValues(text) {
+  const out = {};
+  for (const line of String(text || "").split("\n")) {
+    const m = /^\s*([A-Za-z0-9]+\.[A-Za-z0-9]+)\s*=\s*(\S+)\s*$/.exec(line);
+    if (m && Number.isFinite(Number(m[2]))) out[m[1]] = Number(m[2]);
+  }
+  return out;
+}
+
+// The trim pose the editor previews: the sample position, the takeoff band
+// from the device's aircraft.ini when its key carries both ends, and the
+// failed look for an unbound gauge.
+function trimPreviewPose(o) {
+  const aux = state.fixAux || {}, key = String(o.dbkey || "");
+  const band = key && Number.isFinite(aux[key + ".takeoffLow"]) && Number.isFinite(aux[key + ".takeoffHigh"])
+    ? [aux[key + ".takeoffLow"], aux[key + ".takeoffHigh"]] : null;
+  return { value: TRIM_PREVIEW_VALUE, band, flag: o.unbound === true ? "fail" : null };
+}
+
+// trimBarOps as SVG in device px. Text sits where Qt puts it in its rect:
+// top + ascent, bottom - descent, or centred on the font height (ndFont).
+function trimBarSVG(o, vertical, w, h, pose) {
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const parts = [];
+  for (const op of trimBarOps(o, vertical, w, h, pose)) {
+    // paintTrim draws its rects with antialiasing off, and its pointer and X on.
+    if (op.op === "rect") parts.push(`<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" fill="${rgb(op.fill)}" shape-rendering="crispEdges"/>`);
+    else if (op.op === "poly") parts.push(`<polygon points="${op.pts.map((p) => p.join(",")).join(" ")}" fill="${rgb(op.fill)}" stroke="${rgb(op.pen.rgba)}" stroke-width="${op.pen.width}"/>`);
+    else if (op.op === "line") parts.push(`<line x1="${op.x1}" y1="${op.y1}" x2="${op.x2}" y2="${op.y2}" stroke="${rgb(op.pen.rgba)}" stroke-width="${op.pen.width}" stroke-linecap="round"/>`);
+    else if (op.op === "text" && op.text) {
+      const f = ndFont(op.px);
+      // The name wraps where the widget's does (barNameLine); labels are short.
+      const t = op.y === 0 ? barNameLine(op.text, family, op.px, op.w).text : op.text;
+      const x = op.align & 2 ? op.x + op.w : op.align & 4 ? op.x + op.w / 2 : op.x;
+      const anchor = op.align & 2 ? "end" : op.align & 4 ? "middle" : "start";
+      const y = op.align & 64 ? op.y + op.h - f.descent
+        : op.align & 128 ? op.y + (op.h - f.height) / 2 + f.ascent : op.y + f.ascent;
+      parts.push(`<text x="${x}" y="${y}" fill="${rgb(op.pen.rgba)}" font-size="${op.px}" font-family="${family}" text-anchor="${anchor}">${esc(t)}</text>`);
+    }
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" class="gauge-svg">${parts.join("")}</svg>`;
+}
+
+function buildTrimGauge(inst, vertical) {
+  const o = inst.options || {};
+  const dev = mapDevicePx(inst);
+  const wrap = document.createElement("div");
+  wrap.className = "gauge trimgauge";
+  wrap.appendChild(svgFromString(trimBarSVG(o, vertical, dev.w, dev.h, trimPreviewPose(o))));
   return wrap;
 }
 
@@ -8774,6 +8941,7 @@ async function boot() {
         { credentials: "same-origin" })).json();
       const u = pr && pr.preferences && pr.preferences.units && pr.preferences.units.Pressure;
       if (u === "hPa" || u === "inHg") state.baroUnit = u;
+      state.fixAux = iniAuxValues(pr && pr.fixgw && pr.fixgw.aircraft_ini);
     } catch (_) { /* no profile preferences -- preview the inHg default */ }
     try {
       const mod = await import("/aircraft_refs.js");
