@@ -481,6 +481,18 @@ def test_a_given_pin_is_not_fetched_and_an_unknown_one_is_refused(tmp_path):
 
 
 
+def test_every_region_job_of_charts_yml_builds_from_the_plans_pins():
+    import yaml
+    wf = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/charts.yml").read_text())
+    plan = "\n".join(s.get("run", "") for s in wf["jobs"]["plan"]["steps"])
+    assert "packtool chart-pins" in plan and wf["jobs"]["plan"]["outputs"]["pins"]
+    for job in ("build", "publish"):
+        steps = wf["jobs"][job]["steps"]
+        runs = [s for s in steps if "make-charts" in s.get("run", "")]
+        assert runs and all("--pins work/pins.json" in s["run"] for s in runs), job
+        assert all(s["env"]["PINS"] == "${{ needs.plan.outputs.pins }}" for s in runs), job
+
+
 # --- the test location -----------------------------------------------------------------
 
 def test_a_test_build_is_signed_with_a_throwaway_key(tmp_path):

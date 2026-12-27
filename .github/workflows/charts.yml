@@ -26,6 +26,13 @@ name: charts-packs
 #   know (CLAUDE.md, AER-1935). A smoke build (`charts`) is never published.
 #   To undo one region: manifest-admin.yml retract, id charts-<region>,
 #   cycle <YYMMDD>.
+#
+# One copy per chart (CHTPIN1). The FAA's CDN has served two different files
+# at one zip URL to two jobs of one run (Jacksonville.zip, 261224), so the
+# plan job fetches each zip once and every region job holds its zips to
+# those sha256 pins: fetched again on a mismatch, then refused. `pins` holds
+# a zip to a copy named here instead (a lone region rebuilt to match one
+# already published) and is checked against this build's sources.
 on:
   workflow_dispatch:
     inputs:
@@ -51,6 +58,9 @@ on:
       notes:
         description: "Publish only: build notes for checks that warn, written for this edition: JSON, e.g. {\"PACK-004\": \"why\"}"
         default: ""
+      pins:
+        description: "Hold these zips to these bytes instead of the plan's own fetch: JSON of zip URL -> sha256"
+        default: ""
 
 env:
   PYEFIS_REPO: ${{ vars.PYEFIS_REPO || 'billmallard/pyEfis' }}
@@ -61,12 +71,35 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       regions: ${{ steps.regions.outputs.regions }}
+      pins: ${{ steps.pins.outputs.pins }}
     steps:
       - id: regions
         env:
           REGIONS: ${{ inputs.regions }}
         run: |
           python3 -c 'import json, os; print("regions=" + json.dumps([r.strip() for r in os.environ["REGIONS"].split(",") if r.strip()]))' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .[charts]
+      # Every zip the regions read, fetched once here and pinned (CHTPIN1).
+      - name: Pin each chart zip
+        id: pins
+        env:
+          EDITION: ${{ inputs.edition }}
+          REGIONS: ${{ inputs.regions }}
+          CHARTS:  ${{ inputs.charts }}
+          PINS:    ${{ inputs.pins }}
+        run: |
+          args=(--edition "$EDITION" --out pins.json)
+          IFS=',' read -ra r <<< "$REGIONS"; for x in "${r[@]}"; do x="${x// /}"; if [ -n "$x" ]; then args+=(--region "$x"); fi; done
+          if [ -n "$CHARTS" ]; then IFS=',' read -ra c <<< "$CHARTS"; args+=(--charts "${c[@]}"); fi
+          if [ -n "$PINS" ]; then printf '%s' "$PINS" > given.json; args+=(--given given.json); fi
+          packtool chart-pins "${args[@]}"
+          python3 -c 'import json; print("pins=" + json.dumps(json.load(open("pins.json")), sort_keys=True))' >> "$GITHUB_OUTPUT"
+          python3 -c 'import json; [print(f"| {u} | `{s}` |") for u, s in sorted(json.load(open("pins.json")).items())]' \
+            | (echo "## chart zip pins"; echo; echo "| Zip | sha256 |"; echo "|---|---|"; cat) >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: plan
@@ -110,9 +143,11 @@ jobs:
           CHARTS:  ${{ inputs.charts }}
           UPLOAD:  ${{ inputs.upload_test }}
           AIRPORTS: ${{ steps.airports.outputs.path }}
+          PINS:    ${{ needs.plan.outputs.pins }}
         run: |
+          mkdir -p work && printf '%s' "$PINS" > work/pins.json
           args=(--edition "$EDITION" --region "$REGION" -j 0 --report work/charts-report.json --sign-test
-                --airports "$AIRPORTS")
+                --airports "$AIRPORTS" --pins work/pins.json)
           if [ -n "$CHARTS" ]; then IFS=',' read -ra c <<< "$CHARTS"; args+=(--charts "${c[@]}"); fi
           if [ "$UPLOAD" = "true" ]; then args+=(--upload-test); fi
           mkdir -p work
@@ -230,11 +265,13 @@ jobs:
           REGION:   ${{ matrix.region }}
           NOTES:    ${{ inputs.notes }}
           AIRPORTS: ${{ steps.airports.outputs.path }}
+          PINS:     ${{ needs.plan.outputs.pins }}
         run: |
           notes=()
           if [ -n "$NOTES" ]; then printf '%s' "$NOTES" > notes.json; notes=(--notes-file notes.json); fi
+          printf '%s' "$PINS" > work/pins.json
           packtool make-charts --edition "$EDITION" --region "$REGION" -j 0 \
-            --report work/charts-report.json --airports "$AIRPORTS" "${notes[@]}" \
+            --report work/charts-report.json --airports "$AIRPORTS" "${notes[@]}" --pins work/pins.json \
             --builder-ref "pyEfis=$(git -C pyefis-src rev-parse HEAD)" \
             --upload --bucket makerplane-data
 
