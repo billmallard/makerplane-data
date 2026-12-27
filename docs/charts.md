@@ -345,6 +345,32 @@ Release for the run and one build-provenance attestation. To undo a region,
 dispatch `manifest-admin.yml` `retract` with `id` `charts-<region>` and
 `cycle` the edition's `YYMMDD`.
 
+### One copy of each chart per run (CHTPIN1)
+
+Regions share charts: Jacksonville sits in both us-east and us-south. On
+the first publish (edition 2026-12-24) the FAA served two different files
+at the one `Jacksonville.zip` URL, sha256 `9b8f2afd...` to the us-east job
+and `2ecbc08e...` to the us-south job, so two live packs disagreed on one
+chart. The fix pins each zip to one set of bytes:
+
+- The `plan` job runs `packtool chart-pins`. It fetches every zip the run's
+  regions read once, hashes it, and passes URL -> sha256 to every region
+  job. The pins are in the plan job's summary.
+- Each region job runs `make-charts --pins`. A zip that comes back as other
+  bytes is fetched again, up to three times (`PIN_ATTEMPTS`), and then the
+  build is refused. It never builds from an unpinned copy.
+- The `pins` input (JSON of zip URL -> sha256) holds a zip to a copy named
+  there instead of the plan's own fetch. Use it to rebuild one region to
+  match one already published, and take the sha256 from that region's
+  publish record `sources`. A pin that is not a source of the run's
+  edition and regions, or not a full sha256, is refused.
+
+```bash
+packtool chart-pins --edition current --region us-south --out pins.json \
+    --pin https://aeronav.faa.gov/visual/12-24-2026/sectional-files/Jacksonville.zip=9b8f2afd...
+packtool make-charts --edition current --region us-south --pins pins.json ...
+```
+
 ## On the device
 
 `charts` is a zip, per provider and opt-in by region
