@@ -6,6 +6,17 @@ and the `configurator`. Semver on the Python package; process in
 
 ## Unreleased
 
+### Packs (packtools)
+- **The procedures pack carries the coded vertical angle and each
+  approach's levels of service (VNAV2b, AER-9154).** `legs.vertical_angle_deg`
+  is the leg's Vertical Angle (ARINC 424 5.70) in degrees, negative
+  descending, NULL where blank. A new `service_levels` table holds one row
+  per level (LPV, LP, LNAV/VNAV, LNAV) an approach's `W` continuation names,
+  with `authorized` 1 or 0 (5.275 / 5.276). A record outside the layout
+  every 2613 record follows stops the build. Additive: `schema_version`
+  4 -> 5, existing tables unchanged. See
+  [docs/service_levels.md](docs/service_levels.md).
+
 ## 0.11.0 — 2026-12-25
 
 Promotes the `dev` work since 0.10.0 (37 PRs). It exists to put two pack
