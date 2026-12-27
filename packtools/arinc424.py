@@ -423,6 +423,50 @@ def build_fix_index(path: str | Path) -> dict[FixKey, tuple[float, float]]:
     return index
 
 
+# --- PG: Landing Threshold Elevation (5.68) -------------------------------
+# Cols 67-71 of the runway primary record: feet MSL, five characters, a
+# leading minus below sea level ("00565", "-0001"). Every one of the 17,052
+# PG records in CIFP 2613 carries it, 27 of them negative. The same record's
+# Threshold Crossing Height (5.67, cols 76-77) is not read: it is the TCH of
+# whichever approach the TCH Value Indicator (5.270, col 81) names -- ILS,
+# RNAV, visual glide slope or a default. Against the 4,601 FAS blocks in
+# 2613 that code a TCH for an approach with a runway leg, it is more than a
+# foot off 150 times; the approach's own coded altitude at the runway less
+# this elevation is off 30 times (docs/threshold_elevation.md).
+_PG_THRESHOLD_ELEV = slice(66, 71)
+_THRESHOLD_ELEV_RE = re.compile(r"-\d{4}|\d{5}")
+
+
+def _decode_threshold_elevation(raw: str) -> int | None:
+    """Landing Threshold Elevation (5.68) in feet; ``None`` when blank.
+    Anything else that is not five digits, or a minus and four, raises."""
+    if not raw.strip():
+        return None
+    if not _THRESHOLD_ELEV_RE.fullmatch(raw):
+        raise ValueError(f"unreadable landing threshold elevation {raw!r} (5.68)")
+    return int(raw)
+
+
+def build_threshold_index(path: str | Path) -> dict[tuple[str, str], int | None]:
+    """Every runway's Landing Threshold Elevation (5.68), keyed
+    ``(owning airport, runway ident)`` -- runways are airport-scoped, see
+    the module docstring. A blank field is kept as ``None``. Raises
+    ``ValueError`` on one it cannot read."""
+    index: dict[tuple[str, str], int | None] = {}
+    for line in read_records(path):
+        if line[4:5] != "P" or line[12:13] != "G" or line[21:22] not in ("0", "1"):
+            continue
+        airport = _strip(line[_FIX_OWNING_AIRPORT])
+        ident = _strip(line[_FIX_IDENT])
+        if not airport or not ident:
+            continue
+        try:
+            index[(airport, ident)] = _decode_threshold_elevation(line[_PG_THRESHOLD_ELEV])
+        except ValueError as e:
+            raise ValueError(f"{airport} {ident}: {e}") from e
+    return index
+
+
 def _resolve(index: dict[FixKey, tuple[float, float]], current_airport: str | None,
              ident: str | None, icao: str | None, section: str | None,
              subsection: str | None) -> tuple[float | None, float | None]:
