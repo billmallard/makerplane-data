@@ -15,6 +15,12 @@ A pack is one of two containers:
 - **Zip** for `terrain`: `<N|S>NN/<name>.hgt` elevation tiles, with reduced
   `.mip/` levels and a `.wmask` water mask beside each tile
   ([`packtools/make_terrain.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_terrain.py)).
+  Also for `charts`: 640 x 640 PNG tiles of the VFR Sectionals and TACs at
+  `<tier>/k<k>/<cell>/<i>_<j>.png` (`sec` or `tac`), with a
+  `charts_index.json` (format `charts/1`) that describes the layout and counts
+  the tiles. The members are stored uncompressed, and the device installs the
+  zip as it is
+  ([`packtools/make_charts.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_charts.py)).
 - **JSON** for `gnss`: one UTF-8 JSON object, the GPS almanac and the active
   NANUs (schema `mp-gnss/1`), written with sorted keys
   ([`packtools/gnss.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/gnss.py)).
@@ -89,7 +95,7 @@ Each entry in `packs`:
 | `build_run_url` | no | The workflow run that built and signed the pack |
 | `pyefis_commit` | no | The pyEfis commit whose tools built the pack |
 | `min_pyefis` | no | Oldest pyEfis that can read it |
-| `tiles_bbox` | no | For terrain, the box the tiles cover |
+| `tiles_bbox` | no | For terrain and VFR charts, the box the tiles cover |
 
 The build refuses to sign a catalog that breaks these rules: a missing required
 field, an unknown kind, a malformed hash, or the same `(id, cycle)` twice. On

@@ -9,13 +9,13 @@ this one deliberately does not duplicate:
   anything under `configurator/`.
 - **[../CLAUDE.md](../CLAUDE.md)** — the `makerplane/` umbrella: how this repo
   fits the wider avionics stack (pyEfis, FIX-Gateway, the instrument-widget
-  pipeline). Not a git repo itself; each subdir is.
+  pipeline). Versioned in a private workspace repo, not here.
 
 > **The wiki is generated.** The GitHub wiki is generated from `docs/wiki/` by
 > `.github/workflows/wiki-sync.yml` on every merge to `dev`. Edit the pages here,
 > not in the wiki; direct wiki edits are overwritten.
 
-## What this repo is (two products, one MIT-rooted repo)
+## What this repo is (two products, one repo)
 
 1. **A Garmin-style nav-data currency system** — the Python side (`packtools/`
    builder + `pyefis_data/` on-Pi updater). Subscribe once, pull signed
@@ -69,10 +69,10 @@ preserve verify-then-swap; don't introduce a path that installs before verifying
 
 | Path | Leg | What |
 |---|---|---|
-| **`packtools/`** | 1 | Pack builder. `cycles` (AIRAC/DOF date math), `signing` (minisign ed25519, pure PyNaCl — shared with the Pi), `packmeta` (self-describing header inside every pack), `manifest` (catalog schema + canonical bytes + validation + prune), `regions`/`regions.yaml` (8 N-America bboxes), `sources` (upstream FAA URLs), `fetch`, `build/` (shim to pyEfis tools), `upload` (R2/S3 + LocalStore), `publish`, `advisories` (safety advisory feed schema + signed publish, L5), `vfr_crops` + `data/vfr_crops.yaml` (where each FAA Sectional/TAC raster is cut and which insets inside it are masked, checked each edition, docs/vfr_crops.md), `make_terrain`, `make_charts` (FAA VFR Sectional/TAC -> per-region tile packs, SECT4; not published, docs/charts.md), `vfr_crops` (the SECT3 crop table + check), `ourairports`, `run_cyclical` (the daily orchestrator), `cli` (`packtool`). |
+| **`packtools/`** | 1 | Pack builder. `cycles` (AIRAC/DOF date math), `signing` (minisign ed25519, pure PyNaCl — shared with the Pi), `packmeta` (self-describing header inside every pack), `manifest` (catalog schema + canonical bytes + validation + prune), `regions`/`regions.yaml` (8 N-America bboxes), `sources` (upstream FAA URLs), `fetch`, `build/` (shim to pyEfis tools), `upload` (R2/S3 + LocalStore), `publish`, `advisories` (safety advisory feed schema + signed publish, L5), `vfr_crops` + `data/vfr_crops.yaml` (where each FAA Sectional/TAC raster is cut and which insets inside it are masked, checked each edition, docs/vfr_crops.md), `make_terrain`, `make_charts` (FAA VFR Sectional/TAC -> per-region tile packs, SECT4; `--upload` publishes through the gate, SECT6, docs/charts.md), `vfr_crops` (the SECT3 crop table + check), `ourairports`, `run_cyclical` (the daily orchestrator), `cli` (`packtool`). |
 | **`pyefis_data/`** | 3 | On-Pi updater. `config` (`~/.makerplane/pyefis/data.yaml`, construct-never-raises), `core` (`Updater`, `Remote`, inventory, the verify-then-swap install), `config_pull` (device panel-config pull + install + rollback), `panel_change` (CERT17: a pull that changed the panel stays on the Data Status screen until acknowledged, docs/panel_change_cue.md), `advisories` (opt-in advisory feed: verify, match on device, report into status.json), `cli` (`pyefis-data`), `systemd/` (user service + timer + USB-import udev/service). |
 | **`configurator/`** | — | The web panel editor (Worker, TS). Own CLAUDE.md. |
-| `.github/workflows/` | 1/2 | `ci.yml` (SPDX check + pytest + no-secrets dry-run), `cyclical.yml` (daily build+sign+upload), `terrain.yml`, `water.yml` (dispatch builds), `charts.yml` (dispatch: VFR chart packs per region, signed with a throwaway key to R2 `test-fixtures/charts/` only, never the manifest; docs/charts.md), `impact.yml` (TV9: builder PRs get a fixture-pack diff comment, docs/pr_impact.md), `site.yml` (deploys `site/` to the bucket root: on push to `main`, or dispatched), `advisories.yml` (dispatch: sign + upload `advisories/feed.json`, docs/advisories.md), `report-audit.yml` (weekly: re-run `report --check` on every live pack a hosted runner holds, each with the checks of the commit that wrote its record, read-only, docs/pack_report.md). |
+| `.github/workflows/` | 1/2 | `ci.yml` (SPDX check + pytest + no-secrets dry-run), `cyclical.yml` (daily build+sign+upload), `terrain.yml`, `water.yml` (dispatch builds), `charts.yml` (dispatch, once per 56-day VFR edition: VFR chart packs per region; by default a test build signed with a throwaway key to R2 `test-fixtures/charts/` only; `publish: true`, from main in the `signing` Environment, gates and signs each region into the manifest; docs/charts.md), `impact.yml` (TV9: builder PRs get a fixture-pack diff comment, docs/pr_impact.md), `site.yml` (deploys `site/` to the bucket root: on push to `main`, or dispatched), `advisories.yml` (dispatch: sign + upload `advisories/feed.json`, docs/advisories.md), `report-audit.yml` (weekly: re-run `report --check` on every live pack a hosted runner holds, each with the checks of the commit that wrote its record, read-only, docs/pack_report.md). |
 | `site/` | 2 | Static Cloudflare site + on-device pack picker (`data.yaml.sample`). |
 | `docs/` | — | Phase plan (`data_manager_implementation.md`), Cloudflare runbook, per-kind build notes (terrain/water/roads), licensing audit, the AC-DP-001 defensive publication, panel-config format, device deployment. |
 | `keys/minisign.pub` | — | Signing **public** key (committed). The secret never is. |
@@ -80,12 +80,15 @@ preserve verify-then-swap; don't introduce a path that installs before verifying
 **Pack kinds** (`packmeta.KINDS`): `navdata` (airports/runways), `navaids`
 (NASR NAV/FIX/AWY), `obstacles` (FAA DOF), `terrain` (Copernicus GLO-30 region
 tiles), `water` + `highways` (OSM, ODbL), `gnss` (NAVCEN GPS almanac + NANUs,
-one JSON file, RAIM1; built and installable, not yet published, docs/gnss.md),
+one JSON file, RAIM1; built and gated daily in `run_cyclical` since RAIM1b, docs/gnss.md),
 `magmodel` (NCEI World Magnetic Model coefficients, one JSON file, MAGVAR2a;
 built and installable, not yet published, docs/magmodel.md),
-plus `airports`/`cifp`. **CIFP build
-is deferred** — its indexer is GPL and the tools here are permissively licensed;
-it's registered as a source but not built.
+`charts` (FAA VFR Sectional + TAC tiles, one zip per region, installed as
+`charts/<pack id>/current/charts.pack` for pyEfis's chart layer; SECT6,
+docs/charts.md), `airspace` + `procedures` (built from the FAA CIFP by
+`packtools/arinc424.py`, docs/airspace_cifp.md), `plates` (docs/plates.md),
+`rivers`, and `airports` (OurAirports). `cifp` is registered but has no builder.
+Read `packmeta.KIND_RECORDS` for the full, current list.
 
 ## The CLIs (two entry points, `pyproject.toml [project.scripts]`)
 
@@ -124,7 +127,7 @@ thread), so it also rejects tracebacks in the service log.
 
 ```bash
 pip install -e .[dev,plates,charts]
-python -m pytest        # 122 tests, ~3s, no network/secrets needed
+python -m pytest        # no network/secrets needed
 ```
 CI (`ci.yml`) runs `scripts/spdx_check.py` (every source file must carry an SPDX
 header), the full pytest, and a `run_cyclical --dry-run --date 2026-06-14`. PRs
@@ -171,23 +174,27 @@ placeholder).
   `packmeta.KIND_RECORDS` (container, labels, builder, gate, device install
   route; `tests/test_kinds.py` fails on a kind-keyed table that names a kind
   the record lacks) on `dev` first, then promote to `qa`/`main`, then publish.
-  The publish gate refuses a kind whose record has no device install route. AER-1935
+  The publish gate refuses a kind whose record has no device install route,
+  and the production publish refuses, before signing, a kind not in `KINDS`
+  on `origin/main`, naming main's commit (PUBKIND1, `packtools.publish`;
+  `test-fixtures/` builds are not affected). AER-1935
   also hardened the client itself as defense-in-depth — an unrecognized kind
   is now dropped, not fatal, and can no longer poison the manifest cache — but
   that is a safety net, not a reason to skip the merge-order rule.
-- Configurator deploy is separate (`npx wrangler deploy` from `configurator/`);
-  see configurator/CLAUDE.md.
+- The configurator deploys on merge (`deploy-configurator.yml`); see
+  configurator/CLAUDE.md. A merge to `main` is a production release
+  (`docs/release_process.md`).
 
-## Current state (2026-07-18)
+## Branches and versions
 
 - Branch model (since 2026-07-08): **`dev`** (active development — work here)
   → `qa` → `main`, promotion by merge; each push redeploys that environment
   (Worker + D1 migrations). Old feature branches (`feat/accounts-auth`, …) are
   parked history. Live thread state: `../STATE.md`.
 - `packtools`/`pyefis_data` Phases A–F are complete and live end-to-end.
-  Package version **0.10.0** (`pyproject.toml`; README agrees).
-- `ssh pyefis` reaches the Pi 5 test bench; mid-flight patching is explicitly OK
-  (it's a debug bench, not a certified article).
+  The package version is in `pyproject.toml`.
+- `ssh pyefis` reaches the Pi 5 test bench. It is a debug bench: use it freely,
+  under the bench lock.
 
 ## Licensing (per-file SPDX is authoritative)
 

@@ -21,7 +21,7 @@ const at = (type, row = 0, column = 0, rows = 10, columns = 10, extra = {}) =>
   ({ type, row, column, span: { rows, columns }, ...extra });
 
 const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
-  "currentAdvisory", "serializeDesign", "fromStoredDoc"];
+  "currentAdvisory", "panelDatabindings", "serializeDesign", "fromStoredDoc"];
 const body = FUNCS.map((f) => extractFunction(editorSource(), f)).join("\n\n");
 function editor(screens) {
   const state = {

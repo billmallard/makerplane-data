@@ -25,7 +25,7 @@ const doc = (screens) => ({
 // --- the editor's save path -----------------------------------------------
 
 const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
-  "currentAdvisory", "serializeDesign", "fromStoredDoc"];
+  "currentAdvisory", "panelDatabindings", "serializeDesign", "fromStoredDoc"];
 const body = FUNCS.map((f) => extractFunction(editorSource(), f)).join("\n\n");
 function editor(schemaTypes) {
   const state = {

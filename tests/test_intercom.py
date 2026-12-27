@@ -55,8 +55,9 @@ _REAL_PROBE = config_pull.fixgw_has_audio      # before the fixture stubs it
 _PANEL = "main:\n  defaultScreen: PFD\nscreens:\n  PFD:\n    instruments: []\n"
 
 
-def _served(stations=4, mixer="none"):
-    return _PANEL + f"fixgw:\n  intercom:\n    stations: {stations}\n    mixer: {mixer}\n"
+def _served(stations=4, mixer="none", aux_duck_db=None):
+    return (_PANEL + f"fixgw:\n  intercom:\n    stations: {stations}\n    mixer: {mixer}\n"
+            + (f"    aux_duck_db: {aux_duck_db}\n" if aux_duck_db is not None else ""))
 
 
 def _served_ownship_only():
@@ -110,6 +111,12 @@ def test_no_section_means_not_managed():
     ({"stations": 4, "mixer": "digital"}, "mixer"),
     ({"stations": 4}, "mixer"),
     (4, "mapping"),
+    ({"stations": 4, "mixer": "none", "aux_duck_db": 9}, "10 to 15"),
+    ({"stations": 4, "mixer": "none", "aux_duck_db": 16}, "10 to 15"),
+    ({"stations": 4, "mixer": "none", "aux_duck_db": 12.5}, "10 to 15"),
+    ({"stations": 4, "mixer": "none", "aux_duck_db": "12"}, "10 to 15"),
+    ({"stations": 4, "mixer": "none", "aux_duck_db": True}, "10 to 15"),
+    ({"stations": 4, "mixer": "none", "aux_duck_db": None}, "10 to 15"),
 ])
 def test_a_bad_section_is_refused_with_a_reason(ic, why):
     res = config_pull._served_intercom({"intercom": ic})
@@ -249,6 +256,69 @@ def test_the_audio_probe_asks_the_device_fixgw(tmp_path, monkeypatch):
     assert config_pull.fixgw_has_audio() is None
 
 
+# ---- the AUX duck depth (AUD3b) ----------------------------------------------
+
+def test_aux_duck_db_is_served_through():
+    for d in (10, 12, 15):
+        doc = yaml.safe_load(_served(4, "icom1", d))
+        assert config_pull._served_intercom(doc["fixgw"]) == {
+            "stations": 4, "mixer": "icom1", "aux_duck_db": d}
+
+
+def test_aux_duck_db_writes_audio_aux_duck(dirs):
+    cd, fcd = dirs
+    s = config_pull.install_config(_served(2, "xplane", 13), cd=cd, fcd=fcd, maintenance=True)
+    assert s["intercom"] == {"state": "installed", "changed": True, "stations": 2,
+                             "mixer": "xplane", "aux_duck_db": 13}
+    assert _custom_text(fcd).endswith(f'audio_mixer: "xplane"  {_MARK}\n'
+                                      f"audio_aux_duck: 13  {_MARK}\n")
+    assert _custom(fcd)["audio_aux_duck"] == 13
+    again = config_pull.install_config(_served(2, "xplane", 13), cd=cd, fcd=fcd, maintenance=True)
+    assert again["intercom"]["state"] == "unchanged"
+    config_pull.install_config(_served(2, "xplane", 10), cd=cd, fcd=fcd, maintenance=True)
+    lines = _custom_text(fcd).splitlines()
+    assert [l for l in lines if l.startswith("audio_aux_duck:")] == [f"audio_aux_duck: 10  {_MARK}"]
+
+
+def test_a_profile_without_aux_duck_db_writes_nothing(dirs):
+    # The gateway's own default (12 dB) then holds.
+    cd, fcd = dirs
+    config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd, maintenance=True)
+    assert "audio_aux_duck" not in _custom(fcd)
+    assert "audio_aux_duck" not in _custom_text(fcd)
+
+
+def test_dropping_aux_duck_db_removes_only_config_pulls_line(dirs):
+    cd, fcd = dirs
+    config_pull.install_config(_served(4, "icom1", 14), cd=cd, fcd=fcd, maintenance=True)
+    s = config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd)
+    assert s["intercom"]["state"] == "pending"
+    s = config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd, maintenance=True)
+    assert s["intercom"]["state"] == "installed"
+    doc = _custom(fcd)
+    assert "audio_aux_duck" not in doc and doc["audio_mixer"] == "icom1"
+    again = config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd, maintenance=True)
+    assert again["intercom"]["state"] == "unchanged"
+
+
+def test_a_hand_set_aux_duck_is_left_when_the_profile_sets_none(dirs):
+    cd, fcd = dirs
+    (fcd / "preferences.yaml.custom").write_text(_CUSTOM + "audio_aux_duck: 14\n")
+    config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd, maintenance=True)
+    assert _custom(fcd)["audio_aux_duck"] == 14
+    again = config_pull.install_config(_served(4, "icom1"), cd=cd, fcd=fcd)
+    assert again["intercom"]["state"] == "unchanged"
+    config_pull.install_config(_PANEL, cd=cd, fcd=fcd, maintenance=True)
+    assert _custom(fcd)["audio_aux_duck"] == 14
+
+
+def test_dropping_the_section_removes_the_aux_duck_line_too(dirs):
+    cd, fcd = dirs
+    config_pull.install_config(_served(4, "none", 11), cd=cd, fcd=fcd, maintenance=True)
+    config_pull.install_config(_PANEL, cd=cd, fcd=fcd, maintenance=True)
+    assert _custom_text(fcd) == _CUSTOM
+
+
 # ---- taking it away ---------------------------------------------------------
 
 def test_dropping_the_section_removes_only_config_pulls_lines(dirs):
@@ -366,6 +436,15 @@ def test_cli_stages_on_boot_and_installs_and_restarts_in_maintenance(dirs, tmp_p
     assert cli.cmd_config_pull(args(maintenance=True)) == 0
     assert restarts == [{"h": 4}]
 
+
+
+def test_cli_reports_the_aux_duck_when_set(capsys):
+    from pyefis_data import cli
+    cli._report_intercom({"state": "installed", "changed": True, "stations": 4,
+                          "mixer": "icom1", "aux_duck_db": 14})
+    assert "mixer icom1, AUX duck 14 dB" in capsys.readouterr().out
+    cli._report_intercom({"state": "installed", "changed": True, "stations": 4, "mixer": "icom1"})
+    assert "AUX duck" not in capsys.readouterr().out
 
 # ---- fix-gateway's own loader -------------------------------------------------
 

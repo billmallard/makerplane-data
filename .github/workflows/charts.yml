@@ -7,13 +7,25 @@ name: charts-packs
 # FAA posts the next one about 20 days ahead (edition: next). Not part of
 # the daily cyclical.yml.
 #
-# NEVER PUBLISHES. The `charts` kind is not recorded yet; recording it and
-# the first publish are SECT6, Bill's decision. This workflow does not run in
-# the `signing` Environment, so the production key is never in reach. With
-# upload_test on, each region's packs go to R2 under
-#   test-fixtures/charts/<cycle>/<region>/
-# beside charts-test-catalog.json, signed with a key made for that one job,
-# and the minisign.pub that verifies it. Nothing touches manifest.json.
+# Two modes, chosen by `publish`:
+#
+# - TEST BUILD (default). Not in the `signing` Environment, so the
+#   production key is never in reach. With upload_test on, each region's
+#   packs go to R2 under
+#     test-fixtures/charts/<cycle>/<region>/
+#   beside charts-test-catalog.json, signed with a key made for that one job,
+#   and the minisign.pub that verifies it. Nothing touches manifest.json.
+#
+# - PUBLISH (SECT6). Runs in the `signing` Environment, which only main can
+#   deploy to (CERT16, docs/signing_key.md), so dispatch it from main. Each
+#   region is built the same way, then `make-charts --upload` runs the
+#   publish gate (CHT-001 registration and CHT-002 index against the built
+#   pack, ACC-001 through pyEfis's own chart reader), uploads it and signs it
+#   into the live manifest, one region at a time. A region already listed at
+#   this edition is skipped. publish refuses a kind main's packmeta does not
+#   know (CLAUDE.md, AER-1935). A smoke build (`charts`) is never published.
+#   To undo one region: manifest-admin.yml retract, id charts-<region>,
+#   cycle <YYMMDD>.
 on:
   workflow_dispatch:
     inputs:
@@ -29,9 +41,20 @@ on:
         description: "Smoke build: comma list of sheet names (e.g. 'Denver,Denver TAC.tif'); packs are tagged <cycle>-partial. Empty = every chart the region touches"
         default: ""
       upload_test:
-        description: "Upload packs + signed test catalog under R2 test-fixtures/charts/ (never the manifest)"
+        description: "Test build: upload packs + signed test catalog under R2 test-fixtures/charts/ (never the manifest)"
         type: boolean
         default: true
+      publish:
+        description: "PUBLISH: gate, upload and sign each region into the live manifest (signing Environment; dispatch from main)"
+        type: boolean
+        default: false
+      notes:
+        description: "Publish only: build notes for checks that warn, written for this edition: JSON, e.g. {\"PACK-004\": \"why\"}"
+        default: ""
+
+env:
+  PYEFIS_REPO: ${{ vars.PYEFIS_REPO || 'billmallard/pyEfis' }}
+  PYEFIS_REF:  ${{ vars.PYEFIS_REF  || 'dev' }}
 
 jobs:
   plan:
@@ -47,6 +70,7 @@ jobs:
 
   build:
     needs: plan
+    if: ${{ !inputs.publish }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -66,6 +90,15 @@ jobs:
           df -h .
       - run: pip install -e .[charts,build]
 
+      # The registration check (SECT5) measures each chart's airports
+      # against NASR. The airports pack is the published one, verified
+      # through the signed manifest like any pack a build consumes.
+      - name: NASR airports (registration check)
+        id: airports
+        run: |
+          mkdir -p work
+          echo "path=$(packtool fetch-pack airports-conus --dest work/airports | tail -n1)" >> "$GITHUB_OUTPUT"
+
       - name: Build (packtool make-charts)
         id: build
         env:
@@ -76,8 +109,10 @@ jobs:
           REGION:  ${{ matrix.region }}
           CHARTS:  ${{ inputs.charts }}
           UPLOAD:  ${{ inputs.upload_test }}
+          AIRPORTS: ${{ steps.airports.outputs.path }}
         run: |
-          args=(--edition "$EDITION" --region "$REGION" -j 0 --report work/charts-report.json --sign-test)
+          args=(--edition "$EDITION" --region "$REGION" -j 0 --report work/charts-report.json --sign-test
+                --airports "$AIRPORTS")
           if [ -n "$CHARTS" ]; then IFS=',' read -ra c <<< "$CHARTS"; args+=(--charts "${c[@]}"); fi
           if [ "$UPLOAD" = "true" ]; then args+=(--upload-test); fi
           mkdir -p work
@@ -105,15 +140,191 @@ jobs:
           if not p.exists():
               print("No build report: the build stopped before writing one (see the log)."); raise SystemExit
           r = json.loads(p.read_text())
+          def registration(r):
+              g = r.get("registration") or {}
+              if not g.get("charts"):
+                  print(f"\nRegistration: not run ({g.get('not_run', 'no measurement')})."); return
+              m, o = g["limit_median_m"], g["limit_offset_m"]
+              print(f"\nRegistration (SECT5): NASR airports against the built tiles. A judged chart "
+                    f"(at least {g['min_candidates']} airports measurable here) fails over a median of "
+                    f"{m['sectional']:.0f} m (Sectional) or {m['tac']:.0f} m (TAC), a median offset of "
+                    f"{o['sectional']:.0f} m or {o['tac']:.0f} m, or under {g['min_found_fraction']:.0%} "
+                    f"found.\n")
+              print("| Chart | Judged | Found | Median m | p90 m | Median offset E, N m |\n"
+                    "|---|---|---:|---:|---:|---|")
+              for f, c in sorted(g["charts"].items()):
+                  j = "yes" if c["judged"] else "too few here"
+                  if c["found"]:
+                      print(f"| {f} | {j} | {c['found']} of {c['candidates']} | {c['median_m']} "
+                            f"| {c['p90_m']} | {c['median_east_m']:+}, {c['median_north_m']:+} |")
+                  else:
+                      print(f"| {f} | {j} | 0 of {c['candidates']} | | | |")
           if r.get("problems"):
-              print("**FAIL**, no pack written:\n"); print("\n".join(f"- {x}" for x in r["problems"])); raise SystemExit
+              print("**FAIL**, no pack written:\n"); print("\n".join(f"- {x}" for x in r["problems"]))
+              registration(r); raise SystemExit
           print(f"Edition {r['edition']} ({r['cycle']}): {len(r['charts'])} chart(s), "
                 f"{r['native_tiles']} native tiles ({r['seam_tiles']} on a seam, "
                 f"{r['truecolour_tiles']} truecolour), {r['coarse_tiles']} coarse tiles.\n")
           print("| Chart | Tiles | Floor | Seconds |\n|---|---:|---:|---:|")
           for f, c in sorted(r["charts"].items()):
               print(f"| {f} | {c['tiles']} | {c['floor']} | {c['seconds']} |")
+          registration(r)
           print("\n| Pack | Bytes | sha256 |\n|---|---:|---|")
           for k in r["packs"]:
               print(f"| {k['file']} | {k['bytes']:,} | `{k['sha256']}` |")
           EOF
+
+  publish:
+    needs: plan
+    if: ${{ inputs.publish }}
+    # The production key: MINISIGN_SECRET_KEY lives in the `signing`
+    # Environment, which only main can deploy to.
+    environment: signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(needs.plan.outputs.regions) }}
+    steps:
+      - name: Refuse a smoke build
+        if: ${{ inputs.charts != '' }}
+        run: |
+          echo "publish: a smoke build (charts) is never published"; exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # ACC-001 opens each pack with pyEfis's own chart reader, which
+      # decodes with Qt (QImage): pyEfis's source, PyQt6 and the GL/EGL
+      # libraries its QtGui loads.
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYEFIS_REPO }}
+          ref: ${{ env.PYEFIS_REF }}
+          path: pyefis-src
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libgl1 libegl1 libxkbcommon0 libfontconfig1
+          pip install -e .[charts,build] PyQt6
+
+      - name: NASR airports (registration check)
+        id: airports
+        run: |
+          mkdir -p work
+          echo "path=$(packtool fetch-pack airports-conus --dest work/airports | tail -n1)" >> "$GITHUB_OUTPUT"
+
+      - name: Build + gate + upload (signed)
+        id: publish
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          MINISIGN_SECRET_KEY:  ${{ secrets.MINISIGN_SECRET_KEY }}
+          PYEFIS_SRC_DIR:       ${{ github.workspace }}/pyefis-src/src
+          QT_QPA_PLATFORM:      offscreen
+          EDITION:  ${{ inputs.edition }}
+          REGION:   ${{ matrix.region }}
+          NOTES:    ${{ inputs.notes }}
+          AIRPORTS: ${{ steps.airports.outputs.path }}
+        run: |
+          notes=()
+          if [ -n "$NOTES" ]; then printf '%s' "$NOTES" > notes.json; notes=(--notes-file notes.json); fi
+          packtool make-charts --edition "$EDITION" --region "$REGION" -j 0 \
+            --report work/charts-report.json --airports "$AIRPORTS" "${notes[@]}" \
+            --builder-ref "pyEfis=$(git -C pyefis-src rev-parse HEAD)" \
+            --upload --bucket makerplane-data
+
+      # This region's published pack as a sha256sum line, for the attest
+      # job, only once the manifest listing it is signed.
+      - name: List published pack
+        if: ${{ steps.publish.outcome == 'success' }}
+        run: |
+          mkdir -p work/published
+          (cd work/packs && sha256sum charts-*.pack) > "work/published/${{ matrix.region }}.sha256" || true
+
+      - name: Records + published list
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: charts-publish-${{ matrix.region }}
+          path: |
+            work/charts-report.json
+            work/reports/
+            work/published/
+          if-no-files-found: ignore
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          REGION: ${{ matrix.region }}
+          UPLOAD: ${{ steps.publish.outcome }}
+        run: |
+          mkdir -p work/reports
+          packtool job-summary --title "charts-packs: publish $REGION" --records work/reports \
+            --input "region=$REGION" --input "build + gate + sign + upload=$UPLOAD"
+
+  # TV8: one GitHub Release for this publish event, with each published
+  # edition's report.json and report.html. One job after every region, so
+  # the regions do not race for the run's tag.
+  release:
+    needs: publish
+    if: ${{ always() && inputs.publish }}
+    environment: signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .[build]
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: charts-publish-*
+          path: art
+      - name: GitHub Release for this publish
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          GH_TOKEN:             ${{ github.token }}
+        run: |
+          mkdir -p work/reports
+          find art -path '*/reports/*.json' -exec mv -t work/reports {} +
+          packtool release-assets --records work/reports --out work/release --bucket makerplane-data
+          if [ -f work/release/tag.txt ]; then
+            gh release create "$(cat work/release/tag.txt)" work/release/assets/* \
+              --target "$GITHUB_SHA" --title "$(cat work/release/title.txt)" \
+              --notes-file work/release/notes.md --latest=false
+          fi
+
+  # Build provenance (TV10), as water.yml: a separate job, so the OIDC
+  # token that signs it is never in reach of the build steps.
+  attest:
+    needs: publish
+    if: ${{ always() && inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: charts-publish-*
+          path: art
+      - name: Subjects (the packs the publish jobs published)
+        id: subjects
+        run: |
+          find art -path '*/published/*.sha256' -exec cat {} + > published.sha256 || true
+          cat published.sha256
+          if [ -s published.sha256 ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ steps.subjects.outputs.any == 'true' }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: published.sha256

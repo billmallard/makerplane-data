@@ -43,7 +43,7 @@ An environment is a coherent, isolated slice of the whole configurator stack:
 | KV | (one) | own | own |
 | R2 asset prefix | `assets/editor/` (bare) | `assets/editor/dev/` | `assets/editor/qa/` |
 | R2 config prefix | `configs/` (bare) | `configs-dev/` | `configs-qa/` |
-| Secrets | prod OAuth/mail | dev (+ auto-login) | qa (+ auto-login) |
+| Secrets | prod OAuth/mail | dev (+ bench login, `DEV_AUTH`) | qa |
 
 Isolation is the point: DEV has its **own** users/devices/designs (own D1) and its
 **own** asset copy (own R2 prefix), so nothing a developer does can reach a real
@@ -272,6 +272,14 @@ The §9 open questions are resolved; the spec above already reflects them.
    prod, so the endpoint cannot exist in PROD — where Google OAuth + real
    magic-link email remain the only ways in. Real OAuth / magic-link still work in
    DEV for hand testing; auto-login is the automation path.
+
+   *Built as the bench login (BENCHAUTH1, AER-8841; `docs/bench_login.md`),
+   narrowed by Bill on 2026-12-23: **DEV only**, never QA. The endpoint is
+   `POST /auth/bench/session`. Besides `ENV === "dev"`, it requires the
+   `DEV_AUTH` value itself as a bearer secret, not just its presence, because
+   pyefis-dev is on the public internet. It mints a one-hour session for one
+   fixed service user, whose own "Bench" project holds the Pi 5 bench device
+   only. The Beelink's project stays Bill's (2026-12-24).*
 
 ## 10. Non-goals
 

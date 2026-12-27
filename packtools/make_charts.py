@@ -44,15 +44,17 @@ is written:
 - **palette**: every native tile, decoded from the bytes that ship, uses only
   colours from the palettes of the charts that drew it. Each chart and each
   edition has its own palette (the FAA re-colours entries between editions,
-  brief §1.4), so this is checked per tile, not against a fixed list.
+  brief §1.4), so this is checked per tile, not against a fixed list;
+- **registration** (SECT5, :mod:`chart_registration`): per chart, where the
+  native tiles draw NASR's airports against where NASR puts them. It runs
+  on the composited tiles, before the coarse levels and any pack.
 
-**Not published.** The ``charts`` kind is not recorded in
-``packmeta.KIND_RECORDS`` yet; recording it and the first publish are SECT6,
-Bill's decision. So nothing here touches the manifest or the publish gate.
-``pack_meta.json`` is written directly in ``PackMeta``'s shape, and a test
-build is signed with a throwaway key into :data:`TEST_PREFIX` only
-(:func:`sign_test_catalog`). The production key never signs a test build: a
-catalog it signed could be replayed to devices as a newer manifest.
+**Two modes.** A test build is signed with a throwaway key into
+:data:`TEST_PREFIX` only (:func:`sign_test_catalog`). The production key
+never signs a test build: a catalog it signed could be replayed to devices
+as a newer manifest. :func:`publish_packs` is the production publish
+(SECT6, ``charts`` is in ``packmeta.KIND_RECORDS``): each region pack goes
+through the publish gate and is signed into the live manifest.
 """
 
 from __future__ import annotations
@@ -73,19 +75,19 @@ import numpy as np
 
 from . import packmeta, signing
 from .cycles import Cycle
-from .regions import Region, load_regions, regions_for_tile
-from .sources import HELD_SOURCES, vfr_chart_zip_url
+from .manifest import PackEntry
+from .regions import Region, load_regions, regions_for_tile, tile_sw_corner
+from .sources import SOURCES, vfr_chart_zip_url
 from .vfr_crops import Crop, CropTable, RasterInfo, check_sheet
 
 #: Tile edge, pixels. 640 puts the Sectional (42.3 m) at k=2 and the TAC
 #: (21.2 m) at k=3 (brief §2.2).
 TILE = 640
 
-#: The pack kind the builder labels its packs with. Not in
-#: ``packmeta.KIND_RECORDS`` until SECT6.
+#: The pack kind the builder labels its packs with (``packmeta.KIND_RECORDS``).
 KIND = "charts"
 
-_SOURCE = HELD_SOURCES["charts-vfr"]
+_SOURCE = SOURCES["charts-vfr"]
 ATTRIBUTION = _SOURCE.attribution
 LICENSE = _SOURCE.license
 LICENSE_URL = "https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/"
@@ -113,8 +115,11 @@ INTERIOR_MARGIN_PX = 2.0
 class ChartsBuildError(RuntimeError):
     """One or more build checks failed. ``problems`` lists every one."""
 
-    def __init__(self, problems: list[str]):
+    def __init__(self, problems: list[str], report: dict | None = None):
         self.problems = problems
+        #: The build report as far as it got, when a check after the first
+        #: step fails (the registration measurements, SECT5).
+        self.report = report
         super().__init__(f"{len(problems)} chart build problem(s):\n  " + "\n  ".join(problems))
 
 
@@ -616,6 +621,30 @@ def build_coarse(native: list[TileKey], tree: str | Path, *, jobs: int = 1) -> l
     return [k for r in results for k in r]
 
 
+def check_registration(charts: list[ChartTiles], table: CropTable, tree: str | Path,
+                       airports: str | Path | None, *, log=print) -> dict:
+    """SECT5: NASR airports against the native tiles in ``tree``, per chart
+    (:mod:`chart_registration`). Returns the report block; raises
+    :class:`ChartsBuildError` carrying it when a chart fails the gate."""
+    from . import chart_registration as reg
+    if airports is None:
+        log("registration: NOT RUN (no airports pack)")
+        return {"not_run": "no airports pack was given"}
+    t0 = time.monotonic()
+    results = reg.measure(reg.tree_reader(tree), table, airports, [ct.crop.file for ct in charts])
+    block = reg.report(results)
+    block["airports"] = Path(airports).name
+    for f, r in sorted(block["charts"].items()):
+        log(f"  registration {f}: {r['found']} of {r['candidates']} found"
+            + (f", median {r['median_m']} m, p90 {r['p90_m']} m" if r["found"] else ""))
+    problems = reg.problems(results)
+    log(f"registration: {len(results)} chart(s), {len(problems)} problem(s) "
+        f"({time.monotonic() - t0:.0f} s)")
+    if problems:
+        raise ChartsBuildError(problems, {"registration": block})
+    return block
+
+
 # --------------------------------------------------------------------------
 # step 4: one zip per region
 
@@ -623,13 +652,14 @@ _ZIP_DATE = (1980, 1, 1, 0, 0, 0)     # fixed member times: same tiles, same byt
 
 
 def pack_meta(pack_id: str, cycle: Cycle) -> dict:
-    """``pack_meta.json`` in ``PackMeta.as_dict()``'s shape. Written directly
-    because ``PackMeta`` refuses a kind ``KIND_RECORDS`` lacks; SECT6 records
-    ``charts`` and this becomes ``packmeta.embed_zip``."""
-    return {"id": pack_id, "kind": KIND, "cycle": cycle.cycle,
-            "effective": cycle.effective.isoformat(), "expires": cycle.expires.isoformat(),
-            "attribution": ATTRIBUTION, "license": LICENSE, "license_url": LICENSE_URL,
-            "schema_version": packmeta.SCHEMA_VERSION}
+    """``pack_meta.json``, from :class:`packmeta.PackMeta`, so the kind is
+    checked against its record (SECT6). The pack writes it as a stored member
+    with the fixed time, not through ``packmeta.embed_zip``, which deflates
+    and stamps the clock: the same tiles must still give the same bytes."""
+    return packmeta.PackMeta(
+        id=pack_id, kind=KIND, cycle=cycle.cycle, effective=cycle.effective.isoformat(),
+        expires=cycle.expires.isoformat(), attribution=ATTRIBUTION, license=LICENSE,
+        license_url=LICENSE_URL).as_dict()
 
 
 @dataclass
@@ -749,11 +779,17 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
         table: CropTable | None = None, regions_path: str | Path | None = None,
         only_regions: list[str] | None = None, only_charts: list[str] | None = None,
         jobs: int = 0, keep_downloads: bool = False, downloader=None, reader=None,
-        projection_check=None, log=print) -> BuildResult:
+        projection_check=None, airports: str | Path | None = None,
+        log=print) -> BuildResult:
     """Build ``charts-<region>`` packs for one edition. Any failed build check
     raises :class:`ChartsBuildError` after every chart has been tried, and no
     pack is written. ``only_charts`` (a smoke build) tags the packs
     ``<cycle>-partial``, so a partial pack can never pass for a whole one.
+
+    ``airports`` is an airports pack (NASR, ``airports-conus``) for the
+    registration check (SECT5, :mod:`chart_registration`). Without it the
+    check does not run and the report says so; ``packtool make-charts``
+    requires it unless told to skip.
 
     ``reader`` and ``projection_check`` stand in for :func:`read_chart` and
     :func:`projection_problems` in tests."""
@@ -791,6 +827,7 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
     problems: list[str] = []
     charts: list[ChartTiles] = []
     per_chart: dict[str, dict] = {}
+    sources: list[dict] = []
     by_zip: dict[str, list[str]] = {}
     for f in chosen:
         by_zip.setdefault(table.crops[f].zip, []).append(f)
@@ -821,11 +858,19 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
             log(f"  {f}: {len(ct.tiles)} tiles (floor {ct.floor}), {ct.seconds:.0f} s")
             if not keep_downloads:
                 (work / "tif" / f).unlink(missing_ok=True)
+        zpath = work / "zip" / f"{zip_stem}.zip"
+        if zpath.exists():
+            # The test record's sources[] (PACK-004): what this build read.
+            crop = table.crops[files[0]]
+            sources.append({"name": f"FAA VFR {crop.product} {zip_stem}",
+                            "edition": cycle.effective.isoformat(),
+                            "url": vfr_chart_zip_url(cycle, crop.product, crop.zip),
+                            "sha256": signing.sha256_file(zpath)})
         if not keep_downloads:
-            (work / "zip" / f"{zip_stem}.zip").unlink(missing_ok=True)
+            zpath.unlink(missing_ok=True)
 
     report = {"edition": cycle.effective.isoformat(), "cycle": cycle.cycle,
-              "charts": per_chart, "problems": problems}
+              "charts": per_chart, "sources": sources, "problems": problems}
     if problems:
         raise ChartsBuildError(problems)
 
@@ -838,6 +883,11 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
         f"composited; {stats['truecolour_tiles']} truecolour "
         f"({stats['truecolour_bytes']:,} B); palette check passed "
         f"({time.monotonic() - t0:.0f} s)")
+    try:
+        report["registration"] = check_registration(charts, table, tree, airports, log=log)
+    except ChartsBuildError as e:
+        e.report = {**report, **(e.report or {}), "problems": e.problems}
+        raise
     t0 = time.monotonic()
     coarse = build_coarse(list(contributors), tree, jobs=jobs)
     log(f"coarse: {len(coarse)} tiles ({time.monotonic() - t0:.0f} s)")
@@ -864,6 +914,48 @@ def run(*, cycle: Cycle, out_dir: str | Path, work_dir: str | Path,
                         "sha256": p.sha256, "tiles": p.counts, "charts": p.charts}
                        for p in packs]
     return BuildResult(packs, report)
+
+
+# --------------------------------------------------------------------------
+# the production publish (SECT6)
+
+
+def manifest_entry(pack: ChartsPack, *, url_base: str) -> PackEntry:
+    """The manifest entry for one region pack: its region, and the box of the
+    1-degree cells it holds tiles in."""
+    with zipfile.ZipFile(pack.path) as z:
+        cells = {n.split("/")[2] for n in z.namelist() if n.count("/") == 3}
+    corners = [tile_sw_corner(c) for c in cells]
+    bbox = ([min(c[0] for c in corners), min(c[1] for c in corners),
+             max(c[0] for c in corners) + 1, max(c[1] for c in corners) + 1]
+            if corners else None)
+    return PackEntry.from_pack(pack.path, packmeta.read(pack.path),
+                               url=f"{url_base.rstrip('/')}/{pack.path.name}",
+                               regions=[pack.region], tiles_bbox=bbox)
+
+
+def publish_packs(store, secret, packs: list[ChartsPack], *, url_base: str, generated: str,
+                  gate=None, log=print) -> list[str]:
+    """Gate, upload and sign each pack into the live manifest, one at a time
+    (one read-modify-write each, as terrain does), so a refused region does
+    not hold back the rest. Returns the ids that were not published.
+    ``publish`` refuses the lot first if ``main`` does not know the kind."""
+    from .gate import GateError, GateRefused
+    from .publish import publish
+    failed = []
+    for p in packs:
+        if p.path.name.endswith("-partial.pack"):
+            raise ValueError(f"{p.path.name}: a smoke build is never published")
+        try:
+            publish(store, secret, [(manifest_entry(p, url_base=url_base), p.path)],
+                    generated=generated, sign=signing.sign, comment=f"charts {p.pack_id}",
+                    log=log, gate=gate)
+        except (GateError, GateRefused) as e:
+            log(f"!! {p.pack_id}: PUBLISH REFUSED: {e}")
+            for g in getattr(e, "refused", []):
+                log(f"   rejected record: {g.key}")
+            failed.append(p.pack_id)
+    return failed
 
 
 # --------------------------------------------------------------------------

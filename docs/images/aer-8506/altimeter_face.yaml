@@ -1,0 +1,20 @@
+# The described instrument the INS15 screenshots upload art into. Our own
+# work, written for this evidence: a 0 to 100 dial (the editor's sample key
+# runs 0 to 100), one pointer and a readout. The face art comes from the
+# public-domain Badseed altimeter in configurator/test/svg_art/faces/.
+format: makerplane.instrument/1
+type: user.altimeter_face
+label: Altimeter face (INS15 demo)
+family: scale_gauge
+options:
+  - {name: dbkey, kind: fixkey, default: ALT}
+inputs:
+  value: {option: dbkey}
+canvas: {width: 400, height: 400}
+scale:
+  input: value
+  range: {from: 0, to: 100}
+  angle: {start: 0, sweep: 360}
+draw:
+  - pointer: {pivot: {x: 200, y: 194}, shape: [[-6, 20], [0, -150], [6, 20]], fill: band}
+  - readout: {x: 200, y: 290, mask: "000", size: 30, fill: band, anchor: middle}

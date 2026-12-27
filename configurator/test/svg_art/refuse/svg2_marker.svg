@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 100 100">
+<defs><marker id="m"><path d="M 0 0 L 2 1 L 0 2 Z"/></marker></defs>
+<path id="p" d="M 0 0 L 10 0" stroke="#000000" marker-end="url(#m)"/>
+</svg>

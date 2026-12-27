@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <rect x="10" y="10" width="20" height="10" fill="#202020" transform="rotate(90 50 50)"/>
+  <circle cx="10" cy="0" r="5" fill="#202020" transform="rotate(90) scale(2)"/>
+  <path d="M 0 50 L 10 50" fill="none" stroke="#000000" stroke-width="2" transform="matrix(1.05 0 0 1 0 0)"/>
+  <path d="M 0 0 L 10 0 L 0 10 Z" fill="#202020" transform="translate(50 60) skewX(45)"/>
+  <path d="M 0 0 L 10 0 L 0 10 Z" fill="#202020" transform="translate(10,60),skewY(45)"/>
+  <rect x="0" y="0" width="10" height="10" fill="#202020" transform="matrix(-1 0 0 1 100 80)"/>
+</svg>

@@ -1,0 +1,4 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="72pt" height="0.5in">
+  <circle cx="10" cy="20" r="5" fill="navy"/>
+</svg>

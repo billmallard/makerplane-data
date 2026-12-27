@@ -14,6 +14,9 @@ export interface Bindings {
   // so an un-migrated prod deploy is byte-identical to today. dev/qa isolate by
   // prefix. Non-secret var, set per-env in wrangler.jsonc.
   ENV?: "dev" | "qa" | "prod";
+  // The bench login's secret (bench_auth.ts). A `wrangler secret` on dev only;
+  // never set on qa or prod.
+  DEV_AUTH?: string;
   MAIL_API_KEY?: string;
   MAIL_FROM?: string;
 }

@@ -11,8 +11,11 @@ import type { Env } from "./types";
 const COOKIE = "sid";
 const TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
-export async function startSession(c: Context<Env>, userId: number): Promise<void> {
-  const exp = Math.floor(Date.now() / 1000) + TTL_SECONDS;
+// `ttlSeconds` is shorter only for the bench login (bench_auth.ts).
+export async function startSession(
+  c: Context<Env>, userId: number, ttlSeconds: number = TTL_SECONDS,
+): Promise<void> {
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const payload = b64urlFromString(JSON.stringify({ uid: userId, exp }));
   const sig = await hmacSign(c.env.SESSION_SECRET, payload);
   setCookie(c, COOKIE, `${payload}.${sig}`, {
@@ -20,7 +23,7 @@ export async function startSession(c: Context<Env>, userId: number): Promise<voi
     secure: true,
     sameSite: "Lax",
     path: "/",
-    maxAge: TTL_SECONDS,
+    maxAge: ttlSeconds,
   });
 }
 

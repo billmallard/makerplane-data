@@ -85,14 +85,25 @@ active aircraft profile and its devices
       category: fixed_wing   # or rotorcraft
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  the profile holds any parameter value, or it has an Intercom section:
+  the profile holds any parameter value or a glide number, or it has an
+  Intercom section, a transponder VFR code or internet traffic turned on:
 
   ```yaml
   fixgw:
     ownship_address: "AB4549"   # always quoted, six upper-case hex digits
+    glide_ratio: 8.5             # each glide number only when the profile sets it
+    glide_arrival_height_ft: 1000
+    glide_turn_bank_deg: 30
     intercom:
       stations: 4                # headset stations, 1 to 8
       mixer: none                # none, icom1 or xplane
+      aux_duck_db: 12            # optional: AUX (music) duck, 10 to 15 dB
+    xpdr:
+      vfr_code: "1200"           # always quoted, four digits 0-7
+    tfcnet:                      # only when internet traffic is on
+      provider: "adsb.fi"        # or "adsb.lol"
+      radius_nm: 40              # 1 to 250
+      api_key: "..."             # optional: the pilot's adsb.lol key, adsb.lol only
     aircraft_ini_sha256: "8f2bc3d6..."
     aircraft_ini: |
       # aircraft.ini -- compiled by the pyEfis configurator ...
@@ -161,9 +172,13 @@ timer, so a pull never restarts the display in flight. The unit file is in
 
 The panel is not signed, so before it writes anything `config-pull` refuses
 a config that could run code on the display: one with a screen whose `module`
-is not `pyefis.screens.screenbuilder` (the only module the editor writes), or
-one that names the `evaluate` action anywhere, as a key or a value, in any
-case. The installed panel is kept, and the command prints `config install
+is not `pyefis.screens.screenbuilder` (the only module the editor writes), one
+that names the `evaluate` action anywhere, as a key or a value, in any case,
+or one with an `include` that names a file (a value with a `/` or a `.`)
+rather than a preference token such as `HMI_ENCODER_BUTTONS`
+(`config includes '<value>'; a served config may include only preference
+tokens, not files`). The one file include it allows is
+`screens/virtualvfr_db.yaml`, which `config-pull` adds itself (below). The installed panel is kept, and the command prints `config install
 skipped: refused: ...` with the reason and exits 2.
 
 ### What it writes
@@ -184,8 +199,7 @@ shipped files are never modified, and every write is atomic.
   touch-only panel can reach them all.
 - **Synthetic vision:** each synthetic-vision instrument gets the paths to the
   installed terrain, water and road data, under the updater's data root
-  (`~/makerplane-data` unless `data.yaml` sets `root:`;
-  `/data/makerplane-data` on the bench Pi).
+  (`~/makerplane-data` unless `data.yaml` sets `root:`).
 - **Moving maps:** each `moving_map`, on a screen or on a tab page, that names
   no `airspace_db_path` gets `airspace/current/airspace.sqlite` under the same
   data root, so its airspace layer draws the installed pack. A path you set is
@@ -219,6 +233,13 @@ shipped files are never modified, and every write is atomic.
   never removed. fix-gateway (unit `fixgw` or `fixgateway`) is restarted only
   when the file changed, in maintenance mode, and a rollback restores the
   file too.
+- **Glide numbers:** the `fixgw:` block's `glide_ratio`,
+  `glide_arrival_height_ft` and `glide_turn_bank_deg` are written the same
+  way, each a marked top-level line in fix-gateway's
+  `preferences.yaml.custom`, where its glide plugin reads them. A number the
+  profile no longer sets is removed only while it holds the value config-pull
+  wrote. fix-gateway reads them when it next starts, or at once in
+  maintenance mode.
 - **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
@@ -237,7 +258,11 @@ shipped files are never modified, and every write is atomic.
   in `variables.yaml`, which fix-gateway then stops updating. The file is then run
   through fix-gateway's own loader, which refuses a key its database lacks
   or a value of the wrong type: either one would stop fix-gateway at
-  startup. Then it is installed as `init_data/aircraft.ini` and listed last
+  startup. A file setting `IAS.Vg` (the best-glide speed) is first checked
+  against your fix-gateway: one older than GLIDE2 has no `Vg` slot and would
+  refuse the whole file, so that one line is left out, the rest installed,
+  and the pull says so; the glide ring reads NO PERF until fix-gateway is
+  updated. Then it is installed as `init_data/aircraft.ini` and listed last
   under `initialization files` in `default.yaml`, once, keeping every other
   line. fix-gateway is restarted and checked; if it does not stay up,
   `default.yaml`, `aircraft.ini`, `variables.yaml` and
@@ -247,7 +272,10 @@ shipped files are never modified, and every write is atomic.
   writes three marked lines into fix-gateway's `preferences.yaml.custom`:
   `variables: h` (the headset stations, 1 to 8; fix-gateway applies it over
   `database/variables.yaml`), `enabled: AUDIO: true` (load the `audio`
-  plugin) and `audio_mixer` (`none`, `icom1` or `xplane`). fix-gateway has
+  plugin) and `audio_mixer` (`none`, `icom1` or `xplane`), and a fourth,
+  `audio_aux_duck`, when the section sets `aux_duck_db` (how far the AUX
+  music input drops under radio traffic, 10 to 15 dB; without it nothing is
+  written and fix-gateway's default, 12 dB, holds). fix-gateway has
   the per-station audio keys (`AUD1RX` and the rest) only up to `h`.
   `variables.yaml` itself is never edited, because fix-gateway stops
   updating a shipped file once it has been edited; an `h:` line an earlier
@@ -259,6 +287,44 @@ shipped files are never modified, and every write is atomic.
   dry run in it, and put back with the file. A profile with no Intercom
   section removes the lines config-pull wrote, unless they were changed by
   hand.
+- **Transponder VFR code:** the `fixgw:` block's `xpdr:` section (the
+  aircraft profile's Transponder card) sets the code the transponder's VFR
+  key sets. It is a setting of fix-gateway's X-Plane transponder adapter, not
+  a FIX key, so config-pull writes it as `vfr_code` in the `xpdr:` block of
+  fix-gateway's `connections/xplane.yaml`: that one line, quoted (an
+  unquoted `0017` reads as the octal number 15) and marked, keeping every
+  other line. A copy fix-gateway still marks as shipped whose adapter is off
+  (`enabled: false`) is left alone, since the code does nothing there and an
+  edit would stop fix-gateway updating the file; turned on in a shipped copy,
+  the code is written and the pull warns that fix-gateway no longer updates
+  it. A file without an `xpdr:` block (an older fix-gateway) keeps
+  the change staged. Staged outside maintenance mode, written in it, and put
+  back with the file on a rollback. A profile with no code puts back the
+  line config-pull replaced, unless it was changed by hand.
+- **Internet traffic:** the `fixgw:` block's `tfcnet:` section (the aircraft
+  profile's Internet traffic card, sent only while it is on) turns on
+  fix-gateway's `tfcnet` plugin, which polls an internet ADS-B aggregator for
+  traffic round ownship. config-pull writes `enabled: TFCNET: true`, marked,
+  in fix-gateway's `preferences.yaml.custom`, and the provider, radius and any
+  key in `connections/tfcnet.yaml.custom`, the overlay fix-gateway lays over
+  its shipped `connections/tfcnet.yaml`, so the shipped file keeps its
+  updates. config-pull owns that overlay whole, writes it readable by its
+  owner only (it can hold the pilot's key), and never replaces one it did not
+  write. Every other file that can hold the key is owner only too: the
+  pending record `.panel_prefs.yaml`, `aircraft_profile.json`, and their
+  copies in `.panel_backup/`, which keep the mode of the file they back up. There is one traffic source per installation: while fix-gateway's
+  `stratux` plugin is on with `traffic: true`, the pull refuses
+  (`internet traffic not applied: fix-gateway's stratux plugin is on ...`) and
+  asks again on the next pull, as fix-gateway itself would keep the plugin off
+  at start. A `default.yaml` fix-gateway no longer updates (config-pull's own
+  `aircraft.ini` entry edits it) never gets the connection's `TFCNET_CONFIG`
+  entry, so the pull adds it under `connections: include:`, marked, and
+  removes it again when internet traffic goes off. It needs a fix-gateway
+  with the plugin and config overlays, which
+  config-pull asks for first. Staged outside maintenance mode, written in it,
+  and put back on a rollback. Turned off in the profile, the pull removes the
+  flag and the overlay config-pull wrote. adsb.fi data is for personal,
+  non-commercial use: **Traffic data: adsb.fi, https://adsb.fi**.
 - **Display roles:** a served `nodeID` or `AuralEnabled` is written to
   `main/managed.yaml`, which includes the device's own main config (the base
   `preferences.yaml` `MAIN_CONFIG`, else `main/default.yaml`) and then sets
@@ -304,6 +370,19 @@ shipped files are never modified, and every write is atomic.
    in a systemd scope `config-pull` cannot reach), the new panel stays
    installed, the command says how to restart by hand, and exits 1.
 
+**fix-gateway first.** pyEfis subscribes to fix-gateway's keys when it starts,
+so in maintenance mode a pull that changed fix-gateway's config restarts
+fix-gateway, checks that it stays up, and only then restarts pyEfis. This
+holds also for a pull that found the panel up to date but installed a staged
+change. If fix-gateway could not be restarted, or did not stay up on its new
+config, pyEfis is not restarted: it keeps showing its current panel, the pull
+says so, and exits 1. A fix-gateway run as a system unit (`fixgw.service`)
+cannot be restarted by the unprivileged pyEfis user until the polkit rule
+[`50-makerplane-fixgw.rules`](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/systemd/50-makerplane-fixgw.rules)
+is installed and that user is in the `makerplane-fixgw` group; the
+[`pyefis_data/systemd/` README](https://github.com/billmallard/makerplane-data/blob/dev/pyefis_data/systemd/README.md)
+has the steps. A fix-gateway run as a user unit needs nothing.
+
 `config-pull` finds the pyEfis service in the user or the system scope on its
 own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 
@@ -320,6 +399,7 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 | `config install skipped: ...` (the served file is not a pyEfis config, or it was refused for carrying code) | 2 |
 | `config install failed: ...` (any other error while installing) | 2 |
 | `installed panel config v<n>, but could not restart pyEfis ...` | 1 |
+| `installed panel config v<n>; pyEfis keeps the panel it is showing until it is restarted` (maintenance mode, fix-gateway did not take its new config) | 1 |
 | `new config crashed pyEfis on load; rolled back to ...` | 1 |
 
 Before the restart it may also print `aircraft units: ...`, `minimum runway:
@@ -329,12 +409,22 @@ installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
 profile: removed ...` or `aircraft profile not installed: ...`), `display role: node <n>, plays alert tones` (or `alert
 tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
 intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations
-(variables: h), mixer <mixer>`, `intercom: removed from the profile; ...`,
-`intercom (...) is staged ...` or `intercom not applied: ...`), what happened
+(variables: h), mixer <mixer>`, with `, AUX duck <n> dB` when the section sets
+one, `intercom: removed from the profile; ...`,
+`intercom (...) is staged ...` or `intercom not applied: ...`), the
+transponder (`transponder: the VFR key sets <code> ...`, `transponder: VFR
+code removed from the profile; ...`, `transponder (...) is staged ...` or
+`transponder VFR code not applied: ...`), internet traffic (`internet
+traffic: fix-gateway's tfcnet plugin on (<provider>, <n> nm[, with your
+key])`, `internet traffic: off in the profile; ...`, `internet traffic (...)
+is staged ...` or `internet traffic not applied: ...`; the key itself is
+never printed), what happened
 to `aircraft.ini` (`installed aircraft.ini ...`, `raised fix-gateway's fuel
 tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
-fix-gateway's cylinder count at <n> ...`, `aircraft.ini ... is staged ...` or
-`aircraft.ini not installed: ...`), `fix-gateway variables.yaml: back to
+fix-gateway's cylinder count at <n> ...`, `aircraft.ini: left out IAS.Vg ...`,
+`aircraft.ini ... is staged ...` or
+`aircraft.ini not installed: ...`), the glide numbers (`fix-gateway glide
+numbers: ...` or `... not written: ...`), `fix-gateway variables.yaml: back to
 its shipped copy ...` (or `left edited ...`), and the result of restarting
 fix-gateway. In maintenance
 mode the command exits 1 when fix-gateway could not be restarted or did not

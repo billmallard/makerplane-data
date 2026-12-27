@@ -125,3 +125,11 @@ def test_dof_cycle_would_misdate_vfr_editions(edition):
     assert dof.effective != vfr.effective
     assert (vfr.effective - dof.effective).days == 28
     assert (vfr.expires - dof.expires).days == 28
+
+
+def test_daily_cycle_is_the_build_date_current_for_14_days():
+    # gnss (RAIM1b): build-pack and run_cyclical both date the pack this way.
+    cur, nxt = cycles.current_and_next("daily", today=D("2026-12-31"))
+    assert (cur.cycle, cur.effective, cur.expires) == ("261231", D("2026-12-31"), D("2027-01-14"))
+    assert nxt.cycle == "270101"
+    assert cycles.DAILY_VALID_DAYS == 14

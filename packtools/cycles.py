@@ -11,6 +11,9 @@ Three upstream cadences matter:
   * VFR 56-day cycle    — FAA VFR raster charts (Sectional, TAC). Also 56
     days and also on AIRAC dates, but on the *other* half of the pairing
     from DOF, so it has its own anchor (docs/vfr_sectional_spike.md §3.2).
+  * Daily             — the gnss pack (USCG NAVCEN almanac and NANUs). The
+    cycle is the build date as ``YYMMDD``; it is current for
+    ``DAILY_VALID_DAYS`` from that day (docs/gnss.md "Currency").
   * Quarterly / yearly  — OSM water, Copernicus terrain. Edition-tagged,
     not date-critical; handled outside this module.
 
@@ -48,6 +51,9 @@ VFR_ANCHOR = _dt.date(2026, 10, 29)
 AIRAC_DAYS = 28
 DOF_DAYS = 56
 VFR_DAYS = 56
+#: How long a daily product stays current: 14 days, accepted by Bill on
+#: 2026-11-27 (AER-6755) for the gnss pack. ``gnss.VALID_DAYS`` is this.
+DAILY_VALID_DAYS = 14
 
 
 def _today(today: _dt.date | None) -> _dt.date:
@@ -140,6 +146,12 @@ def vfr_cycle(day: _dt.date) -> Cycle:
     return Cycle(eff.strftime("%y%m%d"), eff, eff + _dt.timedelta(days=VFR_DAYS))
 
 
+def daily_cycle(day: _dt.date) -> Cycle:
+    """The edition of a daily product built on ``day``: its id is the date
+    as ``YYMMDD`` (the DOF convention), current for ``DAILY_VALID_DAYS``."""
+    return Cycle(day.strftime("%y%m%d"), day, day + _dt.timedelta(days=DAILY_VALID_DAYS))
+
+
 def current_and_next(kind: str, today: _dt.date | None = None) -> tuple[Cycle, Cycle]:
     """Return ``(current, next)`` cycles for a dataset kind.
 
@@ -147,7 +159,8 @@ def current_and_next(kind: str, today: _dt.date | None = None) -> tuple[Cycle, C
     cycle ahead of its effective date so devices can stage it early and it
     activates automatically on rollover (the Garmin experience).
 
-    ``kind`` is one of ``"airac"`` (NASR/CIFP), ``"dof"`` or ``"vfr"``.
+    ``kind`` is one of ``"airac"`` (NASR/CIFP), ``"dof"``, ``"vfr"`` or
+    ``"daily"`` (gnss; its "next" is tomorrow's build, never built ahead).
     """
     day = _today(today)
     if kind == "airac":
@@ -159,7 +172,10 @@ def current_and_next(kind: str, today: _dt.date | None = None) -> tuple[Cycle, C
     elif kind == "vfr":
         cur = vfr_cycle(day)
         nxt = vfr_cycle(cur.expires)
+    elif kind == "daily":
+        cur = daily_cycle(day)
+        nxt = daily_cycle(day + _dt.timedelta(days=1))
     else:
         raise ValueError(f"unknown cycle kind: {kind!r} "
-                         "(expected 'airac', 'dof' or 'vfr')")
+                         "(expected 'airac', 'dof', 'vfr' or 'daily')")
     return cur, nxt

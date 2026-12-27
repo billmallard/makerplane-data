@@ -69,7 +69,13 @@ def test_no_source_names_the_retired_cifp_builder():
     every = sources.cyclical_sources(include_deferred=True)
     assert "cifp-conus" not in {s.pack_id for s in every}
     assert "cifp" not in BUILDERS
-    assert [s.pack_id for s in every if s.builder not in BUILDERS] == []
+    # charts-vfr is not built through BUILDERS: charts.yml runs make-charts,
+    # the builder its kind's record names (SECT6). Nor is gnss-global:
+    # run_cyclical builds it with packtools.gnss (RAIM1b).
+    assert [s.pack_id for s in every if s.builder not in BUILDERS
+            and s.pack_id not in ("charts-vfr", "gnss-global")] == []
+    from packtools.packmeta import KIND_RECORDS
+    assert KIND_RECORDS["charts"].builder == ("makerplane-data", "packtools/make_charts.py")
 
 
 def test_source_license_fields_default_empty():
@@ -90,14 +96,14 @@ def test_faa_sources_carry_explicit_public_domain_license():
         assert src.license_url == ""
 
 
-def test_charts_vfr_source_is_held():
-    # SECT2 registers the source only: no builder, no kind, no publish.
-    src = sources.HELD_SOURCES["charts-vfr"]
+def test_charts_vfr_source_is_recorded_but_not_cyclical():
+    # SECT6 recorded the kind, so the source left HELD_SOURCES. charts.yml
+    # dispatches it once per edition; the daily run never builds it.
+    src = sources.SOURCES["charts-vfr"]
     assert (src.kind, src.cadence, src.implemented) == ("charts", "vfr", False)
     assert src.license == "LicenseRef-us-public-domain"
-    assert "charts-vfr" not in sources.SOURCES
-    every = {s.pack_id for s in sources.cyclical_sources(include_deferred=True)}
-    assert every.isdisjoint(sources.HELD_SOURCES)
+    assert "charts-vfr" not in sources.HELD_SOURCES
+    assert "charts-vfr" not in {s.pack_id for s in sources.cyclical_sources()}
 
 
 def test_vfr_chart_urls_use_the_edition_date():

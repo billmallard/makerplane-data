@@ -1,0 +1,970 @@
+{
+ "_comment": "INS15 converter corpus. Each case: an SVG and either its expected art (numbers within 0.01) or the rules, checks and elements it is refused under. README.md says how the expected values were made.",
+ "converter": "makerplane.svg_art/1",
+ "cases": [
+  {
+   "svg": "accept/viewbox_origin.svg",
+   "row": "svg root: viewBox becomes the canvas, its origin moved to 0 0",
+   "expect": "accept",
+   "art": "accept/viewbox_origin.json"
+  },
+  {
+   "svg": "accept/size_units.svg",
+   "row": "svg root: no viewBox, width and height in pt and in (96 per inch)",
+   "expect": "accept",
+   "art": "accept/size_units.json"
+  },
+  {
+   "svg": "accept/group_inherit.svg",
+   "row": "g: flattened, its transform and inherited style pass to its children",
+   "expect": "accept",
+   "art": "accept/group_inherit.json"
+  },
+  {
+   "svg": "accept/path_commands.svg",
+   "row": "path: every command, relative and absolute, S T H V and A included; arcs as cubics of at most 90 degrees",
+   "expect": "accept",
+   "art": "accept/path_commands.json"
+  },
+  {
+   "svg": "accept/path_syntax.svg",
+   "row": "path: commas, packed numbers, implicit repeats, exponents and packed arc flags",
+   "expect": "accept",
+   "art": "accept/path_syntax.json"
+  },
+  {
+   "svg": "accept/shapes.svg",
+   "row": "rect, circle, ellipse, line, polyline, polygon: rect or circle when exact, otherwise curve; a zero-size rect draws nothing",
+   "expect": "accept",
+   "art": "accept/shapes.json"
+  },
+  {
+   "svg": "accept/transforms.svg",
+   "row": "transform: matrix, translate, scale, rotate, skewX and skewY folded into the coordinates; a stroke within 10 percent scales by the square root of the determinant",
+   "expect": "accept",
+   "art": "accept/transforms.json"
+  },
+  {
+   "svg": "accept/presentation.svg",
+   "row": "presentation attributes and style: style wins, opacity multiplies into alpha, display and visibility drop, colours (#rgb, rgb(), currentColor, named), dash, caps, joins, fill-rule",
+   "expect": "accept",
+   "art": "accept/presentation.json"
+  },
+  {
+   "svg": "accept/text.svg",
+   "row": "text and tspan: one text element per run, font mapping reported, weight, anchor, pt and em sizes",
+   "expect": "accept",
+   "art": "accept/text.json"
+  },
+  {
+   "svg": "accept/use.svg",
+   "row": "use: expanded in place when it names an element of the same file (href or xlink:href), its x and y a translation",
+   "expect": "accept",
+   "art": "accept/use.json"
+  },
+  {
+   "svg": "accept/gradients.svg",
+   "row": "linearGradient, radialGradient, stop: href chains resolved, offsets never below the one before, opacity into the stops, a non-similar transform carried as matrix",
+   "expect": "accept",
+   "art": "accept/gradients.json"
+  },
+  {
+   "svg": "accept/ignored.svg",
+   "row": "title, desc, metadata, Inkscape and RDF namespaces, unused defs and effects, properties at a value with no effect",
+   "expect": "accept",
+   "art": "accept/ignored.json"
+  },
+  {
+   "svg": "accept/gradient_stops.svg",
+   "row": "stop: a transparent stop keeps its colour; a one-stop gradient is that stop's flat colour; text x and y as lengths",
+   "expect": "accept",
+   "art": "accept/gradient_stops.json"
+  },
+  {
+   "svg": "refuse/svg1_switch.svg",
+   "row": "an element outside the subset",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "element"
+   ],
+   "elements": [
+    "<switch id=\"s\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_style_element.svg",
+   "row": "style elements: CSS beyond presentation attributes",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "element"
+   ],
+   "elements": [
+    "<style id=\"css\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_nested_svg.svg",
+   "row": "a nested svg",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "element"
+   ],
+   "elements": [
+    "<svg id=\"inner\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_class.svg",
+   "row": "class attributes: CSS beyond presentation attributes",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "attribute"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_attribute.svg",
+   "row": "an attribute outside the subset",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "attribute"
+   ],
+   "elements": [
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_property.svg",
+   "row": "a CSS property outside the subset",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "property"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_dashoffset.svg",
+   "row": "a property outside the table at a value with an effect",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "property"
+   ],
+   "elements": [
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_paint_order.svg",
+   "row": "paint-order other than normal",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "property"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_hsl.svg",
+   "row": "colours: hsl()",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "colour"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_system_colour.svg",
+   "row": "colours: system colours",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "colour"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_percent_size.svg",
+   "row": "svg root: percentage sizes",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "canvas"
+   ],
+   "elements": [
+    "<svg id=\"root\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_aspect.svg",
+   "row": "svg root: preserveAspectRatio other than xMidYMid meet",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "canvas"
+   ],
+   "elements": [
+    "<svg id=\"root\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_path_data.svg",
+   "row": "path data that does not read",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "geometry"
+   ],
+   "elements": [
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_use_missing.svg",
+   "row": "use of an id the file does not hold",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "reference"
+   ],
+   "elements": [
+    "<use id=\"u\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_not_xml.svg",
+   "row": "not well-formed XML",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "xml"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/svg1_not_svg.svg",
+   "row": "a root that is not svg",
+   "expect": "refuse",
+   "rules": [
+    "SVG1"
+   ],
+   "checks": [
+    "xml"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_group_opacity.svg",
+   "row": "opacity below 1 on a group",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "group-opacity"
+   ],
+   "elements": [
+    "<g id=\"g\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_filter.svg",
+   "row": "a filter an element uses",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<circle id=\"c\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_clip.svg",
+   "row": "a clipPath an element uses",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<circle id=\"c\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_mask.svg",
+   "row": "a mask an element uses",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<circle id=\"c\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_marker.svg",
+   "row": "a marker an element uses",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_pattern.svg",
+   "row": "a pattern an element uses",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_symbol.svg",
+   "row": "a symbol an element uses",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<use id=\"u\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_stroke_scale.svg",
+   "row": "a stroke under a scale that differs by more than 10 percent between axes",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "stroke-scale"
+   ],
+   "elements": [
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg2_blend.svg",
+   "row": "mix-blend-mode other than normal",
+   "expect": "refuse",
+   "rules": [
+    "SVG2"
+   ],
+   "checks": [
+    "effect"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_rotated_text.svg",
+   "row": "rotated text",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-transform"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_glyph_x.svg",
+   "row": "per-glyph x lists",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-position"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_text_path.svg",
+   "row": "textPath",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-position"
+   ],
+   "elements": [
+    "<textPath id=\"tp\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_run_no_x.svg",
+   "row": "a text run whose start depends on the font",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-position"
+   ],
+   "elements": [
+    "<tspan id=\"s\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_font.svg",
+   "row": "a font-family list with no known entry",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-font"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_italic.svg",
+   "row": "italic text",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-style"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_text_stroke.svg",
+   "row": "a stroke on text",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-style"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_text_gradient.svg",
+   "row": "a gradient on text",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-style"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg3_text_length.svg",
+   "row": "more than 32 characters",
+   "expect": "refuse",
+   "rules": [
+    "SVG3"
+   ],
+   "checks": [
+    "text-length"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg4_spread.svg",
+   "row": "spreadMethod other than pad",
+   "expect": "refuse",
+   "rules": [
+    "SVG4"
+   ],
+   "checks": [
+    "gradient"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg4_bounding_box.svg",
+   "row": "objectBoundingBox units",
+   "expect": "refuse",
+   "rules": [
+    "SVG4"
+   ],
+   "checks": [
+    "gradient"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/svg4_focal.svg",
+   "row": "a radial focal point away from the centre",
+   "expect": "refuse",
+   "rules": [
+    "SVG4"
+   ],
+   "checks": [
+    "gradient"
+   ],
+   "elements": [
+    "<circle id=\"c\">"
+   ]
+  },
+  {
+   "svg": "refuse/b1_animate.svg",
+   "row": "animate: geometry bound to time",
+   "expect": "refuse",
+   "rules": [
+    "B1"
+   ],
+   "checks": [
+    "animation"
+   ],
+   "elements": [
+    "<animate id=\"a\">"
+   ]
+  },
+  {
+   "svg": "refuse/b1_animate_transform.svg",
+   "row": "animateTransform",
+   "expect": "refuse",
+   "rules": [
+    "B1"
+   ],
+   "checks": [
+    "animation"
+   ],
+   "elements": [
+    "<animateTransform id=\"a\">"
+   ]
+  },
+  {
+   "svg": "refuse/b2_script.svg",
+   "row": "script",
+   "expect": "refuse",
+   "rules": [
+    "B2"
+   ],
+   "checks": [
+    "script"
+   ],
+   "elements": [
+    "<script id=\"s\">"
+   ]
+  },
+  {
+   "svg": "refuse/b2_event.svg",
+   "row": "on* event attributes",
+   "expect": "refuse",
+   "rules": [
+    "B2"
+   ],
+   "checks": [
+    "script"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/b2_link.svg",
+   "row": "a",
+   "expect": "refuse",
+   "rules": [
+    "B2"
+   ],
+   "checks": [
+    "script"
+   ],
+   "elements": [
+    "<a id=\"l\">"
+   ]
+  },
+  {
+   "svg": "refuse/b4_image.svg",
+   "row": "image",
+   "expect": "refuse",
+   "rules": [
+    "B4"
+   ],
+   "checks": [
+    "external"
+   ],
+   "elements": [
+    "<image id=\"i\">"
+   ]
+  },
+  {
+   "svg": "refuse/b4_foreign_object.svg",
+   "row": "foreignObject",
+   "expect": "refuse",
+   "rules": [
+    "B4"
+   ],
+   "checks": [
+    "external"
+   ],
+   "elements": [
+    "<foreignObject id=\"f\">"
+   ]
+  },
+  {
+   "svg": "refuse/b4_font.svg",
+   "row": "font and font-face",
+   "expect": "refuse",
+   "rules": [
+    "B4"
+   ],
+   "checks": [
+    "external"
+   ],
+   "elements": [
+    "<font id=\"f\">",
+    "<font-face id=\"ff\">"
+   ]
+  },
+  {
+   "svg": "refuse/b4_use_url.svg",
+   "row": "a use of another file",
+   "expect": "refuse",
+   "rules": [
+    "B4"
+   ],
+   "checks": [
+    "external"
+   ],
+   "elements": [
+    "<use id=\"u\">"
+   ]
+  },
+  {
+   "svg": "refuse/b4_paint_url.svg",
+   "row": "url() other than #id",
+   "expect": "refuse",
+   "rules": [
+    "B4"
+   ],
+   "checks": [
+    "external"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/b5_entity.svg",
+   "row": "an ENTITY: unbounded expansion, checked before the parser",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "entity"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/b5_internal_subset.svg",
+   "row": "a DOCTYPE with an internal subset",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "entity"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/b5_canvas.svg",
+   "row": "a canvas over 2000",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "canvas-size"
+   ],
+   "elements": [
+    "<svg id=\"root\">"
+   ]
+  },
+  {
+   "svg": "refuse/b5_stops.svg",
+   "row": "a gradient of more than 16 stops",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "limits"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/b5_gradients.svg",
+   "row": "more than 32 gradients",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "limits"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/b5_elements.svg",
+   "row": "more than 1024 art elements (5 x 5 x 5 x 5 uses, twice)",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "limits"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/b5_path_points.svg",
+   "row": "more than 4096 points in one path",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "limits"
+   ],
+   "elements": [
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/b5_file_points.svg",
+   "row": "more than 16384 points in all",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "limits"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "refuse/b6_fill.svg",
+   "row": "red in art",
+   "expect": "refuse",
+   "rules": [
+    "B6"
+   ],
+   "checks": [
+    "red-amber"
+   ],
+   "elements": [
+    "<circle id=\"vne\">"
+   ]
+  },
+  {
+   "svg": "refuse/b6_stop.svg",
+   "row": "amber in a gradient stop",
+   "expect": "refuse",
+   "rules": [
+    "B6"
+   ],
+   "checks": [
+    "red-amber"
+   ],
+   "elements": [
+    "<rect id=\"r\">"
+   ]
+  },
+  {
+   "svg": "refuse/b6_current_color.svg",
+   "row": "red through currentColor and a named colour",
+   "expect": "refuse",
+   "rules": [
+    "B6"
+   ],
+   "checks": [
+    "red-amber"
+   ],
+   "elements": [
+    "<circle id=\"c\">",
+    "<path id=\"p\">"
+   ]
+  },
+  {
+   "svg": "refuse/b8_ampersand.svg",
+   "row": "& in text",
+   "expect": "refuse",
+   "rules": [
+    "B8"
+   ],
+   "checks": [
+    "text-markup"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": "refuse/b8_angle.svg",
+   "row": "< and > in text",
+   "expect": "refuse",
+   "rules": [
+    "B8"
+   ],
+   "checks": [
+    "text-markup"
+   ],
+   "elements": [
+    "<text id=\"t\">"
+   ]
+  },
+  {
+   "svg": null,
+   "pad_to": 2097153,
+   "base": "accept/viewbox_origin.svg",
+   "row": "a source file over 2 MiB (the accepted viewbox_origin case padded with a comment)",
+   "expect": "refuse",
+   "rules": [
+    "B5"
+   ],
+   "checks": [
+    "source-size"
+   ],
+   "elements": [
+    "(file)"
+   ]
+  },
+  {
+   "svg": "faces/bsayusd_three_pointer_altimeter.svg",
+   "row": "a measured public-domain face (Bsayusd, three-pointer altimeter), unmodified: numerals as outlines, 3617 points",
+   "expect": "accept",
+   "art": "faces/bsayusd_three_pointer_altimeter.json"
+  },
+  {
+   "svg": "faces/badseed_altimeter.svg",
+   "row": "a measured public-domain face (Badseed, altimeter), unmodified: two red-orange markers and the amber ALT badge (spec section 5)",
+   "expect": "refuse",
+   "rules": [
+    "B6"
+   ],
+   "checks": [
+    "red-amber"
+   ],
+   "elements": [
+    "<path id=\"path2594\">",
+    "<path id=\"path1971\">",
+    "<path id=\"rect6449\">"
+   ]
+  },
+  {
+   "svg": "faces/badseed_altimeter_b6_removed.svg",
+   "row": "the Badseed altimeter with those three elements deleted, as a builder would: 24 bold texts, Arial and Nimbus Sans L in the instrument font",
+   "expect": "accept",
+   "art": "faces/badseed_altimeter_b6_removed.json"
+  }
+ ]
+}

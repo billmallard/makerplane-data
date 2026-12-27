@@ -31,9 +31,29 @@
 // fix-gateway's default.yaml (docs/canfix_configurator.md section 7).
 //
 // The intercom section (AUD3, public/intercom.js) rides there too, as
-// `intercom: {stations, mixer}`. config-pull turns on fix-gateway's audio
-// plugin with that mixer and sets its headset station count `h`, in
-// fix-gateway's preferences.yaml.custom.
+// `intercom: {stations, mixer}`, plus `aux_duck_db` when the profile sets
+// it. config-pull turns on fix-gateway's audio plugin with that mixer, sets
+// its headset station count `h` and, when given, its AUX duck depth
+// (`audio_aux_duck`, AUD3b), in fix-gateway's preferences.yaml.custom.
+//
+// The transponder section (XPDR4, public/transponder.js) rides there too, as
+// `xpdr: {vfr_code: "dddd"}`, quoted so a code with leading zeros stays the
+// code. config-pull writes it as `vfr_code` in the `xpdr:` block of
+// fix-gateway's connections/xplane.yaml, the code the VFR key sets.
+//
+// The internet traffic section (TFCNET7, public/internet_traffic.js) rides
+// there too when it is enabled, as `tfcnet: {provider, radius_nm}`, plus the
+// pilot's `api_key` for adsb.lol. config-pull turns on fix-gateway's tfcnet
+// plugin (`enabled: TFCNET: true` in its preferences.yaml.custom) and writes
+// the three settings into connections/tfcnet.yaml.custom, the overlay
+// fix-gateway lays over the shipped connection file.
+//
+// The Performance section's glide numbers (GLIDE4) ride there too, as
+// `glide_ratio`, `glide_arrival_height_ft` and `glide_turn_bank_deg`, each
+// only when set: the names fix-gateway's glide plugin reads from its top-level
+// preferences. config-pull writes each as a marked top-level line of
+// fix-gateway's preferences.yaml.custom, as it does the ownship address. The
+// fourth, best-glide speed, is IAS.Vg in aircraft_ini.
 //
 // The profile itself (WEB5, makerplane-data#334; docs/canfix_configurator.md
 // section 8a) rides as a top-level `profile:` block: the active version's
@@ -49,6 +69,8 @@ import { resolveAircraftRefs } from "./aircraft_refs.ts";
 import { FALLBACK_REFS, type RefTable } from "../public/aircraft_refs.js";
 import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
 import { deviceIntercom, type Intercom } from "../public/intercom.js";
+import { deviceTransponder, type Transponder } from "../public/transponder.js";
+import { deviceInternetTraffic, type InternetTraffic } from "../public/internet_traffic.js";
 import { injectMainRoles, type MainRoles } from "./device_roles.ts";
 import { DESCRIPTIONS_BLOCK, descriptionsBlock } from "./instrument_descriptions.ts";
 import { AIRCRAFT_CATEGORIES } from "./aircraft_profile.ts";
@@ -116,11 +138,18 @@ export function devicePreferences(profile: unknown): DevicePreferences {
 // holds at least one value. A profile with no values sends no file, and the
 // device keeps whatever it has (an absent key means "not managed", the way
 // an absent block always has). The intercom section when the profile has
-// one. {} when none applies -- never throws.
+// one, the transponder's VFR code when the profile sets it, and the internet
+// traffic settings when the profile turns it on. {} when none
+// applies -- never throws.
 export interface DeviceFixgw {
   ownship_address?: string;
+  glide_ratio?: number;
+  glide_arrival_height_ft?: number;
+  glide_turn_bank_deg?: number;
   aircraft_ini?: string;
   intercom?: Intercom;
+  xpdr?: Transponder;
+  tfcnet?: InternetTraffic;
 }
 
 // The delivered file's header. No date or profile version: either would make
@@ -132,6 +161,27 @@ export const AIRCRAFT_INI_HEADER = [
   "VERIFY AGAINST YOUR POH.",
 ];
 
+// The glide plugin's preference names (fix-gateway plugins/glide, GLIDE3),
+// which are also the Performance section's field names.
+export const GLIDE_PREFS = ["glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg"] as const;
+
+// The glide numbers the profile sets, as fix-gateway reads them. A value the
+// save would refuse is not served, and nor is one whose decimal form PyYAML
+// would not read back as a number (1e-7, which YAML 1.1 reads as a string).
+// No default for any (D3), and no margin: each is served as stored.
+function deviceGlide(meta: unknown): Partial<Record<(typeof GLIDE_PREFS)[number], number>> {
+  const perf = meta && typeof meta === "object" ? (meta as { performance?: unknown }).performance : undefined;
+  const out: Partial<Record<(typeof GLIDE_PREFS)[number], number>> = {};
+  if (!perf || typeof perf !== "object" || Array.isArray(perf)) return out;
+  for (const k of GLIDE_PREFS) {
+    const v = (perf as Record<string, unknown>)[k];
+    if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) continue;
+    if (k === "glide_turn_bank_deg" && v >= 90) continue;
+    if (/^\d+(\.\d+)?$/.test(String(v))) out[k] = v;
+  }
+  return out;
+}
+
 export function deviceFixgw(profile: unknown): DeviceFixgw {
   let doc: unknown = profile;
   if (typeof doc === "string") {
@@ -141,9 +191,14 @@ export function deviceFixgw(profile: unknown): DeviceFixgw {
   const out: DeviceFixgw = {};
   const addr = ownshipAddress((doc as { meta?: unknown }).meta);
   if (addr !== null) out.ownship_address = addr;
+  Object.assign(out, deviceGlide((doc as { meta?: unknown }).meta));
   if (aircraftIniLines(doc).length) out.aircraft_ini = buildAircraftIni(doc, AIRCRAFT_INI_HEADER);
   const intercom = deviceIntercom((doc as { meta?: unknown }).meta);
   if (intercom !== null) out.intercom = intercom;
+  const xpdr = deviceTransponder((doc as { meta?: unknown }).meta);
+  if (xpdr !== null) out.xpdr = xpdr;
+  const tfcnet = deviceInternetTraffic((doc as { meta?: unknown }).meta);
+  if (tfcnet !== null) out.tfcnet = tfcnet;
   return out;
 }
 
@@ -264,7 +319,8 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
-    || fixgw.intercom !== undefined;
+    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined)
+    || fixgw.intercom !== undefined || fixgw.xpdr !== undefined || fixgw.tfcnet !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
     return { body: panel, etag: `"v${version}"` };
@@ -290,9 +346,21 @@ export async function serveDeviceConfig(
     // Quoted: fix-gateway refuses an unquoted address (123456 loads as an int).
     if (fixgw.ownship_address !== undefined)
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
+    for (const k of GLIDE_PREFS)
+      if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
     if (fixgw.intercom !== undefined)
       body += `  intercom:\n    stations: ${fixgw.intercom.stations}\n`
-        + `    mixer: ${fixgw.intercom.mixer}\n`;
+        + `    mixer: ${fixgw.intercom.mixer}\n`
+        + (fixgw.intercom.aux_duck_db !== undefined
+          ? `    aux_duck_db: ${fixgw.intercom.aux_duck_db}\n` : "");
+    // Quoted: YAML 1.1 reads an unquoted 0017 as the octal number 15.
+    if (fixgw.xpdr !== undefined)
+      body += `  xpdr:\n    vfr_code: "${fixgw.xpdr.vfr_code}"\n`;
+    // Quoted: a provider or key is a string, never a number or a boolean.
+    if (fixgw.tfcnet !== undefined)
+      body += `  tfcnet:\n    provider: "${fixgw.tfcnet.provider}"\n`
+        + `    radius_nm: ${fixgw.tfcnet.radius_nm}\n`
+        + (fixgw.tfcnet.api_key !== undefined ? `    api_key: "${fixgw.tfcnet.api_key}"\n` : "");
     if (fixgw.aircraft_ini !== undefined) {
       // A literal block: the compiler ends the file in one newline and never a
       // blank line, which is exactly what `|` (clip) reads back.

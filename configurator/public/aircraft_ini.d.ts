@@ -3,6 +3,8 @@
 // module the aircraft page loads. Keep in step with the .js file.
 
 export function withHottest(values: Record<string, unknown>): Record<string, unknown>;
+export function fuelTotalCapacity(meta: unknown): number | null;
+export function withFuelTotal(values: Record<string, unknown>, meta: unknown): Record<string, unknown>;
 export function expandCylinders(values: unknown, cylinders: unknown): Record<string, unknown>;
 export function aircraftIniLines(profile: unknown): string[];
 export function buildAircraftIni(profile: unknown, header?: unknown[]): string;

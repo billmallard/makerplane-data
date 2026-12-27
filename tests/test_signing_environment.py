@@ -43,5 +43,5 @@ def test_the_signing_workflows_are_the_known_set():
     # A new signing workflow is a custody change: list it here and in
     # docs/signing_key.md in the same PR.
     readers = {f for f, _n, j in _jobs() if SECRET in yaml.safe_dump(j)}
-    assert readers == {"advisories.yml", "cyclical.yml", "manifest-admin.yml",
+    assert readers == {"advisories.yml", "charts.yml", "cyclical.yml", "manifest-admin.yml",
                        "roads.yml", "water.yml"}

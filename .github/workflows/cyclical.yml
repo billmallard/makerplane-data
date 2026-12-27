@@ -2,7 +2,8 @@ name: cyclical-packs
 
 # Build current+next NASR/DOF packs and regenerate the signed manifest.
 # Idempotent (skip-if-present), so a daily run does nothing until the FAA
-# publishes a new cycle.
+# publishes a new cycle -- except gnss-global (the GPS almanac and NANUs
+# from USCG NAVCEN), whose cycle is the date: one new pack every day.
 #
 # Publish gate (TV3, AER-4101): each built pack gets its pack-report/1 test
 # record before the manifest is signed; a pack whose blocking checks fail,
@@ -29,6 +30,11 @@ on:
 env:
   PYEFIS_REPO: ${{ vars.PYEFIS_REPO || 'billmallard/pyEfis' }}
   PYEFIS_REF:  ${{ vars.PYEFIS_REF  || 'dev' }}
+  # The gnss pack's device reader is fix-gateway's RAIM module
+  # (fixgw/raim/pack.py); the gate's ACC-001 opens each gnss pack with it
+  # (RAIM1b, AER-8765). Read only: nothing from it is built or shipped.
+  FIXGW_REPO: ${{ vars.FIXGW_REPO || 'billmallard/fix-gateway' }}
+  FIXGW_REF:  ${{ vars.FIXGW_REF  || 'dev' }}
 
 jobs:
   build:
@@ -56,13 +62,21 @@ jobs:
           ref: ${{ env.PYEFIS_REF }}
           path: pyefis-src
 
-      # numpy: pyEfis's airspace reader, for the gate's device acceptance
-      # check (ACC-001, AER-7612).
+      - name: Check out fix-gateway (the gnss pack's reader, for ACC-001)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FIXGW_REPO }}
+          ref: ${{ env.FIXGW_REF }}
+          path: fixgw-src
+
+      # numpy: pyEfis's airspace reader and fix-gateway's RAIM reader, for
+      # the gate's device acceptance check (ACC-001, AER-7612, AER-8765).
       - run: pip install -e .[build] numpy
 
       - name: Build cycles + sign + upload
         env:
           PYEFIS_TOOLS_DIR: ${{ github.workspace }}/pyefis-src/tools
+          FIXGW_SRC_DIR:    ${{ github.workspace }}/fixgw-src/src
           R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
           R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

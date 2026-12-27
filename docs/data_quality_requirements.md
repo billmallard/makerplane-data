@@ -39,8 +39,9 @@ that kind's catalogue covers.
 |---|---|---|---|---|---|---|---|
 | airports | `GEO-001`, `XS-001` | none | `SQL-001`, `UNQ-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
 | airspace | `ASP-002`, `ASP-004` | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `ASP-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `ASP-001` |
+| charts | `CHT-001` | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | `CHT-002` | `PACK-001`, `ACC-001`, `CHT-002` |
 | cifp | none | none | `SQL-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003` |
-| gnss | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | none | `PACK-001`, `ACC-001` |
+| gnss | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | `GNSS-001`, `GNSS-002` | `GNSS-001` | `PACK-001`, `ACC-001`, `GNSS-001` |
 | magmodel | none | none | none | `PACK-002`, `PACK-003`, `PACK-004` | none | none | `PACK-001`, `ACC-001` |
 | highways | none | none | `SQL-001`, `IDX-001` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `OSM-001`, `OSM-002`, `OSM-006`, `OSM-005` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `OSM-004`, `OSM-003` |
 | navaids | `GEO-001`, `GEO-002`, `GLD-001` | none | `SQL-001`, `UNQ-001`, `UNQ-002` | `PACK-002`, `PACK-003`, `PACK-004` | none | `ROW-001`, `ROW-002`, `ROW-003`, `SG-002`, `SG-004` | `PACK-001`, `ACC-001`, `SQL-001`, `ROW-003`, `SG-001`, `SG-002`, `SG-003` |
@@ -58,14 +59,19 @@ kind it looks for; none of them shows a value is right. Each check's
 
 ## What protects an attribute outside the catalogue
 
-Two attributes have no check in any catalogue. That is partly by design:
-they are carried by the pipeline, not by the record.
+Resolution has no check in any catalogue, and timeliness has checks for
+one kind only. That is partly by design: they are carried by the pipeline,
+not by the record.
 
 - **Timeliness.** Cyclical kinds (navdata, navaids, obstacles, procedures)
   carry an `effective`/`expires` window from the AIRAC (28-day) and DOF
   (56-day) cycle math (`packtools/cycles.py`), and the device annunciates a
   pack past its window (`pyefis_data/core.py` `PackStatus`, the `DATA`
-  flag). The other kinds are edition-tagged and never expire. No check
+  flag). gnss is built daily with a 14-day window (`cycles.daily_cycle`),
+  and is the one kind whose catalogue judges timeliness: `GNSS-001` holds
+  the almanac's age and the window, and `GNSS-002` refuses a pack older
+  than the previous edition (RAIM1b). The other kinds are edition-tagged
+  and never expire. No check
   compares a pack's cycle with the source edition it was built from;
   `PACK-004` records the source edition but does not judge it.
 - **Assurance, end to end.** The signed manifest carries each pack's
@@ -91,6 +97,7 @@ listed below.
 | procedures, cifp, airspace | FAA CIFP | federal (default) | as CIFP publishes (ARINC 424 field resolution) | AIRAC 28-day window |
 | obstacles | FAA DOF | federal (default) | DOF assigns each verified obstacle a horizontal and a vertical accuracy code (for example 1 = 20 ft horizontal, A = 3 ft vertical; [DOF README](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dof/media/DOF_README_11-20-2017.pdf)). The pack does not carry them | DOF 56-day window |
 | plates | FAA d-TPP | federal (default) | the plate PDFs as published | AIRAC 28-day window |
+| charts | FAA VFR raster charts (Sectional, TAC) | federal (default) | the GeoTIFF pixels, nearest palette index (42 m a pixel on a Sectional, 21 m on a TAC); CHT-001 measures airports against NASR (docs/charts.md) | VFR 56-day edition |
 | gnss | USCG NAVCEN (GPS almanac, NANUs) | federal (default) | the YUMA almanac and NANU times as published; NANU times to the minute | daily build, 14-day expiry (docs/gnss.md) |
 | magmodel | NOAA NCEI (World Magnetic Model, with the UK BGS) | federal (default) | the .COF coefficients verbatim; the build reproduces every NCEI test value to within 0.006 deg of declination | one pack per model, current for its five-year life (docs/magmodel.md) |
 | airports | OurAirports (Canada) | community (default) | none stated by the source | edition-tagged |

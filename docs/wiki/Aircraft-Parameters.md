@@ -96,14 +96,17 @@ limit**: oil pressure, oil temperature and volts alarms stay quiet with the
 engine stopped only while IAS is below it (default 40 kt, range 10 to 100). The
 page warns when it is not below Vs0.
 
-The Engine group has the **low CHT/EGT alarm warm-up** for each engine, when
-the aircraft's FIX-Gateway schema has it. The low cylinder head and exhaust
-gas temperature alarms wait this many seconds after engine start, so a cold
-engine does not set them off; high alarms do not wait. The range is 0 to 600,
-whole seconds only, and 0 turns the wait off. Left blank, nothing is written
-and FIX-Gateway's own default of 30 s applies. A set value is written as
-`TACH<engine>.warmup`. A FIX-Gateway too old to have the setting refuses the
-whole file when it is installed (below), and keeps the one it has.
+The Engine group no longer has a **low CHT/EGT alarm warm-up**. FIX-Gateway
+stopped reading `TACH<engine>.warmup` in fix-gateway #679: each cylinder's low
+cylinder head and exhaust gas temperature alarm now waits after engine start
+until that cylinder is warm, or until IAS reaches the on-ground limit above.
+FIX-Gateway's schema marks the setting retired, and the page does not offer a
+setting so marked. A warm-up value in a saved profile or an imported file is
+dropped, so neither the download nor config-pull carries it once the profile is
+saved again. A profile saved earlier still writes the line until then, and
+FIX-Gateway accepts it. A schema from before the change still shows the field
+(0 to 600 whole seconds, blank for FIX-Gateway's 30 s); setting it there does
+nothing on a FIX-Gateway with #679.
 
 ### Fuel tanks
 
@@ -121,9 +124,23 @@ what the device would show instead; `R TIP AUX` gets `label too wide for the
 stock tank bar: the device shows only "R TIP"`
 ([`configurator/public/fuel_label.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/fuel_label.js)).
 
+Each tank with a capacity writes its slot's `Min` (0) and `Max` (capacity
+minus unusable). When the unusable fuel exceeds the greater of 1 gallon or 5%
+of capacity, it also writes `FUELQn.redDepth`, the unusable fuel, the depth
+of the red band the gauge draws below `Min`; otherwise no `redDepth` is
+written.
+
+The **Total** row, `FUELQT`, sets the total fuel gauge. When every tank has a
+capacity, `FUELQT.Min` is 0 and `FUELQT.Max` the sum of the capacities. Its
+`lowWarn` and `lowAlarm` are optional: a blank one is written as the sum of
+the tanks' values when every tank has one. Until every tank has a capacity,
+none of these is written from the tanks, and FIX-Gateway keeps its stock
+total limits.
+
 These block saving: a missing, duplicate or too-wide label, a duplicate slot, a capacity
 of zero, unusable fuel not less than capacity, a slot's `Max` that is not
-capacity minus unusable, and a feed to an engine or tank that does not exist, or
+capacity minus unusable, a `redDepth` that does not follow the rule above, a
+`FUELQT.Max` that is not the sum of the capacities, and a feed to an engine or tank that does not exist, or
 to the tank itself. These are warnings that still save: a header tank that
 feeds no engine, a tip or transfer tank that feeds no tank, an engine no tank
 feeds, a feed loop, and fuel values on a slot no tank uses.
@@ -159,19 +176,60 @@ The **Intercom** card sets the audio panel's **Headset stations**, 1 to 8.
 Station 1 is the pilot and station 2 the copilot; the rest are passengers.
 **Audio mixer** is `None yet (no audio hardware)` (`none`), `ICOM1 audio
 panel` (`icom1`) or `X-Plane (sim bench)` (`xplane`). A new section starts at
-4 stations and `none`. **No intercom section**, the default, leaves the
+4 stations and `none`. **AUX duck (dB)** is how far the AUX (music) input
+drops at a seat while a radio that seat hears carries traffic: 10 to 15 dB,
+or blank for FIX-Gateway's default of 12 dB. **No intercom section**, the default, leaves the
 aircraft's audio unmanaged. Volumes, alert levels and squelch are set from
 the audio panel in flight, not here
 ([`configurator/public/intercom.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/intercom.js)).
 
 With its next `pyefis-data config-pull --maintenance`, each paired display
 turns on FIX-Gateway's `audio` plugin with that mixer and sets its headset
-station count. Removing the section turns the plugin off again; see
+station count and any AUX duck. Removing the section turns the plugin off
+again; see [[Pairing and Config Delivery]].
+
+### Transponder
+
+The **Transponder** card sets the **VFR code**, the code the transponder's VFR
+key sets: four digits, each 0 to 7. Blank, the default, leaves FIX-Gateway's
+1200. The code, the mode and IDENT are the pilot's in flight, not settings
+here. The code is saved as `meta.transponder.vfr_code`, a string, so leading
+zeros are kept
+([`configurator/public/transponder.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/transponder.js)).
+
+With its next `pyefis-data config-pull --maintenance`, each paired display
+writes it as `vfr_code` in FIX-Gateway's X-Plane connection settings; see
+[[Pairing and Config Delivery]].
+
+### Internet traffic
+
+The **Internet traffic** card turns on traffic from an internet ADS-B
+aggregator, for a display whose network reaches the internet. It is late (a
+second or more), holds only aircraft a ground station hears, stops when the
+link does, and never raises a traffic alert: it is not a substitute for a
+traffic receiver. **Internet traffic** is Off by default. **Provider** is
+adsb.fi, the default, or adsb.lol, the backup. **Radius (nm)** is the query
+radius round ownship, 1 to 250 (40 by default); the display keeps the 32
+nearest. **adsb.lol key** is your own key from adsb.lol: without one adsb.lol
+allows a poll every 173 s, too slow to show traffic. It is kept with adsb.fi
+but not sent, since adsb.fi takes none. The section is saved as
+`meta.internet_traffic`; turning it Off keeps your choices
+([`configurator/public/internet_traffic.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/internet_traffic.js)).
+
+**Traffic data: adsb.fi, https://adsb.fi.** adsb.fi open data is for
+personal, non-commercial use only; adsb.lol is open data under the ODbL. Each
+provider's terms are yours to accept, and the provider learns the aircraft's
+position at every poll.
+
+With its next `pyefis-data config-pull --maintenance`, each paired display
+turns on FIX-Gateway's `tfcnet` plugin with these settings, or turns it off
+again. A display whose FIX-Gateway runs the stratux plugin with traffic on
+refuses: there is one traffic source per aircraft. See
 [[Pairing and Config Delivery]].
 
 ### Performance
 
-The **Performance** card holds five numbers for in-flight features. Every
+The **Performance** card holds seven numbers for in-flight features. Every
 field is optional: blank means unset, and none has a default. Take each from
 the POH, or from flight testing for an experimental amateur-built aircraft.
 They are saved as `meta.performance` in the profile
@@ -181,13 +239,28 @@ They are saved as `meta.performance` in the profile
 |---|---|---|
 | Best-glide speed, clean | `best_glide_kt` | Entered in the airspeed entry unit, stored in knots |
 | Glide ratio, clean | `glide_ratio` | N, for N:1 |
-| Reserve | `reserve_min` | Minutes of fuel you plan to land with |
+| Glide arrival height | `glide_arrival_height_ft` | Feet above the ground, on the way and over the field |
+| Glide turn bank | `glide_turn_bank_deg` | Degrees, below 90 |
+| Reserve, day VFR | `reserve_day_vfr_min` | Minutes at normal cruise; 14 CFR 91.151(a)(1) is the source of 30 |
+| Reserve, night VFR | `reserve_night_vfr_min` | Minutes at normal cruise; 14 CFR 91.151(a)(2) is the source of 45 |
+| Reserve, IFR | `reserve_ifr_min` | Minutes at normal cruise; 14 CFR 91.167(a)(3) is the source of 45 |
+| Cruise fuel flow | `cruise_ff_gph` | US gallons per hour, your planned figure |
+| Cruise true airspeed | `cruise_tas_kt` | Entered in the airspeed entry unit, stored in knots |
+| Alternate allowance | `alternate_allowance_gal` | US gallons for a missed approach and the climb out |
 | Minimum runway length | `min_runway_ft` | Feet |
 | Descent rate | `descent_fpm` | Feet per minute |
 
-Only the minimum runway length reaches the display today: pyEfis dims
-nearest airports whose longest runway is shorter. The others are saved with
-the profile.
+The minimum runway length reaches the display: pyEfis dims nearest airports
+whose longest runway is shorter. The four glide numbers reach FIX-Gateway's
+glide plugin, which draws the engine-out glide ring, an estimate of how far
+the aircraft can glide; it draws no ring until all four are set, and adds no
+margin. Best-glide speed goes in `aircraft.ini` as `IAS.Vg`, the other three
+into FIX-Gateway's preferences (see [[Pairing and Config Delivery]]). The
+reserves, the cruise numbers, the alternate allowance and the descent rate
+are saved with the profile; the fuel range rings will read them, and nothing
+on the display checks a reserve against a rule. A profile saved with the
+earlier single Reserve field has that number copied into all three reserves
+the next time the page opens it, and the page says so; saving keeps the copy.
 
 ## Checks
 
@@ -205,12 +278,17 @@ Saving checks the whole profile again on the server:
   `hPa`.
 - **Category:** `fixed_wing` or `rotorcraft`.
 - **Performance:** each field set is a number above 0, no other field is
-  present, and the best-glide speed is at least Vs and at most Vno, where
+  present, the glide turn bank is below 90 degrees, and the best-glide speed is at least Vs and at most Vno, where
   those are set.
 - **Values:** every value is a number.
 - **Ownship:** the rules above.
-- **Intercom:** stations a whole number from 1 to 8, and the mixer one of
-  `none`, `icom1` or `xplane`.
+- **Intercom:** stations a whole number from 1 to 8, the mixer one of
+  `none`, `icom1` or `xplane`, and the AUX duck, if set, a whole number of dB
+  from 10 to 15.
+- **Transponder:** the VFR code, if set, four digits, each 0 to 7.
+- **Internet traffic:** on or off, the provider `adsb.fi` or `adsb.lol`, the
+  radius a whole number of nm from 1 to 250, and the key, if set, up to 256
+  letters, digits and `. _ ~ + / = : -`.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
@@ -278,7 +356,8 @@ and the pull says so. See [[Pairing and Config Delivery]].
 
 More rides the same pull outside the file: the **altimeter setting unit**,
 which every screen starts in; the **aircraft category**; the **minimum runway
-length**; the **ownship address**; the **intercom**; the **label and slot of
+length**; the **ownship address**; the **intercom**; the **transponder VFR code**; the
+**internet traffic** settings, while they are on; the **label and slot of
 each tank** a panel gauge is bound to; and the whole profile, written on the
 display as `aircraft_profile.json`. See
 [[Pairing and Config Delivery]].

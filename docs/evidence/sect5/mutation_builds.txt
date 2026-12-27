@@ -1,0 +1,14 @@
+shift 0.0 px: PASS, packs ['charts-us-west-261224-partial.pack']
+  Denver SEC.tif: 122/144 median 130.1 m, offset -20.9E -1.0N
+  Denver TAC.tif: 13/13 median 39.7 m, offset 1.3E 26.0N
+shift 8.0 px: FAIL, no pack written
+  Denver SEC.tif: registration: median offset -18 m east, +337 m north (337 m, limit 300 m) over 122 airports
+  Denver SEC.tif: 122/144 median 351.3 m, offset -18.2E 337.0N
+  Denver TAC.tif: 13/13 median 206.0 m, offset -0.7E 199.6N
+shift 12.0 px: FAIL, no pack written
+  Denver SEC.tif: registration: median NASR-to-drawn residual 511 m over 122 airports (limit 400 m)
+  Denver SEC.tif: registration: median offset -15 m east, +505 m north (505 m, limit 300 m) over 122 airports
+  Denver TAC.tif: registration: median NASR-to-drawn residual 293 m over 13 airports (limit 250 m)
+  Denver TAC.tif: registration: median offset -2 m east, +286 m north (286 m, limit 200 m) over 13 airports
+  Denver SEC.tif: 122/144 median 511.3 m, offset -14.6E 504.6N
+  Denver TAC.tif: 13/13 median 292.8 m, offset -1.6E 286.0N

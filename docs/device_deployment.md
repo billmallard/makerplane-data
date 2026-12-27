@@ -104,7 +104,7 @@ files (includes, preferences) are left untouched by the overlay.
 |---|---|---|---|---|
 | POST | `/api/devices/:id/pair` | session | mint a claim code (KV, 15-min TTL) | **built (P1)** |
 | POST | `/device/pair` | claim code | redeem code → device token | **built (P1)** |
-| GET | `/device/config` | device token | latest panel config YAML, aircraft references resolved (FUEL1 F3) (+ aircraft `preferences:` block, #108, and `fixgw:` ownship block, P3f); ETag/304; stamps `last_pull_at` | **built (P2)** |
+| GET | `/device/config` | device token | active panel config YAML (the version last activated, not the newest save; AGCFG1c), aircraft references resolved (FUEL1 F3) (+ aircraft `preferences:` block, #108, and `fixgw:` ownship block, P3f); ETag/304; stamps `last_pull_at` | **built (P2)** |
 | GET | `/api/devices/:id/preferences` | session | the `preferences` block the device would be served (editor preview) | **built (#108)** |
 
 The config is served **inline as YAML** (the artifact is a small native pyEfis
@@ -205,7 +205,8 @@ fragment — [panel_config_format.md](panel_config_format.md)); there's no separ
     **boot** after pyEfis is up — deliberately **not** a periodic timer (no
     in-flight EFIS restarts). On-demand updates use `pyefis-data config-pull`.
   - **Dashboard indicator (DONE):** per device "paired · pulled <rel> · update
-    pending" from `last_pull_at` + the latest config's `created_at`.
+    pending" from `last_pull_at` + when the active version was activated
+    (`devices.config_activated_at`; a draft is never pending, AGCFG1c).
   - **SVS terrain (DONE, #71):** the installer injects the `svs` block (terrain/
     airport/water paths) into `virtual_vfr`, and the editor's panel renders real
     synthetic-vision terrain on the Pi 5. Two fixes got there: pyEfis's AI

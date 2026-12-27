@@ -20,8 +20,10 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 const FIXTURE = JSON.parse(readFileSync(
   new URL("./fixtures/aircraft_refs_pyefis.json", import.meta.url), "utf8"));
 
+// No capacity: every tank having one compiles a FUELQT total into the served
+// aircraft.ini (FUELT1), and these tests are about the references alone.
 const tank = (id, label, slot, extra = {}) =>
-  ({ id, label, role: "main", slot, feeds: [], capacity: 20, unusable: 0, ...extra });
+  ({ id, label, role: "main", slot, feeds: [], capacity: null, unusable: 0, ...extra });
 const profile = (tanks, meta = {}) =>
   JSON.stringify({ schema_version: 1, meta: { ...meta, fuel: { schema: 2, tanks } }, values: {} });
 

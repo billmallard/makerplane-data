@@ -9,11 +9,13 @@ scheme is the one the SECT1 brief settled (`vfr_sectional_spike.md` §2,
 §3.3). This page records what the builder does, what it checks and what it
 measured.
 
-**Nothing here publishes.** The `charts` kind is not in
-`packmeta.KIND_RECORDS`. Recording it, the device install route and the
-first publish are SECT6, Bill's decision. A build is signed with a throwaway
-key and, if asked, uploaded under `test-fixtures/charts/` in R2. The
-production key and `manifest.json` are never touched.
+**Two modes.** By default a build is a test build: signed with a throwaway
+key and, if asked, uploaded under `test-fixtures/charts/` in R2; the
+production key and `manifest.json` are never touched. `--upload` (and
+`charts.yml` with `publish: true`) is the production publish: the `charts`
+kind is in `packmeta.KIND_RECORDS` (SECT6), and each region pack goes
+through the publish gate before it is signed into the manifest. See
+[Publishing](#publishing) and [On the device](#on-the-device).
 
 ## Running it
 
@@ -23,6 +25,8 @@ packtool make-charts --region us-central                    # next edition, ever
 packtool make-charts --edition current --region us-west -j 8 --report report.json
 packtool make-charts --region us-central --charts Denver "Denver TAC.tif"   # smoke: -partial tag
 packtool make-charts --region us-central --sign-test --upload-test          # test location, R2_* env
+packtool make-charts --region us-central --airports work/airports/airports-conus-2613.pack \
+    --pyefis-src ../pyEfis/src --upload                                    # PUBLISH: R2_* env + production key
 ```
 
 `--edition next` (the default) is the edition the FAA posts about 20 days
@@ -91,8 +95,7 @@ so the report lists every problem, and no pack is written.
 | **Tile-count floor** | a native tile wholly inside the crop is missing or has a transparent pixel. "Wholly inside" is geometry alone: the tile's whole border lies 2 px inside every crop edge and the raster, and its pixel extent stays 2 px clear of every mask, decided before any pixel is read. A raster that reads blank, or a warp that lands in the wrong place, fails it |
 | **Palette** | a native tile, decoded from the bytes that ship, has a colour outside the palettes of the charts that drew it. Each edition re-colours entries (brief §1.4), so the allowed set is read from each chart's own GeoTIFF, never a fixed list |
 
-The registration check, NASR airports against the chart's own, is SECT5,
-and is not here.
+| **Registration** (SECT5) | a chart's airports, as the built tiles draw them, sit too far from where NASR puts them. See [Registration](#registration) |
 
 ## Measured
 
@@ -136,6 +139,156 @@ the Gulf, Mexico, and the north-east corner by Lake Superior.*
 with the most chart in it. The RGBA tile sits where three Sectionals meet,
 at 28 N 97 W.*
 
+## Registration
+
+`packtools/chart_registration.py` (SECT5). The FAA georeferences its rasters,
+so what is left to go wrong is our own crop, warp and tile code: a wrong
+transform, a swapped axis, a tile-grid offset, a mistyped projection
+constant. The floor and palette checks cannot see a chart drawn in the wrong
+place, since every tile is still full and every colour still the chart's.
+This check measures position from outside the pipeline. It finds where the
+**built native tiles** draw a set of airports and compares that with NASR. It
+runs in every build, after the seams are composited and before any pack is
+written. A failure writes no pack.
+
+### What it measures
+
+The airports come from an airports pack (`airports-conus`, built from NASR
+by pyEfis). `charts.yml` fetches the published one through the signed
+manifest, as any build that consumes a pack does.
+
+| Chart | Airport drawn as | Compared with | Candidates |
+|---|---|---|---|
+| Sectional | a filled disc, magenta or blue, white runways inside | the NASR ARP | longest hard runway at least 2,000 ft, longest runway at most 7,500 ft (inside the 1,500 to 8,069 ft disc class) |
+| Sectional | an open ring | the NASR ARP | no hard runway, a land runway of at least 2,000 ft |
+| TAC | its runway layout, an outline around each runway | NASR's runway end positions | a hard runway of at least 2,000 ft with both ends placed |
+
+Around each airport, a pixel is ink when it has the airport magenta's or
+blue's hue. Each chart has its own palette, and no colour distance separates
+that magenta from contour brown, so the test is by hue. A matched filter
+scores every offset within 40 source px (1.7 km on a Sectional): ink inside
+the symbol minus ink in a ring of paper around it. The best offset that
+scores high enough is where the tiles draw the airport, to a fraction of a
+pixel. The filter is built in metres, so on the equal-angle tiles a disc is
+an ellipse, wider east-west.
+
+An airport is measured on one chart only: the first chart, in the order the
+builder composites, whose crop holds the airport's whole window clear of
+its masks. A window that would mix two charts' pixels is skipped, and so is
+an airport with another airport within 100 source px. In a region build, an
+airport whose window falls on a tile the build did not make is not counted.
+
+### The gate
+
+A residual is the FAA cartographer's placement plus our pipeline's error,
+and the first is not small: a disc can sit 1 km from its ARP, moved clear
+of a label. So no single airport is judged. Per chart:
+
+| | Sectional | TAC | What fails it |
+|---|---:|---:|---|
+| Median residual | 400 m | 250 m | the chart's median distance, NASR to drawn |
+| Median offset | 300 m | 200 m | the median east and median north residual, as one vector. A pipeline shift moves every airport the same way, so it shows here first |
+| Found | 25% | 25% | the share of candidates found at all. A chart drawn far from NASR finds next to none |
+
+A chart is judged only when a build can measure at least 8 of its airports.
+A region build tiles only the part of a chart inside the region. A chart
+that just clips a region has few airports there, and a median of 2 is
+noise: San Antonio SEC in `us-west` gave 336 m from 2 airports, and 64 m
+from 277 in `us-central`. The report and the `charts.yml` job summary list every
+chart with `judged` true or false, so a chart not judged is visible, never
+silent.
+
+### Measured: edition 2026-12-24
+
+Every chart of the five US region builds, measured on 2026-12-18 against
+`airports-conus-2613`: 84 charts, 78 of them judged in at least one region
+build, 7,162 of 8,443 candidate airports found. Data and scripts are in
+`docs/evidence/sect5/`.
+
+| | Judged charts | Worst median residual | Worst median offset | Lowest share found |
+|---|---:|---|---|---:|
+| Sectional | 47 | 271 m (Halifax) | 212 m (Cincinnati, `us-south`) | 60% (Juneau) |
+| TAC | 31 | 163 m (Salt Lake City) | 122 m (Colorado Springs) | 81% (Chicago) |
+
+Each limit is about 1.5 times the worst judged chart. That leaves room for
+the FAA's own placement to move between editions. The limits are proposals
+until QA reviews them.
+
+![every judged chart against its limit](evidence/sect5/limits.png)
+
+*One dot per chart, its judged region build with the most measurable
+airports, sorted. Top row: median residual. Bottom row: median offset.
+Dashed line: the limit.*
+
+![four airports in the built tiles](evidence/sect5/airports.png)
+
+*Native tiles, 2x nearest-neighbour. Green: NASR (ARP cross; on the TAC also
+the runway centreline). Cyan: what the filter found. Left to right: a
+Sectional disc (Erie, Denver SEC), a Sectional ring (Akiak, Bethel SEC), a
+TAC runway (0F2, Dallas-Ft Worth TAC), and Erie again in a build whose warp
+was moved 12 source px north (below).*
+
+**The residual is the FAA's drawing, not our pipeline.** The same disc
+filter was run on each FAA GeoTIFF itself: 4,680 disc airports over 65
+Sectional region builds (`srcdiff.py`). Against the GeoTIFF, our tiles move
+a disc by a median of 14.8 m at most per chart (8.8 m typical), and the
+median offset our pipeline adds is at most 7.2 m. The offsets the gate sees
+are already in the GeoTIFF: Halifax's discs sit a median 238 m north of
+NASR there. A small southward lean of about 2 m shows on most sheets, under
+a twentieth of a tile pixel. It is not explained here, and it is far below
+anything the gate can see.
+
+**The gate fails a real regression.** Denver SEC and Denver TAC were rebuilt
+with the warp moved north by N source px, a fault the floor and palette
+checks pass (`mutbuild.py`):
+
+| Warp moved | Denver SEC median offset | Denver TAC median offset | Build |
+|---|---|---|---|
+| none | 21 m | 26 m | passes |
+| 8 px (SEC 338 m, TAC 169 m) | 337 m north: fails | 200 m north: passes, just under 200 m | fails |
+| 12 px (SEC 508 m, TAC 254 m) | 505 m north: fails | 286 m north: fails | fails |
+
+The gate recovers an injected shift to within 3 m. **What it cannot catch:**
+a whole-chart error smaller than about the offset limit less the chart's own
+FAA offset, about 300 m on a Sectional and 200 m on a TAC. That includes a
+datum slip (NAD27 against NAD83 is tens of metres in CONUS) and a half-pixel
+convention error. A Sectional pixel is 42 m.
+
+### Charts no build judges
+
+Six charts have fewer than 8 measurable airports in every region build, so
+no build judges them. They are still measured and reported:
+
+| Chart | Most measurable | Why |
+|---|---:|---|
+| Seward SEC | 2 | most of its crop is drawn by Anchorage SEC, first in name order |
+| Anchorage TAC | 6 | few airports on the sheet |
+| Cold Bay SEC | 6 | few airports |
+| Dutch Harbor SEC | 5 | few airports |
+| Fairbanks TAC | 4 | few airports |
+| Ketchikan SEC | 4 | few airports |
+
+Their pixels are warped by the same code as the 78 judged charts.
+
+### Re-running it on a pack
+
+```bash
+packtool fetch-pack airports-conus --dest work/airports
+packtool chart-registration charts-us-west-261224.pack --airports work/airports/airports-conus-2613.pack
+```
+
+`make-charts` requires `--airports`, or `--skip-registration` to build
+without it. The build report then says the check did not run.
+
+**In the pack report as `CHT-001`** (SECT6). `packtool report --airports`
+re-runs the same measurement on the pack, and the publish gate runs it on
+every region before it is signed. It is blocking: a judged chart over its
+limit fails it, and so does a pack in which no chart has enough measurable
+airports to judge, since that pack carries no registration evidence. It
+does not run without an airports pack, and a blocking check that does not
+run refuses the publish. Its limits carry `provisional` in the record until
+QA reviews them.
+
 ## The test location
 
 `--sign-test` writes `charts-test-catalog.json` beside the packs: each
@@ -164,12 +317,46 @@ curl -sO https://navdata.aerocommons.org/test-fixtures/charts/261224/us-central/
 minisign -Vm charts-test-catalog.json -p minisign.pub
 ```
 
+## Publishing
+
+SECT6. `packtool make-charts --upload` builds the regions, then for each
+region pack, one at a time: the publish gate writes its test record, the
+pack is uploaded and the manifest is re-signed with it. A refused region
+does not hold back the rest. `publish` first refuses the lot if
+`packmeta.KINDS` on `main` lacks `charts` (CLAUDE.md, AER-1935). A region
+already listed at the edition is skipped, so a part-failed run can be run
+again. A smoke build (`--charts`) is never published, and `--upload`
+cannot be combined with the test-location flags.
+
+The gate's checks for `charts`, beyond the common ones:
+
+| Check | What it does |
+|---|---|
+| `CHT-001` | the registration measurement above, on the built pack |
+| `CHT-002` | the PNG members per tier and level equal `charts_index.json`'s counts, and there is a native Sectional tile |
+| `ACC-001` | pyEfis's own chart reader (`map/chart_tiles.py`) opens the pack laid out as the device installs it, decodes the largest tile of each level, and composes a window over it. It decodes with Qt, so the publish job installs PyQt6 |
+
+The record's `sources` are the chart zips the build read, each with the
+edition and its sha256 (`PACK-004`).
+
+In CI: dispatch `charts.yml` **from main** with `publish: true`. The publish
+job runs in the `signing` Environment, one job per region, then one GitHub
+Release for the run and one build-provenance attestation. To undo a region,
+dispatch `manifest-admin.yml` `retract` with `id` `charts-<region>` and
+`cycle` the edition's `YYMMDD`.
+
+## On the device
+
+`charts` is a zip, per provider and opt-in by region
+(`packmeta.KIND_RECORDS`). `pyefis-data update` installs a region pack as
+`<root>/charts/<pack id>/current/charts.pack`, byte for byte the signed pack,
+with the same verify-then-swap as every other kind. pyEfis's chart layer
+(SECT7, `map/chart_tiles.py`) reads every `*/current/*.pack` under its
+`charts_path`, so point that at `<root>/charts` and turn on `layer_charts`.
+Overlapping region packs hold the same tile for a shared cell; the first
+pack in path order wins.
+
 ## Not done here
 
-- **The kind, the device install and the publish:** SECT6.
-- **Registration against NASR airports:** SECT5.
-- **The pyEfis layer that reads the tiles:** SECT7. A reader decodes any
-  PNG with Pillow. A tile can be PNG-8 or RGBA (above), so a cache of
-  palette indices (brief §4) has to handle both.
 - **Western Aleutians:** excluded by the crop table, because they cross the
   antimeridian (`vfr_crops.md`).

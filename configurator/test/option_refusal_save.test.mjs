@@ -16,7 +16,7 @@ const SCHEMA = JSON.parse(readFileSync(new URL("./fixtures/schema_pyefis_dev.jso
 
 const src = editorSource();
 const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "optionRefusals", "toScreenInstrument",
-  "toPyefisDoc", "currentAdvisory", "serializeDesign", "describedTypesIn"];
+  "toPyefisDoc", "currentAdvisory", "panelDatabindings", "serializeDesign", "describedTypesIn"];
 // extractFunction starts at `function save(`, so the `async` before it is restored.
 const body = FUNCS.map((f) => extractFunction(src, f)).join("\n\n") + `\n\nasync ${extractFunction(src, "save")}`;
 

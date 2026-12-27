@@ -107,9 +107,11 @@ this so a bound UI key is never mistaken for a source-arbitration violation.
 **Momentary actions stay on the bus too.** The rare press-and-do controls fit FIX
 keys, so no imperative "call this method" verb is planned (§11.5): **Control Wheel
 Steer** is a *held boolean* (True while held, False on release; the autopilot reads
-it), and **transponder IDENT** is an *edge-trigger* key (write True; the consumer
-pulses and resets). Only a genuinely stateless *and* edgeless command would need
-the imperative path, and none is known.
+it), and **transponder IDENT** is the `IDENT` verb on the `XPDRCMD` request key
+(write `"<seq> IDENT"`; each write is one press, and the transponder reports the
+ident period on `XPDRIDENT`; fix-gateway `doc/transponder_keys.md`, XPDR1). Only a
+genuinely stateless *and* edgeless command would need the imperative path, and
+none is known.
 
 ## 4. Ground truth — the pieces to unify (all real today)
 
@@ -312,8 +314,11 @@ The map feature we started from is now just the first instance of the system.
      *held boolean* — the button writes `True` on press / `False` on release; the
      autopilot reads the key. (Button hold/repeat type; a small guarantee that
      release writes `False` may be needed.)
-   - **Transponder IDENT** (squawk ident ~18 s on one press) is an *edge-trigger*
-     key — write `True`; the transponder/fixgw acts on the rising edge and resets.
+   - **Transponder IDENT** (squawk ident ~18 s on one press) is the `IDENT` verb
+     on the `XPDRCMD` request key — write `"<seq> IDENT"`; the sequence number
+     makes each write one press, the transponder acts on it, and it reports the
+     ident period on `XPDRIDENT` (fix-gateway `doc/transponder_keys.md`, XPDR1;
+     Architecture, AER-8341).
    Both are ordinary bindings. The imperative path is dropped unless a genuinely
    stateless *and* edgeless command appears (none known).
 6. **Coverage order — PFD first.** The **map** is the mechanism proof (its

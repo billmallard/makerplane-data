@@ -94,14 +94,18 @@ export async function deleteProject(
   db: D1Database,
   userId: number,
   projectId: number,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const res = await db
     .prepare(`DELETE FROM projects WHERE id = ?1 AND user_id = ?2`)
     .bind(projectId, userId)
     .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 // --- devices (ownership via the parent project) ----------------------------
+// `latest_version` is the newest save; `active_version` is the one the device
+// is served (AGCFG1c), and `active_config_at` when it became so. They differ
+// while a draft is waiting to be activated.
 
 export async function listDevices(
   db: D1Database,
@@ -112,7 +116,9 @@ export async function listDevices(
     .prepare(
       `SELECT d.id, d.kind, d.name, d.width, d.height, d.aural, d.node_id,
               d.claimed_at, d.last_pull_at, d.created_at,
-              c.version AS latest_version, c.created_at AS latest_config_at
+              c.version AS latest_version, c.created_at AS latest_config_at,
+              d.active_config_version AS active_version,
+              d.config_activated_at AS active_config_at
          FROM devices d JOIN projects p ON p.id = d.project_id
          LEFT JOIN configs c ON c.device_id = d.id
               AND c.version = (SELECT MAX(version) FROM configs WHERE device_id = d.id)
@@ -162,8 +168,8 @@ export async function deleteDevice(
   db: D1Database,
   userId: number,
   deviceId: number,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const res = await db
     .prepare(
       `DELETE FROM devices
         WHERE id = ?1
@@ -171,6 +177,7 @@ export async function deleteDevice(
     )
     .bind(deviceId, userId)
     .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 // Every device's role columns in one project (DSP1, device_roles.ts). Not
@@ -247,32 +254,16 @@ export async function claimDevice(
     .first();
 }
 
-// Look up a device by its token hash (for the device-token-authed config pull),
-// joined to its latest config version + R2 key (null if it has no config yet)
-// and its project's active aircraft profile JSON and version (null if none) --
-// the device preferences (#108) and the profile document (WEB5) ride on the
-// served config.
+// Look up a device by its token hash (for the device-token-authed config
+// pull): its id and project. The config it is served comes from
+// configFor(.., "active"), the profile from activeAircraftProfile.
 export async function deviceByTokenHash(
   db: D1Database,
   tokenHash: string,
 ): Promise<Record<string, unknown> | null> {
   return db
     .prepare(
-      `SELECT d.id,
-              d.project_id AS project_id,
-              c.version    AS version,
-              c.yaml_r2_key AS yaml_r2_key,
-              (SELECT a.json FROM aircraft_profiles a
-                WHERE a.project_id = d.project_id AND a.active = 1
-                ORDER BY a.version DESC LIMIT 1) AS profile_json,
-              (SELECT a.version FROM aircraft_profiles a
-                WHERE a.project_id = d.project_id AND a.active = 1
-                ORDER BY a.version DESC LIMIT 1) AS profile_version
-         FROM devices d
-         LEFT JOIN configs c
-                ON c.device_id = d.id
-               AND c.version = (SELECT MAX(version) FROM configs WHERE device_id = d.id)
-        WHERE d.device_token_hash = ?1`,
+      `SELECT id, project_id FROM devices WHERE device_token_hash = ?1`,
     )
     .bind(tokenHash)
     .first();
@@ -298,34 +289,72 @@ export async function nextConfigVersion(
   return row?.v ?? 1;
 }
 
+// Store a new version's row and, when `activate`, make it the one the device
+// is served, in one batch: a version is never active before its row exists.
 export async function insertConfig(
   db: D1Database,
   deviceId: number,
   version: number,
   key: string,
+  activate: boolean,
 ): Promise<void> {
-  await db
+  const insert = db
     .prepare(`INSERT INTO configs (device_id, version, yaml_r2_key) VALUES (?1, ?2, ?3)`)
-    .bind(deviceId, version, key)
-    .run();
+    .bind(deviceId, version, key);
+  if (!activate) {
+    await insert.run();
+    return;
+  }
+  await db.batch([
+    insert,
+    db.prepare(`UPDATE devices SET active_config_version = ?2, config_activated_at = datetime('now')
+                  WHERE id = ?1`)
+      .bind(deviceId, version),
+  ]);
 }
 
-export async function latestConfig(
+// Which saved version of a device's config: the one it is served ("active"),
+// the newest save ("newest"), or a version number. Every route that picks
+// "the" config picks it here (AGCFG1c). Not ownership-scoped: callers have
+// already resolved the device from a session-owned row or a device token.
+// null when there is no such version. `active_version` rides along so a
+// caller can say which version the device runs beside the one it read.
+export type ConfigPick = "active" | "newest" | number;
+
+export async function configFor(
+  db: D1Database,
+  deviceId: number,
+  pick: ConfigPick,
+): Promise<{ version: number; yaml_r2_key: string; created_at: string; active_version: number | null } | null> {
+  const where = pick === "newest"
+    ? `c.version = (SELECT MAX(version) FROM configs WHERE device_id = d.id)`
+    : pick === "active" ? `c.version = d.active_config_version` : `c.version = ?2`;
+  const stmt = db.prepare(
+    `SELECT c.version, c.yaml_r2_key, c.created_at, d.active_config_version AS active_version
+       FROM configs c JOIN devices d ON d.id = c.device_id
+      WHERE c.device_id = ?1 AND ${where}`,
+  );
+  return (typeof pick === "number" ? stmt.bind(deviceId, pick) : stmt.bind(deviceId)).first();
+}
+
+// Make an existing version the one the device is served. False when the
+// device is not the caller's or has no such version.
+export async function activateConfigVersion(
   db: D1Database,
   userId: number,
   deviceId: number,
-): Promise<Record<string, unknown> | null> {
-  return db
+  version: number,
+): Promise<boolean> {
+  const res = await db
     .prepare(
-      `SELECT c.version, c.yaml_r2_key, c.created_at
-         FROM configs c
-         JOIN devices d ON d.id = c.device_id
-         JOIN projects p ON p.id = d.project_id
-        WHERE c.device_id = ?1 AND p.user_id = ?2
-        ORDER BY c.version DESC LIMIT 1`,
+      `UPDATE devices SET active_config_version = ?3, config_activated_at = datetime('now')
+        WHERE id = ?1
+          AND project_id IN (SELECT id FROM projects WHERE user_id = ?2)
+          AND EXISTS (SELECT 1 FROM configs WHERE device_id = ?1 AND version = ?3)`,
     )
-    .bind(deviceId, userId)
-    .first();
+    .bind(deviceId, userId, version)
+    .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 // --- aircraft parameter profiles (ownership via the parent project) ---------
@@ -348,11 +377,31 @@ export async function getAircraftProfile(
     .first();
 }
 
+// A project's active profile, its JSON and version; null if none. Not
+// ownership-scoped: the device pull reaches it through a device token.
+export async function activeAircraftProfile(
+  db: D1Database,
+  projectId: number,
+): Promise<{ json: string; version: number } | null> {
+  return db
+    .prepare(
+      `SELECT json, version FROM aircraft_profiles
+        WHERE project_id = ?1 AND active = 1
+        ORDER BY version DESC LIMIT 1`,
+    )
+    .bind(projectId)
+    .first();
+}
+
+// Store a new profile version. `activate` (the default for a signed-in
+// person, AGCFG1c) makes it the active one; otherwise it is a draft and the
+// active profile, and so every device's served config, is unchanged.
 export async function saveAircraftProfile(
   db: D1Database,
   userId: number,
   projectId: number,
   json: string,
+  activate = true,
 ): Promise<Record<string, unknown> | null> {
   // Ownership check first; the writes below are project-scoped only.
   const owned = await db
@@ -368,16 +417,21 @@ export async function saveAircraftProfile(
     .bind(projectId)
     .first<{ v: number }>();
   const version = next?.v ?? 1;
+  const insert = db.prepare(
+    `INSERT INTO aircraft_profiles (project_id, version, json, active)
+       VALUES (?1, ?2, ?3, ?4)`,
+  ).bind(projectId, version, json, activate ? 1 : 0);
+  if (!activate) {
+    await insert.run();
+    return { version, active: false };
+  }
   await db.batch([
     db.prepare(
       `UPDATE aircraft_profiles SET active = 0 WHERE project_id = ?1`,
     ).bind(projectId),
-    db.prepare(
-      `INSERT INTO aircraft_profiles (project_id, version, json, active)
-         VALUES (?1, ?2, ?3, 1)`,
-    ).bind(projectId, version, json),
+    insert,
   ]);
-  return { version };
+  return { version, active: true };
 }
 
 // Every saved version's profile JSON for one project, newest first: where an

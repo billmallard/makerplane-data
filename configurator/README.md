@@ -82,8 +82,13 @@ Everything is same-origin, so the session cookie "just works" — no CORS.
 - `GET  /api/projects/:id` (project + its devices) · `DELETE /api/projects/:id`
 - `POST /api/projects/:id/devices` `{ name, kind?, width?, height? }`
 - `DELETE /api/devices/:id`
-- `PUT  /api/devices/:id/config` `{ yaml }` → writes a new version to R2 + a `configs` row
-- `GET  /api/devices/:id/config` → latest config YAML (from R2)
+- `PUT  /api/devices/:id/config` `{ yaml, activate? }` → writes a new version to R2 + a `configs` row;
+  `activate` (default `true`) makes it the version the device is served, `false` stores a draft
+- `POST /api/devices/:id/config/activate/:v` → make a saved version the one the device is served
+- `GET  /api/devices/:id/config[?version=N]` → newest (or version N) config YAML (from R2),
+  with `x-config-version` and `x-active-version`
+- `GET  /api/devices/:id/config/served[?version=N]` → the active (or version N) config as the
+  device's pull composes it
 
 All `/api` routes are **ownership-scoped**: queries join through `user_id`, so one
 user can never read or write another's projects/devices/configs.
@@ -99,7 +104,9 @@ user can never read or write another's projects/devices/configs.
 - **projects** — an aircraft / system design owned by a user.
 - **devices** — a device in a project (`kind` default `pyefis`, `name`, `width`,
   `height`). Pairing fields are already present for #65: `claim_code`,
-  `device_token_hash`, `claimed_at`, `last_pull_at`.
+  `device_token_hash`, `claimed_at`, `last_pull_at`. `active_config_version`
+  names the version the device is served and `config_activated_at` when it
+  became so (`0004`, AGCFG1c); a newer version is a draft until activated.
 - **configs** — versioned screen layouts; `yaml_r2_key` points at the R2 blob.
 
 Design blobs themselves live in **R2**, not D1.
@@ -187,20 +194,23 @@ Credentials) with redirect URI `<APP_URL>/auth/google/callback` (prod:
 ```bash
 npm run dev        # wrangler dev on http://localhost:8787
 npm run typecheck  # tsc --noEmit
-npm run deploy     # wrangler deploy  (prod build + the pyefis.aerocommons.org domain)
-npm run migrate    # apply migrations to REMOTE D1
+npm run migrate:local   # apply migrations to the local D1
 ```
+
+Merging deploys: `.github/workflows/deploy-configurator.yml` migrates and deploys the
+environment for `dev`, `qa` or `main` (production). `npm run deploy` and
+`npm run migrate` act on production from your working tree; do not run them by hand.
 
 Production secrets are set once via `wrangler secret put SESSION_SECRET` (and
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optionally `MAIL_API_KEY` /
 `MAIL_FROM`). `APP_URL` is a non-secret `var` in `wrangler.jsonc`.
 
-> **Deploy auth:** this project deploys using the **wrangler OAuth login**
+> **Deploy auth:** hand `wrangler` commands use the **wrangler OAuth login**
 > (`wrangler login`) on the dev machine. Do **not** set `CLOUDFLARE_API_TOKEN` —
 > the token in `CloudFlare R2 Bucket Keys.txt` is **R2-scoped only** and can't
 > deploy Workers/D1/KV.
 
-> **Edge cache after deploy:** `wrangler deploy` returns instantly but the edge
+> **Edge cache after deploy:** the deploy finishes, but the edge
 > can serve the previous `public/` asset for a few seconds. When verifying with
 > `curl`, re-fetch a couple of times before trusting a "stale" result.
 

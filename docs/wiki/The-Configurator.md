@@ -187,8 +187,9 @@ to bottom; when one matches, its actions run and checking stops, unless
   the panel's RANGE keys and an external knob reach it without a binding. Two
   maps on one screen zoom together. It also follows the other map keys: its
   layers (`layer_keys: MAP`, so `MAPAIRPORTS` and the rest), its style
-  (`MAPSTYLE`), radar (`MAPRADAR`) and METAR dots (`MAPMETAR`). A key you set
-  on the map is kept.
+  (`MAPSTYLE`), radar (`MAPRADAR`), METAR dots (`MAPMETAR`), orientation
+  (`orientation_key: MAPORIENT`) and ND mode (`nd_mode_key: MAPNDMODE`). A key
+  you set on the map is kept.
 - **Conditions (advanced)** gives the full form: each **When** card compares
   FIX values (is true, is false, =, ≠, <, ≤, >, ≥, contains), joined with AND
   or OR, and runs actions: set a FIX value, change screen, change appearance,
@@ -303,8 +304,10 @@ as numbers. The editor refuses to save an option value pyEfis's schema rules
 out, a value outside the option's list or a number outside its range, on a
 screen or in a tab, and names each one:
 `Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
-device would only warn and use such a value. The service checks only the description files of any described
-instruments (below), not the panel itself; the device checks that
+device would only warn and use such a value. The service runs the same check
+on every save, so a panel sent to it directly, not through the editor, is
+refused the same way, with a `422` naming each value. It also checks the
+description files of any described instruments (below); the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
 
@@ -320,7 +323,8 @@ vision, airspeed, altimeter and heading tapes, the trend tapes, the HSI, the
 airspeed, altimeter and VSI dials, the turn coordinator, the PFD VSI, the wind
 display, the airspeed box, the autopilot panel (`autopilot_panel`),
 the autopilot mode annunciator (`ap_annunciator`), the COM and NAV radios
-(`com_radio`, `nav_radio`), the annunciator lamps
+(`com_radio`, `nav_radio`), the audio panel (`audio_panel`), the
+transponder (`xpdr`), the annunciator lamps
 (`annunciator`), the crew alerting window and marker (`cas_window`,
 `cas_marker`, with sample alerts), the button, the arc and bar
 gauges, the DATA flag, and the text instruments. A tab section draws its active tab. Anything else shows its
@@ -337,6 +341,13 @@ not saved. Which receiver each pointer follows is the HSI's
 `bearing1_source` (`vor1` or `adf1`) and `bearing2_source` (`vor2` or `adf1`)
 option.
 
+The synthetic vision preview draws the scene in the palette its
+`svs_scene_palette` option names (`day` or `night`). When pyEfis's schema
+has the `svs_follow_dimmer` option, the inspector has **Preview at panel
+dimmer**: 100%, 75%, 50%, 25% or 0%, the panel dimmer (FIX key `DIM`) the
+scene is drawn at while that option is on. It changes the canvas only and is
+not saved.
+
 **Add instrument file...** in the palette loads a described instrument, a
 `makerplane.instrument/1` file. It is checked against pyEfis's rules and
 refused with the rule it breaks; a valid one becomes a palette entry whose
@@ -346,6 +357,22 @@ server checks it again and refuses the save with the rule it breaks, and
 stores it beside the panel, so it comes back when the editor opens the
 design and reaches the device with its next pull. A design whose described
 instrument has no file on the page is not saved.
+
+**Face art.** A described instrument's properties carry **Add art from
+SVG...**: an SVG face, drawn in Inkscape for example, becomes the file's `art`,
+a picture drawn under the live parts. The face is converted in the browser
+(pyEfis `docs/instrument_art_spec.md` section 2 is what it accepts) and the SVG
+itself is never kept or sent: only the converted art is saved, in the file. A
+face outside the subset is refused with the rule and the element that stopped
+it, and nothing changes. A converted face is previewed under the live parts,
+live and failed side by side, with what the converter did (the font of each
+text, the canvas scaling) and a reminder: art never moves, so a needle, a
+painted limit arc or a printed value left in it would lie, and on a failed
+gauge a painted needle is the only needle. Red and amber are refused in art: a
+limit marking comes from the key's limits. A device whose pyEfis cannot draw
+art shows `INVALID INSTRUMENT` in place of the gauge, and the panel names the
+release it needs. Until a released pyEfis draws art, the upload is offered on
+the dev and qa configurators only.
 
 The instrument list, options and pictures come from pyEfis, not from this
 repository. To add or change an instrument, change pyEfis and regenerate its

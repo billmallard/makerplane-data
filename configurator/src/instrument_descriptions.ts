@@ -13,6 +13,7 @@
 // Pure functions, so node:test can load this file directly.
 
 import { validateText } from "../public/instrument_draw.js";
+import { describedTypesIn } from "../public/panel_rules.js";
 
 export const DESCRIPTIONS_BLOCK = "instrument_descriptions";
 
@@ -30,21 +31,9 @@ export const COLOR_TOKEN_NAMES = [
 export const descriptionsKey = (yamlKey: string) =>
   yamlKey.replace(/\.yaml$/, "") + ".instruments.json";
 
-// Every user.* type a design uses, at any depth (a tab_section's tabs too).
-// The same walk as the editor's describedTypesIn.
-export function describedTypesIn(doc: unknown): string[] {
-  const out = new Set<string>();
-  const walk = (v: unknown) => {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") {
-      const t = (v as { type?: unknown }).type;
-      if (typeof t === "string" && t.startsWith("user.")) out.add(t);
-      Object.values(v).forEach(walk);
-    }
-  };
-  walk(doc);
-  return [...out].sort();
-}
+// Every user.* type a design uses, at any depth (a tab_section's tabs too):
+// the editor's own walk, public/panel_rules.js (AGCFG1a).
+export { describedTypesIn };
 
 export interface Refusal { rule: string; path: string; message: string }
 

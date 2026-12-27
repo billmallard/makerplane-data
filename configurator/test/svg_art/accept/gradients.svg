@@ -1,0 +1,11 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="stops"><stop offset="0" stop-color="#000000"/><stop offset="50%" style="stop-color:#ffffff;stop-opacity:0.5"/><stop offset="0.4" stop-color="#808080"/></linearGradient>
+    <linearGradient id="lin" xlink:href="#stops" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="50"/>
+    <radialGradient id="rad" xlink:href="#stops" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="matrix(40 0 0 20 50 50)"/>
+  </defs>
+  <rect x="0" y="0" width="50" height="50" fill="url(#lin)" transform="translate(10 0)"/>
+  <circle cx="50" cy="50" r="20" fill="url(#rad)" fill-opacity="0.5"/>
+  <path d="M 0 90 L 100 90" fill="none" stroke="url(#lin)" stroke-width="4"/>
+</svg>

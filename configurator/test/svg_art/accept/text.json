@@ -1,0 +1,100 @@
+{
+ "canvas": {
+  "width": 200,
+  "height": 100
+ },
+ "art": {
+  "draw": [
+   {
+    "text": {
+     "x": 10,
+     "y": 20,
+     "text": "ALT",
+     "size": 12,
+     "font": "DejaVu Sans",
+     "fill": "#ffffff"
+    }
+   },
+   {
+    "text": {
+     "x": 100,
+     "y": 40,
+     "text": "1000 FT",
+     "size": 10,
+     "font": "DejaVu Sans",
+     "fill": "#ffffff",
+     "anchor": "middle",
+     "weight": "bold"
+    }
+   },
+   {
+    "text": {
+     "x": 10,
+     "y": 60,
+     "text": "20",
+     "size": 12,
+     "fill": "#eeeeee",
+     "weight": "bold"
+    }
+   },
+   {
+    "text": {
+     "x": 30,
+     "y": 60,
+     "text": "30",
+     "size": 12,
+     "fill": "#eeeeee",
+     "weight": "bold"
+    }
+   },
+   {
+    "text": {
+     "x": 15,
+     "y": 85,
+     "text": "KTS",
+     "size": 32,
+     "font": "Inter",
+     "fill": "#dddddd"
+    }
+   },
+   {
+    "text": {
+     "x": 120,
+     "y": 90,
+     "text": "x",
+     "size": 20,
+     "fill": "#cccccc"
+    }
+   },
+   {
+    "text": {
+     "x": 10,
+     "y": 95,
+     "text": "A",
+     "size": 8,
+     "font": "DejaVu Sans Mono",
+     "fill": "#cccccc",
+     "weight": "bold"
+    }
+   }
+  ]
+ },
+ "substitutions": [
+  {
+   "from": "Bitstream Vera Sans",
+   "to": "DejaVu Sans",
+   "count": 1
+  },
+  {
+   "from": "Arial",
+   "to": null,
+   "count": 2
+  },
+  {
+   "from": "sans-serif",
+   "to": null,
+   "count": 1
+  }
+ ],
+ "texts": 7
+}

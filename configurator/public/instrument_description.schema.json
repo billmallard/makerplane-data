@@ -192,6 +192,15 @@
         },
         "clamp": {
           "type": "boolean"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 2,
+          "maxItems": 32,
+          "description": "A piecewise-linear mapping (INS17): [value, position] pairs, values and positions strictly ascending, each position a fraction of the scale from 0 (angle.start, or the axis's first point) to 1 (start + sweep, or the second point). Absent, the mapping is linear over range."
         }
       },
       "additionalProperties": false,
@@ -227,6 +236,9 @@
         "$ref": "#/$defs/fail_element"
       },
       "maxItems": 32
+    },
+    "art": {
+      "$ref": "#/$defs/art"
     }
   },
   "$defs": {
@@ -615,6 +627,9 @@
         "anchor": {
           "$ref": "#/$defs/anchor"
         },
+        "weight": {
+          "$ref": "#/$defs/weight"
+        },
         "box": {
           "type": "boolean"
         },
@@ -871,6 +886,9 @@
         "arc": {
           "$ref": "#/$defs/el_arc"
         },
+        "curve": {
+          "$ref": "#/$defs/el_curve"
+        },
         "text": {
           "$ref": "#/$defs/el_text"
         },
@@ -926,6 +944,9 @@
         },
         "arc": {
           "$ref": "#/$defs/el_arc"
+        },
+        "curve": {
+          "$ref": "#/$defs/el_curve"
         },
         "text": {
           "$ref": "#/$defs/el_text"
@@ -1037,6 +1058,535 @@
             "default"
           ]
         }
+      ]
+    },
+    "curve_d": {
+      "description": "Path data in a closed grammar, never evaluated (B1): M x y, then any of M x y, L x y, C x1 y1 x2 y2 x y, Q x1 y1 x y and Z. Absolute commands, single spaces, numbers -?[0-9]{1,5}(.[0-9]{1,2})?. 90112 characters is 4096 points of 22 characters (B5); the validator counts the points. docs/instrument_art_spec.md section 3.2.",
+      "type": "string",
+      "maxLength": 90112,
+      "pattern": "^M -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?( (M -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|L -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|C -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|Q -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|Z))*$",
+      "x-rule": {
+        "pattern": "B1"
+      }
+    },
+    "cap": {
+      "enum": [
+        "butt",
+        "round",
+        "square"
+      ]
+    },
+    "join": {
+      "enum": [
+        "miter",
+        "round",
+        "bevel"
+      ]
+    },
+    "fill_rule": {
+      "enum": [
+        "nonzero",
+        "evenodd"
+      ]
+    },
+    "weight": {
+      "enum": [
+        "normal",
+        "bold"
+      ]
+    },
+    "el_curve": {
+      "type": "object",
+      "properties": {
+        "d": {
+          "$ref": "#/$defs/curve_d"
+        },
+        "fill": {
+          "$ref": "#/$defs/color"
+        },
+        "stroke": {
+          "$ref": "#/$defs/color"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        },
+        "dash": {
+          "$ref": "#/$defs/dash"
+        },
+        "cap": {
+          "$ref": "#/$defs/cap"
+        },
+        "join": {
+          "$ref": "#/$defs/join"
+        },
+        "fill_rule": {
+          "$ref": "#/$defs/fill_rule"
+        },
+        "visible_if": {
+          "$ref": "#/$defs/option_ref"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "d"
+      ]
+    },
+    "art_color": {
+      "description": "An art colour: a literal #rrggbb or #rrggbbaa. No tokens and no options: the art is a picture, and a theme must not recolour part of one (B1). B6 applies to every literal.",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$",
+      "x-rule": {
+        "pattern": "B1"
+      }
+    },
+    "art_paint": {
+      "description": "An art fill or stroke on curve, circle, rect or polygon: a literal colour, or gradient.<name> naming one of art.gradients (B1).",
+      "type": "string",
+      "maxLength": 41,
+      "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|gradient\\.[a-z][a-z0-9_]*)$",
+      "x-rule": {
+        "pattern": "B1"
+      }
+    },
+    "art_curve": {
+      "type": "object",
+      "properties": {
+        "d": {
+          "$ref": "#/$defs/curve_d"
+        },
+        "fill": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        },
+        "dash": {
+          "$ref": "#/$defs/dash"
+        },
+        "cap": {
+          "$ref": "#/$defs/cap"
+        },
+        "join": {
+          "$ref": "#/$defs/join"
+        },
+        "fill_rule": {
+          "$ref": "#/$defs/fill_rule"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "d"
+      ]
+    },
+    "art_circle": {
+      "type": "object",
+      "properties": {
+        "cx": {
+          "$ref": "#/$defs/number"
+        },
+        "cy": {
+          "$ref": "#/$defs/number"
+        },
+        "r": {
+          "$ref": "#/$defs/length"
+        },
+        "fill": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cx",
+        "cy",
+        "r"
+      ]
+    },
+    "art_rect": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/number"
+        },
+        "y": {
+          "$ref": "#/$defs/number"
+        },
+        "w": {
+          "$ref": "#/$defs/length"
+        },
+        "h": {
+          "$ref": "#/$defs/length"
+        },
+        "rx": {
+          "$ref": "#/$defs/stroke_width"
+        },
+        "fill": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ]
+    },
+    "art_line": {
+      "type": "object",
+      "properties": {
+        "x1": {
+          "$ref": "#/$defs/number"
+        },
+        "y1": {
+          "$ref": "#/$defs/number"
+        },
+        "x2": {
+          "$ref": "#/$defs/number"
+        },
+        "y2": {
+          "$ref": "#/$defs/number"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_color"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        },
+        "dash": {
+          "$ref": "#/$defs/dash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2",
+        "stroke"
+      ]
+    },
+    "art_polyline": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "$ref": "#/$defs/polyline_points"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_color"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        },
+        "dash": {
+          "$ref": "#/$defs/dash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "points",
+        "stroke"
+      ]
+    },
+    "art_polygon": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "$ref": "#/$defs/polygon_points"
+        },
+        "fill": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_paint"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "points"
+      ]
+    },
+    "art_arc": {
+      "type": "object",
+      "properties": {
+        "cx": {
+          "$ref": "#/$defs/number"
+        },
+        "cy": {
+          "$ref": "#/$defs/number"
+        },
+        "r": {
+          "$ref": "#/$defs/length"
+        },
+        "start": {
+          "$ref": "#/$defs/angle"
+        },
+        "sweep": {
+          "$ref": "#/$defs/angle"
+        },
+        "stroke": {
+          "$ref": "#/$defs/art_color"
+        },
+        "width": {
+          "$ref": "#/$defs/stroke_width"
+        },
+        "dash": {
+          "$ref": "#/$defs/dash"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "cx",
+        "cy",
+        "r",
+        "start",
+        "sweep",
+        "stroke"
+      ]
+    },
+    "art_text": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/number"
+        },
+        "y": {
+          "$ref": "#/$defs/number"
+        },
+        "text": {
+          "$ref": "#/$defs/draw_text"
+        },
+        "font": {
+          "$ref": "#/$defs/font"
+        },
+        "size": {
+          "$ref": "#/$defs/font_size"
+        },
+        "fill": {
+          "$ref": "#/$defs/art_color"
+        },
+        "anchor": {
+          "$ref": "#/$defs/anchor"
+        },
+        "weight": {
+          "$ref": "#/$defs/weight"
+        },
+        "box": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "text",
+        "size",
+        "fill"
+      ]
+    },
+    "art_element": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "x-rule": {
+        "minProperties": "S1",
+        "maxProperties": "S1"
+      },
+      "description": "One static art primitive. Art binds to nothing: a value-bound primitive here is refused under B7 (its name is in the B7 closure vocabulary), anything else unknown under B1. docs/instrument_art_spec.md section 3.1.",
+      "properties": {
+        "curve": {
+          "$ref": "#/$defs/art_curve"
+        },
+        "circle": {
+          "$ref": "#/$defs/art_circle"
+        },
+        "rect": {
+          "$ref": "#/$defs/art_rect"
+        },
+        "line": {
+          "$ref": "#/$defs/art_line"
+        },
+        "polyline": {
+          "$ref": "#/$defs/art_polyline"
+        },
+        "polygon": {
+          "$ref": "#/$defs/art_polygon"
+        },
+        "arc": {
+          "$ref": "#/$defs/art_arc"
+        },
+        "text": {
+          "$ref": "#/$defs/art_text"
+        }
+      }
+    },
+    "unit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "x-rule": {
+        "type": "B1"
+      }
+    },
+    "gradient_stop": {
+      "description": "[offset, colour]: an offset in [0, 1] and a literal colour.",
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/unit"
+        },
+        {
+          "$ref": "#/$defs/art_color"
+        }
+      ],
+      "minItems": 2,
+      "maxItems": 2,
+      "x-rule": {
+        "maxItems": "S1"
+      }
+    },
+    "gradient": {
+      "description": "A gradient paint both painters draw alike: linear [x1, y1, x2, y2] or radial [cx, cy, r] (focal point at the centre), pad spread, an optional matrix [a, b, c, d, e, f] from gradient space to canvas space (SVG's order), and 2 to 16 stops with ascending offsets. docs/instrument_art_spec.md section 3.3.",
+      "type": "object",
+      "properties": {
+        "linear": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "x-rule": {
+            "maxItems": "S1"
+          }
+        },
+        "radial": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/number"
+            },
+            {
+              "$ref": "#/$defs/number"
+            },
+            {
+              "$ref": "#/$defs/length"
+            }
+          ],
+          "minItems": 3,
+          "maxItems": 3,
+          "x-rule": {
+            "maxItems": "S1"
+          }
+        },
+        "matrix": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/number"
+          },
+          "minItems": 6,
+          "maxItems": 6,
+          "x-rule": {
+            "maxItems": "S1"
+          }
+        },
+        "stops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gradient_stop"
+          },
+          "minItems": 2,
+          "maxItems": 16
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "stops"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "linear"
+          ]
+        },
+        {
+          "required": [
+            "radial"
+          ]
+        }
+      ]
+    },
+    "art": {
+      "description": "A static picture drawn beneath the live parts: 1 to 1024 art elements, back to front, not counted in the 256 draw elements. Literal colours only. docs/instrument_art_spec.md section 3.1.",
+      "type": "object",
+      "properties": {
+        "draw": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/art_element"
+          },
+          "minItems": 1,
+          "maxItems": 1024
+        },
+        "gradients": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/gradient"
+          }
+        },
+        "visible_if": {
+          "$ref": "#/$defs/option_ref"
+        },
+        "source": {
+          "description": "Provenance, recorded and never read back.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[^<>&\\u0000-\\u001f]*$",
+              "x-rule": {
+                "pattern": "B8"
+              }
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "converter": {
+              "type": "string",
+              "maxLength": 48,
+              "pattern": "^[a-z][a-z0-9_.]*/[0-9]+$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "draw"
       ]
     }
   }

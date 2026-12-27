@@ -85,20 +85,57 @@ test("rule 1: a cue instrument on a tab page is hidden, so its alert stays on th
 
 test("rule 1: every alert keeps a cue -> says so instead of listing", () => {
   const a = layoutAdvisory(doc({
-    PFD: [at("atitude_indicator"), at("horizontal_situation_indicator"), at("autopilot_panel")],
+    PFD: [at("atitude_indicator"), at("horizontal_situation_indicator"), at("autopilot_panel"),
+      at("horizontal_bar_gauge", 90, 0, 10, 10, { options: { dbkey: "FUELQ1" } })],
     R: [at("cas_marker")],
   }));
-  // FUEL QTY NO DATA never has a cue, so a full cover is impossible with the shipped list.
-  assert.match(rule(a, 1)[0].text, /: FUEL QTY <n> NO DATA\./);
-  const saved = CAS_ALERTS.slice();
-  CAS_ALERTS.splice(3, 1);
-  try {
-    const b = layoutAdvisory(doc({
-      PFD: [at("atitude_indicator"), at("horizontal_situation_indicator"), at("autopilot_panel")],
-      R: [at("cas_marker")],
-    }));
-    assert.match(rule(b, 1)[0].text, /keeps its own cue there, but its message does not show/);
-  } finally { CAS_ALERTS.splice(0, CAS_ALERTS.length, ...saved); }
+  const text = rule(a, 1)[0].text;
+  assert.match(text, /keeps its own cue there, but its message does not show/);
+  assert.doesNotMatch(text, /no other cue on that screen/);
+});
+
+// --- rule 1: a tank's gauge as the FUEL QTY NO DATA cue (IFLAG2) -----------
+
+const gauge = (type, options) => at(type, 90, 0, 10, 10, { options });
+const fuelListed = (screen) => {
+  const a = layoutAdvisory(doc({ PFD: [at("atitude_indicator"), ...screen], R: [at("cas_marker")] }));
+  return /no other cue on that screen: [^.]*FUEL QTY <n> NO DATA/.test(rule(a, 1)[0].text);
+};
+
+test("rule 1: FUEL QTY NO DATA with no tank gauge on the screen stays on the list", () => {
+  assert.equal(CAS_ALERTS.find((x) => x.id === "FUELNODATA").cues.length, 0);
+  assert.equal(fuelListed([]), true);
+});
+
+test("rule 1: a gauge on a tank's own key is the FUEL QTY NO DATA cue, for that tank only", () => {
+  for (const type of ["arc_gauge", "horizontal_bar_gauge", "vertical_bar_gauge", "numeric_display"])
+    assert.equal(fuelListed([gauge(type, { dbkey: "FUELQ2" })]), false, type);
+  const a = layoutAdvisory(doc({ PFD: [at("atitude_indicator"), gauge("arc_gauge", { dbkey: "FUELQ1" })], R: [at("cas_marker")] }));
+  const text = rule(a, 1)[0].text;
+  assert.match(text, /no other cue on that screen: AP LINK LOST, HDG FAIL, NAV FAIL\./);
+  assert.match(text, /A tank's gauge flags only its own tank: FUEL QTY <n> NO DATA has no cue there for a tank without a gauge on that screen\./);
+});
+
+test("rule 1: a tank reference counts as the tank's key on the types it resolves on", () => {
+  for (const type of ["arc_gauge", "horizontal_bar_gauge", "vertical_bar_gauge"])
+    assert.equal(fuelListed([gauge(type, { tank: "tk_left" })]), false, type);
+  assert.equal(fuelListed([gauge("numeric_display", { tank: "tk_left" })]), true, "no tank reference on numeric_display");
+});
+
+test("rule 1: the total, other keys, value_text, unbound, hidden and tab-page gauges are not the fuel cue", () => {
+  assert.equal(fuelListed([gauge("horizontal_bar_gauge", { dbkey: "FUELQT" })]), true, "FUELQT reads low, no flag (IFLAG3)");
+  assert.equal(fuelListed([gauge("arc_gauge", { dbkey: "OILP1" })]), true);
+  assert.equal(fuelListed([gauge("arc_gauge", {})]), true);
+  assert.equal(fuelListed([gauge("value_text", { dbkey: "FUELQ1" })]), true);
+  assert.equal(fuelListed([gauge("horizontal_bar_gauge", { tank: "", dbkey: "" })]), true);
+  assert.equal(fuelListed([gauge("horizontal_bar_gauge", { unbound: true, dbkey: "FUELQ1" })]), true);
+  assert.equal(fuelListed([gauge("horizontal_bar_gauge", { dbkey: "FUELQ1", disabled: true })]), true);
+  assert.equal(fuelListed([gauge("horizontal_bar_gauge", { dbkey: "FUELQ1", disabled: "not FUEL" })]), true);
+  const tabbed = at("tab_section", 0, 0, 50, 50, { tabs: [{ label: "FUEL", instruments: [gauge("arc_gauge", { dbkey: "FUELQ1" })] }] });
+  assert.equal(fuelListed([tabbed]), true);
+  // A gauge on another screen is no cue on this one.
+  const a = layoutAdvisory(doc({ PFD: [at("atitude_indicator")], EMS: [gauge("arc_gauge", { dbkey: "FUELQ1" }), at("cas_window")] }));
+  assert.match(rule(a, 1)[0].text, /no other cue on that screen: [^.]*FUEL QTY <n> NO DATA\./);
 });
 
 // --- rule 2 ---------------------------------------------------------------
@@ -128,7 +165,8 @@ test("rule 2: a zero-sized surface, and one on a tab page checked against the ta
 test("rule 3: no CAS anywhere is a note, not a warning, and no rule 1", () => {
   const a = layoutAdvisory(doc({ PFD: [at("atitude_indicator")], EMS: [at("arc_gauge")] }));
   assert.deepEqual(a.findings.map((f) => [f.rule, f.level]), [[3, "note"]]);
-  assert.match(a.findings[0].text, /a fuel sender that never reports has no cue at all/);
+  assert.match(a.findings[0].text, /A fuel sender that never reports is flagged only on its own tank's gauge, which shows no value; the total gauge just reads low\./);
+  assert.doesNotMatch(a.findings[0].text, /no cue at all/);
   assert.match(a.findings[0].text, /pyEfis shows CAS NOT SHOWN/);
   assert.deepEqual(a.requirements, []);
 });

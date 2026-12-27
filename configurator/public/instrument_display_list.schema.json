@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://makerplane.org/schemas/instrument_display_list/1",
   "title": "makerplane.display_list/1 -- the evaluator's output",
-  "description": "Resolved primitives in span pixels, back to front: absolute coordinates rounded to 0.01, lower-case hex colours, no tokens, no options, no logic. A painter is a switch over these seven kinds. docs/instrument_description_spec.md section 8.",
+  "description": "Resolved primitives in span pixels, back to front: absolute coordinates rounded to 0.01, lower-case hex colours, no tokens, no options, no logic. A painter is a switch over these eight kinds. docs/instrument_description_spec.md section 8; curve, gradient paint and text weight: docs/instrument_art_spec.md section 4.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -50,6 +50,9 @@
           "arc": {
             "$ref": "#/$defs/op_arc"
           },
+          "curve": {
+            "$ref": "#/$defs/op_curve"
+          },
           "text": {
             "$ref": "#/$defs/op_text"
           }
@@ -72,12 +75,10 @@
           "minimum": 0
         },
         "fill": {
-          "type": "string",
-          "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+          "$ref": "#/$defs/paint"
         },
         "stroke": {
-          "type": "string",
-          "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+          "$ref": "#/$defs/paint"
         },
         "width": {
           "type": "number",
@@ -125,12 +126,10 @@
           "minimum": 0
         },
         "fill": {
-          "type": "string",
-          "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+          "$ref": "#/$defs/paint"
         },
         "stroke": {
-          "type": "string",
-          "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+          "$ref": "#/$defs/paint"
         },
         "width": {
           "type": "number",
@@ -270,12 +269,10 @@
           "maxItems": 256
         },
         "fill": {
-          "type": "string",
-          "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+          "$ref": "#/$defs/paint"
         },
         "stroke": {
-          "type": "string",
-          "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+          "$ref": "#/$defs/paint"
         },
         "width": {
           "type": "number",
@@ -353,6 +350,63 @@
         "stroke"
       ]
     },
+    "op_curve": {
+      "type": "object",
+      "properties": {
+        "d": {
+          "description": "In span pixels, in the description's grammar. Mapping lengthens a number to at most 9 characters, so a point to at most 22, while Z is unchanged: a d valid under the description's 90112 characters and 4096 points maps to at most 90128 + 16 x 4095 = 155648 (docs/instrument_art_spec.md section 4).",
+          "type": "string",
+          "maxLength": 155648,
+          "pattern": "^M -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?( (M -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|L -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|C -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|Q -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})? -?[0-9]{1,5}(\\.[0-9]{1,2})?|Z))*$"
+        },
+        "fill": {
+          "$ref": "#/$defs/paint"
+        },
+        "stroke": {
+          "$ref": "#/$defs/paint"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dash": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "maxItems": 8
+        },
+        "cap": {
+          "enum": [
+            "butt",
+            "round",
+            "square"
+          ]
+        },
+        "join": {
+          "enum": [
+            "miter",
+            "round",
+            "bevel"
+          ]
+        },
+        "fill_rule": {
+          "enum": [
+            "nonzero",
+            "evenodd"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "d"
+      ]
+    },
     "op_text": {
       "type": "object",
       "properties": {
@@ -392,6 +446,12 @@
             "end"
           ]
         },
+        "weight": {
+          "enum": [
+            "normal",
+            "bold"
+          ]
+        },
         "from": {
           "type": "string",
           "maxLength": 64
@@ -406,6 +466,86 @@
         "size",
         "fill",
         "anchor"
+      ]
+    },
+    "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"
+    },
+    "gradient": {
+      "description": "A gradient paint in span pixels: linear [x1, y1, x2, y2] or radial [cx, cy, r], pad spread, focal point at the centre. With a matrix (SVG's order [a, b, c, d, e, f]) the points are in gradient space and the matrix maps them to span pixels.",
+      "type": "object",
+      "properties": {
+        "linear": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "radial": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 6,
+          "maxItems": 6
+        },
+        "stops": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 16,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "$ref": "#/$defs/colour"
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "stops"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "linear"
+          ]
+        },
+        {
+          "required": [
+            "radial"
+          ]
+        }
+      ]
+    },
+    "paint": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/colour"
+        },
+        {
+          "$ref": "#/$defs/gradient"
+        }
       ]
     }
   }

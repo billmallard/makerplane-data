@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later. Our own work, written for the svg_art corpus (INS15). -->
+<svg xmlns="http://www.w3.org/2000/svg"  viewBox="0 0 100 100">
+<defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="20" fx="40"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#ffffff"/></radialGradient></defs>
+<circle id="c" cx="50" cy="50" r="20" fill="url(#g)"/>
+</svg>

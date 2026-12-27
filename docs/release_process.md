@@ -15,7 +15,7 @@ The branch model (`environments.md`, 2026-07-08) made promotion "the merge:
 event. The result, by 2026-08-01: **`main` drifted ~100 commits behind `dev`**
 (the whole configurator, the env split, terrain mosaic, navaids, the manifest
 `select()` fix), and a new pack kind (`rivers`) could not be published because
-the **production nightly cron runs from `main`** and `Manifest.load()` raises
+the **production nightly cron runs from `main`** and `Manifest.from_bytes()` raises
 `ManifestError` on a kind `main` does not know (`manifest.py` KINDS check) —
 the exact incident the "kind on main before publish" rule was written for. A
 release is not a background merge; it is the event that keeps prod current and

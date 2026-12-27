@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import quote
 
+from . import gnss as _gnss
 from .cycles import Cycle
 
 # Explicit English month abbreviations — do NOT use strftime('%b'); that is
@@ -181,6 +182,34 @@ SOURCES: dict[str, Source] = {
         license=_FAA_PUBLIC_DOMAIN,
         origin="federal",
     ),
+    # The GPS almanac and active NANUs from USCG NAVCEN (RAIM1, docs/gnss.md),
+    # built every day (cadence "daily"): NANUs change daily, so it is not
+    # held to the AIRAC boundary (Bill, 2026-11-27). Not a fetch-and-build
+    # through BUILDERS: gnss.build walks NAVCEN's NANU numbers itself, so
+    # run_cyclical builds it from the kind's own builder (packtools/gnss.py).
+    # url_for names the almanac only, for the plan. Global, so no regions.
+    "gnss-global": Source(
+        pack_id="gnss-global", kind="gnss", cadence="daily",
+        url_for=lambda _c: _gnss.YUMA_URL, builder="gnss",
+        attribution=_gnss.ATTRIBUTION, license=_gnss.LICENSE,
+        license_url=_gnss.LICENSE_URL, regions=(),
+    ),
+    # FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md), held
+    # until SECT6 recorded the kind. Not cyclical: implemented=False keeps it
+    # out of the daily run, because a region build needs most of a hosted
+    # runner for half an hour. charts.yml builds and publishes it, dispatched
+    # once per 56-day edition (packtools/make_charts.py, docs/charts.md).
+    # Cadence "vfr", not "dof": same 56 days, opposite phase
+    # (cycles.vfr_cycle). The builder emits one pack per region
+    # (charts-<region>); this key names the source, not a manifest pack id.
+    "charts-vfr": Source(
+        pack_id="charts-vfr", kind="charts", cadence="vfr",
+        url_for=vfr_chart_urls, builder="vfr-charts",
+        attribution="FAA VFR Raster Charts (Sectional, TAC), AeroNav Products",
+        license=_FAA_PUBLIC_DOMAIN,
+        regions=("us-west", "us-central", "us-east", "us-south", "alaska"),
+        implemented=False,
+    ),
 }
 
 
@@ -197,21 +226,7 @@ def cyclical_sources(include_deferred: bool = False) -> list[Source]:
 # kind is recorded, the entry moves into SOURCES (test_kinds fails until it
 # does).
 #
-# FAA VFR raster charts (SECT1 brief, docs/vfr_sectional_spike.md). No
-# builder yet (SECT4); "charts" and its first publish are SECT6, and the kind
-# merges to dev before any publish. Cadence "vfr", not "dof": same 56 days,
-# opposite phase (cycles.vfr_cycle). The builder will emit one pack per
-# region (charts-<region>); this key names the source, not a manifest pack id.
-HELD_SOURCES: dict[str, Source] = {
-    "charts-vfr": Source(
-        pack_id="charts-vfr", kind="charts", cadence="vfr",
-        url_for=vfr_chart_urls, builder="vfr-charts",
-        attribution="FAA VFR Raster Charts (Sectional, TAC), AeroNav Products",
-        license=_FAA_PUBLIC_DOMAIN,
-        regions=("us-west", "us-central", "us-east", "us-south", "alaska"),
-        implemented=False,
-    ),
-}
+HELD_SOURCES: dict[str, Source] = {}
 
 
 # --- openAIP airspace (AER-547) -------------------------------------------
