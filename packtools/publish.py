@@ -22,11 +22,19 @@ refused before anything is signed (:func:`check_kinds_on_main`). The
 updater a device runs ships from ``main``; a kind it does not know never
 reaches the device, and before AER-1935 it lost the device every pack.
 Test builds under ``test-fixtures/`` never come through here.
+
+STAMP1: a write is never stamped at or before the manifest it replaces
+(:func:`later_stamp`). A device refuses a manifest older than the one it
+cached (CERT3), and writers stamp differently: a charts publish uses the
+real time, a retract or the nightly run uses midnight. A same-day retract
+after a charts publish was refused by every device that had seen the
+publish (AER-9177).
 """
 
 from __future__ import annotations
 
 import ast
+import datetime as _dt
 import json
 import random
 import subprocess
@@ -122,6 +130,21 @@ def check_kinds_on_main(entries, *, log=print) -> None:
     log(f"kinds on {MAIN_BRANCH} ({sha[:12]}): {', '.join(kinds)} known")
 
 
+_STAMP = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def later_stamp(generated: str, previous: str | None) -> str:
+    """``generated``, or one second past ``previous`` when that is not
+    earlier (STAMP1). A ``previous`` that is not a full UTC stamp is no
+    baseline and lifts nothing; the device does not compare it either."""
+    try:
+        prev = _dt.datetime.strptime(previous or "", _STAMP)
+        new = _dt.datetime.strptime(generated, _STAMP)
+    except ValueError:
+        return generated
+    return generated if new > prev else (prev + _dt.timedelta(seconds=1)).strftime(_STAMP)
+
+
 class ManifestConflict(RuntimeError):
     """The manifest kept changing under this write (every retry lost the
     race), or another writer changed an entry this write had decided on.
@@ -144,7 +167,11 @@ def sign_and_put(store, secret, m: Manifest, *, previous: dict, sign, comment: s
 
     An entry new relative to ``previous`` whose kind ``main`` does not know
     is refused (:func:`check_kinds_on_main`); one already listed is not, so
-    a retract or backfill still runs."""
+    a retract or backfill still runs.
+
+    ``m.generated`` is lifted past the stamp of ``previous`` if it is not
+    later (:func:`later_stamp`), so no device takes the write for a rollback."""
+    m.generated = later_stamp(m.generated, previous.get("generated"))
     listed = {(p.get("id"), p.get("cycle")) for p in previous.get("packs", [])}
     check_kinds_on_main([p for p in m.packs if (p.id, p.cycle) not in listed],
                         log=lambda _msg: None)

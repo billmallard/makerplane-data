@@ -343,7 +343,10 @@ In CI: dispatch `charts.yml` **from main** with `publish: true`. The publish
 job runs in the `signing` Environment, one job per region, then one GitHub
 Release for the run and one build-provenance attestation. To undo a region,
 dispatch `manifest-admin.yml` `retract` with `id` `charts-<region>` and
-`cycle` the edition's `YYMMDD`.
+`cycle` the edition's `YYMMDD`. The retraction is stamped later than the
+manifest it replaces, even on the day of the publish, so a device that
+already fetched the publish takes it rather than refusing it as a rollback
+(STAMP1, `packtools.publish.later_stamp`).
 
 ### One copy of each chart per run (CHTPIN1)
 

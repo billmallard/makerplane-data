@@ -111,7 +111,9 @@ but a states-limited pack still gets published under the production id and
 still confuses anything reading the manifest by hand, so the `publish:
 false` discipline above still stands. Undo a bad publish like that one with
 `packtool remove-pack --id highways-conus --cycle 2026q3r1-smoketest`, which
-retracts just that manifest entry (not the pack object) and re-signs.
+retracts just that manifest entry (not the pack object) and re-signs. The
+re-signed manifest is always stamped later than the one it replaces (STAMP1),
+so a device that already cached the bad publish takes the retraction.
 
 ## Consume on a prototype
 

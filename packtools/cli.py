@@ -37,6 +37,15 @@ def _utc_stamp(date: _dt.date) -> str:
     return f"{date.isoformat()}T00:00:00Z"
 
 
+def _edit_stamp(args) -> str:
+    """'generated' for an edit of the live manifest: the real UTC time, or
+    midnight of ``--date``. Either way ``publish.sign_and_put`` lifts it
+    past the live stamp (STAMP1, AER-9177)."""
+    if args.date:
+        return _utc_stamp(_dt.date.fromisoformat(args.date))
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def cmd_genkey(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -235,16 +244,14 @@ def cmd_build_pack(args) -> int:
 def cmd_remove_pack(args) -> int:
     from .upload import R2Store
     from .publish import retract
-    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
     store = R2Store.from_env(args.bucket)
     sk = _load_secret(args)
-    retract(store, sk, args.id, args.cycle, generated=_utc_stamp(date), sign=signing.sign)
+    retract(store, sk, args.id, args.cycle, generated=_edit_stamp(args), sign=signing.sign)
     return 0
 
 
 def cmd_backfill_licenses(args) -> int:
     from .publish import backfill_licenses
-    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
     if args.manifest_url:
         # Read-only preview against the public manifest: no credentials needed.
         import requests
@@ -261,7 +268,7 @@ def cmd_backfill_licenses(args) -> int:
         from .upload import R2Store
         store = R2Store.from_env(args.bucket)
         sk = None if args.dry_run else _load_secret(args)
-    backfill_licenses(store, sk, generated=_utc_stamp(date), sign=signing.sign,
+    backfill_licenses(store, sk, generated=_edit_stamp(args), sign=signing.sign,
                       dry_run=args.dry_run)
     return 0
 
