@@ -6,6 +6,9 @@ name: manifest-admin
 #                         (docs/roads.md). For undoing a publish mistake, e.g.
 #                         a states-limited test build uploaded under a
 #                         production pack id (makerplane-data#60).
+#                         Both actions stamp `generated` later than the live
+#                         manifest, so a device that cached it takes the edit
+#                         (STAMP1, AER-9177): the stamp only moves forward.
 #   backfill-licenses  -- `packtool backfill-licenses`: fill blank license /
 #                         license_url from each entry's attribution (AER-4098).
 #                         Never overwrites a set license. `dry_run` (default on)
