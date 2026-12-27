@@ -88,3 +88,11 @@ def test_the_lift_is_one_second_past_the_live_stamp(tmp_path):
 def test_an_unreadable_live_stamp_is_not_lifted(prev):
     assert _publish.later_stamp(MIDNIGHT, prev) == MIDNIGHT
 
+
+def test_remove_pack_stamps_the_real_time_without_date():
+    from argparse import Namespace
+    from packtools.cli import _edit_stamp
+    before = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    stamp = dt.datetime.strptime(_edit_stamp(Namespace(date=None)), "%Y-%m-%dT%H:%M:%SZ")
+    assert before <= stamp.replace(tzinfo=dt.timezone.utc) <= before + dt.timedelta(seconds=5)
+    assert _edit_stamp(Namespace(date="2026-12-27")) == MIDNIGHT
