@@ -7,7 +7,7 @@ profile, Save's state and the message box at each step:
 
 | File | State |
 |---|---|
-| `valid_rows.png` | 1,500 fpm down, 1,200 up: saved as typed, Save enabled, no message |
+| `valid_rows.png` | 2,200 fpm down, 1,200 up: saved as typed, Save enabled, no message |
 | `out_of_range_rows.png`, `out_of_range_box.png` | 6,000 fpm down: the field is red, Save is disabled, and the box names the range |
 | `piston_warning_rows.png`, `piston_warning_box.png` | 4,000 fpm up on a piston profile: a "Check:" warning, Save still enabled |
 

@@ -40,7 +40,7 @@ async function shot(name) {
   await page.locator("#errbox").screenshot({ path: `${OUT}/${name}_box.png` }).catch(() => {});
 }
 // 1. Both limits inside their ranges: saved as typed, Save enabled, no message.
-await page.fill("#perf-ap_max_descent_fpm", "1500");
+await page.fill("#perf-ap_max_descent_fpm", "2200");
 await page.fill("#perf-ap_max_climb_fpm", "1200");
 log("valid", await state());
 await shot("valid");
@@ -49,7 +49,7 @@ await page.fill("#perf-ap_max_descent_fpm", "6000");
 log("out-of-range", await state());
 await shot("out_of_range");
 // 3. A jet's climb limit on the demo's piston profile: warned, Save still enabled.
-await page.fill("#perf-ap_max_descent_fpm", "1500");
+await page.fill("#perf-ap_max_descent_fpm", "2200");
 await page.fill("#perf-ap_max_climb_fpm", "4000");
 log("piston-warning", await state());
 await shot("piston_warning");
