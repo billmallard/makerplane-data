@@ -71,7 +71,9 @@ jobs:
 
       # numpy: pyEfis's airspace reader and fix-gateway's RAIM reader, for
       # the gate's device acceptance check (ACC-001, AER-7612, AER-8765).
-      - run: pip install -e .[build] numpy
+      # profiles: rasterio, for the airports pack's 3DEP runway profiles
+      # (SVSRWY2, docs/runway_profiles.md).
+      - run: pip install -e .[build,profiles] numpy
 
       - name: Build cycles + sign + upload
         env:

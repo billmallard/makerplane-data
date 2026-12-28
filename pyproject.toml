@@ -48,6 +48,13 @@ charts = [
     "numpy>=1.24",
     "Pillow>=10.0",
 ]
+# Runway profiles (SVSRWY2, packtools/runway_profile.py): rasterio reads
+# windows of the USGS 3DEP tiles over HTTP range requests. The same
+# rasterio/numpy pair the charts extra already carries; build host only.
+profiles = [
+    "rasterio>=1.4",
+    "numpy>=1.24",
+]
 dev = [
     "pytest>=7.0",
     # tests/test_impact.py writes and reads the synthetic roads fixture (TV9).

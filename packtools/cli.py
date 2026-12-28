@@ -1158,6 +1158,31 @@ def cmd_chart_registration(args) -> int:
     return 1 if problems else 0
 
 
+def cmd_runway_profiles(args) -> int:
+    """Write (or rewrite) the SVSRWY2 runway_profiles table of an airports
+    sqlite from USGS 3DEP, then print the touchdown-zone comparison. With
+    --check-only, write nothing and only compare the table already there."""
+    import sqlite3
+
+    from . import runway_profile as rp
+
+    if not args.check_only:
+        rp.add_3dep_profiles(args.db, workers=args.workers)
+    con = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
+    try:
+        rows = rp.tdz_check(con)
+    finally:
+        con.close()
+    print("  " + rp.tdz_summary(rows))
+    if args.tdz_csv:
+        with open(args.tdz_csv, "w", encoding="utf-8") as fh:
+            fh.write("site_no,rwy_id,end_id,tdze_ft,profile_max_ft,diff_ft\n")
+            for r in rows:
+                fh.write(f"{r.site_no},{r.rwy_id},{r.end_id},{r.tdze_ft},"
+                         f"{r.profile_max_ft:.2f},{r.diff_ft:.2f}\n")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="packtool")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1597,6 +1622,16 @@ def build_parser() -> argparse.ArgumentParser:
     cr.add_argument("--airports", required=True, help="airports pack (NASR, airports-conus)")
     cr.add_argument("--json", help="write the per-chart measurements here")
     cr.set_defaults(func=cmd_chart_registration)
+
+    rw = sub.add_parser("runway-profiles", help="add USGS 3DEP runway profiles to an "
+                        "airports sqlite and compare them with NASR TDZE (SVSRWY2; "
+                        "needs rasterio)")
+    rw.add_argument("db", help="airports.sqlite as pyEfis build_airport_db.py writes it")
+    rw.add_argument("--workers", type=int, default=8, help="tiles read in parallel")
+    rw.add_argument("--check-only", action="store_true",
+                    help="write nothing; compare the profiles already in the pack")
+    rw.add_argument("--tdz-csv", help="write the per-end touchdown-zone comparison here")
+    rw.set_defaults(func=cmd_runway_profiles)
 
     vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
                         "against the crop table (SECT3; needs rasterio)")

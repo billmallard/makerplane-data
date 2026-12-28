@@ -126,7 +126,8 @@ SOURCES: dict[str, Source] = {
     "airports-conus": Source(
         pack_id="airports-conus", kind="navdata", cadence="airac",
         url_for=nasr_apt_csv_url, builder="airports",
-        attribution="FAA NASR (public domain)",
+        # Runway profiles come from USGS 3DEP (SVSRWY2, packtools/runway_profile.py).
+        attribution="FAA NASR; USGS 3DEP (public domain)",
         license=_FAA_PUBLIC_DOMAIN,
     ),
     "obstacles-conus": Source(
