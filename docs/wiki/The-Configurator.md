@@ -368,6 +368,11 @@ not saved. Which receiver each pointer follows is the HSI's
 `bearing1_source` (`vor1` or `adf1`) and `bearing2_source` (`vor2` or `adf1`)
 option.
 
+A bar gauge with `bar_style: trim` previews as a trim indicator, at a sample
+position a little nose up of neutral. When the device's aircraft profile sets
+both takeoff trim ends for the gauge's key, the preview draws the green takeoff
+band the device will ([[Aircraft Parameters]]).
+
 The synthetic vision preview draws the scene in the palette its
 `svs_scene_palette` option names (`day` or `night`). When pyEfis's schema
 has the `svs_follow_dimmer` option, the inspector has **Preview at panel

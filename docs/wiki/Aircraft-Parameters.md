@@ -264,6 +264,23 @@ and nothing on the display checks a reserve against a rule. A profile saved with
 earlier single Reserve field has that number copied into all three reserves
 the next time the page opens it, and the page says so; saving keeps the copy.
 
+### Takeoff trim
+
+The **Takeoff trim** card sets the trim range to set for takeoff, from the POH
+or your own flight testing, for pitch, roll and yaw: a low and a high end for
+each. Each end is a percent of the trim's travel from neutral to the stop on
+that side, -100 to 100: positive is nose up, right wing down and nose right.
+Every field is optional; leave an axis blank for no band, as on an axis with
+no trim sensor. A trim indicator on the panel (a bar gauge with `bar_style:
+trim`) draws the range as a green band, only when both ends are set, so one
+end on its own is a warning
+([`configurator/public/takeoff_trim.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/takeoff_trim.js)).
+
+The values are written to `aircraft.ini` as `TRIMP.takeoffLow` and
+`TRIMP.takeoffHigh`, and the same on `TRIMR` and `TRIMY`. They need a
+FIX-Gateway that has those values: an older one refuses the file, and
+config-pull keeps the one installed (below).
+
 ## Checks
 
 The form marks problems as you type. Errors show as `Fix before saving: …` and
@@ -291,6 +308,8 @@ Saving checks the whole profile again on the server:
 - **Internet traffic:** on or off, the provider `adsb.fi` or `adsb.lol`, the
   radius a whole number of nm from 1 to 250, and the key, if set, up to 256
   letters, digits and `. _ ~ + / = : -`.
+- **Takeoff trim:** each end set is -100 to 100, and on each axis with both
+  ends set the low end is below the high end.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
