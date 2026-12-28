@@ -40,7 +40,7 @@ These kinds are in the live catalog
 
 | Kind | Pack ids | Contents | Source | Cadence | Terms | On the device |
 |---|---|---|---|---|---|---|
-| `navdata` | `airports-conus` | Airports and runways | FAA NASR | AIRAC, 28 days | Public domain | Tracked by default |
+| `navdata` | `airports-conus` | Airports and runways, with the surface profile along each surveyed runway | FAA NASR; USGS 3DEP for the profiles | AIRAC, 28 days | Public domain | Tracked by default |
 | `navaids` | `navaids-conus` | VORs, NDBs, fixes and airways | FAA NASR | AIRAC | Public domain | Tracked by default |
 | `procedures` | `procedures-conus` | Instrument procedures, airways, MSAs and grid MORAs | FAA CIFP | AIRAC | Public domain | Tracked by default |
 | `obstacles` | `obstacles-conus` | Towers, antennas and other obstacles | FAA Digital Obstacle File | 56 days | Public domain | Tracked by default |

@@ -6,7 +6,7 @@ checks and signs with the same key, whether it starts on a schedule, by hand in
 GitHub Actions, or on a workstation.
 
 ```
-  upstream data          FAA NASR, CIFP, DOF; Copernicus; OpenStreetMap; OurAirports
+  upstream data          FAA NASR, CIFP, DOF; USGS 3DEP; Copernicus; OpenStreetMap; OurAirports
        |  fetch
        v
   schema guard           the FAA download still has the format the builder expects
@@ -43,6 +43,22 @@ roads and water fetchers) live in pyEfis's `tools/` folder. The workflows check
 out pyEfis and call them by path; they are not copied into this repository
 ([`packtools/build/`](https://github.com/billmallard/makerplane-data/tree/dev/packtools/build)).
 A pack built by them records the pyEfis commit in `pack_meta.pyefis_commit`.
+
+The airports build adds one step of its own after pyEfis's
+`build_airport_db.py`: a `runway_profiles` table, the surface height along
+each runway with two surveyed ends, sampled from USGS 3DEP elevation and
+anchored to the two NASR end elevations. A runway 3DEP cannot be trusted for
+gets no row, and pyEfis draws it as the straight line between its ends. The
+schema guard's floor on that table (3,100 rows, about half of what a normal
+cycle gets) refuses a build where the profiles are missing, so a 3DEP outage
+cannot ship a pack of straight lines
+([`packtools/runway_profile.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/runway_profile.py),
+[`docs/runway_profiles.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/runway_profiles.md)).
+The step needs the `[profiles]` extra (rasterio). `packtool runway-profiles
+DB` runs it on a built `airports.sqlite` and prints how the profiles compare
+with NASR's touchdown zone elevations; `--check-only` writes nothing and
+compares the table already there, and `--tdz-csv FILE` writes the comparison
+per runway end.
 
 ## The daily build
 
