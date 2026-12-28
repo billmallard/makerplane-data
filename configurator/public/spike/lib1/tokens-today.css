@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Copyright (c) 2026 Bill Mallard
+
+   LIB1 spike (AER-9305): the panel editor's tokens as it paints today. The
+   values are the literals in editor.html's <style> block, gathered under the
+   names the house-direction board uses (pyEfis aer-9284/direction-boards,
+   tools/direction_boards/tokens-*.css). The properties panel on this branch
+   reads only these. Swap the file (?tokens=float) and the panel follows. */
+:root {
+  --surface-base: #0d1117; --surface-panel: #161b22; --surface-raised: #21262d;
+  --line: #30363d; --line-quiet: #21262d; --ink: #e6edf3; --ink-2: #c9d1d9; --muted: #8b949e;
+  --accent: #58a6ff; --accent-ink: #0d1117;
+  --radius-control: 7px; --radius-field: 5px; --radius-card: 8px;
+  --font-text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-data: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --size-label: 11px; --size-control: 13px; --size-help: 12px;
+  --space-field: 9px; --control-pad-block: 5px; --control-pad-inline: 7px;
+  --label-case: none; --label-spacing: 0;
+}

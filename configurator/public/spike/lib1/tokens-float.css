@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Copyright (c) 2026 Bill Mallard
+
+   LIB1 spike (AER-9305): direction A, Float, from the house-direction board
+   (pyEfis aer-9284/direction-boards, tools/direction_boards/tokens-float.css),
+   with the spike's size and spacing names added at today's values. Not a
+   chosen direction: it is here to show the panel is themed only by tokens.
+   B612 is not served by this branch; the capture registers it. */
+:root {
+  --surface-base: #06080b; --surface-panel: #0c1015; --surface-raised: #141a21;
+  --line: #1c232b; --line-quiet: #141a21; --ink: #f3f5f7; --ink-2: #b4bcc5; --muted: #6c7680;
+  --accent: #ffffff; --accent-ink: #06080b;
+  --radius-control: 999px; --radius-field: 10px; --radius-card: 14px;
+  --font-text: "B612", sans-serif; --font-data: "B612", sans-serif;
+  --size-label: 11px; --size-control: 13px; --size-help: 12px;
+  --space-field: 9px; --control-pad-block: 5px; --control-pad-inline: 9px;
+  --label-case: none; --label-spacing: 0;
+}
