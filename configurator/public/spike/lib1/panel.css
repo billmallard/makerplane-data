@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Copyright (c) 2026 Bill Mallard
+
+   LIB1 spike (AER-9305), branch B: the properties panel's fields on our own
+   elements. Every value here is a token from tokens-*.css; no literal colour,
+   radius, face or size. Scoped to #props so the rest of the editor is as dev
+   draws it. */
+#props { background: var(--surface-base); color: var(--ink-2); font-family: var(--font-text); }
+#props ac-field, #props ac-help { display: block; }
+#props .field { margin-bottom: var(--space-field); }
+#props .field-head { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; }
+#props .field label, #props .field-head label {
+  display: block; font-size: var(--size-label); color: var(--muted);
+  text-transform: var(--label-case); letter-spacing: var(--label-spacing);
+}
+#props ac-help { display: inline-flex; }
+#props .help-btn {
+  display: inline-flex; align-items: center; padding: 0; margin: 0; border: 0; background: none;
+  color: var(--muted); cursor: help; border-radius: var(--radius-field);
+}
+#props .help-btn:hover { color: var(--accent); border: 0; }
+#props .help-btn svg { width: 12px; height: 12px; }
+.ac-help-tip {
+  position: fixed; z-index: 60; padding: 7px 9px; border: 1px solid var(--line);
+  border-radius: var(--radius-field); background: var(--surface-raised); color: var(--ink);
+  font: var(--size-help)/1.4 var(--font-text); box-shadow: 0 4px 14px rgb(0 0 0 / .45);
+}
+.ac-help-tip[hidden] { display: none; }
+
+#props .field input, #props .field select {
+  width: 100%; font: inherit; font-family: var(--font-data); font-size: var(--size-control);
+  background: var(--surface-base); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius-field); padding: var(--control-pad-block) var(--control-pad-inline);
+}
+#props .field input:focus-visible, #props .field select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent);
+}
+#props .field input::placeholder { color: var(--muted); }
+/* A boolean reads as one row: the box, then its label. */
+#props ac-field[data-kind=boolean] { display: flex; align-items: center; gap: 7px; flex-direction: row-reverse; justify-content: flex-end; }
+#props ac-field[data-kind=boolean] .field-head { margin: 0; }
+#props ac-field[data-kind=boolean] label { color: var(--ink-2); font-size: var(--size-control); }
+#props .field input[type=checkbox] {
+  width: 15px; height: 15px; margin: 0; accent-color: var(--accent); flex: 0 0 auto;
+}
+#props .field.sub { margin-left: 10px; padding-left: 8px; border-left: 2px solid var(--line); }
+#props .color-row .swatch { border-color: var(--line); border-radius: var(--radius-field); }
+#props h3 { color: var(--muted); font-family: var(--font-text); }

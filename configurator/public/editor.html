@@ -384,6 +384,13 @@
   .act-warn::before { content: "\26A0"; }
   .act-help { font-size: 10px; color: #6e7681; margin: 3px 0 0; }
 </style>
+<!-- LIB1 spike (AER-9305), branch B: the properties panel on our own elements.
+     Not for merge. ?tokens=float repaints the panel from another token file. -->
+<link id="lib1-tokens" rel="stylesheet" href="/spike/lib1/tokens-today.css">
+<script>{ const t = new URLSearchParams(location.search).get("tokens");
+  if (/^[a-z]+$/.test(t || "")) document.getElementById("lib1-tokens").href = `/spike/lib1/tokens-${t}.css`; }</script>
+<link rel="stylesheet" href="/spike/lib1/panel.css">
+<script src="/spike/lib1/ac-elements.js"></script>
 </head>
 <body>
 <header>
@@ -5436,7 +5443,7 @@ function numGrid(rows, reposition) {
   reposition = reposition || repositionSelected;
   const wrap = document.createElement("div"); wrap.className = "grid2";
   for (const [label, value, set] of rows) {
-    const f = document.createElement("div"); f.className = "field";
+    const f = document.createElement("ac-field"); f.className = "field";
     const l = document.createElement("label"); l.textContent = label;
     const inp = document.createElement("input"); inp.type = "number"; inp.value = value;
     inp.addEventListener("input", () => {
@@ -5749,14 +5756,17 @@ function layerGroupedOptions(names) {
 }
 
 function optionField(inst, name, spec) {
-  const f = document.createElement("div"); f.className = "field";
+  // <ac-field> (spike/lib1/ac-elements.js) ties the label to the control and
+  // links the control to its help, so a screen reader names it and reads the
+  // help on focus. The tree is the one it always was: label first, control last.
+  const f = document.createElement("ac-field"); f.className = "field";
+  f.setAttribute("data-opt", name); f.setAttribute("data-kind", spec.type);
   const l = document.createElement("label"); l.textContent = spec.label || name;
-  // Property help: a circle-i info icon carrying spec.help (sourced from the
-  // pyEfis Prop.help spec) as a hover tooltip.
+  // Property help (the pyEfis Prop.help spec): <ac-help> shows it to a pointer
+  // on hover or tap, and to the keyboard while the control has focus.
   if (spec.help) {
-    const info = document.createElement("span");
-    info.className = "info"; info.title = spec.help; info.setAttribute("aria-label", spec.help);
-    info.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.7" r="0.95" fill="currentColor"/><rect x="7.2" y="6.7" width="1.6" height="5" rx="0.8" fill="currentColor"/></svg>';
+    const info = document.createElement("ac-help");
+    info.setAttribute("text", spec.help);
     l.appendChild(info);
   }
   f.appendChild(l);
@@ -5806,6 +5816,7 @@ function optionField(inst, name, spec) {
     else { inp.value = v === undefined ? "" : String(v); inp.placeholder = "none (unbound)"; }
     f.title = "Set by the tank binding";
   }
+  inp.setAttribute("data-control", "");
   f.appendChild(inp);
   return f;
 }
