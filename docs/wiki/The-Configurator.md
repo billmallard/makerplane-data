@@ -271,7 +271,10 @@ canvas after a short pause, once the YAML is valid. An error shows as
 A screen-level key the editor has no control for, such as `include:` or the
 knob's `encoder:` settings, is kept as loaded and written back on every save,
 so it can be added here and survives later edits. `module` and `title` are
-always regenerated.
+always regenerated. The same holds for an instrument's keys the editor has no
+control for, such as `move`, `disabled` or `display_state`, and for layout
+keys beyond `rows` and `columns`, such as `draw_grid`: each is written back as
+loaded.
 
 ### Crew alerts and the layout advisory
 
