@@ -11,7 +11,7 @@ import yaml
 from pyefis_data import config_pull
 from tests.test_aircraft_ini import _served, dirs, fake_fixgw, valid  # noqa: F401
 
-_LIMITS = {"ap_max_descent_fpm": 1500, "ap_max_climb_fpm": 1200}
+_LIMITS = {"ap_max_descent_fpm": 2200, "ap_max_climb_fpm": 1200}
 _CUSTOM = "# my own settings\nenabled:\n  GLIDE: true\n"
 
 
@@ -28,7 +28,7 @@ def _custom(fcd):
 def test_the_ranges_are_the_configurators():
     # configurator/src/aircraft_profile.ts AP_VS_LIMITS; test/performance_profile
     # .test.mjs pins the same numbers on that side.
-    assert config_pull._VS_LIMIT_KEYS == {"ap_max_descent_fpm": (500, 2500),
+    assert config_pull._VS_LIMIT_KEYS == {"ap_max_descent_fpm": (2000, 2500),
                                           "ap_max_climb_fpm": (500, 4000)}
 
 
@@ -37,7 +37,7 @@ def test_served_limits_are_read_inside_their_ranges():
     assert config_pull._served_vs_limits({"ap_max_climb_fpm": 4000}) == {"ap_max_climb_fpm": 4000}
     assert config_pull._served_vs_limits({"glide_ratio": 9}) == {}
     assert config_pull._served_vs_limits(None) == {}
-    for bad in ({"ap_max_descent_fpm": 2501}, {"ap_max_descent_fpm": 499},
+    for bad in ({"ap_max_descent_fpm": 2501}, {"ap_max_descent_fpm": 1999}, {"ap_max_descent_fpm": 1500},
                 {"ap_max_climb_fpm": 6000}, {"ap_max_climb_fpm": -1500},
                 {"ap_max_climb_fpm": True}, {"ap_max_climb_fpm": "1500"}, []):
         assert isinstance(config_pull._served_vs_limits(bad), tuple), bad

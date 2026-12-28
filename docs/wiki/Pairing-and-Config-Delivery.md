@@ -97,7 +97,7 @@ active aircraft profile and its devices
     glide_ratio: 8.5             # each glide number only when the profile sets it
     glide_arrival_height_ft: 1000
     glide_turn_bank_deg: 30
-    ap_max_descent_fpm: 1500     # each autopilot limit only when the profile sets it
+    ap_max_descent_fpm: 2200     # each autopilot limit only when the profile sets it
     ap_max_climb_fpm: 1200
     fuel:                        # only when the profile sets both cruise numbers
       cruise_ff_gph: 8.5

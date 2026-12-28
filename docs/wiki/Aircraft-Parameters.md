@@ -249,7 +249,7 @@ They are saved as `meta.performance` in the profile
 | Alternate allowance | `alternate_allowance_gal` | US gallons for a missed approach and the climb out |
 | Minimum runway length | `min_runway_ft` | Feet |
 | Descent rate | `descent_fpm` | Feet per minute |
-| Autopilot maximum descent rate | `ap_max_descent_fpm` | Feet per minute, 500 to 2,500; blank keeps the autopilot's 2,500 |
+| Autopilot maximum descent rate | `ap_max_descent_fpm` | Feet per minute, 2,000 to 2,500 (the low-speed protection descends at up to 2,000); blank keeps the autopilot's 2,500 |
 | Autopilot maximum climb rate | `ap_max_climb_fpm` | Feet per minute, 500 to 4,000; blank keeps the autopilot's 4,000 |
 
 The minimum runway length reaches the display: pyEfis dims nearest airports

@@ -45,7 +45,7 @@ test("the page's field list is the server's", () => {
   assert.deepEqual(LEGACY_PERF_FIELDS.map(f => f[0]), ["reserve_min"]);
   // VSLIM2: the ranges, which tests/test_config_pull_vs_limits.py pins too.
   assert.deepEqual(page.AP_VS_LIMITS, AP_VS_LIMITS);
-  assert.deepEqual(AP_VS_LIMITS, { ap_max_descent_fpm: [500, 2500], ap_max_climb_fpm: [500, 4000] });
+  assert.deepEqual(AP_VS_LIMITS, { ap_max_descent_fpm: [2000, 2500], ap_max_climb_fpm: [500, 4000] });
 });
 
 // ---- validation: one table, both copies ----------------------------------------
@@ -107,16 +107,21 @@ const CASES = [
   ["only Vno set", { performance: { best_glide_kt: 130 } }, { "IAS.Vno": 122 },
     /must be at most Vno \(122 kt\)$/, ["best_glide_kt"]],
   // VSLIM2: the autopilot's vertical-speed limits.
-  ["both autopilot limits", { performance: { ap_max_descent_fpm: 1500, ap_max_climb_fpm: 1200 } },
+  ["both autopilot limits", { performance: { ap_max_descent_fpm: 2200, ap_max_climb_fpm: 1200 } },
     {}, null, []],
   ["autopilot limits at their ceilings", { performance: { ap_max_descent_fpm: 2500, ap_max_climb_fpm: 4000 } },
     {}, null, []],
-  ["autopilot limits at their floors", { performance: { ap_max_descent_fpm: 500, ap_max_climb_fpm: 500 } },
+  ["autopilot limits at their floors", { performance: { ap_max_descent_fpm: 2000, ap_max_climb_fpm: 500 } },
     {}, null, []],
   ["a 6,000 fpm descent limit", { performance: { ap_max_descent_fpm: 6000 } }, {},
-    /^Autopilot maximum descent rate \(6000 fpm\) must be 500 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+    /^Autopilot maximum descent rate \(6000 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
   ["a descent limit just past its ceiling", { performance: { ap_max_descent_fpm: 2500.5 } }, {},
-    /^Autopilot maximum descent rate \(2500\.5 fpm\) must be 500 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+    /^Autopilot maximum descent rate \(2500\.5 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+  // AER-9308: below 2,000 fpm the limit would cap FGCSPD's protection descent.
+  ["a descent limit below 2,000 fpm", { performance: { ap_max_descent_fpm: 1999 } }, {},
+    /^Autopilot maximum descent rate \(1999 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+  ["a 500 fpm descent limit", { performance: { ap_max_descent_fpm: 500 } }, {},
+    /^Autopilot maximum descent rate \(500 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
   ["a climb limit past its ceiling", { performance: { ap_max_climb_fpm: 4001 } }, {},
     /^Autopilot maximum climb rate \(4001 fpm\) must be 500 to 4000 fpm$/, ["ap_max_climb_fpm"]],
   ["a climb limit below its floor", { performance: { ap_max_climb_fpm: 100 } }, {},
@@ -351,16 +356,16 @@ test("the served config carries the cruise numbers; the reserves and allowance a
 // ---- the autopilot's vertical-speed limits (VSLIM2) ---------------------------
 test("the schema refuses an autopilot limit out of its range, and takes one in it", () => {
   const doc = perf => ({ schema_version: 1, meta: { performance: perf }, values: {} });
-  for (const perf of [{ ap_max_descent_fpm: 6000 }, { ap_max_descent_fpm: 499 },
+  for (const perf of [{ ap_max_descent_fpm: 6000 }, { ap_max_descent_fpm: 1999 },
                       { ap_max_climb_fpm: 4001 }, { ap_max_climb_fpm: 100 }])
     assert.ok(profileSchemaErrors(doc(perf)).length > 0, JSON.stringify(perf));
   assert.deepEqual(profileSchemaErrors(doc({ ap_max_descent_fpm: 2500, ap_max_climb_fpm: 4000 })), []);
 });
 
 test("the limits are served in the fixgw block only when set", () => {
-  const limits = { ap_max_descent_fpm: 1500, ap_max_climb_fpm: 1200 };
+  const limits = { ap_max_descent_fpm: 2200, ap_max_climb_fpm: 1200 };
   const fx = deviceFixgw({ meta: { performance: { ...limits, descent_fpm: 500 } }, values: {} });
-  assert.equal(fx.ap_max_descent_fpm, 1500);
+  assert.equal(fx.ap_max_descent_fpm, 2200);
   assert.equal(fx.ap_max_climb_fpm, 1200);
   // Unset: nothing is served, and fix-gateway keeps its own limits (VSLIM1).
   const none = deviceFixgw({ meta: { performance: { descent_fpm: 500 } }, values: {} });

@@ -281,7 +281,7 @@ _GLIDE_NUMBER = re.compile(r"\d+(\.\d+)?")
 # in the same file, written the way the glide numbers are, each inside its
 # range (the configurator's AP_VS_LIMITS). Unset, fix-gateway keeps its own
 # limits (VSLIM1).
-_VS_LIMIT_KEYS = {"ap_max_descent_fpm": (500, 2500), "ap_max_climb_fpm": (500, 4000)}
+_VS_LIMIT_KEYS = {"ap_max_descent_fpm": (2000, 2500), "ap_max_climb_fpm": (500, 4000)}
 _VS_LIMIT_MARK = "# VSLIM2: set by pyefis-data config-pull from the aircraft profile"
 # The cruise numbers (FUELRING3; fix-gateway plugins/fuel, FUELRING2): the
 # names the fuel plugin reads from its connection config, both or neither,

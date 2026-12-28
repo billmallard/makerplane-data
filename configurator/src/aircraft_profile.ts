@@ -103,10 +103,14 @@ export const PERF_FIELDS: [string, string][] = [
 
 // The range each autopilot vertical-speed limit may take, in fpm (VSLIM2): the
 // ceiling is VSLIM1's default, so a profile can tighten the limit and never
-// widen it; the floor keeps a limit the autopilot can still fly a descent or a
-// climb with.
+// widen it. The descent floor is 2,000 fpm, FGCSPD's idle underspeed-protection
+// descent: fix-gateway holds every vertical target inside the limit, and a
+// lower one would cap that descent and could stall the airplane while coupled
+// after an engine failure (Safety and Compliance, AER-9308). A lower floor needs
+// a fix-gateway exemption first. The climb floor keeps a climb the autopilot can
+// still fly.
 export const AP_VS_LIMITS: Record<string, [number, number]> = {
-  ap_max_descent_fpm: [500, 2500],
+  ap_max_descent_fpm: [2000, 2500],
   ap_max_climb_fpm: [500, 4000],
 };
 

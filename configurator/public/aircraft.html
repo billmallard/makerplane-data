@@ -309,11 +309,13 @@
       <input id="perf-descent_fpm" type="number" step="any" min="0" data-perf="descent_fpm">
       <p class="help">Your normal en-route descent rate, in feet per minute.</p></div>
     <div class="field setting"><label>Autopilot maximum descent rate (fpm)</label>
-      <input id="perf-ap_max_descent_fpm" type="number" step="any" min="500" max="2500" data-perf="ap_max_descent_fpm">
+      <input id="perf-ap_max_descent_fpm" type="number" step="any" min="2000" max="2500" data-perf="ap_max_descent_fpm">
       <p class="help">The fastest descent the autopilot may select or fly, in
-        feet per minute, 500 to 2,500. A selection past it is held at it, and
-        the display says so. Blank keeps the autopilot's own limit, 2,500
-        fpm.</p></div>
+        feet per minute, 2,000 to 2,500. A selection past it is held at it,
+        and the display says so. It cannot be set below 2,000: the autopilot's
+        low-speed protection descends at up to 2,000 fpm to hold the speed,
+        and a lower limit would stop it. Blank keeps the autopilot's own limit,
+        2,500 fpm.</p></div>
     <div class="field setting"><label>Autopilot maximum climb rate (fpm)</label>
       <input id="perf-ap_max_climb_fpm" type="number" step="any" min="500" max="4000" data-perf="ap_max_climb_fpm">
       <p class="help">The fastest climb the autopilot may select or fly, in
@@ -841,9 +843,10 @@ const PERF_FIELDS = [
   ["ap_max_climb_fpm", "Autopilot maximum climb rate"],
 ];
 
-// Copy of AP_VS_LIMITS in src/aircraft_profile.ts (VSLIM2), fpm.
+// Copy of AP_VS_LIMITS in src/aircraft_profile.ts (VSLIM2), fpm; the reasons
+// for each floor are there.
 const AP_VS_LIMITS = {
-  ap_max_descent_fpm: [500, 2500],
+  ap_max_descent_fpm: [2000, 2500],
   ap_max_climb_fpm: [500, 4000],
 };
 

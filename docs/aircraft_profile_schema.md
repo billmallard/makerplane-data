@@ -44,7 +44,7 @@ page copies a stored `reserve_min` into the three reserves when it loads the
 profile. As for GLIDE4, an older copy of the schema refuses a profile that
 sets any of the six.
 
-`meta.performance.ap_max_descent_fpm` (fpm, 500 to 2,500) and
+`meta.performance.ap_max_descent_fpm` (fpm, 2,000 to 2,500) and
 `ap_max_climb_fpm` (fpm, 500 to 4,000), the autopilot's vertical-speed
 limits, were added within version 1 (VSLIM2, makerplane-data#500). No
 existing profile becomes invalid; as for GLIDE4, an older copy of the schema

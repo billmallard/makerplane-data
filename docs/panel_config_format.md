@@ -387,7 +387,7 @@ top-level preference name, and `config-pull` writes it into fix-gateway's
 
 ```yaml
 fixgw:
-  ap_max_descent_fpm: 1500   # fpm, 500 to 2500
+  ap_max_descent_fpm: 2200   # fpm, 2000 to 2500
   ap_max_climb_fpm: 1200     # fpm, 500 to 4000
 ```
 
