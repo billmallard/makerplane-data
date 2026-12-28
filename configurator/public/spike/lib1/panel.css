@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   Copyright (c) 2026 Bill Mallard
+
+   LIB1 spike (AER-9305), branch A: the properties panel's fields on Web
+   Awesome 3.16.0 (free, MIT), themed only through our tokens. The vendored
+   files are unmodified: this sheet maps Web Awesome's custom properties onto
+   tokens-*.css, and styles the two controls Web Awesome cannot be used for
+   (the FIX key type-ahead and the colour picker) from the same tokens. No
+   literal colour, radius, face or size. Scoped to #props. */
+#props {
+  color-scheme: dark;
+  background: var(--surface-base); color: var(--ink-2); font-family: var(--font-text);
+
+  --wa-font-family-body: var(--font-text);
+  --wa-font-size-m: var(--size-control); --wa-font-size-s: var(--size-control);
+  --wa-font-size-xs: var(--size-label); --wa-font-size-smaller: var(--size-label);
+  --wa-color-surface-default: var(--surface-base); --wa-color-surface-raised: var(--surface-raised);
+  --wa-color-surface-lowered: var(--surface-panel); --wa-color-surface-border: var(--line);
+  --wa-color-text-normal: var(--ink); --wa-color-text-quiet: var(--muted); --wa-color-text-link: var(--accent);
+  --wa-color-focus: var(--accent);
+  --wa-focus-ring: solid 2px var(--accent); --wa-focus-ring-offset: 1px;
+  --wa-color-brand-fill-loud: var(--accent); --wa-color-brand-on-loud: var(--accent-ink);
+  --wa-color-brand-fill-normal: var(--surface-raised); --wa-color-brand-fill-quiet: var(--surface-panel);
+  --wa-color-neutral-fill-quiet: var(--surface-panel); --wa-color-neutral-fill-normal: var(--surface-raised);
+  --wa-color-neutral-border-quiet: var(--line); --wa-color-neutral-border-normal: var(--line);
+  --wa-color-neutral-border-loud: var(--muted);
+  --wa-color-neutral-on-quiet: var(--ink-2); --wa-color-neutral-on-normal: var(--ink); --wa-color-neutral-on-loud: var(--ink);
+  --wa-border-radius-s: var(--radius-field); --wa-border-radius-m: var(--radius-field); --wa-border-radius-l: var(--radius-card);
+  --wa-panel-border-radius: var(--radius-field);
+  --wa-form-control-background-color: var(--surface-base);
+  --wa-form-control-border-color: var(--line); --wa-form-control-border-radius: var(--radius-field);
+  --wa-form-control-value-color: var(--ink); --wa-form-control-placeholder-color: var(--muted);
+  --wa-form-control-label-color: var(--muted); --wa-form-control-hint-color: var(--muted);
+  --wa-form-control-activated-color: var(--accent);
+  --wa-form-control-padding-block: var(--control-pad-block); --wa-form-control-padding-inline: var(--control-pad-inline);
+  --wa-form-control-height: calc(var(--size-control) * 1.45 + 2 * var(--control-pad-block) + 2px);
+  --wa-form-control-toggle-size: 15px;
+  --wa-tooltip-background-color: var(--surface-raised); --wa-tooltip-content-color: var(--ink);
+  --wa-tooltip-border-color: var(--line); --wa-tooltip-border-radius: var(--radius-field);
+  --wa-tooltip-font-size: var(--size-help);
+  --wa-space-xs: 2px;
+}
+#props .field { margin-bottom: var(--space-field); position: relative; }
+#props .field.sub { margin-left: 10px; padding-left: 8px; border-left: 2px solid var(--line); }
+#props wa-input, #props wa-select { display: block; }
+#props wa-input::part(form-control-label), #props wa-select::part(form-control-label) {
+  font-size: var(--size-label); color: var(--muted); margin-bottom: 2px;
+  text-transform: var(--label-case); letter-spacing: var(--label-spacing);
+}
+#props wa-input::part(input), #props wa-select::part(display-input) { font-family: var(--font-data); }
+#props wa-checkbox { font-size: var(--size-control); color: var(--ink-2); }
+#props wa-tooltip { --max-width: 260px; }
+/* The info icon, top right of its field: Web Awesome's tooltip anchors to it. */
+#props .help-btn {
+  position: absolute; top: 0; right: 0; display: inline-flex; padding: 0; margin: 0; border: 0;
+  background: none; color: var(--muted); cursor: help; border-radius: var(--radius-field);
+}
+#props .help-btn:hover { color: var(--accent); border: 0; }
+#props .help-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#props .help-btn svg { width: 12px; height: 12px; }
+/* What stays native: the FIX key type-ahead (a shadow-root input cannot use the
+   page's <datalist>) and the custom colour picker. Same tokens, so they match. */
+#props .field > label { display: block; font-size: var(--size-label); color: var(--muted); margin-bottom: 2px; }
+#props .field > input, #props .color-field input[type=color] {
+  width: 100%; font: inherit; font-family: var(--font-data); font-size: var(--size-control);
+  background: var(--surface-base); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius-field); padding: var(--control-pad-block) var(--control-pad-inline);
+  min-height: var(--wa-form-control-height);
+}
+#props .field > input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+#props .field > input::placeholder { color: var(--muted); }
+#props .color-row wa-select { flex: 1; }
+#props .color-row .swatch { border-color: var(--line); border-radius: var(--radius-field); }
+#props h3 { color: var(--muted); font-family: var(--font-text); }
+/* A grid cell may shrink below a Web Awesome input's intrinsic width. */
+#props .grid2 > .field { min-width: 0; }

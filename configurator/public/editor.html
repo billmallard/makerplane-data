@@ -384,6 +384,15 @@
   .act-warn::before { content: "\26A0"; }
   .act-help { font-size: 10px; color: #6e7681; margin: 3px 0 0; }
 </style>
+<!-- LIB1 spike (AER-9305), branch A: the properties panel on Web Awesome 3.16.0
+     (free, MIT), vendored under /vendor. Not for merge. ?tokens=float repaints
+     the panel from another token file. -->
+<link id="lib1-tokens" rel="stylesheet" href="/spike/lib1/tokens-today.css">
+<script>{ const t = new URLSearchParams(location.search).get("tokens");
+  if (/^[a-z]+$/.test(t || "")) document.getElementById("lib1-tokens").href = `/spike/lib1/tokens-${t}.css`; }</script>
+<link rel="stylesheet" href="/vendor/webawesome/3.16.0/styles/themes/default.css">
+<link rel="stylesheet" href="/spike/lib1/panel.css">
+<script type="module" src="/spike/lib1/wa-load.js"></script>
 </head>
 <body>
 <header>
@@ -5437,12 +5446,12 @@ function numGrid(rows, reposition) {
   const wrap = document.createElement("div"); wrap.className = "grid2";
   for (const [label, value, set] of rows) {
     const f = document.createElement("div"); f.className = "field";
-    const l = document.createElement("label"); l.textContent = label;
-    const inp = document.createElement("input"); inp.type = "number"; inp.value = value;
+    const inp = document.createElement("wa-input"); inp.type = "number"; inp.value = value;
+    inp.setAttribute("label", label); inp.setAttribute("size", "small");
     inp.addEventListener("input", () => {
       const v = parseFloat(inp.value); if (!isNaN(v)) { set(v); reposition(); syncCode(); }
     });
-    f.append(l, inp); wrap.appendChild(f);
+    f.append(inp); wrap.appendChild(f);
   }
   return wrap;
 }
@@ -5672,15 +5681,17 @@ function themedInstrument(inst) {
 // shows "Custom...", nothing more. Raw hex also stays editable in the YAML pane.
 function colorTokenField(inst, name, spec, cur) {
   const wrap = document.createElement("div"); wrap.className = "color-field";
-  const sel = document.createElement("select");
+  const sel = document.createElement("wa-select");
+  sel.setAttribute("label", spec.label || name); sel.setAttribute("size", "small");
   const swatch = document.createElement("span"); swatch.className = "swatch";
   const pick = document.createElement("input"); pick.type = "color";
   const mapped = (COLOR_PROP_TOKENS[inst.type] || {})[name] || "";
   const colors = themeColors(activeThemePreferences());
   const value = (t) => resolveColorToken(t, colors);
 
+  // Web Awesome's select has no <optgroup>: a <small> heading opens each group.
   const add = (parent, v, text, title) => {
-    const op = document.createElement("option"); op.value = v; op.textContent = text;
+    const op = document.createElement("wa-option"); op.value = v; op.textContent = text;
     if (title) op.title = title;
     parent.appendChild(op); return op;
   };
@@ -5689,8 +5700,8 @@ function colorTokenField(inst, name, spec, cur) {
   for (const [t, , desc] of COLOR_TOKENS) {
     if (value(t) == null && t !== cur) continue;   // no value: same as Default
     const g = t.split(".")[0];
-    if (!groups[g]) { groups[g] = document.createElement("optgroup"); groups[g].label = g; sel.appendChild(groups[g]); }
-    add(groups[g], t, value(t) == null ? `${t} (widget default)` : t, `${desc}: ${value(t) ?? "widget default"}`);
+    if (!groups[g]) { groups[g] = document.createElement("small"); groups[g].textContent = g; sel.appendChild(groups[g]); }
+    add(sel, t, value(t) == null ? `${t} (widget default)` : t, `${desc}: ${value(t) ?? "widget default"}`);
   }
   add(sel, "custom", "Custom…");
 
@@ -5749,63 +5760,82 @@ function layerGroupedOptions(names) {
 }
 
 function optionField(inst, name, spec) {
+  // Web Awesome (LIB1 spike): each control carries its own label, as its
+  // `label` attribute or a checkbox's text, and the help (the pyEfis Prop.help
+  // spec) is a <wa-tooltip> anchored to an info button at the field's corner.
   const f = document.createElement("div"); f.className = "field";
-  const l = document.createElement("label"); l.textContent = spec.label || name;
-  // Property help: a circle-i info icon carrying spec.help (sourced from the
-  // pyEfis Prop.help spec) as a hover tooltip.
+  f.setAttribute("data-opt", name); f.setAttribute("data-kind", spec.type);
+  const text = spec.label || name;
   if (spec.help) {
-    const info = document.createElement("span");
-    info.className = "info"; info.title = spec.help; info.setAttribute("aria-label", spec.help);
-    info.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.7" r="0.95" fill="currentColor"/><rect x="7.2" y="6.7" width="1.6" height="5" rx="0.8" fill="currentColor"/></svg>';
-    l.appendChild(info);
+    optionField.seq = (optionField.seq || 0) + 1;
+    const id = `opt-help-${optionField.seq}`;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "help-btn"; btn.id = id;
+    btn.setAttribute("aria-label", `About ${text}`);
+    btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.7" r="0.95" fill="currentColor"/><rect x="7.2" y="6.7" width="1.6" height="5" rx="0.8" fill="currentColor"/></svg>';
+    const tip = document.createElement("wa-tooltip");
+    tip.setAttribute("for", id); tip.textContent = spec.help;
+    f.appendChild(btn); f.appendChild(tip);
   }
-  f.appendChild(l);
+  // The two controls Web Awesome cannot be: a FIX key's type-ahead (its input
+  // sits in a shadow root, out of reach of the page's <datalist>) and the
+  // tank picker. They stay native, under a plain label.
+  const nativeLabel = () => {
+    const l = document.createElement("label"); l.textContent = text; f.appendChild(l);
+    return l;
+  };
   const cur = (inst.options || {})[name];
   let inp;
   if (spec.type === "boolean") {
-    inp = document.createElement("input"); inp.type = "checkbox";
+    inp = document.createElement("wa-checkbox"); inp.textContent = text;
     inp.checked = cur !== undefined ? !!cur : !!spec.default;
     const shown = inp.checked;
     inp.addEventListener("change", () => setOpt(inst, name, roundTrip(cur, shown, inp.checked)));
   } else if (spec.type === "enum") {
-    inp = document.createElement("select");
-    for (const o of spec.enum) { const op = document.createElement("option"); op.value = o; op.textContent = o; inp.appendChild(op); }
+    inp = document.createElement("wa-select"); inp.setAttribute("label", text); inp.setAttribute("size", "small");
+    for (const o of spec.enum) { const op = document.createElement("wa-option"); op.value = o; op.textContent = o; inp.appendChild(op); }
     inp.value = cur ?? spec.default ?? spec.enum[0];
     const shown = inp.value;
     inp.addEventListener("change", () => setOpt(inst, name, roundTrip(cur, shown, inp.value)));
   } else if (spec.type === "color") {
     inp = colorTokenField(inst, name, spec, cur);
   } else if (spec.type === "number" || spec.type === "integer") {
-    inp = document.createElement("input"); inp.type = "number"; if (spec.step) inp.step = spec.step;
+    inp = document.createElement("wa-input"); inp.type = "number"; inp.setAttribute("label", text); inp.setAttribute("size", "small");
+    if (spec.step) inp.step = spec.step;
     inp.placeholder = spec.default ?? "";
     if (cur !== undefined) inp.value = cur;
     inp.addEventListener("input", () => setOpt(inst, name, inp.value === "" ? undefined : parseFloat(inp.value)));
   } else if (spec.type === "aircraft_ref") {
+    nativeLabel();
     inp = aircraftRefField(inst, name, spec, cur);
   } else if (spec.type === "fixkey") {
     // Type-ahead over the FIX key catalog (datalist#fixkeys), still free-text
     // so a key the catalog doesn't list can be entered.
+    const l = nativeLabel();
     inp = document.createElement("input"); inp.type = "text";
+    optionField.seq = (optionField.seq || 0) + 1;
+    inp.id = `opt-key-${optionField.seq}`; l.htmlFor = inp.id;
     inp.setAttribute("list", "fixkeys");
     inp.setAttribute("autocomplete", "off");
     inp.placeholder = spec.default || "FIX key";
     if (cur !== undefined) inp.value = cur;
     inp.addEventListener("input", () => setOpt(inst, name, inp.value === "" ? undefined : inp.value));
   } else {
-    inp = document.createElement("input"); inp.type = "text";
+    inp = document.createElement("wa-input"); inp.type = "text"; inp.setAttribute("label", text); inp.setAttribute("size", "small");
     inp.placeholder = spec.default ?? "";
     if (cur !== undefined) inp.value = cur;
     inp.addEventListener("input", () => setOpt(inst, name, inp.value === "" ? undefined : inp.value));
   }
   // An option a reference writes (a bound tank's dbkey and name) shows what
   // the device will receive and is not edited here: the tank picker owns it.
-  if (refWrites(inst, name) && inp.tagName === "INPUT") {
+  if (refWrites(inst, name) && ["INPUT", "WA-INPUT", "WA-CHECKBOX"].includes(inp.tagName)) {
     inp.disabled = true;
     const v = refResolved(inst).options[name];
-    if (inp.type === "checkbox") inp.checked = !!v;
+    if (inp.tagName === "WA-CHECKBOX") inp.checked = !!v;
     else { inp.value = v === undefined ? "" : String(v); inp.placeholder = "none (unbound)"; }
     f.title = "Set by the tank binding";
   }
+  inp.setAttribute("data-control", "");
   f.appendChild(inp);
   return f;
 }
