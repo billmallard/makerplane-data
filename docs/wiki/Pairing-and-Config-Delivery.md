@@ -97,6 +97,8 @@ active aircraft profile and its devices
     glide_ratio: 8.5             # each glide number only when the profile sets it
     glide_arrival_height_ft: 1000
     glide_turn_bank_deg: 30
+    ap_max_descent_fpm: 1500     # each autopilot limit only when the profile sets it
+    ap_max_climb_fpm: 1200
     fuel:                        # only when the profile sets both cruise numbers
       cruise_ff_gph: 8.5
       cruise_tas_kt: 140
@@ -246,6 +248,10 @@ shipped files are never modified, and every write is atomic.
   profile no longer sets is removed only while it holds the value config-pull
   wrote. fix-gateway reads them when it next starts, or at once in
   maintenance mode.
+- **Autopilot limits:** the `fixgw:` block's `ap_max_descent_fpm` and
+  `ap_max_climb_fpm` (VSLIM2) are written the same way as the glide numbers,
+  marked `VSLIM2`. Unset, nothing is written and fix-gateway keeps its own
+  limits, 2,500 fpm down and 4,000 fpm up.
 - **Cruise numbers:** the `fixgw:` block's `fuel:` section, the profile's
   planned cruise fuel flow and true airspeed, is written as
   `connections/fuel.yaml.custom`, the overlay fix-gateway lays over its
