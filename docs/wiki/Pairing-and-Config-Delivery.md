@@ -347,6 +347,15 @@ shipped files are never modified, and every write is atomic.
   every other `main:` key stays the device's. A pull with no roles removes
   that override only if `config-pull` wrote it. The file is backed up and
   rolled back with the panel.
+- **Panel bindings:** a panel whose moving map follows the map keys carries
+  a top-level `databindings:` list, the editor's bindings for the MAP page
+  buttons that write those keys (see Saving on [[The Configurator]]).
+  config-pull writes it to `databindings/managed.yaml` and points
+  `DATABINDING_MANAGED` at it in `preferences.yaml.custom`. pyEfis loads that
+  layer after its stock bindings and before your own `DATABINDING_CONFIG`,
+  so a binding of yours on the same key wins. A panel with no bindings
+  removes the file and the pointer; a malformed list changes nothing. The
+  file is backed up and rolled back with the panel.
 - **Described instruments:** a panel that uses a described (`user.*`)
   instrument is served with its description file, in an
   `instrument_descriptions:` block (base64, with its sha256). Each is written
@@ -420,7 +429,8 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 Before the restart it may also print `aircraft units: ...`, `minimum runway:
 <n> ft`, `aircraft category: <category>`,
 `instrument descriptions: <types>` (or `instrument descriptions not
-installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
+installed: ...`), `panel bindings: <n>` (or `panel bindings: removed ...` or
+`panel bindings not installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
 profile: removed ...` or `aircraft profile not installed: ...`), `display role: node <n>, plays alert tones` (or `alert
 tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
 intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations

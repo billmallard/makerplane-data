@@ -307,7 +307,12 @@ save is kept. What is saved is native pyEfis YAML: a `main`
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
-as numbers. The editor refuses to save an option value pyEfis's schema rules
+as numbers. A panel whose moving map follows the map keys (its `layer_keys`,
+`map_style_key`, `nexrad_key`, `flight_category_key`, `orientation_key` or
+`nd_mode_key`) also carries, as a top-level `databindings:` list, the
+bindings for the MAP page buttons that write each key a map follows, so the
+buttons and the map arrive together. The list is worked out again at every
+save: a `databindings:` typed into the YAML pane is not kept. The editor refuses to save an option value pyEfis's schema rules
 out, a value outside the option's list or a number outside its range, on a
 screen or in a tab, and names each one:
 `Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
