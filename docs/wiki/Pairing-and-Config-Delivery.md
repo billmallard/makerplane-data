@@ -88,8 +88,8 @@ active aircraft profile and its devices
       category: fixed_wing   # or rotorcraft
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  the profile holds any parameter value or a glide number, or it has an
-  Intercom section, a transponder VFR code or internet traffic turned on:
+  the profile holds any parameter value, a glide number or both cruise
+  numbers, or it has an Intercom section, a transponder VFR code or internet traffic turned on:
 
   ```yaml
   fixgw:
@@ -97,6 +97,9 @@ active aircraft profile and its devices
     glide_ratio: 8.5             # each glide number only when the profile sets it
     glide_arrival_height_ft: 1000
     glide_turn_bank_deg: 30
+    fuel:                        # only when the profile sets both cruise numbers
+      cruise_ff_gph: 8.5
+      cruise_tas_kt: 140
     intercom:
       stations: 4                # headset stations, 1 to 8
       mixer: none                # none, icom1 or xplane
@@ -243,6 +246,15 @@ shipped files are never modified, and every write is atomic.
   profile no longer sets is removed only while it holds the value config-pull
   wrote. fix-gateway reads them when it next starts, or at once in
   maintenance mode.
+- **Cruise numbers:** the `fixgw:` block's `fuel:` section, the profile's
+  planned cruise fuel flow and true airspeed, is written as
+  `connections/fuel.yaml.custom`, the overlay fix-gateway lays over its
+  shipped `connections/fuel.yaml`, where its fuel plugin reads them.
+  config-pull owns that overlay whole and never replaces one it did not
+  write (`... was not written by config-pull; move it aside ...`). Like the
+  glide numbers it is written on any pull, and fix-gateway reads it when it
+  next starts, or at once in maintenance mode. A profile that no longer sets both removes the overlay, unless it
+  was edited since config-pull wrote it, and a rollback puts it back.
 - **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
@@ -427,7 +439,8 @@ tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
 fix-gateway's cylinder count at <n> ...`, `aircraft.ini: left out IAS.Vg ...`,
 `aircraft.ini ... is staged ...` or
 `aircraft.ini not installed: ...`), the glide numbers (`fix-gateway glide
-numbers: ...` or `... not written: ...`), `fix-gateway variables.yaml: back to
+numbers: ...` or `... not written: ...`), the cruise numbers (`fix-gateway
+cruise numbers: ...` or `... not written: ...`), `fix-gateway variables.yaml: back to
 its shipped copy ...` (or `left edited ...`), and the result of restarting
 fix-gateway. In maintenance
 mode the command exits 1 when fix-gateway could not be restarted or did not

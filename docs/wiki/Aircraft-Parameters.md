@@ -229,7 +229,7 @@ refuses: there is one traffic source per aircraft. See
 
 ### Performance
 
-The **Performance** card holds seven numbers for in-flight features. Every
+The **Performance** card holds twelve numbers for in-flight features. Every
 field is optional: blank means unset, and none has a default. Take each from
 the POH, or from flight testing for an experimental amateur-built aircraft.
 They are saved as `meta.performance` in the profile
@@ -256,9 +256,11 @@ glide plugin, which draws the engine-out glide ring, an estimate of how far
 the aircraft can glide; it draws no ring until all four are set, and adds no
 margin. Best-glide speed goes in `aircraft.ini` as `IAS.Vg`, the other three
 into FIX-Gateway's preferences (see [[Pairing and Config Delivery]]). The
-reserves, the cruise numbers, the alternate allowance and the descent rate
-are saved with the profile; the fuel range rings will read them, and nothing
-on the display checks a reserve against a rule. A profile saved with the
+two cruise numbers reach FIX-Gateway's fuel plugin, which uses them for its
+range figures until the flight has settled into cruise; they go together, and
+with only one set neither is sent. The reserves, the alternate allowance and
+the descent rate are saved with the profile but not yet sent to the display,
+and nothing on the display checks a reserve against a rule. A profile saved with the
 earlier single Reserve field has that number copied into all three reserves
 the next time the page opens it, and the page says so; saving keeps the copy.
 
@@ -364,7 +366,8 @@ and the pull says so. See [[Pairing and Config Delivery]].
 
 More rides the same pull outside the file: the **altimeter setting unit**,
 which every screen starts in; the **aircraft category**; the **minimum runway
-length**; the **ownship address**; the **intercom**; the **transponder VFR code**; the
+length**; the **cruise numbers**, when both are set; the **ownship
+address**; the **intercom**; the **transponder VFR code**; the
 **internet traffic** settings, while they are on; the **label and slot of
 each tank** a panel gauge is bound to; and the whole profile, written on the
 display as `aircraft_profile.json`. See
