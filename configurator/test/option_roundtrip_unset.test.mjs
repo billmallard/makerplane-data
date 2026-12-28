@@ -50,7 +50,7 @@ function control(ed, inst, name, spec = SPECS[name]) {
   const inp = ed.optionField(inst, name, spec).children.at(-1);
   return {
     inp,
-    set(v) { if (inp.type === "checkbox") inp.checked = v; else inp.value = v; inp.handlers.change(); },
+    set(v) { if (inp.type === "checkbox" || inp.tagName === "WA-CHECKBOX") inp.checked = v; else inp.value = v; inp.handlers.change(); },
   };
 }
 

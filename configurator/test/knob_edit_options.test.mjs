@@ -34,7 +34,7 @@ class El {
     this.tagName = tag.toUpperCase(); this.children = []; this.handlers = {};
     this.className = ""; this.textContent = ""; this.title = ""; this.value = ""; this.checked = false;
   }
-  setAttribute() {}
+  setAttribute(k, v) { (this.attrs ||= {})[k] = v; }
   appendChild(c) { this.children.push(c); return c; }
   append(...cs) { this.children.push(...cs); }
   addEventListener(ev, fn) { this.handlers[ev] = fn; }
@@ -62,8 +62,10 @@ function form(api, i) {
   return p;
 }
 const fields = (p) => p.children.filter((c) => c.className === "field");
-const labels = (p) => fields(p).map((f) => f.children[0].textContent);
-const control = (p, label) => fields(p).find((f) => f.children[0].textContent === label).children.at(-1);
+// A Web Awesome control carries its own label: the label attribute, or a checkbox's text.
+const labelOf = (f) => { const c = f.children.at(-1); return c.attrs?.label ?? (c.tagName === "WA-CHECKBOX" ? c.textContent : f.children.find((e) => e.tagName === "LABEL").textContent); };
+const labels = (p) => fields(p).map(labelOf);
+const control = (p, label) => fields(p).find((f) => labelOf(f) === label).children.at(-1);
 
 test("the dev catalogue: a gauge shows its four declared edit options, a tape that declares none shows no form", () => {
   const { api } = makeEditor(DEV, []);
