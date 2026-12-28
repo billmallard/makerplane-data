@@ -38,7 +38,8 @@ MFD, and has its own panel.
   [[Aircraft Parameters]].
 - **Add device** adds a display. Each device row shows whether it is paired,
   when it last pulled its panel (`pulled 3 h ago`, `never pulled`), and
-  `update pending` when the panel was saved after the device last pulled.
+  `update pending` when a version was made active after the device last
+  pulled. A draft does not count until it is activated.
 - **Pair** (or **Re-pair**) shows a one-time code and the command to run on the
   device. See [[Pairing and Config Delivery]].
 - **Edit panel** opens the Panel Editor for that device.
@@ -270,7 +271,10 @@ canvas after a short pause, once the YAML is valid. An error shows as
 A screen-level key the editor has no control for, such as `include:` or the
 knob's `encoder:` settings, is kept as loaded and written back on every save,
 so it can be added here and survives later edits. `module` and `title` are
-always regenerated.
+always regenerated. The same holds for an instrument's keys the editor has no
+control for, such as `move`, `disabled` or `display_state`, and for layout
+keys beyond `rows` and `columns`, such as `draw_grid`: each is written back as
+loaded.
 
 ### Crew alerts and the layout advisory
 
@@ -306,7 +310,12 @@ save is kept. What is saved is native pyEfis YAML: a `main`
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
-as numbers. The editor refuses to save an option value pyEfis's schema rules
+as numbers. A panel whose moving map follows the map keys (its `layer_keys`,
+`map_style_key`, `nexrad_key`, `flight_category_key`, `orientation_key` or
+`nd_mode_key`) also carries, as a top-level `databindings:` list, the
+bindings for the MAP page buttons that write each key a map follows, so the
+buttons and the map arrive together. The list is worked out again at every
+save: a `databindings:` typed into the YAML pane is not kept. The editor refuses to save an option value pyEfis's schema rules
 out, a value outside the option's list or a number outside its range, on a
 screen or in a tab, and names each one:
 `Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
@@ -361,6 +370,11 @@ pointers as**: `At boot (all Off)`, `On, ADF receiving`, `On, ADF no station`,
 not saved. Which receiver each pointer follows is the HSI's
 `bearing1_source` (`vor1` or `adf1`) and `bearing2_source` (`vor2` or `adf1`)
 option.
+
+A bar gauge with `bar_style: trim` previews as a trim indicator, at a sample
+position a little nose up of neutral. When the device's aircraft profile sets
+both takeoff trim ends for the gauge's key, the preview draws the green takeoff
+band the device will ([[Aircraft Parameters]]).
 
 The synthetic vision preview draws the scene in the palette its
 `svs_scene_palette` option names (`day` or `night`). When pyEfis's schema

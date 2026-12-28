@@ -56,7 +56,7 @@ catalog
 | `schema_version` | The version of the pack's format |
 
 A reader ignores keys it does not know. `schema_version` is 1 for most kinds.
-For `highways` (1 or 2) and `procedures` (1 to 4) the build reads it from the
+For `highways` (1 or 2) and `procedures` (1 to 5) the build reads it from the
 tables the pack actually contains. A reader should still check for the tables
 and columns it needs, because editions packed before a kind's rule existed say
 1 whatever they hold.
@@ -73,7 +73,7 @@ Top level:
 | Field | Meaning |
 |---|---|
 | `manifest_version` | `1` |
-| `generated` | When the catalog was signed, ISO-8601 UTC. The device refuses a catalog older than the one it holds |
+| `generated` | When the catalog was signed, ISO-8601 UTC. The device refuses a catalog older than the one it holds, so every write stamps a time later than the catalog it replaces: one second past it when the writer's own time is not later |
 | `packs` | One entry per published edition |
 | `regions` | The region table: `{"<region>": {"name": ..., "bbox": [lat_min, lon_min, lat_max, lon_max]}}` |
 

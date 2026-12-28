@@ -6,7 +6,7 @@ checks and signs with the same key, whether it starts on a schedule, by hand in
 GitHub Actions, or on a workstation.
 
 ```
-  upstream data          FAA NASR, CIFP, DOF; Copernicus; OpenStreetMap; OurAirports
+  upstream data          FAA NASR, CIFP, DOF; USGS 3DEP; Copernicus; OpenStreetMap; OurAirports
        |  fetch
        v
   schema guard           the FAA download still has the format the builder expects
@@ -43,6 +43,22 @@ roads and water fetchers) live in pyEfis's `tools/` folder. The workflows check
 out pyEfis and call them by path; they are not copied into this repository
 ([`packtools/build/`](https://github.com/billmallard/makerplane-data/tree/dev/packtools/build)).
 A pack built by them records the pyEfis commit in `pack_meta.pyefis_commit`.
+
+The airports build adds one step of its own after pyEfis's
+`build_airport_db.py`: a `runway_profiles` table, the surface height along
+each runway with two surveyed ends, sampled from USGS 3DEP elevation and
+anchored to the two NASR end elevations. A runway 3DEP cannot be trusted for
+gets no row, and pyEfis draws it as the straight line between its ends. The
+schema guard's floor on that table (3,100 rows, about half of what a normal
+cycle gets) refuses a build where the profiles are missing, so a 3DEP outage
+cannot ship a pack of straight lines
+([`packtools/runway_profile.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/runway_profile.py),
+[`docs/runway_profiles.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/runway_profiles.md)).
+The step needs the `[profiles]` extra (rasterio). `packtool runway-profiles
+DB` runs it on a built `airports.sqlite` and prints how the profiles compare
+with NASR's touchdown zone elevations; `--check-only` writes nothing and
+compares the table already there, and `--tdz-csv FILE` writes the comparison
+per runway end.
 
 ## The daily build
 
@@ -279,6 +295,7 @@ packtool make-charts --region us-central --airports <the airports pack it printe
 | `--sign-test`, `--upload-test` | off | Sign a test catalog with a throwaway key; upload it with the packs to a test location in the store, never the catalog |
 | `--upload` | off | Gate each region pack, upload it and sign it into the live catalog with the production key. Refused with `--sign-test`, `--upload-test`, `--charts` or `--skip-registration`, and without a pyEfis checkout for `ACC-001` (`--pyefis-src`, or `PYEFIS_SRC_DIR`) |
 | `--note`, `--notes-file` | none | Build notes for checks that warn (with `--upload`) |
+| `--pins FILE` | none | A JSON map of chart zip URL to SHA-256, as `packtool chart-pins` writes it. A zip that downloads as other bytes is fetched again, 3 fetches in all, and then the build fails |
 
 A chart that fails a build check (its crop, its projection, the tile count,
 its palette, or its registration) fails the build, and no pack is written. The
@@ -299,6 +316,15 @@ runs `make-charts` by hand, one job per region. By default it is a test build
 with test-only signing. With `publish` on, it runs in the `signing`
 Environment, so it must be started from `main`, and calls
 `make-charts --upload`. A smoke build (the `charts` input) is never published.
+
+Every region job of one run builds from the same copy of each chart zip.
+The workflow's plan job runs `packtool chart-pins`, which downloads each zip
+the chosen regions read once and writes its SHA-256, and every region job
+passes those pins to `make-charts --pins`. The `pins` input (JSON, zip URL to
+SHA-256) holds a zip to a copy named there instead, for rebuilding one region
+to match one already published; a pin that is not a source of the build, or
+not a SHA-256, is refused. By hand: `packtool chart-pins --region R --out
+pins.json`, with `--pin URL=SHA256` or `--given FILE` for the held copies.
 
 ### Staged publish for very large builds
 
@@ -335,7 +361,10 @@ start when it is not (`signing key <id> is not in the device's trusted set`),
 because every device would refuse what it signs.
 
 Every write of the catalog re-signs it and stores `manifest.json` only if it
-has not changed since it was read, then writes the signature.
+has not changed since it was read, then writes the signature. Its `generated`
+stamp is always later than the catalog it replaces, one second past it when
+the writer's own stamp is not, because a device refuses a catalog older than
+the one it holds.
 
 ## Taking a pack down
 
