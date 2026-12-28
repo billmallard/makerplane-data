@@ -39,19 +39,22 @@ is no separate revoke step.
 ## 2. Save a panel
 
 **Save** in the Panel Editor stores the panel as a new numbered version for that
-device. Earlier versions are kept. The dashboard then shows `update pending` on
-the device until it next pulls.
+device and makes it the active version, the one the device is served. Earlier
+versions are kept. **Save as draft** stores a version without making it active,
+and **Activate** in the editor's **Versions** list makes any saved version
+active ([[The Configurator]]). The dashboard shows `update pending` on the
+device from the time a version is made active until the device next pulls.
 
 ## 3. What the device downloads
 
 `GET /device/config`, with `Authorization: Bearer <device token>`, returns the
-newest version:
+active version, not the newest save:
 
 | Response | When |
 |---|---|
 | `200`, `application/x-yaml`, with `ETag` and `X-Config-Version` | A panel the device does not have yet |
 | `304` | The `If-None-Match` the device sent matches: nothing changed |
-| `404 no config yet` | Nothing has been saved for this device |
+| `404 no config yet` | No version of this device's panel is active: nothing saved, or only drafts |
 | `401` | No token, or a token the service does not know |
 
 Every request, including a `304`, updates the device's **pulled** time on the
@@ -141,8 +144,8 @@ sibling then reinstalls on its next pull. The parameter values arrive as `aircra
 see [[Aircraft Parameters]].
 
 **Download YAML** in the Panel Editor (`GET /api/devices/:id/config/served`)
-returns the last saved version exactly as the device's next pull would
-receive it, with the same ETag.
+returns the active version exactly as the device's next pull would receive
+it, with the same ETag.
 
 The channel is authorised by the token over HTTPS. Unlike the navigation
 catalog, the panel is not signed.

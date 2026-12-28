@@ -38,7 +38,8 @@ MFD, and has its own panel.
   [[Aircraft Parameters]].
 - **Add device** adds a display. Each device row shows whether it is paired,
   when it last pulled its panel (`pulled 3 h ago`, `never pulled`), and
-  `update pending` when the panel was saved after the device last pulled.
+  `update pending` when a version was made active after the device last
+  pulled. A draft does not count until it is activated.
 - **Pair** (or **Re-pair**) shows a one-time code and the command to run on the
   device. See [[Pairing and Config Delivery]].
 - **Edit panel** opens the Panel Editor for that device.
