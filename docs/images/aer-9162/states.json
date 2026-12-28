@@ -1,0 +1,196 @@
+[
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 0
+  },
+  "caption": "neutral"
+ },
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 40
+  },
+  "caption": "+40 nose up"
+ },
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": -60
+  },
+  "caption": "-60 nose down"
+ },
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 20,
+   "band": [
+    10,
+    35
+   ]
+  },
+  "caption": "+20, takeoff 10 to 35"
+ },
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 20,
+   "band": [
+    10,
+    35
+   ],
+   "flag": "bad"
+  },
+  "caption": "bad (suspect)"
+ },
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 20,
+   "band": [
+    10,
+    35
+   ],
+   "flag": "old"
+  },
+  "caption": "old"
+ },
+ {
+  "type": "vertical_bar_gauge",
+  "w": 96,
+  "h": 353,
+  "options": {
+   "name": "TRIM",
+   "bar_style": "trim",
+   "high_label": "UP",
+   "low_label": "DN",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 20,
+   "band": [
+    10,
+    35
+   ],
+   "flag": "fail"
+  },
+  "caption": "failed"
+ },
+ {
+  "type": "horizontal_bar_gauge",
+  "w": 250,
+  "h": 98,
+  "options": {
+   "name": "ROLL",
+   "bar_style": "trim",
+   "high_label": "R",
+   "low_label": "L",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 50
+  },
+  "caption": "roll +50"
+ },
+ {
+  "type": "horizontal_bar_gauge",
+  "w": 250,
+  "h": 98,
+  "options": {
+   "name": "YAW",
+   "bar_style": "trim",
+   "high_label": "R",
+   "low_label": "L",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": -30,
+   "band": [
+    -20,
+    10
+   ]
+  },
+  "caption": "yaw -30, takeoff -20 to 10"
+ },
+ {
+  "type": "horizontal_bar_gauge",
+  "w": 250,
+  "h": 98,
+  "options": {
+   "name": "ROLL",
+   "bar_style": "trim",
+   "high_label": "R",
+   "low_label": "L",
+   "show_value": false,
+   "show_units": false
+  },
+  "pose": {
+   "value": 0,
+   "flag": "old"
+  },
+  "caption": "roll old"
+ }
+]

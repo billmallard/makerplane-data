@@ -217,6 +217,40 @@ allowance (FUELRING8, #684) yet; those ride only in the profile document
 `test/performance_profile.test.mjs` covers each delivered field set and
 unset.
 
+## 5b. Takeoff trim (TRIMIND1, AER-9162)
+
+The **Takeoff trim** card edits the trim range to set for takeoff, which
+pyEfis's trim indicator (a bar gauge with `bar_style: trim`, pyEfis#1019 and
+its `docs/trim_indicator.md`) draws as a green band. Six optional numbers in
+`values`: `TRIMP.takeoffLow` / `TRIMP.takeoffHigh`, and the same on `TRIMR`
+and `TRIMY`. Each is a percent of the trim's travel from neutral to the stop
+on that side, -100 to 100, on the trim key's own scale: positive nose up,
+right wing down and nose right (fix-gateway `doc/trim_keys.md`).
+
+- **Aircraft data, as the V-speeds are.** fix-gateway#791 declares
+  `takeoffLow` and `takeoffHigh` as aux on the three trim keys, so
+  `aircraft.ini` carries them like any other value (section 7) and nothing is
+  added to the panel YAML. fix-gateway's schema export has no trim group
+  (its group list is curated), so the card is static on the page, not drawn
+  from `aircraft_params_schema.json`.
+- **Rules** (`public/takeoff_trim.js`, one module for the page and the save
+  check): each end within -100 to 100, and the low end below the high end;
+  the save refuses either (422). Unset is valid and means no band. One end
+  set without the other saves with a warning, since the gauge draws a band
+  only when both are set.
+- **Version skew.** A fix-gateway without #791 has no such aux. config-pull
+  dry-runs a staged `aircraft.ini` through the device's own fix-gateway, which
+  refuses the file (`KeyError: Aux name takeoffHigh not found for item
+  TRIMP`), so it installs nothing and keeps the last file. The card's help
+  says so.
+- **Preview.** The editor reads the band from the `aircraft.ini` the device
+  is served (`GET /api/devices/:id/preferences`, `fixgw.aircraft_ini`), so a
+  trim gauge bound to `TRIMP` shows the range the device will.
+
+`test/aircraft_takeoff_trim.test.mjs` covers the card, the rules on both
+sides, and the `aircraft.ini` lines; `test/trim_bar_twin.test.mjs` the
+preview.
+
 ## 6. UI
 
 New **"Aircraft"** tab in the project view (sibling of the device/panel

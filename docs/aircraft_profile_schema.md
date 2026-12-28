@@ -70,6 +70,9 @@ profile the save accepts, except three differences.
 - A feed names an engine within `meta.engines`, or a tank that exists and
   is not the feeding tank.
 - `meta.performance.best_glide_kt` lies within `[IAS.Vs, IAS.Vno]`.
+- A takeoff trim end (`TRIMP`, `TRIMR`, `TRIMY` `.takeoffLow` and
+  `.takeoffHigh`) lies within -100 to 100, and the low end is below the high
+  end (`public/takeoff_trim.js`, TRIMIND1).
 - The 256 KB size limit.
 
 **Differences** (the save accepts, the schema refuses):

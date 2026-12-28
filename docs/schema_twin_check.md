@@ -51,6 +51,7 @@ command line is wrong.
 |---|---|
 | error | `schema_version` missing, or newer than the editor's `SCHEMA_VERSION_MAX` |
 | error | `fd_style` enum or default differs from `FD_STYLES` (`[0]` is the default) |
+| error | a bar gauge's `bar_style` enum or default differs from `BAR_STYLES` (`[0]` is the default) |
 | error | `static_text.alignment` enum differs from `_ALIGN_JUSTIFY`'s keys, or its default previews differently from an unset one |
 | error | an `autopilot_panel` / `ap_annunciator` colour default differs from `AP_COLORS` / `AP_STRIP_COLORS`, or either side has a colour the other lacks (case-insensitive) |
 | error | a `value_text` default differs from `VALUE_TEXT_DEFAULTS` |

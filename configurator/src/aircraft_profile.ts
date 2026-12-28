@@ -10,6 +10,7 @@ import { fuelCheck } from "./fuel_profile.ts";
 import { intercomErrors } from "../public/intercom.js";
 import { transponderErrors } from "../public/transponder.js";
 import { internetTrafficErrors } from "../public/internet_traffic.js";
+import { takeoffTrimErrors } from "../public/takeoff_trim.js";
 import { withFuelTotal, withHottest } from "../public/aircraft_ini.js";
 
 export const MAX_PROFILE_BYTES = 256 * 1024;
@@ -179,6 +180,8 @@ export function aircraftProfileErrors(profile: object): string[] {
 
   errs.push(...chainErrors(values, "IAS", AIRSPEED_CHAIN));
   errs.push(...chainErrors(values, "IAS", VFE_CHAIN));
+  // The takeoff trim ranges (TRIMIND1): within the trim scale, low below high.
+  errs.push(...takeoffTrimErrors(values));
   // Bands as aircraft.ini carries them: a hottest-cylinder aux left blank
   // follows the every-cylinder value, so an override is ordered against it;
   // a blank total fuel aux follows the tanks (FUELT1).

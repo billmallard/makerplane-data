@@ -28,6 +28,7 @@ import { labelFitError } from "../public/fuel_label.js";
 import * as IC from "../public/intercom.js";
 import * as XP from "../public/transponder.js";
 import * as TN from "../public/internet_traffic.js";
+import * as TT from "../public/takeoff_trim.js";
 
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
@@ -109,10 +110,10 @@ const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "p
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel", "migratePerformance",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
   "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "perfToDisplay",
-  "fillPerformance"];
+  "fillPerformance", "fillTakeoffTrim"];
 // Helpers this change introduced are skipped when absent, so the same test
 // run against the pre-change page fails on behaviour, not on extraction.
-const NEW = new Set(["groupKeys", "cylinderHead", "followHints", "PERF_FIELDS", "performanceErrors", "perfToDisplay", "fillPerformance",
+const NEW = new Set(["fillTakeoffTrim", "groupKeys", "cylinderHead", "followHints", "PERF_FIELDS", "performanceErrors", "perfToDisplay", "fillPerformance",
   "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "SPEED_UNIT_LABEL", "unitLabel", "auxSettings", "setEntry", "settingField",
   "N_LETTERS", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress", "ownshipStatus",
   "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX", "newTankId", "migrateFuel", "adoptTankValues",
@@ -127,14 +128,14 @@ const BODY = pick(CONSTS, extractConst) + "\n" + pick(FUNCS, extractFunction);
 function page(meta = {}, values = {}, schema = SCHEMA) {
   const document = makeDom();
   const $ = (id) => document.getElementById(id);
-  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "TN", "withHottest", "withFuelTotal",
+  const api = new Function("document", "$", "schema", "PROJECT", "labelFitError", "buildAircraftIni", "IC", "XP", "TN", "TT", "withHottest", "withFuelTotal",
     `let profile = { schema_version: 1, meta: { engines:1, cylinders:4, tanks:2, speed_unit:"kt",
        baro_unit:"inHg", twin_speeds:false }, values: {} };
      let savedVersion = null, migratedReserve = null;
      ${BODY}
      return { render, validate, buildIni, importIni, normalizeProfile,
               get profile() { return profile; }, set profile(p) { profile = p; } };`,
-  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, XP, TN, withHottest, withFuelTotal);
+  )(document, $, schema, "1", labelFitError, buildAircraftIni, IC, XP, TN, TT, withHottest, withFuelTotal);
   Object.assign(api.profile.meta, meta);
   Object.assign(api.profile.values, values);
   api.render();
