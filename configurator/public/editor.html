@@ -397,7 +397,7 @@
   <span class="muted" id="readout"></span>
   <label class="tsel"><input type="checkbox" id="gridToggle" checked> Grid</label>
   <label class="tsel"><input type="checkbox" id="snapToggle"> Snap</label>
-  <label class="tsel" title="Number each knob-reachable instrument in the order a turn of the knob visits it"><input type="checkbox" id="knobToggle" checked> Knob order</label>
+  <label class="tsel"><input type="checkbox" id="knobToggle" checked> Knob order</label>
   <label class="tsel">Guides
     <select id="guides-sel">
       <option value="none">none</option>
@@ -408,17 +408,17 @@
       <option value="pfd-ems">PFD + EMS (⅔)</option>
     </select>
   </label>
-  <label class="tsel" title="Panel colour theme: what every colour left on Default, or set to a token, resolves to">Theme <select id="theme-sel"></select></label>
+  <label class="tsel">Theme <select id="theme-sel"></select></label>
   <label class="tsel"><input type="checkbox" id="codeToggle" checked> Code</label>
   <span class="spacer"></span>
   <span id="status"></span>
   <button id="del">Delete</button>
   <span class="muted" id="ver-note" title="The version open here and the one the device is served at its next pull"></span>
-  <button id="versions-btn" title="Every saved version: open one, see what it changes, make it the one the device is served">Versions</button>
-  <button id="save-draft" title="Save a new version without changing what the device is served">Save as draft</button>
-  <button id="save" class="btn primary" title="Save a new version and make it the one the device is served at its next pull">Save</button>
-  <button id="download" title="The saved config exactly as the device's next pull receives it">Download YAML</button>
-  <a class="btn" href="/">Done</a>
+  <button id="versions-btn">Versions</button>
+  <button id="save-draft">Save as draft</button>
+  <button id="save" class="btn primary">Save</button>
+  <button id="download">Download YAML</button>
+  <a class="btn" id="done" href="/">Done</a>
 </header>
 
 <div class="layout">
@@ -438,6 +438,82 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// EDT1: the accessible name and the tooltip of every editor control that is
+// not drawn from the schema (the toolbar, the code pane, the screens bar, and
+// the layer, position, knob and preview controls), in one table so the wording
+// is reviewed in one place. Each entry is [name, tooltip]. A null name keeps
+// the control's own visible text as its name, for a label that changes (a
+// screen's name). A toolbar key is the element's id. The tooltip says what the
+// control does and, where it is not obvious, what it changes on the aircraft.
+// test/control_help.test.mjs fails on a control in these areas with no entry.
+const CONTROL_HELP = {
+  "res": ["Screen resolution", "The display's size in pixels. Set it to the screen in the aircraft. It is saved with the panel, and every position is laid out over it"],
+  "cw": ["Screen width in pixels", "A screen width not in the list, in pixels"],
+  "ch": ["Screen height in pixels", "A screen height not in the list, in pixels"],
+  "inches": ["Screen size", "The display's diagonal. Set it to the screen in the aircraft: the device sizes text drawn in millimetres from it, so a wrong value draws that text too large or too small"],
+  "ci": ["Screen size in inches", "A diagonal not in the list, in inches (1 to 120)"],
+  "gridToggle": ["Grid", "Show the layout grid behind the panel. The editor only: the device never draws it"],
+  "snapToggle": ["Snap", "Round a drop, a move or a resize to every 10 grid cells, so instruments line up"],
+  "knobToggle": ["Knob order", "Number each knob-reachable instrument in the order a turn of the knob visits it"],
+  "guides-sel": ["Guides", "Lay a layout guide over the panel: centre lines, thirds, golden section, a basic-T or a PFD and engine split. The editor only"],
+  "theme-sel": ["Theme", "Panel colour theme: what every colour left on Default, or set to a token, resolves to"],
+  "codeToggle": ["Code", "Show the panel as YAML below the canvas, to read or edit it as text"],
+  "del": ["Delete instrument", "Delete the selected instrument from this screen. The Delete or Backspace key does the same"],
+  "versions-btn": ["Versions", "Every saved version: open one, see what it changes, make it the one the device is served"],
+  "save-draft": ["Save as draft", "Save a new version without changing what the device is served"],
+  "save": ["Save", "Save a new version and make it the one the device is served at its next pull"],
+  "download": ["Download YAML", "The saved config exactly as the device's next pull receives it"],
+  "done": ["Done", "Leave the editor for the dashboard. Changes not saved are lost"],
+  "code-text": ["Panel YAML", "The panel as YAML. An edit applies to the canvas once it parses"],
+  "screen-tab": [null, "Open this screen to edit it"],
+  "screen-tab-default": [null, "Open this screen to edit it. The star marks the screen the device shows when it starts"],
+  "screen-add": ["+ Screen", "Add an empty screen to the panel"],
+  "screen-rename": ["Rename screen", "Rename the open screen"],
+  "screen-default": ["Set default screen", "Make the open screen the one the device shows when it starts"],
+  "screen-delete": ["Delete screen", "Delete the open screen and every instrument on it"],
+  "layer-front": ["Bring to front", "Draw the selected instrument over every other one, on the device too"],
+  "layer-up": ["Forward", "Move the selected instrument one step nearer the front. The ] key does the same"],
+  "layer-down": ["Backward", "Move the selected instrument one step nearer the back. The [ key does the same"],
+  "layer-back": ["Send to back", "Draw the selected instrument under every other one, on the device too"],
+  "pos-row": ["row", "Grid row of the instrument's top edge, counted from the top of the screen"],
+  "pos-column": ["column", "Grid column of the instrument's left edge, counted from the left of the screen"],
+  "pos-span-rows": ["span rows", "Height of the instrument, in grid rows"],
+  "pos-span-cols": ["span cols", "Width of the instrument, in grid columns"],
+  "ungroup": ["Ungroup", "Split the group into its instruments, each at the same place, to edit one by one"],
+  "back-to-container": [null, "Back to the instrument that holds this tab"],
+  "tab-remove": ["Remove from tab", "Delete this instrument from the tab"],
+  "tab-move-out": ["Move out of tab", "Take this instrument off the tab onto the screen, at the same place and in front of the rest"],
+  "knob-bound": ["The knob drives this screen", "Bind the panel knob to this screen. Unticked, the knob does nothing on this screen"],
+  "knob-encoder": ["Rotation (encoder)", "The FIX key of the knob's turn. On the device a turn moves the highlight from instrument to instrument, or changes the value being edited"],
+  "knob-button": ["Push (encoder_button)", "The FIX key of the knob's push. On the device a push starts editing the highlighted instrument, and a second push ends the edit"],
+  "knob-timeout": ["Selection timeout (ms)", "Inactivity before the knob's highlight clears. Blank or 0 is the device default, 10000"],
+  "knob-earlier": ["Earlier in the ring", "Move this stop one earlier in the order a turn of the knob visits"],
+  "knob-later": ["Later in the ring", "Move this stop one later in the order a turn of the knob visits"],
+  "knob-reachable": ["Reachable by knob", "Put the instrument on this screen's knob ring, so the pilot can select it with a turn"],
+  "knob-order-raw": ["encoder_order (raw)", "Generated from the ring order. Set by hand only to match an existing panel's numbering"],
+  "preview-described": ["Preview as", "Canvas preview only, not saved"],
+  "preview-hsi-brg": ["Preview bearing pointers as", "Canvas preview only, not saved. The device boots with every pointer Off"],
+  "preview-svs-dim": ["Preview at panel dimmer", "Canvas preview only, not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM)"],
+  "art-add": [null, "An SVG face, converted to the description's art. The SVG itself is not kept"],
+  "art-remove": ["Remove art", "Remove the face art from this instrument type's description. The device draws the live parts alone"],
+};
+// Give a control its CONTROL_HELP name and tooltip. Its label, the one that
+// wraps it or the `label` passed beside it, takes the tooltip too, so
+// hovering the word shows it.
+function helpOn(el, key, label) {
+  const h = CONTROL_HELP[key];
+  if (!h) return el;
+  el.title = h[1];
+  if (h[0]) el.setAttribute("aria-label", h[0]);
+  const host = label || (el.closest ? el.closest("label") : null);
+  if (host) host.title = h[1];
+  return el;
+}
+// The toolbar and the code pane are in the markup: their keys are their ids.
+function applyToolbarHelp() {
+  for (const key of Object.keys(CONTROL_HELP)) { const el = $(key); if (el) helpOn(el, key); }
+}
+applyToolbarHelp();
 const ASSETS = "/assets/editor";
 // The panel checks (public/panel_rules.js, AGCFG1a), the module the Worker
 // runs on a save too; bound at boot, null until then.
@@ -1497,7 +1573,7 @@ function hsiBrgPreviewControl() {
   const ps = document.createElement("select");
   for (const [v, t] of HSI_BRG_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
   ps.value = state.hsiBrgPreview;
-  ps.title = "Canvas preview only; not saved. The device boots with every pointer Off.";
+  helpOn(ps, "preview-hsi-brg");
   ps.addEventListener("change", () => { state.hsiBrgPreview = ps.value; renderCanvas(); });
   pv.appendChild(ps);
   return pv;
@@ -1513,7 +1589,7 @@ function svsDimPreviewControl() {
   const ps = document.createElement("select");
   for (const v of SVS_DIM_PREVIEW_LEVELS) ps.appendChild(Object.assign(document.createElement("option"), { value: String(v), textContent: `${v}%` }));
   ps.value = String(state.svsPreviewDim);
-  ps.title = "Canvas preview only; not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM).";
+  helpOn(ps, "preview-svs-dim");
   ps.addEventListener("change", () => { state.svsPreviewDim = Number(ps.value); renderCanvas(); });
   pv.appendChild(ps);
   return pv;
@@ -3701,7 +3777,7 @@ function describedPreviewControl() {
   const ps = document.createElement("select");
   for (const [v, t] of DESCRIBED_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
   ps.value = state.describedPreview;
-  ps.title = "Canvas preview only; not saved";
+  helpOn(ps, "preview-described");
   ps.addEventListener("change", () => { state.describedPreview = ps.value; renderCanvas(); });
   pv.appendChild(ps); wrap.appendChild(pv);
   const a = DESCRIBED_SAMPLE.aux;
@@ -3874,12 +3950,12 @@ function describedArtControl(inst) {
       showArtDialog(inst.type, inst, f.name, prepareArt(inst.type, bytes, f.name, await sha256Hex(bytes)));
     });
     const add = Object.assign(document.createElement("button"), { textContent: has ? "Replace art from SVG..." : "Add art from SVG..." });
-    add.title = "An SVG face, converted to the description's art. The SVG itself is not kept.";
+    helpOn(add, "art-add");
     add.addEventListener("click", () => file.click());
     wrap.append(add, file);
   }
   if (has) {
-    const rm = Object.assign(document.createElement("button"), { textContent: "Remove art" });
+    const rm = helpOn(Object.assign(document.createElement("button"), { textContent: "Remove art" }), "art-remove");
     rm.addEventListener("click", () => {
       try { addDescription(state.svgArt.withoutArt(entry.text, window.jsyaml)); }
       catch (e) { setStatus(e.message); return; }
@@ -4606,6 +4682,7 @@ function renderKnobPanel(p) {
   const bound = mode === "keys";
   const bf = document.createElement("label"); bf.className = "knob-check";
   const bcb = document.createElement("input"); bcb.type = "checkbox"; bcb.checked = bound;
+  helpOn(bcb, "knob-bound");
   bcb.addEventListener("change", () => {
     setKnobBinding(sc, bcb.checked
       ? { encoder: x.encoder || KNOB_DEFAULTS.encoder,
@@ -4618,10 +4695,11 @@ function renderKnobPanel(p) {
   det.appendChild(bf);
 
   if (bound) {
-    const keySel = (label, key, prefix) => {
+    const keySel = (label, key, prefix, help) => {
       const f = document.createElement("div"); f.className = "field";
       const l = document.createElement("label"); l.textContent = label; f.appendChild(l);
       const sel = document.createElement("select");
+      helpOn(sel, help, l);
       for (const k of knobKeyChoices(prefix, x[key])) {
         const op = document.createElement("option"); op.value = k;
         const d = (state.fixKeys || []).find((e) => e.key === k);
@@ -4633,12 +4711,12 @@ function renderKnobPanel(p) {
       f.appendChild(sel);
       return f;
     };
-    det.appendChild(keySel("Rotation (encoder)", "encoder", "ENC"));
-    det.appendChild(keySel("Push (encoder_button)", "encoder_button", "BTN"));
+    det.appendChild(keySel("Rotation (encoder)", "encoder", "ENC", "knob-encoder"));
+    det.appendChild(keySel("Push (encoder_button)", "encoder_button", "BTN", "knob-button"));
     const tf = document.createElement("div"); tf.className = "field";
     const tl = document.createElement("label"); tl.textContent = "Selection timeout (ms)";
-    tl.title = "Inactivity before the knob's highlight clears; blank or 0 is the device default, 10000";
     const ti = document.createElement("input"); ti.type = "number"; ti.min = "0"; ti.step = "500";
+    helpOn(ti, "knob-timeout", tl);
     ti.value = x.encoder_timeout ?? "";
     ti.placeholder = String(KNOB_DEFAULTS.encoder_timeout);
     ti.addEventListener("change", () => {
@@ -4673,13 +4751,13 @@ function renderKnobPanel(p) {
     const n = document.createElement("span"); n.className = "knob-n"; n.textContent = k + 1;
     const t = document.createElement("span"); t.className = "knob-t"; t.textContent = knobItemLabel(state.instruments[idx]);
     li.append(n, t);
-    const mv = (lbl, tip, to) => {
-      const b = document.createElement("button"); b.className = "mini"; b.textContent = lbl; b.title = tip;
+    const mv = (lbl, key, to) => {
+      const b = document.createElement("button"); b.className = "mini"; b.textContent = lbl; helpOn(b, key);
       b.disabled = to < 0 || to >= ring.length;
       b.addEventListener("click", (e) => { e.stopPropagation(); moveKnobRing(state.instruments, k, to); renderCanvas(); renderProps(); });
       return b;
     };
-    li.append(mv("↑", "Earlier in the ring", k - 1), mv("↓", "Later in the ring", k + 1));
+    li.append(mv("↑", "knob-earlier", k - 1), mv("↓", "knob-later", k + 1));
     li.addEventListener("click", () => select(idx));
     li.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-knob-pos", String(k)); e.dataTransfer.effectAllowed = "move"; });
     li.addEventListener("dragover", (e) => { e.preventDefault(); li.classList.add("over"); });
@@ -4702,6 +4780,7 @@ function renderKnobInstrument(p, inst) {
   const order = knobOrderOf(inst);
   const lab = document.createElement("label"); lab.className = "knob-check";
   const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = order !== null;
+  helpOn(cb, "knob-reachable");
   cb.addEventListener("change", () => {
     setKnobReachable(state.instruments, state.selected, cb.checked);
     renderCanvas(); renderProps();
@@ -4717,8 +4796,8 @@ function renderKnobInstrument(p, inst) {
   const s = document.createElement("summary"); s.textContent = "Advanced"; adv.appendChild(s);
   const f = document.createElement("div"); f.className = "field";
   const l = document.createElement("label"); l.textContent = "encoder_order (raw)";
-  l.title = "Generated from the ring order. Set by hand only to match an existing panel's numbering.";
   const inp = document.createElement("input"); inp.type = "number"; inp.step = "1"; inp.value = inst.options.encoder_order;
+  helpOn(inp, "knob-order-raw", l);
   inp.addEventListener("change", () => {
     const n = parseInt(inp.value, 10);
     if (Number.isFinite(n)) inst.options.encoder_order = n;
@@ -4797,9 +4876,9 @@ function renderProps() {
   if (state.instruments.length) {
     const lh = document.createElement("h3"); lh.textContent = "Layers (top = front)"; p.appendChild(lh);
     const tools = document.createElement("div"); tools.className = "row layer-tools";
-    for (const [lbl, where, tip] of [["⤒", "front", "Bring to front"], ["↑", "up", "Forward"], ["↓", "down", "Backward"], ["⤓", "back", "Send to back"]]) {
+    for (const [lbl, where] of [["⤒", "front"], ["↑", "up"], ["↓", "down"], ["⤓", "back"]]) {
       const b = document.createElement("button");
-      b.textContent = lbl; b.title = tip; b.disabled = state.selected < 0;
+      b.textContent = lbl; helpOn(b, "layer-" + where); b.disabled = state.selected < 0;
       b.addEventListener("click", () => moveSelected(where));
       tools.appendChild(b);
     }
@@ -4886,7 +4965,7 @@ function renderProps() {
       ["span cols", inst.span.columns, (v) => inst.span.columns = v],
     ]));
     const ung = document.createElement("button");
-    ung.textContent = "Ungroup"; ung.style.marginTop = "8px";
+    ung.textContent = "Ungroup"; ung.style.marginTop = "8px"; helpOn(ung, "ungroup");
     ung.addEventListener("click", ungroup);
     p.appendChild(ung);
     return;
@@ -4963,6 +5042,7 @@ function renderNestedProps(p, container, ns, tab, inst) {
   const back = document.createElement("button");
   back.className = "screen-add";
   back.textContent = "‹ Back to " + (state.schema.instruments[container.type]?.label || "container");
+  helpOn(back, "back-to-container");
   back.addEventListener("click", () => select(ns.ci));
   p.appendChild(back);
 
@@ -4998,7 +5078,7 @@ function renderNestedProps(p, container, ns, tab, inst) {
   if (inst.type === "annunciator") p.appendChild(renderTiles(inst));
 
   const rm = document.createElement("button");
-  rm.textContent = "Remove from tab"; rm.style.marginTop = "8px";
+  rm.textContent = "Remove from tab"; rm.style.marginTop = "8px"; helpOn(rm, "tab-remove");
   rm.addEventListener("click", () => {
     const idx = tab.instruments.indexOf(inst);
     if (idx >= 0) tab.instruments.splice(idx, 1);
@@ -5010,6 +5090,7 @@ function renderNestedProps(p, container, ns, tab, inst) {
   // The keyboard-free twin of dragging it off the tab (Phase C).
   const out = document.createElement("button");
   out.textContent = "Move out of tab"; out.style.marginTop = "8px"; out.style.marginLeft = "6px";
+  helpOn(out, "tab-move-out");
   out.addEventListener("click", () => {
     const j = moveOutOfTab(ns);
     if (j < 0) return;
@@ -5439,6 +5520,7 @@ function numGrid(rows, reposition) {
     const f = document.createElement("div"); f.className = "field";
     const l = document.createElement("label"); l.textContent = label;
     const inp = document.createElement("input"); inp.type = "number"; inp.value = value;
+    helpOn(inp, "pos-" + label.replace(" ", "-"), l);
     inp.addEventListener("input", () => {
       const v = parseFloat(inp.value); if (!isNaN(v)) { set(v); reposition(); syncCode(); }
     });
@@ -7215,7 +7297,7 @@ function toPyefisDoc() {
     screenHeight: state.screen.height,
     defaultScreen: state.defaultScreen,
   };
-  if (state.screen.inches != null) main.screenDiagonalInches = state.screen.inches; // editor metadata; pyEfis ignores unknown main keys
+  if (state.screen.inches != null) main.screenDiagonalInches = state.screen.inches; // pyefis.display_metrics turns mm sizes into pixels from it
   const screens = {};
   for (const sc of state.screens) {
     screens[sc.name] = {
@@ -8799,20 +8881,21 @@ function renderScreensBar() {
     const tab = document.createElement("button");
     tab.className = "screen-tab" + (i === state.active ? " active" : "");
     tab.textContent = (sc.name === state.defaultScreen ? "★ " : "") + sc.name;
-    tab.title = sc.name === state.defaultScreen ? "boot screen" : "click to edit";
+    helpOn(tab, sc.name === state.defaultScreen ? "screen-tab-default" : "screen-tab");
     tab.addEventListener("click", () => switchScreen(i));
     bar.appendChild(tab);
   });
   const add = document.createElement("button");
   add.className = "screen-add"; add.textContent = "+ Screen";
+  helpOn(add, "screen-add");
   add.addEventListener("click", addScreen);
   bar.appendChild(add);
   const actions = document.createElement("span");
   actions.className = "screen-actions";
-  const mk = (label, fn) => { const b = document.createElement("button"); b.className = "screen-act"; b.textContent = label; b.addEventListener("click", fn); return b; };
-  actions.appendChild(mk("Rename", () => renameScreen(state.active)));
-  if (state.screens[state.active].name !== state.defaultScreen) actions.appendChild(mk("Set default", () => setDefaultScreen(state.active)));
-  if (state.screens.length > 1) actions.appendChild(mk("Delete", () => deleteScreen(state.active)));
+  const mk = (label, key, fn) => { const b = document.createElement("button"); b.className = "screen-act"; b.textContent = label; helpOn(b, key); b.addEventListener("click", fn); return b; };
+  actions.appendChild(mk("Rename", "screen-rename", () => renameScreen(state.active)));
+  if (state.screens[state.active].name !== state.defaultScreen) actions.appendChild(mk("Set default", "screen-default", () => setDefaultScreen(state.active)));
+  if (state.screens.length > 1) actions.appendChild(mk("Delete", "screen-delete", () => deleteScreen(state.active)));
   bar.appendChild(actions);
   renderCasWarning();
 }

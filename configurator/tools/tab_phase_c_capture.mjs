@@ -119,7 +119,7 @@ await save("phase_c_3.yaml");
 
 // 3. Send the gauge to the back of the tab from the layers panel.
 await page.locator("#props ul.layers li.layer.nested.sel").click();
-await page.locator("#props .layer-tools button[title='Send to back']").click();
+await page.locator("#props .layer-tools button[aria-label='Send to back']").click();
 await shot("phase_c_4_reordered.png");
 await save("phase_c_4.yaml");
 
