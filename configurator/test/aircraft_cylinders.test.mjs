@@ -63,7 +63,8 @@ function makeDom() {
                     "perf-best_glide_kt", "perf-glide_ratio", "perf-glide_arrival_height_ft", "perf-glide_turn_bank_deg", "perf-reserve_day_vfr_min", "perf-reserve_night_vfr_min",
                     "perf-reserve_ifr_min", "perf-cruise_ff_gph", "perf-cruise_tas_kt", "perf-alternate_allowance_gal",
                     "perf-tas-unit", "perf-migrated",
-                    "perf-min_runway_ft", "perf-descent_fpm"]) {
+                    "perf-min_runway_ft", "perf-descent_fpm",
+                    "perf-ap_max_descent_fpm", "perf-ap_max_climb_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p", tfcradius: "input", tfckey: "input", "tfc-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
                        || (id.startsWith("perf-") ? "input" : "select")); e.id = id; byId[id] = e; root.append(e);
@@ -86,14 +87,15 @@ function makeDom() {
 
 const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS", "AIRCRAFT_CATEGORIES",
   "N_LETTERS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX",
-  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"];
+  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS",
+  "AP_VS_LIMITS", "AP_PISTON_CLIMB_FPM"];
 const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress",
   "ownshipStatus", "instances", "isSpeed", "toNative", "toDisplay", "fmt",
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel", "migratePerformance",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "perfToDisplay",
+  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "performanceWarnings", "perfToDisplay",
   "fillPerformance", "fillTakeoffTrim"];
 const NEW = new Set(["fillTakeoffTrim"]);
 const pick = (names, get) => names.map((n) => {

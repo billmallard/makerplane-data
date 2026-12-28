@@ -12,16 +12,17 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractConst, extractFunction } from "./support/extract.mjs";
-import { performanceErrors as serverPerformanceErrors, PERF_FIELDS, LEGACY_PERF_FIELDS }
+import { performanceErrors as serverPerformanceErrors, PERF_FIELDS, LEGACY_PERF_FIELDS, AP_VS_LIMITS }
   from "../src/aircraft_profile.ts";
-import { checkAircraftProfilePut } from "./support/profile_schema.mjs";
+import { checkAircraftProfilePut, profileSchemaErrors } from "./support/profile_schema.mjs";
 import { devicePreferences, deviceFixgw, serveDeviceConfig } from "../src/device_prefs.ts";
 import { buildAircraftIni } from "../public/aircraft_ini.js";
 
 const SRC = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),
   "..", "public", "aircraft.html"), "utf8");
-const CONSTS = ["KT", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"];
-const FNS = ["performanceErrors", "perfToDisplay", "perfToNative", "setPerformance", "migratePerformance"];
+const CONSTS = ["KT", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS",
+                "AP_VS_LIMITS", "AP_PISTON_CLIMB_FPM"];
+const FNS = ["performanceErrors", "performanceWarnings", "perfToDisplay", "perfToNative", "setPerformance", "migratePerformance"];
 // perfToDisplay/perfToNative read the page's global profile; the test sets it.
 const page = new Function(
   CONSTS.map(n => extractConst(SRC, n)).join("\n") + "\n"
@@ -40,8 +41,11 @@ test("the page's field list is the server's", () => {
     ["best_glide_kt", "glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg",
      "reserve_day_vfr_min", "reserve_night_vfr_min", "reserve_ifr_min",
      "cruise_ff_gph", "cruise_tas_kt", "alternate_allowance_gal",
-     "min_runway_ft", "descent_fpm"]);
+     "min_runway_ft", "descent_fpm", "ap_max_descent_fpm", "ap_max_climb_fpm"]);
   assert.deepEqual(LEGACY_PERF_FIELDS.map(f => f[0]), ["reserve_min"]);
+  // VSLIM2: the ranges, which tests/test_config_pull_vs_limits.py pins too.
+  assert.deepEqual(page.AP_VS_LIMITS, AP_VS_LIMITS);
+  assert.deepEqual(AP_VS_LIMITS, { ap_max_descent_fpm: [2000, 2500], ap_max_climb_fpm: [500, 4000] });
 });
 
 // ---- validation: one table, both copies ----------------------------------------
@@ -102,6 +106,28 @@ const CASES = [
     /must be at least Vs \(50 kt\)$/, ["best_glide_kt"]],
   ["only Vno set", { performance: { best_glide_kt: 130 } }, { "IAS.Vno": 122 },
     /must be at most Vno \(122 kt\)$/, ["best_glide_kt"]],
+  // VSLIM2: the autopilot's vertical-speed limits.
+  ["both autopilot limits", { performance: { ap_max_descent_fpm: 2200, ap_max_climb_fpm: 1200 } },
+    {}, null, []],
+  ["autopilot limits at their ceilings", { performance: { ap_max_descent_fpm: 2500, ap_max_climb_fpm: 4000 } },
+    {}, null, []],
+  ["autopilot limits at their floors", { performance: { ap_max_descent_fpm: 2000, ap_max_climb_fpm: 500 } },
+    {}, null, []],
+  ["a 6,000 fpm descent limit", { performance: { ap_max_descent_fpm: 6000 } }, {},
+    /^Autopilot maximum descent rate \(6000 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+  ["a descent limit just past its ceiling", { performance: { ap_max_descent_fpm: 2500.5 } }, {},
+    /^Autopilot maximum descent rate \(2500\.5 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+  // AER-9308: below 2,000 fpm the limit would cap FGCSPD's protection descent.
+  ["a descent limit below 2,000 fpm", { performance: { ap_max_descent_fpm: 1999 } }, {},
+    /^Autopilot maximum descent rate \(1999 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+  ["a 500 fpm descent limit", { performance: { ap_max_descent_fpm: 500 } }, {},
+    /^Autopilot maximum descent rate \(500 fpm\) must be 2000 to 2500 fpm$/, ["ap_max_descent_fpm"]],
+  ["a climb limit past its ceiling", { performance: { ap_max_climb_fpm: 4001 } }, {},
+    /^Autopilot maximum climb rate \(4001 fpm\) must be 500 to 4000 fpm$/, ["ap_max_climb_fpm"]],
+  ["a climb limit below its floor", { performance: { ap_max_climb_fpm: 100 } }, {},
+    /^Autopilot maximum climb rate \(100 fpm\) must be 500 to 4000 fpm$/, ["ap_max_climb_fpm"]],
+  ["a negative descent limit", { performance: { ap_max_descent_fpm: -2000 } }, {},
+    /^Autopilot maximum descent rate: must be a number above 0$/, ["ap_max_descent_fpm"]],
 ];
 
 for (const [name, meta, values, errRe, marked] of CASES) {
@@ -325,4 +351,40 @@ test("the served config carries the cruise numbers; the reserves and allowance a
   assert.doesNotMatch(head(without.body), /fuel:/);
   // The pair alone is enough to serve a fixgw block.
   assert.match((await serve({ cruise_ff_gph: 9.5, cruise_tas_kt: 142 })).body, /^fixgw:\n  fuel:\n/m);
+});
+
+// ---- the autopilot's vertical-speed limits (VSLIM2) ---------------------------
+test("the schema refuses an autopilot limit out of its range, and takes one in it", () => {
+  const doc = perf => ({ schema_version: 1, meta: { performance: perf }, values: {} });
+  for (const perf of [{ ap_max_descent_fpm: 6000 }, { ap_max_descent_fpm: 1999 },
+                      { ap_max_climb_fpm: 4001 }, { ap_max_climb_fpm: 100 }])
+    assert.ok(profileSchemaErrors(doc(perf)).length > 0, JSON.stringify(perf));
+  assert.deepEqual(profileSchemaErrors(doc({ ap_max_descent_fpm: 2500, ap_max_climb_fpm: 4000 })), []);
+});
+
+test("the limits are served in the fixgw block only when set", () => {
+  const limits = { ap_max_descent_fpm: 2200, ap_max_climb_fpm: 1200 };
+  const fx = deviceFixgw({ meta: { performance: { ...limits, descent_fpm: 500 } }, values: {} });
+  assert.equal(fx.ap_max_descent_fpm, 2200);
+  assert.equal(fx.ap_max_climb_fpm, 1200);
+  // Unset: nothing is served, and fix-gateway keeps its own limits (VSLIM1).
+  const none = deviceFixgw({ meta: { performance: { descent_fpm: 500 } }, values: {} });
+  assert.ok(!("ap_max_descent_fpm" in none) && !("ap_max_climb_fpm" in none));
+  // One the save would refuse is not served either.
+  const bad = deviceFixgw({ meta: { performance: { ap_max_descent_fpm: 6000, ap_max_climb_fpm: 4000 } } });
+  assert.ok(!("ap_max_descent_fpm" in bad));
+  assert.equal(bad.ap_max_climb_fpm, 4000);
+});
+
+test("a piston profile with a jet's climb limit is warned, and still saves", () => {
+  const meta = c => ({ engine_type: "piston", performance: { ap_max_climb_fpm: c } });
+  assert.deepEqual(page.performanceWarnings(meta(1200)), []);
+  assert.deepEqual(page.performanceWarnings(meta(2000)), []);
+  const w = page.performanceWarnings(meta(4000));
+  assert.equal(w.length, 1);
+  assert.match(w[0], /^Autopilot maximum climb rate \(4000 fpm\) is above 2000 fpm, a turbine figure/);
+  // No engine type stored reads as piston, the page's default.
+  assert.equal(page.performanceWarnings({ performance: { ap_max_climb_fpm: 3000 } }).length, 1);
+  assert.deepEqual(page.performanceWarnings({ engine_type: "turbine", performance: { ap_max_climb_fpm: 4000 } }), []);
+  assert.equal(checkAircraftProfilePut({ profile: { meta: meta(4000), values: {} } }).ok, true);
 });

@@ -77,8 +77,12 @@ function chainErrors(values: Record<string, unknown>, inst: string,
 // TAS and the alternate allowance (FUELRING3, pyEfis docs/fuel_range_rings.md
 // section 3.1) are the fuel plugin's: the cruise flow and TAS reach it in the
 // served fixgw block when both are set (FUELRING2, device_prefs.ts); the rest
-// are stored and not delivered until its side reads them. public/aircraft.html carries a copy of PERF_FIELDS,
-// LEGACY_PERF_FIELDS and performanceErrors()
+// are stored and not delivered until its side reads them. The autopilot's two
+// vertical-speed limits (VSLIM2) reach fix-gateway in the served fixgw block
+// under their own names when set (device_prefs.ts); unset, the gateway keeps
+// its own defaults, VSLIM1's 2,500 fpm down and 4,000 fpm up, which are also
+// the highest each may be (AP_VS_LIMITS). public/aircraft.html carries a copy
+// of PERF_FIELDS, LEGACY_PERF_FIELDS, AP_VS_LIMITS and performanceErrors()
 // (test/performance_profile.test.mjs holds them equal).
 export const PERF_FIELDS: [string, string][] = [
   ["best_glide_kt", "Best-glide speed"],
@@ -93,7 +97,22 @@ export const PERF_FIELDS: [string, string][] = [
   ["alternate_allowance_gal", "Alternate allowance"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
+  ["ap_max_descent_fpm", "Autopilot maximum descent rate"],
+  ["ap_max_climb_fpm", "Autopilot maximum climb rate"],
 ];
+
+// The range each autopilot vertical-speed limit may take, in fpm (VSLIM2): the
+// ceiling is VSLIM1's default, so a profile can tighten the limit and never
+// widen it. The descent floor is 2,000 fpm, FGCSPD's idle underspeed-protection
+// descent: fix-gateway holds every vertical target inside the limit, and a
+// lower one would cap that descent and could stall the airplane while coupled
+// after an engine failure (Safety and Compliance, AER-9308). A lower floor needs
+// a fix-gateway exemption first. The climb floor keeps a climb the autopilot can
+// still fly.
+export const AP_VS_LIMITS: Record<string, [number, number]> = {
+  ap_max_descent_fpm: [2000, 2500],
+  ap_max_climb_fpm: [500, 4000],
+};
 
 // PERF1's single reserve, which the three reserves replace (FUELRING3). It
 // reached no device, and the page copies it into all three when it loads a
@@ -126,6 +145,13 @@ export function performanceErrors(meta: any, values: any,
   const bank = perf.glide_turn_bank_deg;
   if (typeof bank === "number" && Number.isFinite(bank) && bank >= 90) {
     errs.push(`Glide turn bank (${bank} deg) must be below 90 deg`); mark?.("glide_turn_bank_deg");
+  }
+  // The autopilot's vertical-speed limits inside their ranges.
+  for (const [k, [lo, hi]] of Object.entries(AP_VS_LIMITS)) {
+    const v = perf[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0 && (v < lo || v > hi)) {
+      errs.push(`${known.get(k)} (${v} fpm) must be ${lo} to ${hi} fpm`); mark?.(k);
+    }
   }
   // Best glide inside [Vs, Vno], against whichever of the two is set.
   const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};

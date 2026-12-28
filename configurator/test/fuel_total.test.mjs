@@ -67,7 +67,8 @@ function makeDom() {
                     // dev's page fills PERF1's one reserve field: kept, so FUELRING3's
                     // migration test fails there on what the page does.
                     "perf-reserve_min",
-                    "perf-min_runway_ft", "perf-descent_fpm"]) {
+                    "perf-min_runway_ft", "perf-descent_fpm",
+                    "perf-ap_max_descent_fpm", "perf-ap_max_climb_fpm"]) {
     const e = new El({ groups: "div", registration: "input", icaoaddr: "input", xpdrvfr: "input", "xpdr-out": "p", tfcradius: "input", tfckey: "input", "tfc-out": "p",
                        "ownship-out": "p", "intercom-out": "p", "perf-vg-unit": "span" }[id]
                        || (id.startsWith("perf-") ? "input" : "select")); e.id = id; byId[id] = e; root.append(e);
@@ -92,14 +93,15 @@ function makeDom() {
 
 const CONSTS = ["SPEED_ORDER", "TWIN_ONLY", "DEEMPH", "KT", "SPEED_UNIT_LABEL", "BARO_UNITS", "AIRCRAFT_CATEGORIES",
   "N_LETTERS", "FUEL_ROLES", "TANK_CEILING", "TANK_LABEL_MAX",
-  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS"];
+  "AIRSPEED_CHAIN", "VFE_CHAIN", "BAND_CHAIN", "PERF_FIELDS", "LEGACY_PERF_FIELDS", "RESERVES", "PERF_SPEEDS",
+  "AP_VS_LIMITS", "AP_PISTON_CLIMB_FPM"];
 const FUNCS = ["normalizeProfile", "normalizeRegistration", "nNumberAddress", "parseIcaoAddress",
   "ownshipStatus", "instances", "isSpeed", "toNative", "toDisplay", "fmt",
   "unitLabel", "auxSettings", "setEntry", "groupKeys", "cylinderHead", "followHints", "settingField", "fillCounts", "chainErrors", "render",
   "validate",
   "drawArc", "buildIni", "importIni", "newTankId", "migrateFuel", "migratePerformance",
   "adoptTankValues", "tankRedDepth", "syncTankValues", "syncTankBand", "syncTotalValues", "addTank", "removeTank", "setTankSlot", "fuelCheck",
-  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "perfToDisplay",
+  "fuelEditor", "fuelTotalRow", "fillIntercom", "intercomStatus", "fillTransponder", "transponderStatus", "fillInternetTraffic", "internetTrafficStatus", "internetTraffic", "performanceErrors", "performanceWarnings", "perfToDisplay",
   "fillPerformance", "fillTakeoffTrim"];
 // Helpers FUELT1 introduced are skipped when absent, so the same test run
 // against the pre-change page fails on behaviour, not on extraction.
