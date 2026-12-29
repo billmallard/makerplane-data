@@ -72,6 +72,8 @@ call: pinning the signing job's pyEfis checkout to a reviewed commit, not
 closes the pyEfis path properly.
 
 The jobs that read the CI copy are `cyclical.yml` build, `roads.yml` build,
+`rivers.yml` build (makerplane-data#16; only with `publish` on, and its
+test-build job, which signs with a throwaway key, never reads it),
 `water.yml` build, `charts.yml` publish (SECT6, AER-8563; like the others it
 checks out pyEfis `dev`, here for the ACC-001 chart reader), `manifest-admin.yml`
 admin, and `advisories.yml` publish.
