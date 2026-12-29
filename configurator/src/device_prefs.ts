@@ -379,7 +379,8 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
-    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined) || fixgw.fuel !== undefined
+    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined)
+    || AP_VS_PREFS.some((k) => fixgw[k] !== undefined) || fixgw.fuel !== undefined
     || fixgw.intercom !== undefined || fixgw.xpdr !== undefined || fixgw.tfcnet !== undefined;
   const withRefs = refs.bindings.length > 0;
   if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
@@ -407,6 +408,8 @@ export async function serveDeviceConfig(
     if (fixgw.ownship_address !== undefined)
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
     for (const k of GLIDE_PREFS)
+      if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
+    for (const k of AP_VS_PREFS)
       if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
     if (fixgw.fuel !== undefined)
       body += "  fuel:\n" + FUEL_PREFS.map((k) => `    ${k}: ${fixgw.fuel![k]}\n`).join("");

@@ -376,6 +376,20 @@ test("the limits are served in the fixgw block only when set", () => {
   assert.equal(bad.ap_max_climb_fpm, 4000);
 });
 
+// The served body, not just deviceFixgw: the bench pull of AER-9302 found the
+// limits computed but never written into the fixgw block.
+test("the served config carries the autopilot limits, and they alone serve a fixgw block", async () => {
+  const panel = "screens:\n  PFD: {}\n";
+  const serve = (perf) => serveDeviceConfig(panel, 3, withPerf(perf), undefined, undefined, {}, {}, 2);
+  const head = (b) => b.slice(0, b.indexOf("\nprofile:"));
+  const both = await serve({ glide_ratio: 9, ap_max_descent_fpm: 2200, ap_max_climb_fpm: 1200 });
+  assert.match(head(both.body),
+    /^fixgw:\n(  .*\n)*  ap_max_descent_fpm: 2200\n  ap_max_climb_fpm: 1200\n/m);
+  assert.match((await serve({ ap_max_climb_fpm: 1200 })).body, /^fixgw:\n  ap_max_climb_fpm: 1200\n/m);
+  assert.doesNotMatch(head((await serve({ glide_ratio: 9 })).body), /ap_max/);
+  assert.doesNotMatch(head((await serve({ ap_max_descent_fpm: 1500 })).body), /ap_max/);
+});
+
 test("a piston profile with a jet's climb limit is warned, and still saves", () => {
   const meta = c => ({ engine_type: "piston", performance: { ap_max_climb_fpm: c } });
   assert.deepEqual(page.performanceWarnings(meta(1200)), []);
