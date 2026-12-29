@@ -220,9 +220,10 @@
   </div>
   <div class="card" id="performance">
     <h2>Performance</h2>
-    <p class="sub">Twelve numbers that in-flight features read: engine-out
-      glide, fuel reserves and range, nearest-runway suitability and top of
-      descent. Every field is optional: blank means unset, and none has a
+    <p class="sub">Fourteen numbers that in-flight features read: engine-out
+      glide, fuel reserves and range, nearest-runway suitability, top of
+      descent and the autopilot's vertical-speed limits. Every field is
+      optional: blank means unset, and none but the two autopilot limits has a
       default. Take each from your POH, or for an experimental amateur-built
       aircraft from your own flight testing. The four glide numbers are sent
       to the display's engine-out glide ring, an estimate of how far the
@@ -230,7 +231,9 @@
       ring until all four are set, and adds no margin to any. The minimum
       runway length is sent too. The reserves, the cruise numbers, the
       alternate allowance and the descent rate are saved with the profile and
-      not yet sent: the display's fuel range rings will read them.</p>
+      not yet sent: the display's fuel range rings will read them. The two
+      autopilot limits are sent to fix-gateway, whose autopilot holds every
+      vertical speed it selects or flies inside them.</p>
     <div class="field setting"><label>Best-glide speed (<span id="perf-vg-unit">kt</span>)</label>
       <input id="perf-best_glide_kt" type="number" step="any" min="0" data-perf="best_glide_kt">
       <p class="help">The speed for the greatest gliding distance in still air,
@@ -305,6 +308,20 @@
     <div class="field setting"><label>Descent rate (fpm)</label>
       <input id="perf-descent_fpm" type="number" step="any" min="0" data-perf="descent_fpm">
       <p class="help">Your normal en-route descent rate, in feet per minute.</p></div>
+    <div class="field setting"><label>Autopilot maximum descent rate (fpm)</label>
+      <input id="perf-ap_max_descent_fpm" type="number" step="any" min="2000" max="2500" data-perf="ap_max_descent_fpm">
+      <p class="help">The fastest descent the autopilot may select or fly, in
+        feet per minute, 2,000 to 2,500. A selection past it is held at it,
+        and the display says so. It cannot be set below 2,000: the autopilot's
+        low-speed protection descends at up to 2,000 fpm to hold the speed,
+        and a lower limit would stop it. Blank keeps the autopilot's own limit,
+        2,500 fpm.</p></div>
+    <div class="field setting"><label>Autopilot maximum climb rate (fpm)</label>
+      <input id="perf-ap_max_climb_fpm" type="number" step="any" min="500" max="4000" data-perf="ap_max_climb_fpm">
+      <p class="help">The fastest climb the autopilot may select or fly, in
+        feet per minute, 500 to 4,000. Blank keeps the autopilot's own limit,
+        4,000 fpm, a jet's figure: most piston aircraft should set their own,
+        at or below their best rate of climb.</p></div>
   </div>
   <div class="card" id="takeoff-trim">
     <h2>Takeoff trim</h2>
@@ -806,7 +823,7 @@ function internetTraffic() {
 // ---- performance (PERF1) -------------------------------------------------------
 // Copy of PERF_FIELDS and performanceErrors() in src/aircraft_profile.ts;
 // test/performance_profile.test.mjs holds the two equal, message for message,
-// over one table of profiles. Change both or neither. meta.performance holds
+// over one table of profiles, and AP_VS_LIMITS with them. Change both or neither. meta.performance holds
 // only the fields that are set; best_glide_kt and cruise_tas_kt are stored in
 // knots.
 const PERF_FIELDS = [
@@ -822,7 +839,16 @@ const PERF_FIELDS = [
   ["alternate_allowance_gal", "Alternate allowance"],
   ["min_runway_ft", "Minimum runway length"],
   ["descent_fpm", "Descent rate"],
+  ["ap_max_descent_fpm", "Autopilot maximum descent rate"],
+  ["ap_max_climb_fpm", "Autopilot maximum climb rate"],
 ];
+
+// Copy of AP_VS_LIMITS in src/aircraft_profile.ts (VSLIM2), fpm; the reasons
+// for each floor are there.
+const AP_VS_LIMITS = {
+  ap_max_descent_fpm: [2000, 2500],
+  ap_max_climb_fpm: [500, 4000],
+};
 
 // PERF1's single reserve (FUELRING3): migratePerformance() replaces it on load.
 const LEGACY_PERF_FIELDS = [
@@ -868,6 +894,13 @@ function performanceErrors(meta, values, mark) {
   if (typeof bank === "number" && Number.isFinite(bank) && bank >= 90) {
     errs.push(`Glide turn bank (${bank} deg) must be below 90 deg`); mark?.("glide_turn_bank_deg");
   }
+  // The autopilot's vertical-speed limits inside their ranges.
+  for (const [k, [lo, hi]] of Object.entries(AP_VS_LIMITS)) {
+    const v = perf[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0 && (v < lo || v > hi)) {
+      errs.push(`${known.get(k)} (${v} fpm) must be ${lo} to ${hi} fpm`); mark?.(k);
+    }
+  }
   // Best glide inside [Vs, Vno], against whichever of the two is set.
   const vg = perf.best_glide_kt, V = values && typeof values === "object" ? values : {};
   if (typeof vg === "number" && Number.isFinite(vg) && vg > 0) {
@@ -880,6 +913,17 @@ function performanceErrors(meta, values, mark) {
     }
   }
   return errs;
+}
+
+// A piston profile with a climb limit past this is warned, not refused
+// (VSLIM2): 4,000 fpm is a jet's figure. Page-only, like the fuel warnings.
+const AP_PISTON_CLIMB_FPM = 2000;
+function performanceWarnings(meta) {
+  const perf = meta && meta.performance, v = perf && perf.ap_max_climb_fpm;
+  const piston = !meta || meta.engine_type === undefined || meta.engine_type === "piston";
+  if (!piston || typeof v !== "number" || !(v > AP_PISTON_CLIMB_FPM)) return [];
+  return [`Autopilot maximum climb rate (${v} fpm) is above ${AP_PISTON_CLIMB_FPM} fpm, `
+          + "a turbine figure: check it against your best rate of climb"];
 }
 
 // Best glide converts through the airspeed entry unit; the rest are as typed.
@@ -1420,6 +1464,7 @@ function validate() {
   hard.push(...tn);
   // Performance: the same rules the save checks.
   hard.push(...performanceErrors(profile.meta, V, k => $("perf-" + k)?.classList.add("err")));
+  errs.push(...performanceWarnings(profile.meta));
   // Takeoff trim: the same rules the save checks, and a lone end is a warning.
   hard.push(...TT.takeoffTrimErrors(V, mark));
   errs.push(...TT.takeoffTrimWarnings(V));

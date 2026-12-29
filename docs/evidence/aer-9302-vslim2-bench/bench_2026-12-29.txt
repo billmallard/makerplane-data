@@ -1,0 +1,40 @@
+stand-ins written from the live served body, 20765 bytes
+== A: the stand-in body, 2200 down and 1200 up ==
+aircraft units: Pressure inHg
+aircraft category: fixed_wing
+instrument descriptions: user.oil_press_dial
+fix-gateway autopilot limits: ap_max_descent_fpm 2200, ap_max_climb_fpm 1200
+installed panel config v47 (boot screen: MAP_CTL_TEST)
+restarted fix-gateway -- it is up
+restarted pyEfis -- panel is up
+rc=0
+-- preferences.yaml.custom:
+35:ap_max_descent_fpm: 2200  # VSLIM2: set by pyefis-data config-pull from the aircraft profile
+36:ap_max_climb_fpm: 1200  # VSLIM2: set by pyefis-data config-pull from the aircraft profile
+-- fixgw (foreground, scratch config copy, guidance on, INFO):
+INFO:20261228-18:54:46:fixgw.guidance - guidance: VS limits 2,200 fpm down (profile), 1,200 fpm up (profile)
+== B: the same body with 1500 down ==
+fix-gateway autopilot limits not written: ap_max_descent_fpm is not a number in the autopilot limit's range: 1500
+aircraft units: Pressure inHg
+aircraft category: fixed_wing
+instrument descriptions: user.oil_press_dial
+fix-gateway ownship address: A47474
+installed panel config v47 (boot screen: MAP_CTL_TEST)
+restarted fix-gateway -- it is up
+restarted pyEfis -- panel is up
+rc=0
+-- preferences.yaml.custom:
+33:ap_max_descent_fpm: 2200  # VSLIM2: set by pyefis-data config-pull from the aircraft profile
+34:ap_max_climb_fpm: 1200  # VSLIM2: set by pyefis-data config-pull from the aircraft profile
+== C: restore, a real pull from pyefis-dev ==
+aircraft units: Pressure inHg
+aircraft category: fixed_wing
+instrument descriptions: user.oil_press_dial
+fix-gateway autopilot limits: removed
+installed panel config v47 (boot screen: MAP_CTL_TEST)
+restarted fix-gateway -- it is up
+restarted pyEfis -- panel is up
+rc=0
+-- preferences.yaml.custom:
+(no ap_max lines)
+fixgw active pyefis active

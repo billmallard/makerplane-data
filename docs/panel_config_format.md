@@ -377,6 +377,26 @@ fixgw:
   maintenance mode (below); the boot pull writes the line, and fix-gateway
   reads it when it next starts.
 
+### fix-gateway block: the autopilot's vertical-speed limits (VSLIM2)
+
+The profile's Performance section may set the autopilot's maximum descent
+and climb rates. Each rides the `fixgw:` block only when set, under a
+top-level preference name, and `config-pull` writes it into fix-gateway's
+`preferences.yaml.custom` exactly as it writes the glide numbers below
+(marked `VSLIM2`, recorded, removed only while it holds the value written):
+
+```yaml
+fixgw:
+  ap_max_descent_fpm: 2200   # fpm, 2000 to 2500
+  ap_max_climb_fpm: 1200     # fpm, 500 to 4000
+```
+
+- Unset, nothing is served and fix-gateway keeps its own limits (VSLIM1:
+  2,500 fpm down, 4,000 fpm up). A value outside its range is not served,
+  and `config-pull` refuses a block carrying one.
+- A fix-gateway that does not read these names ignores them; until one
+  does, the limits it holds are its own.
+
 ### fix-gateway block: the glide numbers (GLIDE4)
 
 fix-gateway's glide plugin (the engine-out glide ring, GLIDE3) draws nothing

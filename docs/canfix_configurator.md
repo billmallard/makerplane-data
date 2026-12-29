@@ -154,6 +154,22 @@ has a default:
 | `alternate_allowance_gal` | US gal | Fuel for a missed approach at the destination and the climb out (D8) | FUELRING8 (subtracted from `FUELALTN`) |
 | `min_runway_ft` | ft | Shortest runway the pilot would accept in an emergency | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
 | `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
+| `ap_max_descent_fpm` | fpm, 2,000 to 2,500 | The fastest descent the autopilot may select or fly | VSLIM1; **delivered** in the `fixgw:` block |
+| `ap_max_climb_fpm` | fpm, 500 to 4,000 | The fastest climb the autopilot may select or fly | VSLIM1; **delivered** in the `fixgw:` block |
+
+The two autopilot limits (VSLIM2) are the exception to "no default": unset,
+fix-gateway keeps its own limits, 2,500 fpm down and 4,000 fpm up (VSLIM1,
+fix-gateway `inner_loop.VS_LIMITS`), and nothing is served. Those defaults
+are also each range's ceiling, so a profile can tighten the autopilot's
+limit and never widen it. The save and the schema refuse a value outside
+its range with a message that names the range. The descent floor is 2,000
+fpm, FGCSPD's idle underspeed-protection descent: fix-gateway holds every
+vertical target inside the limit, so a lower one would cap that descent and
+could stall the airplane while coupled after an engine failure (Safety and
+Compliance, AER-9308). Lowering it needs a fix-gateway exemption first, in
+both the guidance computer's target hold and the inner loop's VS refusal. The page warns, and still
+saves, a piston profile (`meta.engine_type` absent or `piston`) whose climb
+limit is above 2,000 fpm: 4,000 fpm is a jet's figure.
 
 The page's help text names the source: the POH, or flight test for an
 experimental amateur-built aircraft. Each reserve's help names its rule as
