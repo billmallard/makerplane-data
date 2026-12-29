@@ -1,0 +1,50 @@
+- banner:
+  - text: "AeroCommons Panel Editor device #1 Screen"
+  - combobox "Screen resolution":
+    - option "800 × 480"
+    - option "1024 × 600"
+    - option "1280 × 800" [selected]
+    - option "1280 × 1024"
+    - option "1920 × 1080"
+    - option "1920 × 1200"
+    - option "Custom…"
+  - text: Size
+  - combobox "Screen size":
+    - option "— in" [selected]
+    - option "5″"
+    - option "7″"
+    - option "8″"
+    - option "10.1″"
+    - option "11.6″"
+    - option "15.6″"
+    - option "21.5″ (22″ class)"
+    - option "23.8″ (24″ class)"
+    - option "27″"
+    - option "Custom…"
+  - text: 1280×800 · 8:5
+  - checkbox "Grid" [checked]
+  - text: Grid
+  - checkbox "Snap"
+  - text: Snap
+  - checkbox "Knob order" [checked]
+  - text: Knob order Guides
+  - combobox "Guides":
+    - option "none" [selected]
+    - option "center"
+    - option "thirds"
+    - option "golden φ"
+    - option "basic-T"
+    - option "PFD + EMS (⅔)"
+  - text: Theme
+  - combobox "Theme":
+    - option "pyEfis built-in" [selected]
+  - checkbox "Code" [checked]
+  - text: Code
+  - button "Delete instrument": Delete
+  - text: nothing saved yet
+  - button "Versions"
+  - button "Save as draft"
+  - button "Save"
+  - button "Download YAML"
+  - link "Done":
+    - /url: /
