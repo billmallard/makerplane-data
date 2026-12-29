@@ -107,6 +107,12 @@ the file. A group still scales/ungroups on the canvas, but the moment the config
 is written (or you edit the Code pane) it is flat instruments — re-opening shows
 them individually. That's intentional: the file is pure pyEfis.
 
+A catalog entry with **one** instrument is not a group: it is a ready-made
+instrument (Pitch, Roll and Yaw Trim, TRIMPAL1, pyEfis#1089). The editor drops
+it as that instrument, at the entry's `defaultSpan` and with a copy of its
+options, so its options are editable at once, with no ungroup. Its palette
+picture is the instrument's twin when it has one (the trim-style bar).
+
 ## Editor-only options that are stripped
 
 `preview_scene` (on `virtual_vfr`) only selects which synthetic-vision *preview
