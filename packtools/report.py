@@ -96,8 +96,9 @@ PROC_MORA_MAX_FT = 25_000
 OSM_REGION_DROP_WARN = 0.10
 OSM_REGION_MIN = 100
 #: RIV-001: line floors per class, by the SG-004 convention (half an observed
-#: build, rounded down to the hundred). Set from rivers-conus 2026-12-29.
-RIV_CLASS_FLOORS = {"river": 100_000, "canal": 50_000}
+#: build, rounded down to the hundred): the 2026-12-29 CONUS build held
+#: 204,117 river and 112,431 canal lines.
+RIV_CLASS_FLOORS = {"river": 102_000, "canal": 56_200}
 #: RIV-002: places a major river runs, each of which must have a rank-1
 #: river line within RIV_MAJOR_KM: (river, lat, lon), a bridge or a city
 #: waterfront on the main stem.
