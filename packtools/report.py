@@ -95,6 +95,28 @@ PROC_MORA_MAX_FT = 25_000
 #: region that had at least OSM_REGION_MIN features and now has none fails.
 OSM_REGION_DROP_WARN = 0.10
 OSM_REGION_MIN = 100
+#: RIV-001: line floors per class, by the SG-004 convention (half an observed
+#: build, rounded down to the hundred). Set from rivers-conus 2026-12-29.
+RIV_CLASS_FLOORS = {"river": 100_000, "canal": 50_000}
+#: RIV-002: places a major river runs, each of which must have a rank-1
+#: river line within RIV_MAJOR_KM: (river, lat, lon), a bridge or a city
+#: waterfront on the main stem.
+RIV_MAJOR_POINTS = [
+    ("Mississippi at St. Louis", 38.6290, -90.1790),
+    ("Mississippi at Memphis", 35.1530, -90.0610),
+    ("Missouri at Kansas City", 39.1200, -94.5900),
+    ("Ohio at Cincinnati", 39.0920, -84.5100),
+    ("Columbia at Portland", 45.6190, -122.6750),
+    ("Colorado at Glenwood Springs", 39.5480, -107.3250),
+    ("Rio Grande at Albuquerque", 35.0900, -106.6800),
+    ("Snake at Lewiston", 46.4250, -117.0300),
+    ("Tennessee at Chattanooga", 35.0600, -85.3100),
+    ("Sacramento at Sacramento", 38.5800, -121.5080),
+    ("Arkansas at Little Rock", 34.7500, -92.2700),
+]
+RIV_MAJOR_KM = 2.0
+#: RIV-003: lines every contiguous state and DC must hold, binned like OSM-002.
+RIV_STATE_MIN = 10
 #: TER-004: how many native tiles to sample, and the plausible range.
 TER_SAMPLE_TILES = 16
 TER_ELEV_MIN_M = -500
@@ -216,6 +238,7 @@ _DECLARED_EMPTY = {"water": ("waterway_lines",)}
 # indexes (pyEfis tools/build_highway_db.py, tools/build_water_db.py).
 _RTREES = {
     "highways": (("highway_rtree", "highway_lines"),),
+    "rivers": (("highway_rtree", "highway_lines"),),
     "water": (("water_rtree", "water_polygons"), ("waterway_rtree", "waterway_lines")),
 }
 
@@ -437,7 +460,7 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "water", "terrain", "airspace", "charts", "gnss")
+                "highways", "rivers", "water", "terrain", "airspace", "charts", "gnss")
 
 #: Kinds the device reads through fix-gateway, not pyEfis: gnss, which
 #: RAIM3's ``fixgw/raim/pack.py`` reads from ``gnss/current/gnss.json``.
@@ -1590,7 +1613,7 @@ def _c_osm_regions(ctx):
 
 def _c_hwy_schema(ctx):
     try:
-        detected = packmeta.detect_highways_schema_version(ctx.path)
+        detected = packmeta.detect_content_schema_version(ctx.kind, ctx.path)
     except ValueError as e:
         return ("fail", str(e).replace(str(ctx.path), "<pack>"), "")
     declared = ctx.meta.schema_version
@@ -1907,6 +1930,7 @@ def _probe_coverage() -> str:
     return (f"US kinds, {len(d._US_POINTS)} CONUS metros ({_names(d._US_POINTS)}; "
             "for airspace, Class B sectors there); "
             f"airports (Canada), {_names(d._CA_POINTS)}; water, {_names(d._WATER_POINTS)}; "
+            f"rivers, {_names(d._RIVER_POINTS)}; "
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
             "mosaic level; charts, the first tile of each level and a window over it; "
@@ -2251,8 +2275,126 @@ _GNSS_CHECKS = [
 ]
 
 
+# --- checks: rivers (makerplane-data#16) -------------------------------------
+
+def _c_riv_classes(ctx):
+    if "highway_lines" not in ctx.tables:
+        return ("fail", "no highway_lines table", "")
+    counts = dict(ctx.con.execute("SELECT fclass, COUNT(*) FROM highway_lines GROUP BY fclass"))
+    ctx.metrics["RIV-001"] = counts
+    extra = sorted(set(counts) - set(RIV_CLASS_FLOORS))
+    short = [f"{k} {counts.get(k, 0):,} < {floor:,}" for k, floor in RIV_CLASS_FLOORS.items()
+             if counts.get(k, 0) < floor]
+    measured = ", ".join(f"{k} {counts.get(k, 0):,}" for k in RIV_CLASS_FLOORS)
+    if extra:
+        measured += "; classes not in the pack's set: " + ", ".join(
+            f"{k} {counts[k]:,}" for k in extra)
+    if short:
+        measured += "; under the floor: " + "; ".join(short)
+    return ("fail" if extra or short else "pass", measured, "")
+
+
+def _seg_km(verts: bytes, lat: float, lon: float) -> float:
+    """Shortest distance in km from (lat, lon) to a float32 (lat, lon)
+    polyline blob, on a flat-earth approximation around the point."""
+    v = array.array("f")
+    v.frombytes(verts[: len(verts) // 8 * 8])
+    if sys.byteorder != "little":
+        v.byteswap()
+    kx = math.cos(math.radians(lat)) * admin1.KM_PER_DEG
+    xy = [((v[i + 1] - lon) * kx, (v[i] - lat) * admin1.KM_PER_DEG)
+          for i in range(0, len(v), 2)]
+    best = min((math.hypot(x, y) for x, y in xy), default=math.inf)
+    for (ax, ay), (bx, by) in zip(xy, xy[1:]):
+        dx, dy = bx - ax, by - ay
+        ll = dx * dx + dy * dy
+        if ll > 0:
+            t = min(1.0, max(0.0, -(ax * dx + ay * dy) / ll))
+            best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
+def _c_riv_rank(ctx):
+    if "highway_lines" not in ctx.tables:
+        return ("fail", "no highway_lines table", "")
+    if "rank" not in _columns(ctx.con, "highway_lines"):
+        return ("fail", "highway_lines has no rank column", "")
+    by_rank = dict(ctx.con.execute(
+        "SELECT rank, COUNT(*) FROM highway_lines GROUP BY rank"))
+    ctx.metrics["RIV-002"] = {"ranks": {str(k): v for k, v in by_rank.items()}}
+    bad = {k: v for k, v in by_rank.items() if k not in (1, 2, 3)}
+    not_river = ctx.con.execute(
+        "SELECT COUNT(*) FROM highway_lines WHERE rank = 1 AND fclass != 'river'").fetchone()[0]
+    missed = []
+    pad = RIV_MAJOR_KM / admin1.KM_PER_DEG
+    for name, lat, lon in RIV_MAJOR_POINTS:
+        dlon = pad / max(0.05, math.cos(math.radians(lat)))
+        rows = ctx.con.execute(
+            "SELECT l.verts FROM highway_rtree r JOIN highway_lines l ON l.id = r.id "
+            "WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? "
+            "AND l.rank = 1", (lat - pad, lat + pad, lon - dlon, lon + dlon)).fetchall()
+        if not any(_seg_km(v, lat, lon) <= RIV_MAJOR_KM for (v,) in rows):
+            missed.append(name)
+    found = len(RIV_MAJOR_POINTS) - len(missed)
+    measured = (", ".join(f"rank {k} {v:,}" for k, v in sorted(by_rank.items(), key=str))
+                + f"; {found}/{len(RIV_MAJOR_POINTS)} major-river places on a rank-1 line")
+    if missed:
+        measured += "; missing: " + ", ".join(missed)
+    if not_river:
+        measured += f"; {not_river:,} rank-1 lines that are not rivers"
+    if bad:
+        measured += "; ranks outside 1-3: " + ", ".join(f"{k} {v:,}" for k, v in bad.items())
+    return ("fail" if missed or not_river or bad else "pass", measured, "")
+
+
+#: The 48 contiguous states and DC, as admin1 names them.
+CONUS_ADMIN1 = tuple(f"US-{s}" for s in (
+    "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ "
+    "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split())
+
+
+def _c_riv_states(ctx):
+    if "highway_lines" not in ctx.tables:
+        return ("fail", "no highway_lines table", "")
+    per = _osm_state_metrics(ctx).get("highway_lines", {})
+    counts = {st: per.get(st, {}).get("features", 0) for st in CONUS_ADMIN1}
+    short = sorted(st for st, n in counts.items() if n < RIV_STATE_MIN)
+    least = min(counts, key=counts.get)
+    measured = (f"{len(CONUS_ADMIN1) - len(short)}/{len(CONUS_ADMIN1)} states at or above "
+                f"{RIV_STATE_MIN}; fewest {least} {counts[least]:,}")
+    if short:
+        measured += "; short: " + ", ".join(f"{st} {counts[st]:,}" for st in short)
+    return ("fail" if short else "pass", measured, "")
+
+
+_RIVERS_CHECKS = [
+    Check("RIV-001", "River and canal line counts clear their floors, and no other class "
+          "is in the pack", True,
+          "river and canal each at or above the floor (half an observed build: "
+          + ", ".join(f"{k} {v:,}" for k, v in RIV_CLASS_FLOORS.items())
+          + "); no stream, drain or other class",
+          "A loss smaller than half an observed build (ROW-002 and OSM-002 track that "
+          "against the previous edition), and lines that are present but wrong.",
+          _c_riv_classes, "makerplane-data#16"),
+    Check("RIV-002", "Every line has a rank, and known major rivers hold rank 1", True,
+          "every rank 1, 2 or 3; rank 1 only on rivers; a rank-1 river line within "
+          f"{RIV_MAJOR_KM:g} km of each of {len(RIV_MAJOR_POINTS)} places on major rivers "
+          "(" + ", ".join(p[0] for p in RIV_MAJOR_POINTS) + ")",
+          "A rank that is wrong for a river not on the list, a major river broken into "
+          "pieces between the places checked, and a minor river wrongly ranked 1.",
+          _c_riv_rank, "makerplane-data#16"),
+    Check("RIV-003", "Every contiguous state and DC holds river lines", True,
+          f"at least {RIV_STATE_MIN} lines in each of the 48 states and DC, binned by the "
+          "centre of each line's bounding box like OSM-002",
+          "A state that kept a few lines but lost most (OSM-002 judges that against the "
+          "previous edition), and a line binned into a neighbour near a border.",
+          _c_riv_states, "makerplane-data#16"),
+]
+
+
 _KIND_CHECKS: dict[str, list[Check]] = {
     "gnss": _GNSS_CHECKS,
+    "rivers": _RIVERS_CHECKS,
     "obstacles": [
         Check("OBS-001", "The obstacles table clears its row floor", True,
               "at or above the floor: half an observed build (half of the 657,181 "
@@ -2623,6 +2765,9 @@ PROTECTS = {
     "OSM-004": ("format",),
     "OSM-005": ("completeness",),
     "OSM-003": ("format",),
+    "RIV-001": ("completeness",),
+    "RIV-002": ("format", "completeness"),
+    "RIV-003": ("completeness",),
     "XS-001": ("accuracy",),
     "XS-002": ("accuracy",),
     "GLD-001": ("accuracy",),
@@ -2658,7 +2803,7 @@ def catalogue(kind: str) -> list[Check]:
         checks.append(_RTREE_CHECK)
     if kind in _OSM:
         checks += _OSM_CHECKS
-        if kind == "highways":
+        if kind in ("highways", "rivers"):
             checks.append(_HWY_SCHEMA)
     return checks
 

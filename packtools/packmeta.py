@@ -82,9 +82,6 @@ class Kind:
         return self.install is not None or self.tiles
 
 
-_OSM_UNGATED = ("OSM checks only and no device probe; it needs IDX-001 and an ACC-001 "
-                "probe before it can gate")
-
 # "plates" (AER-1610/PA11): FAA d-TPP approach plates, one SQLite pack per
 # packtools/regions.yaml region (docs/plates.md). "gnss" (RAIM1, AER-6755):
 # the GPS almanac and active NANUs from USCG NAVCEN, one small JSON document
@@ -113,7 +110,9 @@ KIND_RECORDS: dict[str, Kind] = {k.name: k for k in (
     Kind("highways", "sqlite", "community", ("pyEfis", "tools/build_highway_db.py"),
          label="Roads & Highways", report_label="Roads & highways",
          install=("highways", "highways.sqlite"), bulk=True),
-    Kind("rivers", "sqlite", "community", None, ungated=_OSM_UNGATED,
+    # The highways schema plus rank and width_m (makerplane-data#16), read
+    # by the same pyEfis HighwayDB; make_rivers fetches, builds and ranks.
+    Kind("rivers", "sqlite", "community", ("makerplane-data", "packtools/make_rivers.py"),
          label="Rivers & Waterways", report_label="Rivers",
          install=("rivers", "rivers.sqlite"), bulk=True),
     # Supplemental airport providers (Canada/OurAirports, future sources):

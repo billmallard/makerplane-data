@@ -216,8 +216,8 @@ def test_rivers_install(tmp_path):
     embed_sqlite(pack, meta)
     entry = PackEntry.from_pack(pack, meta, url=f"{ORIGIN}/packs/{pack.name}",
                                 regions=["conus"])
-    # rivers is ungated (report.UNGATED): the publish gate refuses it, so
-    # list it directly to test the install path.
+    # A one-row fixture would not pass the rivers content checks (RIV-001..003),
+    # so list it directly to test the install path.
     store, pub = _list_directly(tmp_path, [(entry, pack)])
     cfg = Config(base_url=ORIGIN, root=tmp_path / "pi", regions=("conus",))
     up = Updater(cfg, pub, remote=LocalDirRemote(store.root), today=TODAY)
