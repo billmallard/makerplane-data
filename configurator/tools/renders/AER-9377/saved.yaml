@@ -1,0 +1,63 @@
+main:
+  screenWidth: 1280
+  screenHeight: 800
+  defaultScreen: PFD
+screens:
+  PFD:
+    module: pyefis.screens.screenbuilder
+    title: PFD
+    layout:
+      rows: 110
+      columns: 200
+    instruments:
+      - type: vertical_bar_gauge
+        row: 68
+        column: 10
+        span:
+          rows: 30
+          columns: 13
+        options:
+          name: Pitch
+          decimal_places: 0
+          show_units: false
+          show_value: false
+          dbkey: TRIMP
+          bar_style: trim
+          high_label: UP
+          low_label: DN
+          encoder_order: 200010
+          encoder_set_real_time: true
+      - type: horizontal_bar_gauge
+        row: 77
+        column: 26
+        span:
+          rows: 10
+          columns: 29
+        options:
+          name: Roll
+          decimal_places: 0
+          show_units: false
+          show_value: false
+          dbkey: TRIMR
+          bar_style: trim
+          high_label: R
+          low_label: L
+          encoder_order: 200020
+          encoder_set_real_time: true
+      - type: horizontal_bar_gauge
+        row: 92
+        column: 26
+        span:
+          rows: 10
+          columns: 29
+        options:
+          name: Yaw
+          decimal_places: 0
+          show_units: false
+          show_value: false
+          dbkey: TRIMY
+          bar_style: trim
+          high_label: R
+          low_label: L
+          encoder_order: 200030
+          encoder_set_real_time: true

@@ -273,6 +273,29 @@ def cmd_backfill_licenses(args) -> int:
     return 0
 
 
+def cmd_backfill_installed_bytes(args) -> int:
+    from .publish import backfill_installed_bytes
+    if args.manifest_url:
+        # Read-only preview against the public manifest: no credentials needed.
+        import requests
+
+        class _ReadOnly:
+            def get_bytes(self, key):
+                r = requests.get(args.manifest_url, timeout=60)
+                r.raise_for_status()
+                return r.content
+        if not args.dry_run:
+            raise SystemExit("--manifest-url is read-only; pass --dry-run")
+        store, sk = _ReadOnly(), None
+    else:
+        from .upload import R2Store
+        store = R2Store.from_env(args.bucket)
+        sk = None if args.dry_run else _load_secret(args)
+    backfill_installed_bytes(store, sk, generated=_edit_stamp(args), sign=signing.sign,
+                             dry_run=args.dry_run)
+    return 0
+
+
 def cmd_retro(args) -> int:
     """Write and bind a retro record for every live edition that has none
     (TV4), one pack at a time; --dry-run writes the records locally only."""
@@ -1334,6 +1357,16 @@ def build_parser() -> argparse.ArgumentParser:
     bl.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
     bl.add_argument("--date", help="treat this ISO date as 'today' (reproducible)")
     bl.set_defaults(func=cmd_backfill_licenses)
+
+    bi = sub.add_parser("backfill-installed-bytes", help="set installed_bytes on live "
+                        "manifest entries published without it, and re-sign (PACKSIZE1)")
+    bi.add_argument("--dry-run", action="store_true", help="report the fills; write nothing")
+    bi.add_argument("--manifest-url", help="preview against this public manifest "
+                    "instead of R2 (requires --dry-run)")
+    bi.add_argument("--bucket", default="makerplane-data")
+    bi.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
+    bi.add_argument("--date", help="treat this ISO date as 'today' (reproducible)")
+    bi.set_defaults(func=cmd_backfill_installed_bytes)
 
     rt = sub.add_parser("retro", help="write and bind a retro pack-report/1 record for "
                         "every live edition published without one (TV4)")

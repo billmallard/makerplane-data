@@ -3967,6 +3967,43 @@ function describedArtControl(inst) {
 }
 
 // --- palette ----------------------------------------------------------------
+// A catalog entry (groups.json) with one instrument is a ready-made instrument,
+// not a group (TRIMPAL1, pyEfis#1089: Pitch, Roll and Yaw Trim). It drops as
+// that instrument, at the entry's defaultSpan and with its options, so they
+// can be edited at once; a cluster drops as a group placeholder, as before.
+function readyMadeInstrument(def) {
+  if (!def || !Array.isArray(def.instruments) || def.instruments.length !== 1) return null;
+  const ch = def.instruments[0];
+  const sp = def.defaultSpan || { rows: 40, columns: 50 };
+  return { type: ch.type, span: { rows: sp.rows, columns: sp.columns },
+    options: JSON.parse(JSON.stringify(ch.options || {})) };
+}
+
+// A catalog entry's palette picture. A ready-made trim-style bar is its own
+// twin at the entry's size on this panel, so it shows the trim look; any other
+// ready-made one is its type's picture, and a cluster its children's pictures
+// in place.
+function groupThumb(g) {
+  const one = readyMadeInstrument(g);
+  if (one && one.options.bar_style === "trim"
+      && (one.type === "vertical_bar_gauge" || one.type === "horizontal_bar_gauge")) {
+    const dev = mapDevicePx(one);
+    return svgFromString(trimBarSVG(one.options, one.type === "vertical_bar_gauge", dev.w, dev.h, trimPreviewPose(one.options)));
+  }
+  if (one) {
+    const img = document.createElement("img"); img.src = `${ASSETS}/palette/${one.type}.svg`; img.alt = one.type;
+    return img;
+  }
+  const box = document.createElement("div"); box.className = "pal-group";
+  for (const ch of g.instruments) {
+    const ci = document.createElement("img"); ci.src = `${ASSETS}/palette/${ch.type}.svg`;
+    ci.style.left = (ch.column / g.grid.columns * 100) + "%"; ci.style.top = (ch.row / g.grid.rows * 100) + "%";
+    ci.style.width = (ch.span.columns / g.grid.columns * 100) + "%"; ci.style.height = (ch.span.rows / g.grid.rows * 100) + "%";
+    box.appendChild(ci);
+  }
+  return box;
+}
+
 function renderPalette() {
   const pal = $("palette");
   pal.innerHTML = "";
@@ -3977,15 +4014,8 @@ function renderPalette() {
     for (const g of state.groups) {
       const item = document.createElement("div"); item.className = "pal-item"; item.draggable = true;
       item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", "group:" + g.id));
-      const box = document.createElement("div"); box.className = "pal-group";
-      for (const ch of g.instruments) {
-        const ci = document.createElement("img"); ci.src = `${ASSETS}/palette/${ch.type}.svg`;
-        ci.style.left = (ch.column / g.grid.columns * 100) + "%"; ci.style.top = (ch.row / g.grid.rows * 100) + "%";
-        ci.style.width = (ch.span.columns / g.grid.columns * 100) + "%"; ci.style.height = (ch.span.rows / g.grid.rows * 100) + "%";
-        box.appendChild(ci);
-      }
       const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = g.label;
-      item.append(box, lbl); pal.appendChild(item);
+      item.append(groupThumb(g), lbl); pal.appendChild(item);
     }
   }
 
@@ -4327,6 +4357,8 @@ function instrumentForDrop(data) {
   if (data.startsWith("group:")) {
     const def = state.groupsById[data.slice(6)];
     if (!def) return null;
+    const one = readyMadeInstrument(def);
+    if (one) return one;
     const sp = def.defaultSpan || { rows: 40, columns: 50 };
     return { type: "group", id: def.id, span: { rows: sp.rows, columns: sp.columns } };
   }

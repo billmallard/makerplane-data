@@ -13,8 +13,14 @@ name: manifest-admin
 #                         license_url from each entry's attribution (AER-4098).
 #                         Never overwrites a set license. `dry_run` (default on)
 #                         prints the fills and writes nothing.
+#   backfill-installed-bytes -- `packtool backfill-installed-bytes`: set
+#                         installed_bytes on entries published without it
+#                         (PACKSIZE1, AER-9388), from each terrain pack's zip
+#                         directory read over HTTP Range; other kinds copy
+#                         `bytes`. Never overwrites a set value. `dry_run`
+#                         (default on) prints the fills and writes nothing.
 #
-# Neither action adds a pack, so neither writes a test record. Both go through
+# No action adds a pack, so neither writes a test record. Both go through
 # the same signing path as every publish (packtools.publish.sign_and_put,
 # AER-4101): the live manifest's signature is verified before it is edited,
 # and the signed result is refused if it lists an entry with no test record
@@ -25,7 +31,7 @@ on:
       action:
         description: "What to do to the live manifest"
         type: choice
-        options: [retract, backfill-licenses]
+        options: [retract, backfill-licenses, backfill-installed-bytes]
         default: retract
       id:
         description: "retract: pack id, e.g. 'highways-conus'"
@@ -34,7 +40,7 @@ on:
         description: "retract: exact cycle string, e.g. '2026q3r1-smoketest'"
         default: ""
       dry_run:
-        description: "backfill-licenses: report the fills, write nothing"
+        description: "backfill-*: report the fills, write nothing"
         type: boolean
         default: true
 
@@ -103,6 +109,25 @@ jobs:
             ${{ inputs.dry_run && '--dry-run' || '' }} | tee backfill.log
           {
             echo "## backfill-licenses (dry_run=${{ inputs.dry_run }})"
+            echo
+            echo '```'
+            cat backfill.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Backfill missing installed_bytes (signed unless dry_run)
+        if: ${{ inputs.action == 'backfill-installed-bytes' }}
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          MINISIGN_SECRET_KEY:  ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          set -o pipefail
+          packtool backfill-installed-bytes --bucket makerplane-data \
+            ${{ inputs.dry_run && '--dry-run' || '' }} | tee backfill.log
+          {
+            echo "## backfill-installed-bytes (dry_run=${{ inputs.dry_run }})"
             echo
             echo '```'
             cat backfill.log
