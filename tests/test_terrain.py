@@ -202,6 +202,33 @@ def test_mosaic_auto_tracked_with_any_terrain_region(tmp_path):
     assert yes._tracked_ids(m) == ["terrain-mosaic", "terrain-us-west"]
 
 
+def test_installed_bytes_is_what_the_updater_unpacks(tmp_path):
+    """PACKSIZE1: a terrain entry's installed_bytes is the room the real
+    install takes -- every extracted tile and mip level, not pack_meta.json
+    -- and it reaches the device's catalog row beside the download size."""
+    src = make_hgt_tree(tmp_path / "hgt", US_WEST_TILES)
+    _add_mip_pyramid(src, US_WEST_TILES, levels=2)
+    store = LocalStore(tmp_path / "r2")
+    packs = make_terrain.make_terrain_packs(
+        src_root=src, out_dir=tmp_path / "build", edition="2024ed",
+        url_base=f"{ORIGIN}/packs", only_regions=["us-west"], log=lambda *a: None)
+    sk, pub = signing.generate_keypair()
+    make_terrain.update_manifest(store, sk, packs, generated="2026-06-14T00:00:00Z", gate=STANDIN,
+                                 sign=signing.sign, log=lambda *a: None)
+    up = make_updater(tmp_path, pub, store.root)
+    up.update()
+    tiles = (tmp_path / "pi" / "terrain" / "tiles").resolve()
+    # The updater's own .region*.json records are a few bytes per tile, not
+    # pack content.
+    on_disk = sum(f.stat().st_size for f in tiles.rglob("*")
+                  if f.is_file() and not f.name.startswith(".region"))
+    entry = packs[0].entry
+    assert entry.installed_bytes == on_disk > 0
+    assert entry.installed_bytes != entry.bytes           # a zip is not its unpacked tree
+    row = {r["id"]: r for r in up.catalog()}["terrain-us-west"]
+    assert (row["bytes"], row["installed_bytes"]) == (entry.bytes, on_disk)
+
+
 def test_install_merges_tiles_and_records_region(tmp_path):
     store, pub, _ = build_store_with_terrain(tmp_path)
     up = make_updater(tmp_path, pub, store.root)

@@ -777,7 +777,7 @@ class Updater:
     def catalog(self, *, remote=None) -> list[dict]:
         """Full catalog for the on-device picker: EVERY pack in the verified
         manifest (not just the tracked subset that ``status`` reports), each
-        with its label, kind, download size, currency, regions, and
+        with its label, kind, download and installed sizes, currency, regions, and
         ``installed`` / ``tracked`` flags.
 
         Reuses ``_status_for`` so the picker and the boot status screen can
@@ -796,6 +796,9 @@ class Updater:
             row = st.as_dict()
             row.update({
                 "bytes": sel.bytes if sel else 0,
+                # Room the pack takes once installed (PACKSIZE1); None when
+                # the entry predates the field.
+                "installed_bytes": sel.installed_bytes if sel else None,
                 "regions": list(sel.regions) if sel and sel.regions else [],
                 "attribution": sel.attribution if sel else "",
                 "available_cycle": sel.cycle if sel else None,
