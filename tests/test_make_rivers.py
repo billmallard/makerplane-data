@@ -101,6 +101,21 @@ def test_fetch_state_refuses_a_non_zip(tmp_path):
     assert not list(tmp_path.glob("*.zip"))
 
 
+def test_a_retry_starts_from_scratch_not_from_the_partial_file(tmp_path):
+    seen_parts = []
+
+    def flaky(url, dest):
+        part = Path(str(dest) + ".part")
+        seen_parts.append(part.exists())
+        if len(seen_parts) == 1:
+            part.write_bytes(b"PK\x03\x04half")
+            raise OSError("Read timed out")
+        Path(dest).write_bytes(b"PK\x03\x04whole")
+    got = make_rivers.fetch_state("idaho", tmp_path, downloader=flaky, sleep=lambda s: None)
+    assert seen_parts == [False, False]
+    assert got.read_bytes() == b"PK\x03\x04whole"
+
+
 def test_build_lists_every_state_still_failing(tmp_path):
     def down(url, dest):
         raise OSError("503")

@@ -95,7 +95,8 @@ def fetch_state(state: str, cache_dir: Path, *, downloader=fetch.download,
                 retries: int = _FETCH_RETRIES, backoff: float = _FETCH_BACKOFF,
                 sleep=time.sleep, log=lambda *a: None) -> Path:
     """Download one state's gpkg.zip, skipping a cached non-empty file.
-    Retries a network failure (``OSError``) with backoff; a non-zip answer
+    Retries a network failure (``OSError``) with backoff, from the start; a
+    non-zip answer
     (Geofabrik redirects an unknown slug to its homepage, makerplane-data#17)
     is a hard failure, never retried."""
     cache_dir = Path(cache_dir)
@@ -111,6 +112,10 @@ def fetch_state(state: str, cache_dir: Path, *, downloader=fetch.download,
             if attempt == retries:
                 raise
             log(f"  WARN: {state}: {e} -- retry {attempt}/{retries - 1}")
+            # Start the retry clean. Resuming the partial file sends a Range
+            # request for the dated file "latest" redirects to, which
+            # Geofabrik answered with 403 for Idaho and Michigan (2026-12-29).
+            dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
             sleep(backoff * attempt)
     with open(dest, "rb") as fh:
         magic = fh.read(4)
