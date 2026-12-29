@@ -274,6 +274,44 @@ def test_from_pack_carries_notice_by_default(tmp_path):
     assert entry.report_url == "" and entry.report_sha256 == ""
 
 
+def test_installed_bytes_optional_roundtrips_and_validates():
+    """PACKSIZE1: optional, absent from the bytes when unset (entries
+    published before it re-serialize unchanged), a non-negative int when set."""
+    bare = _entry()
+    assert bare.installed_bytes is None
+    assert "installed_bytes" not in bare.as_dict()
+    m = Manifest.new(GEN)
+    m.upsert(_entry(installed_bytes=4096))
+    assert Manifest.from_bytes(m.to_bytes()).packs[0].installed_bytes == 4096
+    for bad in (-1, 1.5, "10", True):
+        with pytest.raises(ManifestError, match="installed_bytes"):
+            validate(_obj(_entry(installed_bytes=bad)))
+    validate(_obj(_entry(installed_bytes=0)))
+    validate({**_obj(), "packs": [{**_entry().as_dict(), "installed_bytes": None}]})
+
+
+def test_from_pack_sqlite_installed_bytes_is_the_file(tmp_path):
+    """A sqlite pack is moved into place whole, so the two sizes agree."""
+    db = tmp_path / "navdata.sqlite"
+    con = sqlite3.connect(str(db))
+    con.execute("CREATE TABLE t (x INTEGER)")
+    con.commit()
+    con.close()
+    meta = PackMeta(id="navdata-conus", kind="navdata", cycle="2606")
+    embed_sqlite(db, meta)
+    entry = PackEntry.from_pack(db, meta, url="https://x/p.pack")
+    assert entry.installed_bytes == entry.bytes == db.stat().st_size
+
+
+def test_installed_size_of_a_tile_pack_that_is_not_a_zip_is_absent(tmp_path):
+    """Not guessed and not a crash: the entry stays valid without the field."""
+    from packtools.manifest import installed_size
+    p = tmp_path / "terrain.pack"
+    p.write_bytes(b"not a zip")
+    assert installed_size(p, "terrain") is None
+    assert installed_size(p, "water") == 9
+
+
 def _obj(*entries):
     return {"manifest_version": 1, "generated": GEN,
             "packs": [e.as_dict() for e in entries], "regions": {}}
