@@ -7,21 +7,24 @@
 // none, so a device without the map carries no dead bindings. The records are
 // pyEfis's stock ones, {id} left for the device.
 //
-// Runs the REAL functions out of editor.html (test/support/extract.mjs).
+// Runs the REAL functions out of editor.html (test/support/extract.mjs), with
+// the real public/panel_bindings.js the editor loads at boot (AER-9430).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import jsyaml from "js-yaml";
 import { editorSource, extractFunction } from "./support/extract.mjs";
+import * as panelBindings from "../public/panel_bindings.js";
 
 const src = editorSource();
 const body = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
   "panelDatabindings", "serializeDesign"]
   .map((f) => extractFunction(src, f)).join("\n\n");
 
-function editor(screens, window = {}) {   // no jsyaml: serializeDesign writes JSON
+function editor(screens, window = {}, mod = panelBindings) {   // no jsyaml: serializeDesign writes JSON
   const state = {
+    panelBindings: mod,
     schema: { common_options: {}, instruments: {
       moving_map: { options: {} },
       airspeed_tape: { options: {} },
@@ -98,4 +101,9 @@ test("the save is byte for byte the fixture config-pull's tests install", () => 
   const panel = { type: "moving_map", row: 0, column: 0, span: { rows: 110, columns: 200 }, options: {} };
   const text = editor({ MAP: [panel] }, { jsyaml }).serializeDesign();
   assert.equal(text, readFileSync(url, "utf8"));
+});
+
+test("an editor that could not load panel_bindings.js saves none (the pull derives them)", () => {
+  const doc = JSON.parse(editor({ PANEL: [map()] }, {}, null).serializeDesign());
+  assert.equal("databindings" in doc, false);
 });
