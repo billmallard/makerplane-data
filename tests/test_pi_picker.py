@@ -28,7 +28,8 @@ def _manifest():
                        url="https://x/packs/obstacles-conus-260611.pack",
                        effective="2026-06-11", expires="2026-08-06"))
     m.upsert(PackEntry(id="terrain-us-west", kind="terrain", cycle="2024ed",
-                       bytes=10_000_000_000, sha256="a" * 64,
+                       bytes=10_000_000_000, installed_bytes=36_000_000_000,
+                       sha256="a" * 64,
                        url="https://x/packs/terrain-us-west-2024ed.pack",
                        regions=["us-west"]))
     m.upsert(PackEntry(id="water-na", kind="water", cycle="2026q2",
@@ -56,6 +57,9 @@ def test_catalog_lists_all_packs_with_picker_fields(tmp_path):
     # picker metadata
     t = by["terrain-us-west"]
     assert t["bytes"] == 10_000_000_000 and t["regions"] == ["us-west"]
+    # PACKSIZE1: passed through when the entry has it, None when it predates it
+    assert t["installed_bytes"] == 36_000_000_000
+    assert by["water-na"]["installed_bytes"] is None
     assert t["kind"] == "terrain" and t["name"] == "Terrain"
     assert by["water-na"]["name"] == "Water"
     assert all(r["installed"] is False for r in rows)      # nothing installed yet

@@ -368,6 +368,74 @@ def retract(store, secret, pack_id: str, cycle: str, *,
     return m
 
 
+def backfill_installed_bytes(store, secret, *, generated: str, sign, dry_run: bool = False,
+                             log=print, open_pack=None) -> list[tuple[str, str, int]]:
+    """Set ``installed_bytes`` on live manifest entries published without it
+    (PACKSIZE1, AER-9388), and re-sign.
+
+    A tile pack's value is read from its zip directory over HTTP ``Range``
+    (:func:`packtools.manifest.installed_size`), a few hundred KB per pack,
+    never a download; any other pack's is its ``bytes``. ``open_pack(entry)``
+    returns a seekable file for a tile pack (tests inject one). The
+    directory read is not checked against the entry's sha256: the value is a
+    size for a free-space check, and the pack itself is still verified
+    before it installs. A tile pack that is not a zip is left without one
+    and reported. A set value is never overwritten, and pack objects
+    are never touched. Returns the (id, cycle, installed_bytes) fills;
+    writes nothing if ``dry_run`` or if there is nothing to fill."""
+    from .manifest import installed_size
+    from .packmeta import kind_record
+    if open_pack is None:
+        import io
+        from .schemasite import HTTPRangeFile
+
+        def open_pack(e):
+            return io.BufferedReader(HTTPRangeFile(e.url, e.bytes), buffer_size=1 << 16)
+    measured: dict[tuple, int | None] = {}      # reused across commit() retries
+    filled: list = []
+
+    def measure(p) -> int:
+        key = (p.id, p.cycle, p.sha256)
+        if key not in measured:
+            if kind_record(p.kind).tiles:
+                with open_pack(p) as f:
+                    measured[key] = installed_size(f, p.kind)
+            else:
+                measured[key] = p.bytes
+        return measured[key]
+
+    def edit(live, previous):
+        if live is None:
+            raise RuntimeError("no manifest to modify")
+        filled.clear()
+        for p in live.packs:
+            if p.installed_bytes is not None:
+                continue
+            size = measure(p)
+            if size is None:
+                log(f"UNREADABLE {p.id}/{p.cycle}: not a zip -- left without one")
+                continue
+            p.installed_bytes = size
+            filled.append((p.id, p.cycle, size))
+            log(f"fill {p.id}/{p.cycle}: bytes {p.bytes:,} installed_bytes "
+                f"{p.installed_bytes:,}")
+        if dry_run or not filled:
+            log(f"manifest: {len(filled)} installed size(s) to fill; "
+                f"{'dry-run, ' if dry_run else ''}nothing written")
+            return None
+        live.generated = generated
+        return live
+
+    if secret is None:  # a read-only dry run: no key, nothing written
+        live, previous = _load(store, secret)
+        edit(live, previous)
+        return filled
+    if commit(store, secret, edit, sign=sign, log=log,
+              comment=lambda m: f"backfilled {len(filled)} installed size(s) at {generated}") is not None:
+        log(f"manifest: filled {len(filled)} installed size(s), signed + uploaded")
+    return filled
+
+
 def backfill_licenses(store, secret, *, generated: str, sign, dry_run: bool = False,
                       log=print) -> list[tuple[str, str, str, str]]:
     """Fill a blank ``license``/``license_url`` on live manifest entries from
