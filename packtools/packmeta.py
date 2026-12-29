@@ -397,6 +397,33 @@ def detect_highways_schema_version(path: str | Path) -> int:
             "packing (AER-1715)")
 
 
+#: rivers (makerplane-data#16): the same table, with its own versions. 1 is
+#: the highways v2 columns plus a build-time ``rank`` and a nullable
+#: ``width_m``; a reader that selects only the highways columns reads it.
+RIVERS_TABLE_SCHEMAS: dict[frozenset[str], int] = {
+    frozenset({"id", "fclass", "min_lat", "max_lat", "min_lon", "max_lon",
+               "verts", "flags", "ref", "rank", "width_m"}): 1,
+}
+
+
+def detect_rivers_schema_version(path: str | Path) -> int:
+    """The schema_version a built rivers sqlite's ``highway_lines`` columns
+    imply. Raises on a column set this map does not know, for the same
+    reason :func:`detect_highways_schema_version` does."""
+    con = sqlite3.connect(str(path))
+    try:
+        cols = frozenset(row[1] for row in con.execute("PRAGMA table_info(highway_lines)"))
+    finally:
+        con.close()
+    try:
+        return RIVERS_TABLE_SCHEMAS[cols]
+    except KeyError:
+        raise ValueError(
+            f"unrecognised rivers highway_lines schema in {path} (columns: "
+            f"{sorted(cols)}) -- add this shape to RIVERS_TABLE_SCHEMAS "
+            "(packtools/packmeta.py) with the next schema_version before packing")
+
+
 #: procedures: the same idea keyed on the pack's *table set*. Every
 #: published procedures pack before AER-4446 carried these five tables under
 #: the package-wide schema_version 1. AER-4446 added ``msa`` (Airport MSA,
@@ -442,6 +469,7 @@ def detect_procedures_schema_version(path: str | Path) -> int:
 #: Kinds whose schema_version is read from the built pack, not defaulted.
 _CONTENT_SCHEMA_DETECTORS = {
     "highways": detect_highways_schema_version,
+    "rivers": detect_rivers_schema_version,
     "procedures": detect_procedures_schema_version,
 }
 
