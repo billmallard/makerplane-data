@@ -64,7 +64,7 @@ never into the record.
 | `summary` | object | yes | Tally of `checks[].status`. |
 | `notice` | string | yes | The short standing text, verbatim (below). |
 | `metrics` | object | no | Per-check breakdowns keyed by check id (below). |
-| `gated` | boolean | no | `false` when the pack's kind has no check catalogue QA has accepted as a gate (`report.UNGATED`: rivers, cifp, airspace, plates). |
+| `gated` | boolean | no | `false` when the pack's kind has no check catalogue QA has accepted as a gate (`report.UNGATED`: rivers, cifp, magmodel). |
 | `ungated` | string | when `gated` is `false` | Why the kind is ungated. |
 | `auspex` | object | no | At most one. Fixed schema, approved 2026-11-01, AER-4581 (below). |
 
@@ -434,10 +434,11 @@ Which checks apply:
 | navdata, navaids, obstacles | `GLD-001` golden facts (v2) |
 | terrain | `TER-001` member layout and sizes; `TER-002` tiles inside the region; `TER-006` no native tile of the previous edition missing; `TER-003` water masks (AER-2287); `TER-004` sampled elevation range; v2: `TER-005` spot heights against field elevations, `TER-007` every Copernicus tile in the region present, `TER-008` void share of every native tile |
 | gnss | `GNSS-001` the mp-gnss/1 document whole, in a GPS orbit's range, the almanac 14 days old at most and the 14-day window; `GNSS-002` not older than the previous edition (first edition exempt). Both blocking. RAIM1b, docs/gnss.md |
+| plates | `PLT-001` every chart record's PDF stored, every stored PDF a chart's, each one a PDF of the length and sha256 its row records; `PLT-002` chart records within 5% of the previous edition (first edition exempt; provisional). Both blocking. `ACC-001` through pyEfis's `PlateIndex` and plate renderer: two approaches per region found by CIFP ident and drawn, and their airport diagrams. `plate_georef` is declared empty for `ROW-001`. PLATEPUB1, docs/plates.md |
 | charts | `CHT-001` registration: per chart, NASR's airports against where the built tiles draw them, with the SECT5 limits, and at least one chart judged (needs `--airports`; docs/charts.md); `CHT-002` the tiles held per tier and level equal `charts_index.json`'s counts. Both blocking. SECT6 |
 | water, highways | `IDX-001` every R-tree indexes every row of its table, plus `rtreecheck` |
 | water, highways, rivers | `OSM-001` counts per region (#17); v2: `OSM-002` counts per state or province, `OSM-006` length or summed polygon area per state or province; `OSM-004` bounding boxes; `OSM-005` coverage map (`not-run`, TV5); highways also `OSM-003` schema version (AER-1715) |
-| rivers, cifp, airspace, plates | **Ungated** (`report.UNGATED`): the record is written with `gated: false`, and a build record of these kinds never clears the gate |
+| rivers, cifp, magmodel | **Ungated** (`report.UNGATED`): the record is written with `gated: false`, and a build record of these kinds never clears the gate |
 
 ### The airspace catalogue: QA review (AER-7394)
 

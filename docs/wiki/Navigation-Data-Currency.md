@@ -67,7 +67,7 @@ These kinds are defined but not published, or not yet installed on the device:
 | Kind | State |
 |---|---|
 | `cifp` | Deferred. The raw CIFP indexer is GPL-licensed and these tools are permissively licensed. The `procedures` pack is built from the same FAA file instead. |
-| `plates` | `packtool make-plates` builds FAA d-TPP plate packs by hand. No workflow publishes them. The updater installs them, opt-in by region, once one is published. |
+| `plates` | FAA d-TPP approach plates and airport diagrams, one SQLite pack per region, `plates-<region>`. `plates.yml` builds and publishes each AIRAC cycle from `main` before it takes effect, once a region has been published by hand. None is published yet. The updater installs them, opt-in by region; see [Approach plates](#approach-plates). |
 | `rivers` | Reserved. There is no builder. |
 | `charts` | FAA VFR Sectional and TAC tiles, one zip pack per region, `charts-<region>`. `packtool make-charts` builds them, and `charts.yml` publishes them only when started by hand with `publish` from `main`. The publish refuses the kind until `main` records it. The updater installs them, opt-in by region, once one is published; see [[Building and Publishing Packs]]. |
 | `gnss` | The GPS almanac and the active NANUs from the US Coast Guard Navigation Center (NAVCEN), one JSON file, for RAIM prediction. The daily `cyclical.yml` run builds it and publishes it through the gate, one new pack a day, current for 14 days. The updater tracks it by default. |
@@ -153,3 +153,23 @@ update available, expiring within 7 days, expired, missing) goes into
 `status.json`. pyEfis shows it on its Data Status screen and raises the DATA
 annunciation when something needs attention. It never refuses to run on old
 data. That is the pilot's call.
+
+## Approach plates
+
+The Flight Plan page's CHARTS key opens the plate for the approach you have
+loaded, from a `plates` pack. To turn it on:
+
+1. Pick a region: add it to `regions:` in `data.yaml` (`regions: [us-east]`)
+   or choose it in the on-device pack picker. Plates are large (us-east is
+   about 1.7 GB, Alaska 0.15 GB), so nothing downloads until you do. Each new
+   cycle is downloaded and staged beside the current one before it takes
+   effect.
+2. In the panel editor, set the Flight Plan instrument's `plates_path` to
+   `/data/makerplane-data/plates`. That loads every region you install. Left
+   blank, the CHARTS key is hidden.
+3. Load an approach and press CHARTS. If the approach does not match exactly
+   one chart, the page lists the airport's charts instead.
+
+Plates cover the five US regions, the lower 48 and Alaska. Hawaii, Puerto
+Rico, the US Virgin Islands and the Pacific territories are in no region yet. Details:
+[`docs/plates.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/plates.md).
