@@ -55,6 +55,7 @@ def airport_region_map(airports: list[dict], regions: dict[str, Region], *,
     candidates = {k: r for k, r in regions.items()
                  if k in _PLATE_REGIONS and (not only_regions or k in only_regions)}
     out: dict[str, list[str]] = {}
+    aliases: dict[str, list[str]] = {}
     for a in airports:
         ident = a.get("ident")
         if not ident:
@@ -66,6 +67,17 @@ def airport_region_map(airports: list[dict], regions: dict[str, Region], *,
         hits = [key for key, r in candidates.items() if r.contains(lat, lon)]
         if hits:
             out[ident] = hits
+            # PLATEPUB1: for thousands of small US fields OurAirports' ident
+            # is not what the metafile files the airport under. Albany TX is
+            # "KT23" there and "T23", with no ICAO ident, in the metafile. So
+            # a US row's FAA local code and GPS code match too, never over an
+            # ident. Measured on 2701: 3,006 of 3,390 unmatched records.
+            if a.get("iso_country") == "US":
+                for code in (a.get("local_code"), a.get("gps_code")):
+                    if code:
+                        aliases.setdefault(code, hits)
+    for code, hits in aliases.items():
+        out.setdefault(code, hits)
     return out
 
 

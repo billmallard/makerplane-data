@@ -206,3 +206,23 @@ def test_run_end_to_end_with_pre_seeded_work_dir(tmp_path):
     n_files = con.execute("SELECT COUNT(*) FROM plate_files").fetchone()[0]
     con.close()
     assert n_files == 11  # distinct PDFs, see test_dtpp.py
+
+
+def test_airport_region_map_matches_a_us_field_by_its_faa_local_code():
+    """PLATEPUB1: the metafile files Albany TX as apt_ident T23 with no ICAO
+    ident; OurAirports' ident for it is KT23. Before the local-code join,
+    3,390 of 2701's records (Texas alone 452) matched no region."""
+    regions = load_regions()
+    airports = [
+        {"ident": "KT23", "gps_code": "T23", "local_code": "T23", "iso_country": "US",
+         "latitude_deg": "32.7235", "longitude_deg": "-99.2676"},
+        # A non-US local code never becomes a key, and an alias never
+        # replaces an ident.
+        {"ident": "CYXX", "local_code": "T23X", "iso_country": "CA",
+         "latitude_deg": "32.7", "longitude_deg": "-99.2"},
+        {"ident": "KABC", "local_code": "KT23", "iso_country": "US",
+         "latitude_deg": "61.0", "longitude_deg": "-150.0"},
+    ]
+    m = make_plates.airport_region_map(airports, regions)
+    assert m["T23"] == m["KT23"] == ["us-central", "us-south"]
+    assert "T23X" not in m
