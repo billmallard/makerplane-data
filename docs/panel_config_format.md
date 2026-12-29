@@ -575,7 +575,7 @@ databindings:
   - key: TSBTN{id}59
     condition: true
     action: change value wrap
-    args: MAPSTYLE, 1, 2
+    args: MAPSTYLE, 1, 3
 ```
 
 - The records are pyEfis's stock ones (`databindings/stock.yaml`), unchanged.
