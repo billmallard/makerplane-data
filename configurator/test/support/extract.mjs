@@ -65,3 +65,24 @@ export function svsSource(src) {
   if (end === -1) throw new Error("renderSVS not inside the SVS preview block");
   return src.slice(start, end + fn.length);
 }
+
+/** Source text of CONTROL_HELP, the editor's multi-line table of control
+ *  names and tooltips (EDT1), from its line to its closing brace. */
+export function controlHelpSource(src) {
+  const start = src.indexOf("const CONTROL_HELP = {");
+  if (start === -1) throw new Error("CONTROL_HELP not found in editor.html");
+  return src.slice(start, src.indexOf("\n};\n", start) + 3);
+}
+
+/** What optionField calls to draw one option (DSC3): its help card, its
+ *  Reset and their CONTROL_HELP wording. */
+export const OPTION_FIELD_FNS = ["helpOn", "labelButton", "optionHelpCard", "optionSet", "optionField"];
+
+/** Source text of optionField with every helper it draws through, so a test
+ *  of one option's control runs the field exactly as the panel draws it.
+ *  The caller still supplies what a change calls: setOpt, refWrites and the
+ *  rest. */
+export function optionFieldSource(src) {
+  return controlHelpSource(src) + "\n" + extractConst(src, "PYEFIS_WIKI") + "\n"
+    + OPTION_FIELD_FNS.map((n) => extractFunction(src, n)).join("\n\n");
+}

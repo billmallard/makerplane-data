@@ -299,6 +299,35 @@
   /* A layer's range options under its switch (layerGroupedOptions, DCLTR6). */
   .field.sub { margin-left: 10px; padding-left: 8px; border-left: 2px solid #30363d; }
   .field input[type=color] { height: 30px; padding: 2px; }
+  /* The options list (renderOptionList, DSC3): search and filters, the
+     sections, an option's help card and its reset. */
+  .opt-tools { margin: 0 0 10px; }
+  .opt-tools input[type=search] {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; background: #0d1117; color: #e6edf3;
+    border: 1px solid #30363d; border-radius: 5px; padding: 5px 7px; margin-bottom: 6px;
+  }
+  .opt-tools .row { display: flex; gap: 6px; align-items: center; }
+  .opt-tools .opt-shown { font-size: 11px; margin-left: auto; }
+  .opt-tools button { padding: 3px 9px; font-size: 12px; color: #8b949e; }
+  .opt-tools button[aria-pressed="true"] { border-color: #2ea043; color: #e6edf3; }
+  details.opt-group { border-top: 1px solid #21262d; padding-top: 7px; margin-bottom: 7px; }
+  details.opt-group > summary { font-size: 12px; font-weight: 600; color: #c9d1d9; cursor: pointer; margin-bottom: 8px; }
+  details.opt-group > summary .opt-count { font-weight: 400; color: #6e7681; margin-left: 6px; }
+  .opt-none { font-size: 12px; margin: 0 0 8px; }
+  .field label .info[role=button] { cursor: pointer; }
+  .field label .info[aria-expanded="true"] { color: #58a6ff; }
+  .field label .opt-reset { margin-left: 6px; padding: 0 6px; font-size: 10px; line-height: 15px; cursor: pointer;
+    border: 1px solid #30363d; border-radius: 4px; background: #21262d; color: #8b949e; }
+  .field label .opt-reset:hover { border-color: #8b949e; color: #e6edf3; }
+  .field label .opt-reset[hidden] { display: none; }
+  .opt-help { font-size: 12px; line-height: 1.4; color: #c9d1d9; background: #161b22; border: 1px solid #30363d;
+    border-radius: 5px; padding: 6px 8px; margin: 2px 0 5px; }
+  .opt-help p { margin: 0 0 4px; }
+  .opt-help p:last-child { margin-bottom: 0; }
+  .opt-help .muted { font-size: 11px; }
+  .opt-help a { color: #58a6ff; }
+  .opt-needs { font-size: 11px; color: #d29922; margin: 3px 0 0; }
+  .color-field .color-theme { font-size: 11px; margin: 3px 0 0; }
   .color-row { display: flex; gap: 6px; align-items: center; }
   .color-row .swatch { flex: 0 0 22px; height: 22px; border-radius: 4px; border: 1px solid #30363d; }
   .color-field input[type=color] { margin-top: 4px; }
@@ -496,6 +525,10 @@ const CONTROL_HELP = {
   "preview-svs-dim": ["Preview at panel dimmer", "Canvas preview only, not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM)"],
   "art-add": [null, "An SVG face, converted to the description's art. The SVG itself is not kept"],
   "art-remove": ["Remove art", "Remove the face art from this instrument type's description. The device draws the live parts alone"],
+  "opt-search": ["Search options", "Find an option by a word in its name or its help. Searches every option, basic or not"],
+  "opt-all": ["Show all options", "List every option of the instrument, not just the basic ones a first panel needs. Off again, the list goes back to the basic ones; every option keeps its value"],
+  "opt-changed": ["Changed options only", "List only the options this panel sets. Every other option uses the instrument's default"],
+  "opt-reset": ["Reset to default", "Clear this option from the panel, so the device uses the instrument's default"],
 };
 // Give a control its CONTROL_HELP name and tooltip. Its label, the one that
 // wraps it or the `label` passed beside it, takes the tooltip too, so
@@ -5029,15 +5062,7 @@ function renderProps() {
   const opts = { ...state.schema.common_options, ...meta.options };
   if (knobCapable(inst)) delete opts.encoder_order;   // owned by the Knob section below
   if (knobCapable(inst)) for (const [n] of knobEditOptions(inst)) delete opts[n];   // and these, under Knob edit
-  if (Object.keys(opts).length) {
-    const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
-      if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
-      const f = optionField(inst, name, opts[name]);
-      if (sub) f.className += " sub";
-      p.appendChild(f);
-    }
-  }
+  if (Object.keys(opts).length) renderOptionList(p, inst, opts);
   if (meta.described) {
     p.appendChild(describedPreviewControl());
     const art = describedArtControl(inst);
@@ -5096,15 +5121,7 @@ function renderNestedProps(p, container, ns, tab, inst) {
 
   inst.options = inst.options || {};
   const opts = { ...state.schema.common_options, ...meta.options };
-  if (Object.keys(opts).length) {
-    const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
-      if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
-      const f = optionField(inst, name, opts[name]);
-      if (sub) f.className += " sub";
-      p.appendChild(f);
-    }
-  }
+  if (Object.keys(opts).length) renderOptionList(p, inst, opts);
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
   if (inst.type === "annunciator") p.appendChild(renderTiles(inst));
@@ -5789,7 +5806,10 @@ function colorTokenField(inst, name, spec, cur) {
   const sel = document.createElement("select");
   const swatch = document.createElement("span"); swatch.className = "swatch";
   const pick = document.createElement("input"); pick.type = "color";
-  const mapped = (COLOR_PROP_TOKENS[inst.type] || {})[name] || "";
+  // The theme role the option follows when left on Default: pyEfis's own
+  // `token` (DSC1), else the editor's table of it.
+  const mapped = spec.token || (COLOR_PROP_TOKENS[inst.type] || {})[name] || "";
+  const theme = document.createElement("p"); theme.className = "muted color-theme";
   const colors = themeColors(activeThemePreferences());
   const value = (t) => resolveColorToken(t, colors);
 
@@ -5823,6 +5843,11 @@ function colorTokenField(inst, name, spec, cur) {
     const s = shown();
     swatch.style.background = s || "transparent";
     swatch.title = s || "widget default";
+    // Says whether the colour moves with the theme, and as which role.
+    const role = c === undefined ? mapped : isColorToken(c) ? c : "";
+    theme.textContent = role ? `Follows the theme: ${role}`
+      : mapped ? `A fixed colour: the theme's ${mapped} no longer applies` : "";
+    theme.hidden = !theme.textContent;
   };
   sel.addEventListener("change", () => {
     if (sel.value === "") setOpt(inst, name, undefined);
@@ -5833,9 +5858,176 @@ function colorTokenField(inst, name, spec, cur) {
   pick.addEventListener("input", () => { setOpt(inst, name, pick.value); refresh(); });
   const row = document.createElement("div"); row.className = "color-row";
   row.append(swatch, sel);
-  wrap.append(row, pick);
+  wrap.append(row, pick, theme);
   refresh();
   return wrap;
+}
+
+// --- the options list (DSC3, makerplane-data#501) ------------------------------
+// pyEfis sorts each option into a section (`group`) and a tier (`basic`, or
+// `advanced` behind Show all), and may name the switch it needs on
+// (`depends_on`); DSC1 (pyEfis#1072) exports these to schema.json. The list
+// opens on the basic options, sectioned, with a search and a changed-only
+// filter. An instrument whose options carry no tier lists every option, and
+// one with no group lists them flat, as before. Display only: nothing here
+// writes an option except an option's own Reset.
+
+const PYEFIS_WIKI = "https://github.com/billmallard/pyEfis/wiki/";
+// Fewer options than this need no search or filter.
+const OPTION_TOOLS_MIN = 8;
+
+// How the list is filtered, kept across selections for the session.
+function optionsView() {
+  return state.optionsView || (state.optionsView = { all: false, query: "", changed: false, open: {} });
+}
+
+// The panel sets this option: the device draws it from the saved value.
+function optionSet(inst, name) {
+  return (inst.options || {})[name] !== undefined;
+}
+
+// The switch this option needs on, when that switch is off (or itself
+// waits on one that is off): the option changes nothing. Null otherwise.
+function optionNeeds(inst, spec, opts, depth = 0) {
+  const name = spec.depends_on;
+  const dep = name && opts[name];
+  if (!dep || depth > 8) return null;
+  const v = (inst.options || {})[name] ?? dep.default;
+  const off = dep.type === "boolean" ? !v
+    : v === undefined || v === null || v === "" || /^(off|none)$/i.test(String(v));
+  return off ? name : optionNeeds(inst, dep, opts, depth + 1);
+}
+
+// Every word of the query is in the option's label, name, help or unit.
+function optionMatches(name, spec, query) {
+  const hay = [spec.label, name, spec.help, spec.unit].filter(Boolean).join(" ").toLowerCase();
+  return String(query).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+// The list's sections, as [{ id, label, help, rows }] in the schema's
+// option_groups order, an option with no group in a last section, "More".
+// `rows` are layerGroupedOptions pairs; a range option keeps its indent only
+// in its layer switch's section. Null when no option has a group.
+function optionSections(rows, opts, groups) {
+  if (!rows.some(([n]) => opts[n] && opts[n].group)) return null;
+  const known = (groups || []).map((g) => ({ id: g.id, label: g.label, help: g.help || "", rows: [] }));
+  const byId = Object.fromEntries(known.map((g) => [g.id, g]));
+  const more = { id: "", label: "More", help: "options not yet sorted into a section", rows: [] };
+  let owner = null;
+  for (const [n, sub] of rows) {
+    const g = byId[opts[n].group] || more;
+    if (!sub) owner = g;
+    g.rows.push([n, sub && g === owner]);
+  }
+  return [...known, more].filter((g) => g.rows.length);
+}
+
+// What the list shows for one option: "show", "hide", or "inert": found by a
+// search or the changed filter though the switch it needs is off, so it is
+// listed with a note rather than lost. A search or the changed filter looks
+// past the tier: it reaches every option.
+function optionShown(inst, name, spec, opts, view, tiered) {
+  const query = view.query.trim();
+  if (view.changed && !optionSet(inst, name)) return "hide";
+  if (query && !optionMatches(name, spec, query)) return "hide";
+  if (optionNeeds(inst, spec, opts)) return query || view.changed ? "inert" : "hide";
+  if (tiered && !view.all && !query && !view.changed && spec.tier !== "basic") return "hide";
+  return "show";
+}
+
+function renderOptionList(p, inst, opts) {
+  const view = optionsView();
+  const names = Object.keys(opts).filter((n) => !(inst.type === "annunciator" && n === ANN_TILES_OPTION));   // renderTiles
+  const rows = layerGroupedOptions(names);
+  const tiered = names.some((n) => opts[n].tier);
+  const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
+
+  const tools = document.createElement("div"); tools.className = "opt-tools";
+  const search = document.createElement("input"); search.type = "search";
+  search.placeholder = "Search options"; search.value = view.query;
+  helpOn(search, "opt-search");
+  const toggles = document.createElement("div"); toggles.className = "row";
+  const allBtn = document.createElement("button"); allBtn.textContent = "Show all";
+  helpOn(allBtn, "opt-all");
+  const changedBtn = document.createElement("button"); changedBtn.textContent = "Changed";
+  helpOn(changedBtn, "opt-changed");
+  const count = document.createElement("span"); count.className = "muted opt-shown";
+  if (tiered) toggles.appendChild(allBtn);
+  toggles.append(changedBtn, count);
+  tools.append(search, toggles);
+  if (tiered || names.length >= OPTION_TOOLS_MIN) p.appendChild(tools);
+
+  const list = document.createElement("div"); list.className = "opt-list";
+  const fields = [];
+  const place = (parent, [name, sub], sec) => {
+    const f = optionField(inst, name, opts[name]);
+    if (sub) f.className += " sub";
+    const needs = document.createElement("p"); needs.className = "opt-needs"; needs.hidden = true;
+    f.appendChild(needs);
+    parent.appendChild(f);
+    fields.push({ name, f, needs, sec });
+  };
+  const sections = optionSections(rows, opts, state.schema.option_groups);
+  const dets = [];
+  if (!sections) for (const r of rows) place(list, r, null);
+  else for (const sec of sections) {
+    const det = document.createElement("details"); det.className = "opt-group";
+    const sum = document.createElement("summary");
+    const count = document.createElement("span"); count.className = "opt-count";
+    sum.append(document.createTextNode(sec.label), count);
+    if (sec.help) sum.title = sec.help;
+    const key = inst.type + ":" + sec.id;
+    // A section the user opens or closes stays so for this instrument type.
+    sum.addEventListener("click", () => { view.open[key] = !det.open; });
+    det.appendChild(sum);
+    const d = { det, count, key, n: 0 };
+    for (const r of sec.rows) place(det, r, d);
+    dets.push(d);
+    list.appendChild(det);
+  }
+  const none = document.createElement("p"); none.className = "muted opt-none";
+  none.textContent = "No option matches."; none.hidden = true;
+  p.append(list, none);
+
+  const apply = () => {
+    allBtn.setAttribute("aria-pressed", String(view.all));
+    changedBtn.setAttribute("aria-pressed", String(view.changed));
+    for (const d of dets) d.n = 0;
+    let shown = 0;
+    for (const { name, f, needs, sec } of fields) {
+      const s = optionShown(inst, name, opts[name], opts, view, tiered);
+      f.hidden = s === "hide";
+      needs.hidden = s !== "inert";
+      if (s === "inert") {
+        const dep = optionNeeds(inst, opts[name], opts);
+        needs.textContent = `Needs ${opts[dep].label || dep} on`;
+      }
+      if (s !== "hide") { shown++; if (sec) sec.n++; }
+    }
+    // A search or the changed filter opens every section it finds in. The
+    // basic options are a short list, every section open; Show all is long,
+    // the first section open and the rest closed. A section the user opened
+    // or closed stays so.
+    const filtering = view.changed || !!view.query.trim();
+    const long = !tiered || view.all;
+    const first = dets.find((d) => d.n);
+    for (const d of dets) {
+      d.det.hidden = !d.n;
+      d.count.textContent = String(d.n);
+      d.det.open = filtering || (view.open[d.key] ?? (!long || d === first));
+    }
+    count.textContent = `${shown} of ${names.length}`;
+    none.hidden = shown > 0;
+    none.textContent = view.changed && !view.query.trim() ? "This panel sets none of these options." : "No option matches.";
+  };
+  search.addEventListener("input", () => { view.query = search.value; apply(); });
+  allBtn.addEventListener("click", () => { view.all = !view.all; apply(); });
+  changedBtn.addEventListener("click", () => { view.changed = !view.changed; apply(); });
+  // An edit can turn a switch off (its options go) or set an option (the
+  // changed filter keeps it), so the list follows every edit.
+  list.addEventListener("change", apply);
+  list.addEventListener("input", apply);
+  apply();
 }
 
 // The panel order of an instrument's options, as [name, sub] pairs: each
@@ -5862,18 +6054,87 @@ function layerGroupedOptions(names) {
   return out;
 }
 
+// A small button inside an option's label (its help, its Reset): a span with
+// the button role, reached by Tab and pressed by Enter or Space.
+function labelButton(className) {
+  const b = document.createElement("span");
+  b.className = className;
+  b.setAttribute("role", "button");
+  b.setAttribute("tabindex", "0");
+  b.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); }
+  });
+  return b;
+}
+
+// The card an option's help button opens: the help, the unit and range of a
+// number, and the manual's page when pyEfis names one (`doc`, "Page" or
+// "Page#anchor" in the pyEfis wiki).
+function optionHelpCard(spec) {
+  const card = document.createElement("div"); card.className = "opt-help"; card.hidden = true;
+  // pyEfis writes help as a tooltip's lower-case phrase; the card is prose.
+  const help = document.createElement("p");
+  help.textContent = spec.help.charAt(0).toUpperCase() + spec.help.slice(1);
+  card.appendChild(help);
+  const unit = spec.unit && spec.unit !== "none" ? spec.unit : "";
+  const facts = [];
+  if (spec.min != null && spec.max != null) facts.push(`From ${spec.min} to ${spec.max}${unit ? " " + unit : ""}`);
+  else if (unit) facts.push(`In ${unit}`);
+  if (spec.default != null && spec.default !== "" && spec.type !== "color")
+    facts.push(`Default ${spec.type === "boolean" ? (spec.default ? "on" : "off") : spec.default}`);
+  if (facts.length) {
+    const m = document.createElement("p"); m.className = "muted"; m.textContent = facts.join(". ");
+    card.appendChild(m);
+  }
+  if (spec.doc) {
+    const p = document.createElement("p");
+    const a = document.createElement("a");
+    a.href = PYEFIS_WIKI + spec.doc; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "More in the manual";
+    p.appendChild(a); card.appendChild(p);
+  }
+  return card;
+}
+
 function optionField(inst, name, spec) {
   const f = document.createElement("div"); f.className = "field";
   const l = document.createElement("label"); l.textContent = spec.label || name;
-  // Property help: a circle-i info icon carrying spec.help (sourced from the
-  // pyEfis Prop.help spec) as a hover tooltip.
+  // Property help: a circle-i info button carrying spec.help (sourced from the
+  // pyEfis Prop.help spec) as a hover tooltip. A click or a tap opens it as a
+  // card under the label, with the unit, the range and the manual's page
+  // (DSC3), since a touch screen shows no tooltip. Both buttons in the label
+  // are spans with a button role: a real button is labelable, and a click on
+  // the label's words would press it.
   if (spec.help) {
-    const info = document.createElement("span");
-    info.className = "info"; info.title = spec.help; info.setAttribute("aria-label", spec.help);
+    const info = labelButton("info");
+    info.title = spec.help;
+    info.setAttribute("aria-label", "Help: " + (spec.label || name));
+    info.setAttribute("aria-expanded", "false");
     info.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.7" r="0.95" fill="currentColor"/><rect x="7.2" y="6.7" width="1.6" height="5" rx="0.8" fill="currentColor"/></svg>';
+    const card = optionHelpCard(spec);
+    info.addEventListener("click", () => {
+      card.hidden = !card.hidden;
+      info.setAttribute("aria-expanded", String(!card.hidden));
+    });
     l.appendChild(info);
-  }
-  f.appendChild(l);
+    f.appendChild(l);
+    f.appendChild(card);
+  } else f.appendChild(l);
+  // Reset: unset the option, so the device uses its own default. Shown only
+  // while the panel sets it, and not on an option a binding writes.
+  const reset = labelButton("opt-reset");
+  reset.textContent = "Reset";
+  helpOn(reset, "opt-reset");
+  const showReset = () => { reset.hidden = !optionSet(inst, name) || !!refWrites(inst, name); };
+  reset.addEventListener("click", () => {
+    setOpt(inst, name, undefined);
+    renderProps();
+  });
+  l.appendChild(reset);
+  showReset();
+  // The control's own handler sets the option first, then this one runs.
+  f.addEventListener("input", showReset);
+  f.addEventListener("change", showReset);
   const cur = (inst.options || {})[name];
   let inp;
   if (spec.type === "boolean") {
