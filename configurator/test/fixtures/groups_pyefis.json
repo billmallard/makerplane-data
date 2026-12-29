@@ -1,0 +1,449 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "id": "cht-4cyl",
+      "label": "CHT — 4 cyl",
+      "category": "engine",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 45,
+        "columns": 55
+      },
+      "instruments": [
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 2.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT11",
+            "name": "1"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 27.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT12",
+            "name": "2"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 52.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT13",
+            "name": "3"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 77.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT14",
+            "name": "4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "egt-4cyl",
+      "label": "EGT — 4 cyl",
+      "category": "engine",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 45,
+        "columns": 55
+      },
+      "instruments": [
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 2.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT11",
+            "name": "1"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 27.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT12",
+            "name": "2"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 52.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT13",
+            "name": "3"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 77.8,
+          "span": {
+            "rows": 96,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT14",
+            "name": "4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cht-2cyl",
+      "label": "CHT — 2 cyl",
+      "category": "engine",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 45,
+        "columns": 30
+      },
+      "instruments": [
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 5.5,
+          "span": {
+            "rows": 96,
+            "columns": 39.0
+          },
+          "options": {
+            "dbkey": "CHT11",
+            "name": "1"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 55.5,
+          "span": {
+            "rows": 96,
+            "columns": 39.0
+          },
+          "options": {
+            "dbkey": "CHT12",
+            "name": "2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "egt-2cyl",
+      "label": "EGT — 2 cyl",
+      "category": "engine",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 45,
+        "columns": 30
+      },
+      "instruments": [
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 5.5,
+          "span": {
+            "rows": 96,
+            "columns": 39.0
+          },
+          "options": {
+            "dbkey": "EGT11",
+            "name": "1"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 55.5,
+          "span": {
+            "rows": 96,
+            "columns": 39.0
+          },
+          "options": {
+            "dbkey": "EGT12",
+            "name": "2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "engine-4cyl",
+      "label": "Engine — 4 cyl (CHT+EGT)",
+      "category": "engine",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 60,
+        "columns": 55
+      },
+      "instruments": [
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 2.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT11",
+            "name": "1"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 27.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT12",
+            "name": "2"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 52.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT13",
+            "name": "3"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 2,
+          "column": 77.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "CHT14",
+            "name": "4"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 52,
+          "column": 2.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT11",
+            "name": "1"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 52,
+          "column": 27.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT12",
+            "name": "2"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 52,
+          "column": 52.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT13",
+            "name": "3"
+          }
+        },
+        {
+          "type": "vertical_bar_gauge",
+          "row": 52,
+          "column": 77.8,
+          "span": {
+            "rows": 46,
+            "columns": 19.5
+          },
+          "options": {
+            "dbkey": "EGT14",
+            "name": "4"
+          }
+        }
+      ]
+    },
+    {
+      "id": "trim-pitch",
+      "label": "Pitch Trim",
+      "category": "trim",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 30,
+        "columns": 13
+      },
+      "instruments": [
+        {
+          "type": "vertical_bar_gauge",
+          "row": 0,
+          "column": 0,
+          "span": {
+            "rows": 100,
+            "columns": 100
+          },
+          "options": {
+            "name": "Pitch",
+            "decimal_places": 0,
+            "show_units": false,
+            "show_value": false,
+            "dbkey": "TRIMP",
+            "bar_style": "trim",
+            "high_label": "UP",
+            "low_label": "DN",
+            "encoder_order": 200010,
+            "encoder_set_real_time": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "trim-roll",
+      "label": "Roll Trim",
+      "category": "trim",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 10,
+        "columns": 29
+      },
+      "instruments": [
+        {
+          "type": "horizontal_bar_gauge",
+          "row": 0,
+          "column": 0,
+          "span": {
+            "rows": 100,
+            "columns": 100
+          },
+          "options": {
+            "name": "Roll",
+            "decimal_places": 0,
+            "show_units": false,
+            "show_value": false,
+            "dbkey": "TRIMR",
+            "bar_style": "trim",
+            "high_label": "R",
+            "low_label": "L",
+            "encoder_order": 200020,
+            "encoder_set_real_time": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "trim-yaw",
+      "label": "Yaw Trim",
+      "category": "trim",
+      "grid": {
+        "rows": 100,
+        "columns": 100
+      },
+      "defaultSpan": {
+        "rows": 10,
+        "columns": 29
+      },
+      "instruments": [
+        {
+          "type": "horizontal_bar_gauge",
+          "row": 0,
+          "column": 0,
+          "span": {
+            "rows": 100,
+            "columns": 100
+          },
+          "options": {
+            "name": "Yaw",
+            "decimal_places": 0,
+            "show_units": false,
+            "show_value": false,
+            "dbkey": "TRIMY",
+            "bar_style": "trim",
+            "high_label": "R",
+            "low_label": "L",
+            "encoder_order": 200030,
+            "encoder_set_real_time": true
+          }
+        }
+      ]
+    }
+  ],
+  "_source": "pyEfis tools/build_editor_assets.py groups.json, branch aer-9377/trimpal1 (TRIMPAL1, pyEfis#1089)"
+}
