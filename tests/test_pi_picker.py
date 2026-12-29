@@ -12,7 +12,7 @@ from pathlib import Path
 
 from packtools.manifest import Manifest, PackEntry
 from pyefis_data.config import Config, write_config
-from pyefis_data.core import Updater, detect_sources, disk_info
+from pyefis_data.core import Updater, detect_sources, disk_info, used_bytes
 
 TODAY = dt.date(2026, 6, 15)
 
@@ -28,7 +28,8 @@ def _manifest():
                        url="https://x/packs/obstacles-conus-260611.pack",
                        effective="2026-06-11", expires="2026-08-06"))
     m.upsert(PackEntry(id="terrain-us-west", kind="terrain", cycle="2024ed",
-                       bytes=10_000_000_000, sha256="a" * 64,
+                       bytes=10_000_000_000, installed_bytes=36_000_000_000,
+                       sha256="a" * 64,
                        url="https://x/packs/terrain-us-west-2024ed.pack",
                        regions=["us-west"]))
     m.upsert(PackEntry(id="water-na", kind="water", cycle="2026q2",
@@ -56,6 +57,9 @@ def test_catalog_lists_all_packs_with_picker_fields(tmp_path):
     # picker metadata
     t = by["terrain-us-west"]
     assert t["bytes"] == 10_000_000_000 and t["regions"] == ["us-west"]
+    # PACKSIZE1: passed through when the entry has it, None when it predates it
+    assert t["installed_bytes"] == 36_000_000_000
+    assert by["water-na"]["installed_bytes"] is None
     assert t["kind"] == "terrain" and t["name"] == "Terrain"
     assert by["water-na"]["name"] == "Water"
     assert all(r["installed"] is False for r in rows)      # nothing installed yet
@@ -133,6 +137,68 @@ def test_disk_info_walks_to_existing_parent(tmp_path):
     assert info["root"].endswith("deep")
     assert isinstance(info["free_bytes"], int) and info["free_bytes"] > 0
     assert info["total_bytes"] >= info["free_bytes"]
+
+
+def _data_root(tmp_path):
+    """A data root shaped like a device's: a kind tree with a ``current``
+    link, a terrain tile tree whose boundary tile is hard-linked into a second
+    tree (shared between packs), and a half-downloaded part in staging."""
+    import os
+    root = tmp_path / "data"
+    nav = root / "navdata" / "2613"
+    nav.mkdir(parents=True)
+    (nav / "navdata.sqlite").write_bytes(os.urandom(300_000))
+    (root / "navdata" / "current").symlink_to("2613")
+    tiles = root / "terrain" / ".tiles.aaaa" / "N40"
+    tiles.mkdir(parents=True)
+    (tiles / "N40W105.hgt").write_bytes(os.urandom(1_000_000))
+    other = root / "terrain" / ".tiles.bbbb" / "N40"
+    other.mkdir(parents=True)
+    os.link(tiles / "N40W105.hgt", other / "N40W105.hgt")
+    (root / "terrain" / "tiles").symlink_to(".tiles.aaaa")
+    (root / "staging").mkdir()
+    (root / "staging" / "terrain-us-west-2024ed.pack").write_bytes(os.urandom(2_000_000))
+    os.sync()       # ZFS reports a fresh file's blocks only once its txg commits
+    return root
+
+
+def test_used_bytes_matches_du_without_staging(tmp_path):
+    """PACKSIZE1: the measured total is what ``du -s`` reports for the root
+    with staging/ left out -- allocated blocks, a shared tile counted once,
+    links not followed."""
+    import shutil
+    import subprocess
+    root = _data_root(tmp_path)
+    got = used_bytes(root)
+    assert 1_300_000 <= got < 2_000_000       # the shared tile once, no staging part
+    if shutil.which("du"):
+        du = subprocess.run(["du", "-s", "-B1", "--exclude=./staging", "."],
+                            cwd=root, capture_output=True, text=True, check=True)
+        assert got == int(du.stdout.split()[0])
+
+
+def test_used_bytes_counts_a_hard_link_once(tmp_path):
+    import os
+    root = _data_root(tmp_path)
+    before = used_bytes(root)
+    os.link(root / "navdata" / "2613" / "navdata.sqlite", root / "navdata" / "again.sqlite")
+    assert used_bytes(root) == before
+
+
+def test_used_bytes_none_when_unmeasurable(tmp_path):
+    """Absent root, an unreadable directory (a partial total would read low)
+    and a walk past its budget all give None, so the picker keeps its sum."""
+    import os
+    assert used_bytes(tmp_path / "missing") is None
+    root = _data_root(tmp_path)
+    assert used_bytes(root, budget_s=-1) is None
+    locked = root / "navdata" / "2613"
+    os.chmod(locked, 0)
+    try:
+        if not os.access(locked, os.R_OK):    # root reads through mode 0
+            assert used_bytes(root) is None
+    finally:
+        os.chmod(locked, 0o755)
 
 
 def test_list_drives_filters_sorts_and_flags(tmp_path):
