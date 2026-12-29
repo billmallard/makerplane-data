@@ -48,7 +48,7 @@ const STOCK = [
   ["53", "toggle bit", "MAPAIRPORTS"], ["54", "toggle bit", "MAPFIXES"],
   ["55", "toggle bit", "MAPNAVAIDS"], ["56", "toggle bit", "MAPAIRWAYS"],
   ["57", "toggle bit", "MAPROADS"], ["58", "toggle bit", "MAPRIVERS"],
-  ["59", "change value wrap", "MAPSTYLE, 1, 2"], ["60", "toggle bit", "MAPRADAR"],
+  ["59", "change value wrap", "MAPSTYLE, 1, 3"], ["60", "toggle bit", "MAPRADAR"],
   ["61", "toggle bit", "MAPMETAR"], ["62", "toggle bit", "MAPTRAFFIC"],
   ["63", "toggle bit", "MAPAIRSPACE"], ["66", "change value wrap", "MAPORIENT, 1, 2"],
   ["67", "change value wrap", "MAPNDMODE, 1, 3, skip 1 while MAPORIENT 1"],
