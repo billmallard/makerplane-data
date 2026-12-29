@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """ARINC 424 CIFP -> sqlite ``procedures`` pack (AER-1600 / PA1).
 
-Builds nine tables from one FAACIFP18-format file: ``airways`` +
+Builds ten tables from one FAACIFP18-format file: ``airways`` +
 ``airway_legs`` (Enroute Airways, ``ER``), ``procedures`` +
 ``transitions`` + ``legs`` (SID/STAR/Approach, ``PD``/``PE``/``PF``),
 ``msa`` (Airport MSA, ``PS``; AER-4446, additive -- see ``_build_msa``) and
 ``grid_mora_bands`` + ``grid_mora`` (Grid MORA, ``AS``; AER-4447, additive) and
 ``fas_blocks`` (Final Approach Segment data blocks, ``PP``; AER-5623, additive,
-CRC-verified -- see ``_build_fas_blocks`` and docs/fas_blocks.md).
+CRC-verified -- see ``_build_fas_blocks`` and docs/fas_blocks.md) and
+``service_levels`` (the levels of service each approach authorizes, from its
+``W`` continuation; AER-9154, additive -- see docs/service_levels.md).
 Each table addition moves schema_version, see ``packmeta.PROCEDURES_TABLE_SCHEMAS``.
 A new column does not (readers select by name; the published format rule):
 ``airway_legs.min_alt2_ft`` (AER-5460) is the ER record's second Minimum
@@ -15,7 +17,12 @@ Altitude, the MEA for travel against ``seq`` order, NULL where the record
 leaves it blank -- and absent from packs built before it. ``airway_legs`` and
 ``legs`` ``fix_region`` (AER-6550) is the leg record's fix ICAO code (``K2``,
 ``MY``), so a reader can tell same-ident fixes apart; NULL where blank, and
-absent from packs built before it.
+absent from packs built before it. ``legs.vertical_angle_deg`` (AER-9154) is
+the leg's coded Vertical Angle (5.70) in degrees, negative descending, NULL
+where blank, and absent from packs built before it. ``legs.threshold_elev_ft``
+(AER-9164) is the Landing Threshold Elevation (5.68) of the runway a leg's
+fix names, from that runway's ``PG`` record; NULL on a leg whose fix is not
+a runway and where the field is blank, and absent from packs built before it.
 Schema is brief section 3.3/3.4's, with one addition: ``idx_awy_ident`` is a
 UNIQUE index (AER-1979) so a route ident colliding across areas fails the
 build loudly instead of silently merging two airways into one row -- see
@@ -42,6 +49,7 @@ import json
 import sqlite3
 import sys
 from pathlib import Path
+from typing import Iterator
 
 from .. import arinc424
 from ..geo import great_circle_nm
@@ -112,8 +120,16 @@ CREATE TABLE legs (
     centre_lat      REAL,
     centre_lon      REAL,
     arc_radius_nm   REAL,       -- RF legs only: great_circle(centre, fix); convenience for the renderer
-    fix_region      TEXT        -- the leg record's fix ICAO code (K2, MY); NULL = blank
+    fix_region      TEXT,       -- the leg record's fix ICAO code (K2, MY); NULL = blank
+    vertical_angle_deg REAL,    -- 5.70 as coded, degrees, negative = descending; NULL = blank
+    threshold_elev_ft  INTEGER  -- runway fixes only: the PG record's 5.68, feet MSL; NULL = blank / not a runway
 );
+CREATE TABLE service_levels (
+    proc_id     INTEGER NOT NULL REFERENCES procedures(id),  -- the approach
+    level       TEXT NOT NULL,     -- LPV | LP | LNAV/VNAV | LNAV, as CIFP spells it (5.275)
+    authorized  INTEGER NOT NULL   -- 1 = A, 0 = N (5.276); no row = the approach does not say
+);
+CREATE UNIQUE INDEX idx_svc_proc ON service_levels(proc_id, level);
 CREATE INDEX idx_proc_airport ON procedures(airport, kind);
 CREATE INDEX idx_trans_proc ON transitions(proc_id);
 CREATE INDEX idx_legs_trans ON legs(transition_id, seq);
@@ -329,6 +345,24 @@ def _build_airways(con: sqlite3.Connection, path: Path,
     return n
 
 
+def _procedure_legs(path: Path, fix_index) -> Iterator[arinc424.ProcedureLegRecord]:
+    """``iter_procedure_legs``, with a field it cannot read (a malformed
+    vertical angle) turned into a refusal."""
+    try:
+        yield from arinc424.iter_procedure_legs(path, fix_index)
+    except ValueError as e:
+        raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
+
+
+def _threshold_index(path: Path) -> dict[tuple[str, str], int | None]:
+    """``build_threshold_index``, with an elevation it cannot read turned
+    into a refusal."""
+    try:
+        return arinc424.build_threshold_index(path)
+    except ValueError as e:
+        raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
+
+
 def _build_procedures(con: sqlite3.Connection, path: Path,
                        fix_index, cycle: str, unresolved: dict) -> int:
     # Keyed by (airport, kind, ident) so legs from every transition of the
@@ -339,8 +373,9 @@ def _build_procedures(con: sqlite3.Connection, path: Path,
     proc_ids: dict[tuple[str, str, str], int] = {}
     proc_rnp: dict[tuple[str, str, str], float] = {}
     trans_ids: dict[tuple[int, str, str], int] = {}
+    thresholds = _threshold_index(path)
     n = 0
-    for leg in arinc424.iter_procedure_legs(path, fix_index):
+    for leg in _procedure_legs(path, fix_index):
         proc_key = (leg.airport, leg.kind, leg.proc_ident)
         proc_id = proc_ids.get(proc_key)
         if proc_id is None:
@@ -394,19 +429,54 @@ def _build_procedures(con: sqlite3.Connection, path: Path,
                 and leg.fix_lat is not None):
             arc_radius_nm = great_circle_nm(
                 (leg.centre_lat, leg.centre_lon), (leg.fix_lat, leg.fix_lon))
+        # A procedure names only its own airport's runways (module docstring
+        # of arinc424), so the leg's airport scopes the lookup.
+        threshold_elev_ft = (thresholds.get((leg.airport, leg.fix_id))
+                             if leg.fix_section == "PG" else None)
         con.execute(
             "INSERT INTO legs (transition_id, seq, path_term, fix_id, fix_lat, "
             "fix_lon, fix_type, recd_navaid, theta, rho, course, dist_nm, "
             "time_min, alt_desc, alt1_ft, alt2_ft, speed_kt, turn_dir, rnp, "
-            "flags, centre_fix, centre_lat, centre_lon, arc_radius_nm, fix_region) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "flags, centre_fix, centre_lat, centre_lon, arc_radius_nm, fix_region, "
+            "vertical_angle_deg, threshold_elev_ft) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (trans_id, leg.seq, leg.path_term, leg.fix_id, leg.fix_lat, leg.fix_lon,
              leg.fix_type, leg.recd_navaid, leg.theta, leg.rho, leg.course,
              leg.dist_nm, leg.time_min, leg.alt_desc, leg.alt1_ft, leg.alt2_ft,
              leg.speed_kt, leg.turn_dir, leg.rnp, leg.flags,
              leg.centre_fix, leg.centre_lat, leg.centre_lon, arc_radius_nm,
-             leg.fix_icao))
+             leg.fix_icao, leg.vertical_angle_deg, threshold_elev_ft))
         n += 1
+    con.commit()
+    return n
+
+
+def _build_service_levels(con: sqlite3.Connection, path: Path) -> int:
+    """The levels of service each approach authorizes, from its ``W``
+    continuation (AER-9154, additive; docs/service_levels.md). One row per
+    level the record names; an approach with no ``W`` record has no rows.
+    A record the parser cannot read, one whose approach is not in
+    ``procedures``, or two naming one level for one approach stop the
+    build. Returns the number of approaches with a ``W`` record."""
+    approaches = {(a, i): pid for pid, a, i in con.execute(
+        "SELECT id, airport, ident FROM procedures WHERE kind = 'approach'")}
+    n = 0
+    try:
+        for rec in arinc424.iter_service_levels(path):
+            proc_id = approaches.get((rec.airport, rec.proc_ident))
+            if proc_id is None:
+                raise ProceduresBuildError(
+                    f"{path}: levels of service for {rec.airport} {rec.proc_ident}, "
+                    f"which has no approach legs -- refusing to store them unattached.")
+            con.executemany(
+                "INSERT INTO service_levels (proc_id, level, authorized) VALUES (?, ?, ?)",
+                [(proc_id, level, int(ok)) for level, ok in rec.levels])
+            n += 1
+    except ValueError as e:
+        raise ProceduresBuildError(f"{path}: {e} -- refusing to guess.") from e
+    except sqlite3.IntegrityError as e:
+        raise ProceduresBuildError(
+            f"{path}: an approach names one level of service twice ({e}).") from e
     con.commit()
     return n
 
@@ -529,6 +599,7 @@ def build_procedures(input_dir: str | Path, out_path: str | Path) -> Path:
         unresolved: dict[tuple[str, str, str], list[str]] = {}
         n_airway_legs = _build_airways(con, cifp_path, fix_index, cycle, unresolved)
         n_proc_legs = _build_procedures(con, cifp_path, fix_index, cycle, unresolved)
+        n_svc = _build_service_levels(con, cifp_path)
         _build_grid_mora(con, cifp_path)
         n_msa = _build_msa(con, cifp_path, fix_index, cycle)
         n_fas, fas_dropped = _build_fas_blocks(con, cifp_path, cycle)
@@ -545,6 +616,10 @@ def build_procedures(input_dir: str | Path, out_path: str | Path) -> Path:
         raise ProceduresBuildError(
             f"no procedure legs parsed from {cifp_path} -- refusing to ship "
             f"an empty procedures pack.")
+    if n_svc == 0:
+        raise ProceduresBuildError(
+            f"no approach levels of service parsed from {cifp_path} -- every cycle "
+            f"carries thousands; refusing to ship an empty service_levels table.")
     if n_msa == 0:
         raise ProceduresBuildError(
             f"no MSA records parsed from {cifp_path} -- every cycle carries "

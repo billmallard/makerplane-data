@@ -41,7 +41,17 @@ const COM_RADIO = JSON.parse(readFileSync(new URL("./fixtures/com_radio_pyefis.j
 const NAV_RADIO = JSON.parse(readFileSync(new URL("./fixtures/nav_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const AUDIO_PANEL = JSON.parse(readFileSync(new URL("./fixtures/audio_panel_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const XPDR = JSON.parse(readFileSync(new URL("./fixtures/xpdr_pyefis.json", import.meta.url), "utf8")).schema_entry;
-const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`)));
+const unlisted = (notes) => notes.filter((n) => !AHEAD.some((t) => n.startsWith(`${t}:`))
+  && !n.startsWith("bar_style:"));
+// bar_style is checked ahead of the fixture the same way (pyEfis #1048 adds
+// it to both bar gauges, AER-9162), its entries from the trim oracle's
+// fixture, which records the options pyEfis builds; until the fixture
+// declares it, the dev schema notes it as undeclared.
+const TRIM_OPTIONS = JSON.parse(readFileSync(new URL("./fixtures/trim_bar_pyefis.json", import.meta.url), "utf8")).schema_options;
+const withBarStyle = (s) => {
+  for (const [t, o] of Object.entries(TRIM_OPTIONS)) Object.assign(s.instruments[t].options, structuredClone(o));
+  return s;
+};
 const SRC = editorSource();
 const TOOL = fileURLToPath(new URL("../tools/schema_twin_check.mjs", import.meta.url));
 
@@ -80,6 +90,25 @@ test("fd_style: a new style, a dropped one, or a new default", () => {
   }
 });
 
+test("bar_style: the bar gauges as pyEfis #1048 declares them agree with BAR_STYLES", () => {
+  const r = checkSchemaTwins(withBarStyle(fresh()), SRC);
+  assert.deepEqual(r.errors, []);
+  assert.ok(!r.notes.some((n) => n.startsWith("bar_style:")));
+  assert.ok(checkSchemaTwins(fresh(), SRC).notes.some((n) => /^bar_style: no type declares it/.test(n)));
+});
+
+test("bar_style: a new style, a dropped one, or a new default", () => {
+  for (const t of Object.keys(TRIM_OPTIONS))
+    for (const edit of [
+      (f) => f.enum.push("needle"),
+      (f) => f.enum.splice(1, 1),
+      (f) => { f.default = "trim"; },
+    ]) {
+      const s = withBarStyle(fresh()); edit(s.instruments[t].options.bar_style);
+      only(checkSchemaTwins(s, SRC), new RegExp(`^${t}\\.bar_style `));
+    }
+});
+
 test("static_text alignment: a new value, or a default the unset preview does not match", () => {
   let s = fresh(); s.instruments.static_text.options.alignment.enum.push("AlignJustify");
   only(checkSchemaTwins(s, SRC), /^static_text\.alignment enum/);
@@ -102,7 +131,7 @@ test("a colour default: autopilot panel, AP strip, value_text", () => {
 });
 
 test("com_radio has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
-  let s = fresh();
+  let s = withBarStyle(fresh());
   s.instruments.com_radio = structuredClone(COM_RADIO);
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(nav_radio|fuel_load|xpdr|audio_panel):/.test(n)) },
@@ -117,7 +146,7 @@ test("com_radio has a twin: pyEfis's entry passes, and its colour defaults are c
 });
 
 test("nav_radio has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
-  let s = fresh();
+  let s = withBarStyle(fresh());
   s.instruments.nav_radio = structuredClone(NAV_RADIO);
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|fuel_load|xpdr|audio_panel):/.test(n)) },
@@ -133,7 +162,7 @@ test("nav_radio has a twin: pyEfis's entry passes, and its colour defaults are c
 });
 
 test("audio_panel has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
-  let s = fresh();
+  let s = withBarStyle(fresh());
   s.instruments.audio_panel = structuredClone(AUDIO_PANEL);
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|xpdr):/.test(n)) },
@@ -149,7 +178,7 @@ test("audio_panel has a twin: pyEfis's entry passes, and its colour defaults are
 });
 
 test("xpdr has a twin: pyEfis's entry passes, and its colour defaults are checked", () => {
-  let s = fresh();
+  let s = withBarStyle(fresh());
   s.instruments.xpdr = structuredClone(XPDR);
   const r = checkSchemaTwins(s, SRC);
   assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|audio_panel):/.test(n)) },

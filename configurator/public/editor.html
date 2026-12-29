@@ -103,6 +103,22 @@
   .art-dialog .art-refusals b { color: #ff7b72; }
   .art-dialog .art-reminder { border-left: 3px solid #e3b341; padding: 4px 10px; background: #2b2111; color: #e3b341; margin: 8px 0; }
   .art-dialog .art-release { color: #8b949e; }
+  #ver-note.ver-draft-note { color: #e3b341; }
+  .ver-dialog { width: min(820px, 94vw); }
+  .ver-dialog table { border-collapse: collapse; width: 100%; margin: 6px 0 10px; }
+  .ver-dialog td { padding: 4px 8px; border-top: 1px solid #21262d; }
+  .ver-dialog td.acts { text-align: right; white-space: nowrap; }
+  .ver-dialog td.acts button { margin-left: 6px; padding: 3px 9px; }
+  .ver-dialog button:disabled { opacity: .45; cursor: default; border-color: #30363d; }
+  .ver-dialog .ver-active { color: #3fb950; font-weight: 600; }
+  .ver-dialog .ver-draft { color: #e3b341; font-weight: 600; }
+  .ver-diff { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 6px 0; margin: 0;
+    font: 12px/1.45 "DejaVu Sans Mono", ui-monospace, monospace; max-height: 46vh; overflow: auto; }
+  .ver-diff div { padding: 0 10px; white-space: pre; }
+  .ver-diff .d-add { background: #12261e; color: #7ee787; }
+  .ver-diff .d-del { background: #2d1416; color: #ffa198; }
+  .ver-diff .d-skip { color: #8b949e; font-style: italic; }
+  .ver-diff .d-mark { display:inline-block; width:1.6em; }
   .art-dialog .art-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .pal-item .lbl { font-size: 12px; color: #e6edf3; }
   .pal-group { position: relative; width: 44px; height: 30px; background: #000; border-radius: 3px; flex: 0 0 auto; }
@@ -397,7 +413,10 @@
   <span class="spacer"></span>
   <span id="status"></span>
   <button id="del">Delete</button>
-  <button id="save" class="btn primary">Save</button>
+  <span class="muted" id="ver-note" title="The version open here and the one the device is served at its next pull"></span>
+  <button id="versions-btn" title="Every saved version: open one, see what it changes, make it the one the device is served">Versions</button>
+  <button id="save-draft" title="Save a new version without changing what the device is served">Save as draft</button>
+  <button id="save" class="btn primary" title="Save a new version and make it the one the device is served at its next pull">Save</button>
   <button id="download" title="The saved config exactly as the device's next pull receives it">Download YAML</button>
   <a class="btn" href="/">Done</a>
 </header>
@@ -495,6 +514,15 @@ const state = {
   snap: false,
   guides: "none",
   groups: [], groupsById: {},
+  // Saved versions (AGCFG1d): the newest save, the one the device is served
+  // and the one open on the canvas, as the Worker names them
+  // (x-config-version / x-active-version); null until a load or save says.
+  // `savedYaml` is the canvas as last opened or saved, so opening another
+  // version asks before it drops unsaved edits. `versionsMod` is
+  // /config_versions.js, null until it loads.
+  versions: { latest: null, active: null, open: null },
+  savedYaml: null,
+  versionsMod: null,
 };
 state.layout = state.screens[0].layout;
 state.instruments = state.screens[0].instruments;
@@ -695,6 +723,7 @@ function barNameLine(name, family, px, width) {
 
 function buildBarGauge(inst, vertical) {
   const o = inst.options || {};
+  if (o.bar_style === "trim") return buildTrimGauge(inst, vertical);
   const r = rect(inst);
   const fail = o.unbound === true;
   const family = o.font_family || "DejaVu Sans Condensed";
@@ -722,6 +751,172 @@ function buildBarGauge(inst, vertical) {
   track.appendChild(mark); wrap.appendChild(track);
   const val = document.createElement("div"); val.className = "g-val";
   val.textContent = fail ? GAUGE_FAIL.value : sampleGaugeValue(o); val.style.fontSize = valSz + "px"; wrap.appendChild(val);
+  return wrap;
+}
+
+// The trim style of the bar gauges (TRIMIND1, pyEfis#1019, pyEfis
+// docs/trim_indicator.md): a dark scale, a white neutral mark at 0, a
+// pointer beside the scale (right of a vertical one, under a horizontal
+// one), high_label and low_label at the ends, and a green band from the
+// key's takeoffLow to takeoffHigh aux when both are set. Failed, old or
+// unbound: a red X and no pointer, since one held at 0 would read neutral.
+// The widget tests `bar_style == "trim"` exactly, so the twin does too.
+const BAR_STYLES = ["bar", "trim"];  // [0]: the widget's default
+// The trim keys' range (fix-gateway database/trims.yaml), which the preview
+// draws every trim-style gauge on: the editor has no key min/max.
+const TRIM_KEY_RANGE = [-100, 100];
+// The preview's trim position: nose up of neutral, inside a typical band.
+const TRIM_PREVIEW_VALUE = 20;
+// Colours as rgba: helpers.TRIM_SCALE_COLOR, the gauge's good and bad sets
+// (Qt white/green, gray/darkGray), helpers.SUSPECT_TAPE_COLOR for a bad
+// value and FAILED_TAPE_X_COLOR. test/trim_bar_twin.test.mjs pins them.
+const TRIM_COLORS = {
+  scale: [64, 64, 64, 255], x: [255, 0, 0, 255], outline: [0, 0, 0, 255], suspect: [255, 176, 0, 255],
+  good: { text: [255, 255, 255, 255], pen: [255, 255, 255, 255], safe: [0, 255, 0, 255] },
+  bad: { text: [160, 160, 164, 255], pen: [160, 160, 164, 255], safe: [128, 128, 128, 255] },
+};
+
+// '{:.{dp}f}'.format(value), half-even on an exact binary tie as Python is.
+function pyFixed(v, dp) {
+  if (dp === 1) return pyFixed1(v);
+  if (dp <= 0) { const r = pyRound(v); return (v < 0 && r === 0 ? "-" : "") + r.toFixed(0); }
+  return v.toFixed(dp);
+}
+
+// VerticalBar / HorizontalBar paintEvent in the trim style, as draw ops in
+// widget px, in the order and shape tools/trim_bar_oracle.py records off the
+// real widgets: text (its rect, alignment flags and pixel size), rect,
+// poly and line, each with its fill and pen as rgba. pose = { value,
+// band: [takeoffLow, takeoffHigh] | null, flag: null | "bad" | "old" | "fail" }.
+function trimBarOps(o, vertical, w, h, pose) {
+  const qRound = (d) => Math.floor(d + 0.5);
+  const [lo, hi] = TRIM_KEY_RANGE;
+  const failed = pose.flag === "fail" || pose.flag === "old";
+  const set = pose.flag ? TRIM_COLORS.bad : TRIM_COLORS.good;
+  const valueColor = pose.flag === "bad" ? TRIM_COLORS.suspect : set.text;
+  const value = failed ? 0 : pose.value;
+  const dp = Number.isInteger(o.decimal_places) ? o.decimal_places : 1;
+  const valueText = failed ? "xxx" : pyFixed(value, dp);
+  const showName = o.show_name !== false, showValue = o.show_value !== false, showUnits = o.show_units !== false;
+  const high = o.high_label ? String(o.high_label) : "", low = o.low_label ? String(o.low_label) : "";
+  const textPen = (c) => ({ rgba: c, width: 1 });
+  const text = (x, y, tw, th, t, align, px, c) => ({ op: "text", x, y, w: tw, h: th, text: t, align, px, pen: textPen(c) });
+  const rectOp = (x, y, rw, rh, fill) => ({ op: "rect", x, y, w: rw, h: rh, fill, pen: null });
+  const interp = (v, range) => (hi !== lo ? ((v - lo) / (hi - lo)) * range : 0);
+  let band = pose.band && pose.band.length === 2 && pose.band.every(Number.isFinite) ? pose.band : null;
+  if (band) { const b0 = Math.max(band[0], lo), b1 = Math.min(band[1], hi); band = b0 < b1 ? [b0, b1] : null; }
+  const ops = [];
+  const C = 4 | 128, LB = 1 | 64, RB = 2 | 64, HB = 4 | 64;
+  let scale, pointer, xLine;
+  if (vertical) {
+    const gap = 3, sfp = o.small_font_percent ?? 0.08;
+    const small = qRound(h * sfp), big = qRound(h * 0.10), labelH = qRound(h * sfp);
+    const barWidth = w * 0.3, lineLeft = (w - w * 0.5) / 2;
+    let barTop = showName ? small + gap : 1, barBottom = h;
+    if (showValue) barBottom -= big + gap;
+    if (showUnits) barBottom -= small + gap;
+    let highRect = null, lowRect = null;
+    if (high) { highRect = [0, barTop, w, labelH]; barTop += labelH + gap; }
+    if (low) { barBottom -= labelH + gap; lowRect = [0, barBottom + gap, w, labelH]; }
+    const barLeft = (w - barWidth) / 2, barRight = barLeft + barWidth, barHeight = barBottom - barTop;
+    const valueY = (v) => Math.min(Math.max(barBottom - interp(v, barHeight), barTop), barBottom);
+    if (showName) ops.push(text(0, 0, w, small, String(o.name ?? ""), C, small, set.text));
+    if (showValue) ops.push(text(0, barBottom + gap, w - 4, big, valueText, C, big, valueColor));
+    if (showUnits) ops.push(text(0, h - small - gap, w - 4, small + gap, "", C, small, set.text));
+    scale = [barLeft, barTop, barWidth, barHeight];
+    ops.push(rectOp(...scale, TRIM_COLORS.scale));
+    if (band) { const yHi = valueY(band[1]), yLo = valueY(band[0]);
+                ops.push(rectOp(barLeft, yHi, barWidth, yLo - yHi, set.safe)); }
+    if (lo < 0 && 0 < hi) ops.push(rectOp(lineLeft, valueY(0) - 1, barRight - lineLeft, 2, set.text));
+    if (highRect) ops.push(text(...highRect, high, C, labelH, set.text));
+    if (lowRect) ops.push(text(...lowRect, low, C, labelH, set.text));
+    const y = valueY(value), half = barWidth * 0.4;
+    pointer = [[barRight, y], [barRight + barWidth * 0.8, y - half], [barRight + barWidth * 0.8, y + half]];
+  } else {
+    const s = h / 12, big = qRound(s * 4), small = qRound(s * 2), labelPx = qRound(s * 2);
+    const barHeight = s * 4.5, barTop = s * 2.7;
+    const valueRect = [1, s * 8, w - 5, s * 4], labelRect = [1, s * 9.6, w - 2, s * 2.4];
+    const valueX = (v) => Math.min(Math.max(interp(v, w), 0), w);
+    if (showName) ops.push(text(1, 0, w, s * 2.4, String(o.name ?? ""), 0, small, set.text));
+    if (showUnits) ops.push(text(...valueRect, "", 2, small, set.text));
+    if (showValue) ops.push(text(...valueRect, valueText, high || low ? HB : LB, big, valueColor));
+    scale = [0, barTop, w, barHeight];
+    ops.push(rectOp(...scale, TRIM_COLORS.scale));
+    if (band) { const x0 = valueX(band[0]), x1 = valueX(band[1]);
+                ops.push(rectOp(x0, barTop, x1 - x0, barHeight, set.safe)); }
+    if (lo < 0 && 0 < hi) { const top = barTop - s * 0.6;
+                            ops.push(rectOp(valueX(0) - 1, top, 2, barTop + barHeight - top, set.text)); }
+    if (low) ops.push(text(...labelRect, low, LB, labelPx, set.text));
+    if (high) ops.push(text(...labelRect, high, RB, labelPx, set.text));
+    const x = valueX(value), bottom = barTop + barHeight, depth = s * 1.6;
+    pointer = [[x, bottom], [x - depth * 0.6, bottom + depth], [x + depth * 0.6, bottom + depth]];
+  }
+  if (failed) {
+    // helpers.draw_failed_tape_x: corner to corner, inset half the stroke.
+    const [sx, sy, sw, sh] = scale, pw = Math.max(3, Math.min(sw, sh) * 0.06);
+    const l = sx + pw / 2, t = sy + pw / 2, r = sx + sw - pw / 2, b = sy + sh - pw / 2;
+    const pen = { rgba: TRIM_COLORS.x, width: pw };
+    ops.push({ op: "line", x1: l, y1: t, x2: r, y2: b, pen }, { op: "line", x1: l, y1: b, x2: r, y2: t, pen });
+  } else {
+    ops.push({ op: "poly", pts: pointer, fill: set.pen, pen: { rgba: TRIM_COLORS.outline, width: 1 } });
+  }
+  return ops;
+}
+
+// The served aircraft.ini's `KEY.aux = <number>` lines as { "KEY.aux": n }:
+// what the device's fix-gateway will hold, so the preview draws the takeoff
+// band the device will. {} for no file.
+function iniAuxValues(text) {
+  const out = {};
+  for (const line of String(text || "").split("\n")) {
+    const m = /^\s*([A-Za-z0-9]+\.[A-Za-z0-9]+)\s*=\s*(\S+)\s*$/.exec(line);
+    if (m && Number.isFinite(Number(m[2]))) out[m[1]] = Number(m[2]);
+  }
+  return out;
+}
+
+// The trim pose the editor previews: the sample position, the takeoff band
+// from the device's aircraft.ini when its key carries both ends, and the
+// failed look for an unbound gauge.
+function trimPreviewPose(o) {
+  const aux = state.fixAux || {}, key = String(o.dbkey || "");
+  const band = key && Number.isFinite(aux[key + ".takeoffLow"]) && Number.isFinite(aux[key + ".takeoffHigh"])
+    ? [aux[key + ".takeoffLow"], aux[key + ".takeoffHigh"]] : null;
+  return { value: TRIM_PREVIEW_VALUE, band, flag: o.unbound === true ? "fail" : null };
+}
+
+// trimBarOps as SVG in device px. Text sits where Qt puts it in its rect:
+// top + ascent, bottom - descent, or centred on the font height (ndFont).
+function trimBarSVG(o, vertical, w, h, pose) {
+  const family = o.font_family || "DejaVu Sans Condensed";
+  const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const parts = [];
+  for (const op of trimBarOps(o, vertical, w, h, pose)) {
+    // paintTrim draws its rects with antialiasing off, and its pointer and X on.
+    if (op.op === "rect") parts.push(`<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" fill="${rgb(op.fill)}" shape-rendering="crispEdges"/>`);
+    else if (op.op === "poly") parts.push(`<polygon points="${op.pts.map((p) => p.join(",")).join(" ")}" fill="${rgb(op.fill)}" stroke="${rgb(op.pen.rgba)}" stroke-width="${op.pen.width}"/>`);
+    else if (op.op === "line") parts.push(`<line x1="${op.x1}" y1="${op.y1}" x2="${op.x2}" y2="${op.y2}" stroke="${rgb(op.pen.rgba)}" stroke-width="${op.pen.width}" stroke-linecap="round"/>`);
+    else if (op.op === "text" && op.text) {
+      const f = ndFont(op.px);
+      // The name wraps where the widget's does (barNameLine); labels are short.
+      const t = op.y === 0 ? barNameLine(op.text, family, op.px, op.w).text : op.text;
+      const x = op.align & 2 ? op.x + op.w : op.align & 4 ? op.x + op.w / 2 : op.x;
+      const anchor = op.align & 2 ? "end" : op.align & 4 ? "middle" : "start";
+      const y = op.align & 64 ? op.y + op.h - f.descent
+        : op.align & 128 ? op.y + (op.h - f.height) / 2 + f.ascent : op.y + f.ascent;
+      parts.push(`<text x="${x}" y="${y}" fill="${rgb(op.pen.rgba)}" font-size="${op.px}" font-family="${family}" text-anchor="${anchor}">${esc(t)}</text>`);
+    }
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" class="gauge-svg">${parts.join("")}</svg>`;
+}
+
+function buildTrimGauge(inst, vertical) {
+  const o = inst.options || {};
+  const dev = mapDevicePx(inst);
+  const wrap = document.createElement("div");
+  wrap.className = "gauge trimgauge";
+  wrap.appendChild(svgFromString(trimBarSVG(o, vertical, dev.w, dev.h, trimPreviewPose(o))));
   return wrap;
 }
 
@@ -6665,9 +6860,13 @@ document.addEventListener("keydown", (e) => {
 
 $("guides-sel").addEventListener("change", (e) => { state.guides = e.target.value; renderGuides(); });
 
-$("save").addEventListener("click", save);
+$("save").addEventListener("click", () => save(true));
+$("save-draft").addEventListener("click", () => save(false));
+$("versions-btn").addEventListener("click", () => showVersions());
 $("download").addEventListener("click", downloadServed);
-async function save() {
+// `activate` false stores a draft (AGCFG1d): a new version the device is not
+// served until it is activated from Versions.
+async function save(activate = true) {
   if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
   const yaml = serializeDesign();
   const doc = jsyaml.load(yaml);
@@ -6694,9 +6893,18 @@ async function save() {
   const res = await fetch(`/api/devices/${deviceId}/config`, {
     method: "PUT", credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ yaml, instruments: Object.fromEntries(described.map((t) => [t, state.described[t].text])) }),
+    body: JSON.stringify({ yaml, activate,
+      instruments: Object.fromEntries(described.map((t) => [t, state.described[t].text])) }),
   });
-  if (res.ok) { const { version } = await res.json(); setStatus("Saved (v" + version + ")"); }
+  if (res.ok) {
+    const { version, active } = await res.json();
+    state.versions.latest = version; state.versions.open = version;
+    if (active) state.versions.active = version;
+    state.savedYaml = yaml;
+    renderVersionNote();
+    setStatus(active ? `Saved v${version}: the device installs it at its next pull.`
+      : `Saved draft v${version}: the device still runs ${state.versions.active ? "v" + state.versions.active : "nothing"}.`);
+  }
   else if (res.status === 401) { setStatus("Signed out - reload."); }
   else {
     const err = await res.json().catch(() => ({}));
@@ -6719,28 +6927,156 @@ async function downloadServed() {
   URL.revokeObjectURL(a.href);
 }
 
-async function load() {
-  if (!deviceId) return;
-  const res = await fetch(`/api/devices/${deviceId}/config`, { credentials: "same-origin" });
-  if (!res.ok) return; // 404 = new device, start empty
+// The newest save, or with `version` any saved one, onto the canvas. The
+// Worker names the version read and the one the device is served in its
+// headers; the newest read also says how many there are. False when nothing
+// was read (a new device starts empty).
+async function load(version) {
+  if (!deviceId) return false;
+  const q = version ? `?version=${version}` : "";
+  const res = await fetch(`/api/devices/${deviceId}/config${q}`, { credentials: "same-origin" });
+  if (!res.ok) { renderVersionNote(); return false; } // 404 = new device, start empty
+  noteVersions(res.headers, !version);
   try {
     const text = await res.text();
     const doc = window.jsyaml ? jsyaml.load(text) : JSON.parse(text);
-    await loadDescriptions();
+    await loadDescriptions(version);
     const parsed = fromStoredDoc(doc);
     if (parsed) applyState(parsed);
   } catch (_) { /* unreadable / not ours; start empty */ }
+  state.savedYaml = serializeDesign();
+  renderVersionNote();
+  return true;
 }
 
 // The description files saved with the design (INS11), registered before the
 // design is applied so its described instruments draw. A file the rules now
 // refuse is not registered; save() then names it.
-async function loadDescriptions() {
+async function loadDescriptions(version) {
   if (!state.instrumentDraw) return;
-  const res = await fetch(`/api/devices/${deviceId}/instruments`, { credentials: "same-origin" });
+  const q = version ? `?version=${version}` : "";
+  const res = await fetch(`/api/devices/${deviceId}/instruments${q}`, { credentials: "same-origin" });
   if (!res.ok) return;
   const { instruments } = await res.json().catch(() => ({}));
   for (const text of Object.values(instruments || {})) if (typeof text === "string") addDescription(text);
+}
+
+// --- versions: drafts, a diff against the active version, Activate ---------
+// AGCFG1d (makerplane-data#449). What a version is and which one is active
+// are the Worker's (AGCFG1c); this only shows them and asks it to move.
+
+// The version read and the one the device is served, from a config read's
+// headers. `newest` when the read was the newest save, which numbers them all.
+function noteVersions(headers, newest) {
+  const n = (h) => { const v = Number(headers.get(h)); return Number.isInteger(v) && v > 0 ? v : null; };
+  state.versions.open = n("x-config-version");
+  state.versions.active = n("x-active-version");
+  if (newest) state.versions.latest = state.versions.open;
+}
+function versionList() {
+  return state.versionsMod ? state.versionsMod.deviceVersions(state.versions.latest, state.versions.active) : [];
+}
+function renderVersionNote() {
+  const m = state.versionsMod;
+  const list = versionList(), open = list.find((v) => v.version === state.versions.open);
+  $("ver-note").textContent = m && deviceId ? m.versionSummary(list, state.versions.open) : "";
+  $("ver-note").classList.toggle("ver-draft-note", !!open && open.state !== "active");
+}
+// Edits on the canvas not yet saved as any version.
+function canvasUnsaved() { return state.savedYaml !== null && serializeDesign() !== state.savedYaml; }
+
+async function configText(version) {
+  const res = await fetch(`/api/devices/${deviceId}/config?version=${version}`, { credentials: "same-origin" });
+  if (!res.ok) throw new Error(`v${version} could not be read (${res.status})`);
+  return res.text();
+}
+
+// A diff drawn as a <pre> of rows, one per line ("+", "-" or unchanged), and
+// a row for each run of unchanged lines left out.
+function diffElement(rows) {
+  const pre = document.createElement("pre"); pre.className = "ver-diff";
+  const cls = { "+": "d-add", "-": "d-del", "=": "", skip: "d-skip" };
+  const mark = { "+": "+", "-": "-", "=": "", skip: "" };
+  for (const r of rows) {
+    const d = document.createElement("div"); d.className = cls[r.op];
+    const m = document.createElement("span"); m.className = "d-mark"; m.textContent = mark[r.op];
+    d.append(m, r.op === "skip" ? `... ${r.text}` : r.text);
+    pre.appendChild(d);
+  }
+  return pre;
+}
+
+function closeVersions() {
+  const back = document.querySelector(".ver-back");
+  if (back) back.remove();
+}
+
+// The Versions dialog: every saved version newest first, each with Open
+// (onto the canvas, the draft's preview), Diff (against the active version)
+// and Activate. `diffOf` opens it with that version's diff shown.
+async function showVersions(diffOf = null) {
+  closeVersions();
+  if (!deviceId) { setStatus("No device - open the editor from a project."); return; }
+  const m = state.versionsMod;
+  if (!m) { setStatus("The version list did not load; reload the page."); return; }
+  const mk = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+  const back = mk("div", { className: "art-back ver-back" });
+  const box = mk("div", { className: "art-dialog ver-dialog" });
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
+  back.appendChild(box);
+  back.addEventListener("click", (e) => { if (e.target === back) closeVersions(); });
+  const list = versionList();
+  box.append(mk("h2", { textContent: "Versions of this panel" }),
+    mk("p", { textContent: m.versionSummary(list, state.versions.open)
+      + ". A draft reaches the device only when you activate it; the device installs the active version at its next pull." }));
+  if (!list.length) box.appendChild(mk("p", { textContent: "Nothing saved yet." }));
+  const table = mk("table");
+  for (const r of list) {
+    const acts = mk("td", { className: "acts" });
+    acts.appendChild(mk("button", { textContent: "Open", title: "Show this version on the canvas",
+      disabled: r.version === state.versions.open && !canvasUnsaved(), onclick: () => openVersion(r.version) }));
+    if (r.state !== "active") {
+      acts.appendChild(mk("button", { textContent: "Diff", title: "What this version changes against the active one",
+        onclick: () => showVersions(r.version) }));
+      acts.appendChild(mk("button", { textContent: "Activate", title: "Make this the version the device is served",
+        onclick: () => activateVersion(r.version) }));
+    }
+    table.appendChild(mk("tr", {},
+      mk("td", {}, mk("span", { className: "ver-" + r.state, textContent: m.versionLabel(r, state.versions.open) })), acts));
+  }
+  if (list.length) box.appendChild(table);
+  const slot = mk("div");
+  box.appendChild(slot);
+  box.appendChild(mk("div", { className: "art-actions" }, mk("button", { textContent: "Close", onclick: closeVersions })));
+  document.body.appendChild(back);
+  if (diffOf) {
+    slot.appendChild(mk("p", { textContent: `Comparing v${diffOf}...` }));
+    try {
+      const active = state.versions.active;
+      const ops = m.lineDiff(active ? await configText(active) : "", await configText(diffOf));
+      slot.replaceChildren(mk("h2", { textContent: m.diffTitle(diffOf, active, ops) }), diffElement(m.diffRows(ops)));
+    } catch (e) { slot.replaceChildren(mk("p", { textContent: e.message })); }
+  }
+}
+
+async function openVersion(v) {
+  if (canvasUnsaved() && !confirm(`Open v${v}? The changes on the canvas since the last save are lost.`)) return;
+  closeVersions();
+  setStatus(`Opening v${v}...`);
+  if (!(await load(v))) { setStatus(`v${v} could not be opened.`); return; }
+  syncScreenControls(); sizeCanvas();
+  renderScreensBar(); renderCanvas(); renderProps(); updateReadout(); renderGuides();
+  setStatus(`Opened v${v}. Save makes a new version from it.`);
+}
+
+async function activateVersion(v) {
+  if (!confirm(`Make v${v} the version the device is served? It installs at the device's next pull.`)) return;
+  const res = await fetch(`/api/devices/${deviceId}/config/activate/${v}`, { method: "POST", credentials: "same-origin" });
+  if (!res.ok) { setStatus(`v${v} was not activated (${res.status}).`); return; }
+  state.versions.active = v;
+  renderVersionNote();
+  setStatus(`v${v} is active: the device installs it at its next pull.`);
+  showVersions();
 }
 
 function setStatus(s) { $("status").textContent = s; }
@@ -7326,7 +7662,14 @@ function crRound(x) {
 // QRectF.adjusted, operation for operation.
 function crAdj(r, x1, y1, x2, y2) { return { x: r.x + x1, y: r.y + y1, w: r.w + x2 - x1, h: r.h + y2 - y1 }; }
 // What crGeom draws per radio: ComRadio's, or NavRadio's overrides of it.
-const CR_KIND = { label: "COM", colors: CR_COLORS, metrics: CR_FONT_METRICS, freqMask: "000.000", digits: 3, fail: "XXX.XXX", tag: false };
+const CR_KIND = { label: "COM", colors: CR_COLORS, metrics: CR_FONT_METRICS, freqMask: "000.000", digits: 3, fail: "XXX.XXX", tag: false, course: false };
+// heading_text (pyEfis common/heading.py, BRF6) as NavRadio.course_text uses
+// it: round() to whole degrees, 001-360, north 360; dashes for no number.
+function crCourseText(v) {
+  const s = v == null ? "" : String(v).trim(), n = s === "" ? NaN : Number(s);
+  if (!Number.isFinite(n)) return "---\u00b0";
+  return String((crRound(n) % 360 + 360) % 360 || 360).padStart(3, "0") + "\u00b0";
+}
 function crGeom(o, pv, w, h, kind = CR_KIND) {
   o = o || {}; pv = pv || {};
   const col = (k) => apColor(o[k] || kind.colors[k]);
@@ -7362,6 +7705,15 @@ function crGeom(o, pv, w, h, kind = CR_KIND) {
     const name = { x: left.x, y: freq.y + freq.h, w: left.w, h: rh * 0.22 };
     return { label, freq, name };
   });
+  // NavRadio._crs_split: the standby box keeps STANDBY_SHARE of the row, the
+  // course box takes the rest beside it; the STBY label keeps the whole row.
+  let crs = null;
+  if (kind.course) {
+    const fr = rows[1].freq, lb = rows[1].label, gap = Math.max(2, Math.min(w, h) * 0.03);
+    const stdW = (fr.w - gap) * 0.6, crsX = fr.x + stdW + gap, crsW = fr.x + fr.w - crsX;
+    crs = { label: { x: crsX, y: lb.y, w: crsW, h: lb.h }, freq: { x: crsX, y: fr.y, w: crsW, h: fr.h } };
+    rows[1].freq = { x: fr.x, y: fr.y, w: stdW, h: fr.h };
+  }
   const level = { x: pad, y: h - pad - levelH, w: w - 2 * pad, h: levelH };
   const freqText = (v) => { const n = Number(v); return Number.isFinite(n) ? crFixed(n, kind.digits).padStart(kind.freqMask.length, "0") : kind.fail; };
   const lampLook = (on) => on ? "on" : "off";
@@ -7371,7 +7723,8 @@ function crGeom(o, pv, w, h, kind = CR_KIND) {
   const lamps = kind.tag ? [[[tag, tag ? "on" : null]], []]
     : [[["TX", lampLook(crBool(pv.tx, false))], ["RX", lampLook(crBool(pv.rx, false))]],
       [["RX", lampLook(crBool(pv.standby_rx, false))]]];
-  const out = { w, h, bg: col("bg_color"), rows: [], swap: null, levels: [] };
+  const out = { w, h, bg: col("bg_color"), rows: [], swap: null, levels: [], crs: null };
+  let stbyLabelR = null;
   [kind.label + radio, "STBY"].forEach((labelText, i) => {
     const r = rows[i].label, row = { lamps: [] };
     // _paint_label: the lamps at the right, the label fitted left of them.
@@ -7399,6 +7752,7 @@ function crGeom(o, pv, w, h, kind = CR_KIND) {
     const labelR = { x: r.x, y: r.y, w: Math.max(1, x - r.x), h: r.h };
     row.label = text(labelText, labelR, font({ x: labelR.x, y: labelR.y, w: Math.min(labelR.w, r.w * 0.4), h: r.h }, "STBY0", 0.9),
       col("label_color"), true, false);
+    if (i === 1) stbyLabelR = labelR;
     const fr = rows[i].freq;
     if (i === 0) {
       row.freq = text(freqText(pv.active), fr, font(fr, kind.freqMask, 0.95), col("active_color"), false, false);
@@ -7431,6 +7785,23 @@ function crGeom(o, pv, w, h, kind = CR_KIND) {
         const d = y1 > y0 ? head : -head;
         return [["M", ax, y0], ["L", ax, y1], ["M", ax - head * 0.8, y1 - d], ["L", ax, y1], ["L", ax + head * 0.8, y1 - d]];
       }) };
+  }
+  // NavRadio._paint_extra, after the key: the CRS label in the STBY label's
+  // font, the course box, its value in tag_color (dashes in label_color), and
+  // the at-rest edit icon while touch_edit is on.
+  if (crs) {
+    const rl = stbyLabelR, m = 4.5, box = crAdj(crs.freq, m, m, -m, -m);   // edit_focus.inset_for_marks
+    const course = crCourseText(pv.course), dashed = course === "---\u00b0";
+    out.crs = {
+      label: text("CRS", crs.label, font({ x: rl.x, y: rl.y, w: Math.min(rl.w, rl.w * 0.4), h: rl.h }, "STBY0", 0.9),
+        col("label_color"), true, false),
+      box: { rect: box, radius: 0.145 * box.h, stroke: [col("line_color")[0], 0.85], strokeW: Math.max(1, box.h * 0.04) },
+      value: text(course, box, font(box, "000\u00b0", 0.85), col(dashed ? "label_color" : "tag_color"), false, true),
+      icon: null };
+    if (crBool(o.touch_edit, true)) {
+      const fr = crs.freq, ic = editIconGeom({ x: box.x - fr.x, y: box.y - fr.y, w: box.w, h: box.h }, fr.w);
+      out.crs.icon = { ...ic, x: ic.x + fr.x, y: ic.y + fr.y };
+    }
   }
   // _paint_levels
   if (level.h > 0) {
@@ -7483,6 +7854,14 @@ function crSvg(g) {
       ` stroke-opacity="${s.line[1]}" stroke-width="${s.arrowW}" stroke-linecap="round" stroke-linejoin="round"/>`);
   }
   out.push("</g>");
+  if (g.crs) {
+    const c = g.crs, b = c.box;
+    out.push(`<g class="nr-crs">`, crTextSvg(c.label),
+      apRectSvg(b.rect, b.radius, `fill="#000000" stroke="${apEsc(b.stroke[0])}" stroke-opacity="${b.stroke[1]}" stroke-width="${b.strokeW}"`),
+      crTextSvg(c.value));
+    if (c.icon) out.push(editIconSvg(c.icon));
+    out.push("</g>");
+  }
   for (const l of g.levels) out.push(`<g class="cr-level" data-level="${l.which}">`, crTextSvg(l.label), crTextSvg(l.value), "</g>");
   out.push("</svg>");
   return out.join("\n");
@@ -7498,14 +7877,15 @@ function buildComRadio(inst) {
 // NAVR1 keys: crGeom draws it with NR_KIND, the overrides NavRadio makes.
 // The frequencies take two decimals, the active row carries the station
 // ident and, in the lamps' place, the VOR or LOC tag from the preview's
-// `type`; there are no lamps, volume or squelch. The tests pin it against
-// what the real widget paints (tools/nav_radio_oracle.py).
+// `type`; there are no lamps, volume or squelch. The standby row is cut for
+// the CRS box (NAVCRS1, pyEfis #1031), showing the preview's `course`. The
+// tests pin it against what the real widget paints (tools/nav_radio_oracle.py).
 // NavRadio.__init__'s colours, for a prop the theme leaves unset.
 const NR_COLORS = { active_color: "#ffffff", standby_color: "#00ffff", tag_color: "#00ff00", label_color: "#aaaaaa", caution_color: "#ffaa00", warning_color: "#ff0000", key_color: "#101418", line_color: "#ffffff", bg_color: "#000000" };
 // Qt's metrics for NavRadio's fit_to_mask masks, per rounded pixel size 1..400
 // (tools/autopilot_panel_metrics.py from the oracle's fixture, NR_FONT_METRICS).
-const NR_FONT_METRICS = {"masks":["000.00","XXXXXXXXXXXX","STBY0","LOC"],"o":23,"families":{"DejaVu Sans Condensed":{"em":[3.14696,7.39451,2.80487,1.8015],"d":["HHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IGIEGEGIGIEGEGIGIEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIFHEGEGIFHEGEGIFHEGJGIFHEGJGIFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHDFIFHFHDFIFHFHDFIFHFHIFIFHFHIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEG","LDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGLDIAFKCHLEJBGKDIA","IFIFHFGHHFFGFHGGGGGFHHGHGGGEHFGGFGGHFGFHGGIGIEGEGGFHFHFHGGGGIFHHGGFFFFHGGGGHGHFHHHGFHFHEGGGIFHGHGGGHFFHFGGGGFFHHHGGHGHFGFGGGGGHFHEHHGIFIGGFFGGHFHFHGGGFIGHHFGGFGEHHGGFHGHFHFHGFHFHEGFGIGHFGGHGGGFHFGGGGFFGHHHGGGHGGEGGGGFIFHEGIGIFHFGFGFFHFHFGHGGFFHHHGFHFGFGHGHGGGHFHFHIFHEGGGFGHGHGHFHGGGFHGGGFGHFGGHHGHGHGGEGHGGFHEHGGFFIGHGHFGFFHGHFGGGGHFGHHHFGFGFGGHHGGFHFHFGHFHFGFGFGHFIGHFGHGGGGGGGGFHFGFGHGHGGFIEGGFHFH","HFHHHGGHHGHHHHGFGGGGGGGGHFGHHGGGHGHGGHIGHGGGGGGGHFGGHGHGGGHGGGIGHGGGHHGFGGGGGFHGGGGGGGHFHHGGGHHGHGGGGFGGGGGFHGHFGHGGHGHGHGGHIGGFGGGFGGHFGGGGHGGHHGGGIGHHGHGFGFHGGGFGHGGGHGGGGGHHGGHGHGGGGGGFHGGGGGHGGFHHGGHFHGHGGHGFGFGGGFGGGGGGGGHFGHHGGGHGHHFGGFGFGGGGFGHFGGHGHGGGHHGGIGGFFGGGGFHFGGGGHGGFHGGGHGHHGGGGGFGGGGGFHGGGGGGGHFHHGGGHHGGFGGHFGGGGGFGGHFGGGGHGGGHGGGHFGFFGGFGFHFGGFGHGGGHGGGHGHHFFGFGFGGGGFFHGGGGGGGHF"]},"DejaVu Sans":{"em":[3.4998,8.2211,3.12427,2.0069],"d":["GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IFHIGHEGIEHIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHI","KCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIAEILDHLCGKCG","IFHHFHFGIFHGFHGGGFHHFFHGGIIGFFGGGHFHGFHEGIGHGFGFGHFHFFHGGGGHGGFHGFHHFGFGGGHFGIFHGGHFFHFGGGHGGFFHHGGHFFGGGGFHGFGFHHGIEGIEGHFHFFHFHGGIFGGGHGFHGFFGGGHGGGGGFHHFGGFHEGHGGFGHGHGGIEFHFGGGHGGFGHGHGGHGGGGGFGHFHGGIGGFGHGGHGGFFHGGGHGGHFGHGGGFGFHHGHEGHFHGGIGGEFHFGIFGGGHGGGGGGHEFHGFGGGFHHGGFGHFHFGGFGGGHFGHFGGGHGIEFGFGHGHFFHGGFHHFGGFGGGHFGFGGGHFGHGGGGGFGGFHFGHGHFFHGHGGHEGHFGGGHGGFGIGHGGGFGHGGFGGFHGGIHGFGGFGHGGF","HGGGGGHGGHHGGHFGFGGGHFGGGFGHGHGGGHHGHHHGHGGHFGGHGGGGHHGGHHGGHHHHGHHHGHHGFFFFGEFGGGFGFGFFGGHFGGGGGGFGGFFGGFGFGGGFGHGGGGGGFGHHGGGFGFFGGGFGGGFGGGHGGGHGGHGHGHFGGFGGGGGGGGGGGHGGGHHHHGHHGGGGGGGGGHFGHGGGHGHGGHHHGHHHHHGGHFGGHFFGFGGFFGGFGGGGGFGGGGFGFFFFGGFFGGGFGGGHFGGHFGHGHGFFGGFGGGFGFGGGGGHGGGGGGGGHHGFGFGGFGGHFGGGGGGGHGGHHHGHGHGGGGHFGGGGGHGHGGGHGGHHHHHGHHGGGGGGGGGHGGHFGFGFGGFGGGFGGGHFFFGEFGGGFGFGGFGGHFGGG"]}}};
-const NR_KIND = { label: "NAV", colors: NR_COLORS, metrics: NR_FONT_METRICS, freqMask: "000.00", digits: 2, fail: "XXX.XX", tag: true };
+const NR_FONT_METRICS = {"masks":["000.00","XXXXXXXXXXXX","STBY0","LOC","000\u00b0"],"o":23,"families":{"DejaVu Sans Condensed":{"em":[3.14696,7.39451,2.80487,1.8015,2.16651],"d":["HHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IGIEGEGIGIEGEGIGIEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIGHEGEGIFHEGEGIFHEGEGIFHEGJGIFHEGJGIFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJGHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGJFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEGIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHEFIFHFHDFIFHFHDFIFHFHDFIFHFHIFIFHFHIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHFGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFHEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIFGEGIFIEGEGIFIEGEGIFIEGEGIFIEGEGIFIEG","LDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFKCHLEJBGKDIAFJCHLEIBGKDHMFJCGLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKCHMEJBGLDIBFKCHMEJBGLDIAFKCHLEJBGKDIAFJCHLEIBGKDIAFJCHLEIBGKDHMFJCGLEIBFKDHMEJCGLDIBFKDHMEJCGLDIBFKCHMEJBGLDIAFKCHLEJBGLDIAFKCHLEJBGKDIA","IFIFHFGHHFFGFHGGGGGFHHGHGGGEHFGGFGGHFGFHGGIGIEGEGGFHFHFHGGGGIFHHGGFFFFHGGGGHGHFHHHGFHFHEGGGIFHGHGGGHFFHFGGGGFFHHHGGHGHFGFGGGGGHFHEHHGIFIGGFFGGHFHFHGGGFIGHHFGGFGEHHGGFHGHFHFHGFHFHEGFGIGHFGGHGGGFHFGGGGFFGHHHGGGHGGEGGGGFIFHEGIGIFHFGFGFFHFHFGHGGFFHHHGFHFGFGHGHGGGHFHFHIFHEGGGFGHGHGHFHGGGFHGGGFGHFGGHHGHGHGGEGHGGFHEHGGFFIGHGHFGFFHGHFGGGGHFGHHHFGFGFGGHHGGFHFHFGHFHFGFGFGHFIGHFGHGGGGGGGGFHFGFGHGHGGFIEGGFHFH","HFHHHGGHHGHHHHGFGGGGGGGGHFGHHGGGHGHGGHIGHGGGGGGGHFGGHGHGGGHGGGIGHGGGHHGFGGGGGFHGGGGGGGHFHHGGGHHGHGGGGFGGGGGFHGHFGHGGHGHGHGGHIGGFGGGFGGHFGGGGHGGHHGGGIGHHGHGFGFHGGGFGHGGGHGGGGGHHGGHGHGGGGGGFHGGGGGHGGFHHGGHFHGHGGHGFGFGGGFGGGGGGGGHFGHHGGGHGHHFGGFGFGGGGFGHFGGHGHGGGHHGGIGGFFGGGGFHFGGGGHGGFHGGGHGHHGGGGGFGGGGGFHGGGGGGGHFHHGGGHHGGFGGHFGGGGGFGGHFGGGGHGGGHGGGHFGFFGGFGFHFGGFGHGGGHGGGHGHHFFGFGFGGGGFFHGGGGGGGHF","HGHFGFGIGHFGFGIFHFHFGHFHFHFGHFHFHEGHGHGGEGHGHFGFGHGGFGFGIFHFGFGHFHFHFFHFHFHHGHGHFGHGHGHFGHGHGGFGIGIFGFGIGHFHFGIFHFHFHHGHFHFGHGHGHEGHGHGGFGIGHFGFGIGHFGFGIFHFHFHHFHFHFGHGHFHEGHGHGGFGHGHFGFGIGGFGFGIFHFGFGHFHFHFGHFHFHEGHGHFGEGHGHFGFGHGGFGFGIFGFGFGHFHFHIFHFHFHHGHFHFGHGHGHFGHGHGGFGIGHFGFGIGHFHFGIFHFHFHHFHFHFGHGHGHEGHGHGGFGHGHFGFGIGHFGFGIFHFHFGHFHFHFGHGHFHEGHGHGGEGHGHFGFGIGGFGFGIFHFGFGHFHFHFFHFHFHEGHGHFG"]},"DejaVu Sans":{"em":[3.4998,8.2211,3.12427,2.0069,2.40984],"d":["GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","IFHIGHEGIEHIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEGIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIGHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHIFHEFIEGIFGJFHEGHFGIFHI","KCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIMEILDHLCGKCGJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMDHLDHKCGKBFJBFIAEILDHLDGKCGJBFJBEIMEHLDHLCGKCFJBFJAEIMEHLDHKCGKCFJBFIAEIMDHLDGKCGKBFJBEIAEILDHLCGKCG","IFHHFHFGIFHGFHGGGFHHFFHGGIIGFFGGGHFHGFHEGIGHGFGFGHFHFFHGGGGHGGFHGFHHFGFGGGHFGIFHGGHFFHFGGGHGGFFHHGGHFFGGGGFHGFGFHHGIEGIEGHFHFFHFHGGIFGGGHGFHGFFGGGHGGGGGFHHFGGFHEGHGGFGHGHGGIEFHFGGGHGGFGHGHGGHGGGGGFGHFHGGIGGFGHGGHGGFFHGGGHGGHFGHGGGFGFHHGHEGHFHGGIGGEFHFGIFGGGHGGGGGGHEFHGFGGGFHHGGFGHFHFGGFGGGHFGHFGGGHGIEFGFGHGHFFHGGFHHFGGFGGGHFGFGGGHFGHGGGGGFGGFHFGHGHFFHGHGGHEGHFGGGHGGFGIGHGGGFGHGGFGGFHGGIHGFGGFGHGGF","HGGGGGHGGHHGGHFGFGGGHFGGGFGHGHGGGHHGHHHGHGGHFGGHGGGGHHGGHHGGHHHHGHHHGHHGFFFFGEFGGGFGFGFFGGHFGGGGGGFGGFFGGFGFGGGFGHGGGGGGFGHHGGGFGFFGGGFGGGFGGGHGGGHGGHGHGHFGGFGGGGGGGGGGGHGGGHHHHGHHGGGGGGGGGHFGHGGGHGHGGHHHGHHHHHGGHFGGHFFGFGGFFGGFGGGGGFGGGGFGFFFFGGFFGGGFGGGHFGGHFGHGHGFFGGFGGGFGFGGGGGHGGGGGGGGHHGFGFGGFGGHFGGGGGGGHGGHHHGHGHGGGGHFGGGGGHGHGGGHGGHHHHHGHHGGGGGGGGGHGGHFGFGFGGFGGGFGGGHFFFGEFGGGFGFGGFGGHFGGG","IFHHGHFGHFGHGGIFHFGHFGIFHHGHFGHFGHGGIFHFGHFGIFHHGHFGHFGHGGIFHFGHFGIFHHGGFGHFGHGGIFHFGHFGIFHHGGFGHFGHGGIFHFGHFGIFHHGGFGHFGHGGIFHFGHFGHFHHGGFGHFGHGGIFHFGHFGHFHHGGFGHFGHGGIFHFGHFGHFHHGGFGHFGHGGIFHEGHFGHFHHGGFGHFGHGGIFHEGHFGHFHHGGFGHFGHGGIFHEGHFGHFHHGGFGHFGHFGIFHEGHFGHFHHGGFGHFGHFGIFHEGHFGHFHHGGFGHFGHFGIFHEGHFGHFHHGGFFHFGHFGIFHEGHFGHFHHGGFFHFGHFGIFHEGHFGHFHHGGFFHFGHFGIFHEGHFGHFGHGGFFHFGHFGIFHEGHFGHFGH"]}}};
+const NR_KIND = { label: "NAV", colors: NR_COLORS, metrics: NR_FONT_METRICS, freqMask: "000.00", digits: 2, fail: "XXX.XX", tag: true, course: true };
 function buildNavRadio(inst) {
   const meta = (state.schema && state.schema.instruments && state.schema.instruments[inst.type]) || {};
   const { w, h } = mapDevicePx(inst);
@@ -8543,6 +8923,7 @@ async function boot() {
   try { state.fuelLabel = await import("/fuel_label.js"); } catch (_) { /* bar names draw whole */ }
   try { state.layoutAdvisory = await import("/layout_advisory.js"); } catch (_) { /* no advisory shown or saved */ }
   try { panelRules = await import("/panel_rules.js"); } catch (_) { /* nothing saves: see optionRefusals */ }
+  try { state.versionsMod = await import("/config_versions.js"); } catch (_) { /* Versions says so */ }
   await loadInstrumentDraw();
   try {
     const fk = await (await fetch(ASSETS + "/fix_keys.json")).json();
@@ -8560,6 +8941,7 @@ async function boot() {
         { credentials: "same-origin" })).json();
       const u = pr && pr.preferences && pr.preferences.units && pr.preferences.units.Pressure;
       if (u === "hPa" || u === "inHg") state.baroUnit = u;
+      state.fixAux = iniAuxValues(pr && pr.fixgw && pr.fixgw.aircraft_ini);
     } catch (_) { /* no profile preferences -- preview the inHg default */ }
     try {
       const mod = await import("/aircraft_refs.js");

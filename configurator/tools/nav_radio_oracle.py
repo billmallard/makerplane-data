@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Bill Mallard
 #
 # AER-7862 (NAVR4 twin): dump what the REAL pyEfis nav_radio
-# (instruments/radio.NavRadio, pyEfis #771) paints, as the fixture the
+# (instruments/radio.NavRadio, pyEfis #771; the CRS box beside the standby
+# frequency, NAVCRS1, pyEfis #1031, AER-9010) paints, as the fixture the
 # editor's twin (crGeom with NR_KIND, crSvg in public/editor.html) is tested
 # against.
 #
@@ -22,7 +23,8 @@
 #   python3 tools/autopilot_panel_metrics.py test/fixtures/nav_radio_pyefis.json NR_FONT_METRICS
 #
 # With --render OUT.png W H it instead saves one frame of the radio in the
-# schema's preview state; OPTIONS is optional JSON merged into its options.
+# schema's preview state; OPTIONS is optional JSON merged into its options,
+# PREVIEW optional JSON merged over the preview.
 
 import json
 import os
@@ -36,13 +38,15 @@ from PyQt6.QtWidgets import QApplication, QWidget  # noqa: E402
 
 import pyavtools.fix as fix  # noqa: E402
 
-# NavRadio's masks: FREQ_MASK, NAME_MASK (the ident), the label, the tag.
-MASKS = ("000.00", "XXXXXXXXXXXX", "STBY0", "LOC")
+# NavRadio's masks: FREQ_MASK, NAME_MASK (the ident), the label, the tag,
+# CRS_MASK (the course).
+MASKS = ("000.00", "XXXXXXXXXXXX", "STBY0", "LOC", "000\u00b0")
 
 # The NAVR1 keys (fix-gateway doc/nav_radio_keys.md), as pyEfis's
 # tools/render_instrument.py seeds them; the radio id sits inside the name.
 NAV = (("NAV{}FREQ", "float", 0.0, 117.95), ("NAV{}STDFREQ", "float", 0.0, 117.95),
        ("NAV{}ID", "str", None, None), ("NAV{}TYPE", "float", 0.0, 3.0),
+       ("NAV{}CRS", "float", 0.0, 359.9),
        ("NAV{}STDFREQSET", "int", 0, 300000), ("NAVCMD{}", "str", None, None))
 
 # The preview's tag as the NAVnTYPE that shows it (radio.TYPE_TAGS).
@@ -60,9 +64,13 @@ def _schema_preview():
 
 
 def preview_state(pv):
-    """The NAVR1 values that make the real radio show the preview."""
+    """The NAVR1 values that make the real radio show the preview. A blank
+    course is NAVnCRS with no report (None: the item is failed), which the
+    radio shows as dashes."""
+    course = str(pv.get("course", "")).strip()
     return {"NAV{}FREQ": float(pv["active"]), "NAV{}STDFREQ": float(pv["standby"]),
-            "NAV{}ID": pv["ident"], "NAV{}TYPE": TYPES[pv["type"]]}
+            "NAV{}ID": pv["ident"], "NAV{}TYPE": TYPES[pv["type"]],
+            "NAV{}CRS": float(course) if course else None}
 
 
 def _set(radio, values):
@@ -74,9 +82,11 @@ def _set(radio, values):
             fix.db.define_item(key, key, dtype, lo, hi, "", 0, "")
     for base, v in values.items():
         key = base.format(radio)
-        fix.db.set_value(key, v)
+        if v is not None:
+            fix.db.set_value(key, v)
         i = fix.db.get_item(key)
-        i.old = i.bad = i.fail = False
+        i.old = i.bad = False
+        i.fail = v is None
 
 
 def _build(opts, pv, w, h):
@@ -150,6 +160,13 @@ def cases():
             v(active="108.00", standby="117.95"),
             v(active="110.125", standby="113.875"),   # "%06.2f" ties to even
             v(active="99.5", standby="8"),
+            v(course="000"),                          # north reads 360
+            v(course="359.6"),                        # rounds up to 360
+            v(course="0.6"),                          # rounds up to 001
+            v(course="180.5"),                        # round() ties to even
+            v(course="7"),
+            v(course=""),                             # no report: dashes
+            v(type="LOC", active="109.30", ident="IAUS", course="161"),
             ):
         for (ww, hh) in ((400, 200), (240, 120)):
             out.append(({}, ww, hh, p))
@@ -158,7 +175,8 @@ def cases():
 
 def render(path, w, h):
     opts = json.loads(os.environ.get("OPTIONS") or "{}")
-    screen, widget = _build(opts, _schema_preview(), w, h)
+    pv = dict(_schema_preview(), **json.loads(os.environ.get("PREVIEW") or "{}"))
+    screen, widget = _build(opts, pv, w, h)
     img = QImage(w, h, QImage.Format.Format_ARGB32)
     img.fill(QColor(0, 0, 0))
     widget.render(img, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)

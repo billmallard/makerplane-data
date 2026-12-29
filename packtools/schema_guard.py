@@ -269,6 +269,13 @@ def _is_number(v: str) -> bool:
 #   fc9e16d (15301 / 17597; 2611 gave 15329 / 17626), HOLDFIX3/AER-6323.
 #   Do NOT invent or tighten these without re-deriving from a real build.
 
+# runway_profiles (SVSRWY2, packtools/runway_profile.py): 50% of the 6,201
+#   profiles the 2613 airports pack gets from 3DEP (8,656 surveyed runways),
+#   measured 2026-12-27 (docs/runway_profiles.md). The step itself never
+#   fails on a read error, it writes no row, so this floor is what turns a
+#   3DEP outage into a refused build instead of a pack of straight lines.
+RUNWAY_PROFILES_FLOOR = 3100
+
 CONTRACTS: dict[str, Contract | RecordContract] = {
     "airports": Contract(
         builder="airports",
@@ -290,7 +297,10 @@ CONTRACTS: dict[str, Contract | RecordContract] = {
                 "VGSI_CODE", "VISUAL_GLIDE_PATH_ANGLE"}),
         },
         structure_snapshots=("APT_structure.csv",),
-        floors={"airports": 9700, "runways": 11600, "runway_ends": 11800},
+        # runway_profiles: SVSRWY2's 3DEP step, not the NASR CSVs; the floor
+        # catches a 3DEP outage that would otherwise ship a near-empty table.
+        floors={"airports": 9700, "runways": 11600, "runway_ends": 11800,
+                "runway_profiles": RUNWAY_PROFILES_FLOOR},
     ),
     "navaids": Contract(
         builder="navaids",

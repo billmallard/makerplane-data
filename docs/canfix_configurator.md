@@ -154,6 +154,22 @@ has a default:
 | `alternate_allowance_gal` | US gal | Fuel for a missed approach at the destination and the climb out (D8) | FUELRING8 (subtracted from `FUELALTN`) |
 | `min_runway_ft` | ft | Shortest runway the pilot would accept in an emergency | NRSTRWY1 (dim short runways); **delivered** as `preferences.nearest.min_runway_ft` |
 | `descent_fpm` | fpm | Normal en-route descent rate | top of descent, later |
+| `ap_max_descent_fpm` | fpm, 2,000 to 2,500 | The fastest descent the autopilot may select or fly | VSLIM1; **delivered** in the `fixgw:` block |
+| `ap_max_climb_fpm` | fpm, 500 to 4,000 | The fastest climb the autopilot may select or fly | VSLIM1; **delivered** in the `fixgw:` block |
+
+The two autopilot limits (VSLIM2) are the exception to "no default": unset,
+fix-gateway keeps its own limits, 2,500 fpm down and 4,000 fpm up (VSLIM1,
+fix-gateway `inner_loop.VS_LIMITS`), and nothing is served. Those defaults
+are also each range's ceiling, so a profile can tighten the autopilot's
+limit and never widen it. The save and the schema refuse a value outside
+its range with a message that names the range. The descent floor is 2,000
+fpm, FGCSPD's idle underspeed-protection descent: fix-gateway holds every
+vertical target inside the limit, so a lower one would cap that descent and
+could stall the airplane while coupled after an engine failure (Safety and
+Compliance, AER-9308). Lowering it needs a fix-gateway exemption first, in
+both the guidance computer's target hold and the inner loop's VS refusal. The page warns, and still
+saves, a piston profile (`meta.engine_type` absent or `piston`) whose climb
+limit is above 2,000 fpm: 4,000 fpm is a jet's figure.
 
 The page's help text names the source: the POH, or flight test for an
 experimental amateur-built aircraft. Each reserve's help names its rule as
@@ -201,17 +217,55 @@ glide numbers"). Each is absent when unset. No FIX key is added or changed.
 The help text calls the ring an estimate and names the POH as the source of
 each number.
 
-**Stored, not delivered: the reserves, the cruise numbers, the alternate
-allowance and `descent_fpm`.** The six FUELRING3 fields are delivered
-through the served `fixgw:` block into the `fuel` plugin's config, as GLIDE4
-delivers the glide numbers, once the plugin reads them: a field whose plugin
-side has not merged is stored and not delivered. As of fix-gateway `dev`
-09a30237 (2026-12-25) `plugins/fuel` reads none of the six (FUELRING2,
-fix-gateway#680; FUELRING6, #682; FUELRING8, #684), so the served config is
-the same with or without them, apart from the profile document (WEB5) that
-carries the whole profile.
+**Delivered: the cruise numbers. Stored, not delivered: the reserves, the
+alternate allowance and `descent_fpm`.** The six FUELRING3 fields are
+delivered through the served `fixgw:` block into the `fuel` plugin's config,
+as GLIDE4 delivers the glide numbers, once the plugin reads them: a field
+whose plugin side has not merged is stored and not delivered. fix-gateway
+`dev` 19e73b7d (2026-12-26, FUELRING2, fix-gateway#680) reads `cruise_ff_gph`
+and `cruise_tas_kt`, both or neither, so the block carries them as
+`fuel: {cruise_ff_gph, cruise_tas_kt}` when the profile sets both, and
+config-pull writes them into `connections/fuel.yaml.custom`
+(docs/panel_config_format.md, "fix-gateway block: the cruise numbers"). The
+plugin reads none of the three reserves (FUELRING6, #682) or the alternate
+allowance (FUELRING8, #684) yet; those ride only in the profile document
+(WEB5) that carries the whole profile.
 `test/performance_profile.test.mjs` covers each delivered field set and
 unset.
+
+## 5b. Takeoff trim (TRIMIND1, AER-9162)
+
+The **Takeoff trim** card edits the trim range to set for takeoff, which
+pyEfis's trim indicator (a bar gauge with `bar_style: trim`, pyEfis#1019 and
+its `docs/trim_indicator.md`) draws as a green band. Six optional numbers in
+`values`: `TRIMP.takeoffLow` / `TRIMP.takeoffHigh`, and the same on `TRIMR`
+and `TRIMY`. Each is a percent of the trim's travel from neutral to the stop
+on that side, -100 to 100, on the trim key's own scale: positive nose up,
+right wing down and nose right (fix-gateway `doc/trim_keys.md`).
+
+- **Aircraft data, as the V-speeds are.** fix-gateway#791 declares
+  `takeoffLow` and `takeoffHigh` as aux on the three trim keys, so
+  `aircraft.ini` carries them like any other value (section 7) and nothing is
+  added to the panel YAML. fix-gateway's schema export has no trim group
+  (its group list is curated), so the card is static on the page, not drawn
+  from `aircraft_params_schema.json`.
+- **Rules** (`public/takeoff_trim.js`, one module for the page and the save
+  check): each end within -100 to 100, and the low end below the high end;
+  the save refuses either (422). Unset is valid and means no band. One end
+  set without the other saves with a warning, since the gauge draws a band
+  only when both are set.
+- **Version skew.** A fix-gateway without #791 has no such aux. config-pull
+  dry-runs a staged `aircraft.ini` through the device's own fix-gateway, which
+  refuses the file (`KeyError: Aux name takeoffHigh not found for item
+  TRIMP`), so it installs nothing and keeps the last file. The card's help
+  says so.
+- **Preview.** The editor reads the band from the `aircraft.ini` the device
+  is served (`GET /api/devices/:id/preferences`, `fixgw.aircraft_ini`), so a
+  trim gauge bound to `TRIMP` shows the range the device will.
+
+`test/aircraft_takeoff_trim.test.mjs` covers the card, the rules on both
+sides, and the `aircraft.ini` lines; `test/trim_bar_twin.test.mjs` the
+preview.
 
 ## 6. UI
 

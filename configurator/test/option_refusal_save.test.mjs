@@ -29,11 +29,13 @@ function editor(instruments) {
     schema: SCHEMA, groupsById: {}, layoutAdvisory: null, described: {}, defaultScreen: "MAP",
     screen: { width: 1280, height: 800, inches: null },
     screens: [{ name: "MAP", layout: { rows: 110, columns: 200 }, instruments }],
+    versions: { latest: null, active: null, open: null },
   };
-  const api = new Function("state", "window", "jsyaml", "deviceId", "setStatus", "fetch",
+  const api = new Function("state", "window", "jsyaml", "deviceId", "setStatus", "fetch", "renderVersionNote",
     `${body}\nreturn { save, optionRefusals, toPyefisDoc };`)(
     state, { jsyaml }, jsyaml, 1, (s) => calls.status.push(s),
-    async (...a) => { calls.fetch.push(a); return { ok: true, json: async () => ({ version: 7 }) }; });
+    async (...a) => { calls.fetch.push(a); return { ok: true, json: async () => ({ version: 7, active: true }) }; },
+    () => {});
   return { ...api, state, calls };
 }
 const sentOptions = (e) => jsyaml.load(JSON.parse(e.calls.fetch[0][1].body).yaml).screens.MAP.instruments[0].options;
@@ -72,7 +74,7 @@ test("values the schema allows save, and a numeric enum picked from the select s
   const e = editor([at("moving_map", { range_nm: 500, nd_mode: "ctr", declutter: "2", not_in_schema: 12345 })]);
   await e.save();
   assert.equal(e.calls.fetch.length, 1, e.calls.status.at(-1));
-  assert.equal(e.calls.status.at(-1), "Saved (v7)");
+  assert.equal(e.calls.status.at(-1), "Saved v7: the device installs it at its next pull.");
   const opts = sentOptions(e);
   assert.equal(opts.declutter, 2);
   assert.equal(opts.range_nm, 500);
@@ -82,5 +84,5 @@ test("values the schema allows save, and a numeric enum picked from the select s
 test("a type the schema does not know is not checked", async () => {
   const e = editor([at("no_such_widget", { range_nm: 900 })]);
   await e.save();
-  assert.equal(e.calls.status.at(-1), "Saved (v7)");
+  assert.equal(e.calls.status.at(-1), "Saved v7: the device installs it at its next pull.");
 });

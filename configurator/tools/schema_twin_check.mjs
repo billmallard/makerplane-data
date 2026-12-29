@@ -16,7 +16,8 @@
 // Errors (a twin disagrees with the schema):
 //   * schema_version missing, or newer than the editor's SCHEMA_VERSION_MAX;
 //   * a twin constant that restates a spec enum or default and differs:
-//     FD_STYLES (fd_style), _ALIGN_JUSTIFY (static_text alignment),
+//     FD_STYLES (fd_style), BAR_STYLES (the bar gauges' bar_style),
+//     _ALIGN_JUSTIFY (static_text alignment),
 //     AP_COLORS (autopilot_panel), AP_STRIP_COLORS (ap_annunciator),
 //     CR_COLORS (com_radio), NR_COLORS (nav_radio), AU_COLORS
 //     (audio_panel), XP_COLORS (xpdr), VALUE_TEXT_DEFAULTS
@@ -47,7 +48,7 @@ export const PLACEHOLDER_ONLY = [
   "nav_status", "weather_page", "weston",
 ];
 
-const CONSTS = ["FD_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "CR_COLORS", "NR_COLORS", "AU_COLORS", "XP_COLORS", "VALUE_TEXT_DEFAULTS",
+const CONSTS = ["FD_STYLES", "BAR_STYLES", "_ALIGN_JUSTIFY", "AP_COLORS", "AP_STRIP_COLORS", "CR_COLORS", "NR_COLORS", "AU_COLORS", "XP_COLORS", "VALUE_TEXT_DEFAULTS",
   "TEXT_DEFAULTS", "LIVE_TEXT", "LIVE_GAUGE", "SCHEMA_VERSION_MAX"];
 
 function editorConsts(src) {
@@ -97,6 +98,16 @@ export function checkSchemaTwins(schema, src = editorSource()) {
       errors.push(`${t}.fd_style enum ${JSON.stringify(f.enum)} != FD_STYLES ${JSON.stringify(C.FD_STYLES)}`);
     if (f.default !== C.FD_STYLES[0])
       errors.push(`${t}.fd_style default ${JSON.stringify(f.default)} != FD_STYLES[0] ${JSON.stringify(C.FD_STYLES[0])}`);
+  }
+  // bar_style (TRIMIND1): the twin draws "trim" and everything else as a bar.
+  const bsTypes = Object.keys(I).filter((t) => opt(t, "bar_style")).sort();
+  if (!bsTypes.length) notes.push("bar_style: no type declares it; BAR_STYLES not checked");
+  for (const t of bsTypes) {
+    const f = opt(t, "bar_style");
+    if (!sameSet(C.BAR_STYLES, f.enum || []))
+      errors.push(`${t}.bar_style enum ${JSON.stringify(f.enum)} != BAR_STYLES ${JSON.stringify(C.BAR_STYLES)}`);
+    if (f.default !== C.BAR_STYLES[0])
+      errors.push(`${t}.bar_style default ${JSON.stringify(f.default)} != BAR_STYLES[0] ${JSON.stringify(C.BAR_STYLES[0])}`);
   }
   const al = opt("static_text", "alignment");
   if (!al) notes.push("static_text.alignment: not declared; _ALIGN_JUSTIFY not checked");

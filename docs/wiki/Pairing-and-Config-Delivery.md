@@ -39,19 +39,22 @@ is no separate revoke step.
 ## 2. Save a panel
 
 **Save** in the Panel Editor stores the panel as a new numbered version for that
-device. Earlier versions are kept. The dashboard then shows `update pending` on
-the device until it next pulls.
+device and makes it the active version, the one the device is served. Earlier
+versions are kept. **Save as draft** stores a version without making it active,
+and **Activate** in the editor's **Versions** list makes any saved version
+active ([[The Configurator]]). The dashboard shows `update pending` on the
+device from the time a version is made active until the device next pulls.
 
 ## 3. What the device downloads
 
 `GET /device/config`, with `Authorization: Bearer <device token>`, returns the
-newest version:
+active version, not the newest save:
 
 | Response | When |
 |---|---|
 | `200`, `application/x-yaml`, with `ETag` and `X-Config-Version` | A panel the device does not have yet |
 | `304` | The `If-None-Match` the device sent matches: nothing changed |
-| `404 no config yet` | Nothing has been saved for this device |
+| `404 no config yet` | No version of this device's panel is active: nothing saved, or only drafts |
 | `401` | No token, or a token the service does not know |
 
 Every request, including a `304`, updates the device's **pulled** time on the
@@ -85,8 +88,8 @@ active aircraft profile and its devices
       category: fixed_wing   # or rotorcraft
   ```
 - **A `fixgw:` block**, when the profile's ownship identity yields an address,
-  the profile holds any parameter value or a glide number, or it has an
-  Intercom section, a transponder VFR code or internet traffic turned on:
+  the profile holds any parameter value, a glide number or both cruise
+  numbers, or it has an Intercom section, a transponder VFR code or internet traffic turned on:
 
   ```yaml
   fixgw:
@@ -94,6 +97,11 @@ active aircraft profile and its devices
     glide_ratio: 8.5             # each glide number only when the profile sets it
     glide_arrival_height_ft: 1000
     glide_turn_bank_deg: 30
+    ap_max_descent_fpm: 2200     # each autopilot limit only when the profile sets it
+    ap_max_climb_fpm: 1200
+    fuel:                        # only when the profile sets both cruise numbers
+      cruise_ff_gph: 8.5
+      cruise_tas_kt: 140
     intercom:
       stations: 4                # headset stations, 1 to 8
       mixer: none                # none, icom1 or xplane
@@ -141,8 +149,8 @@ sibling then reinstalls on its next pull. The parameter values arrive as `aircra
 see [[Aircraft Parameters]].
 
 **Download YAML** in the Panel Editor (`GET /api/devices/:id/config/served`)
-returns the last saved version exactly as the device's next pull would
-receive it, with the same ETag.
+returns the active version exactly as the device's next pull would receive
+it, with the same ETag.
 
 The channel is authorised by the token over HTTPS. Unlike the navigation
 catalog, the panel is not signed.
@@ -240,6 +248,19 @@ shipped files are never modified, and every write is atomic.
   profile no longer sets is removed only while it holds the value config-pull
   wrote. fix-gateway reads them when it next starts, or at once in
   maintenance mode.
+- **Autopilot limits:** the `fixgw:` block's `ap_max_descent_fpm` and
+  `ap_max_climb_fpm` (VSLIM2) are written the same way as the glide numbers,
+  marked `VSLIM2`. Unset, nothing is written and fix-gateway keeps its own
+  limits, 2,500 fpm down and 4,000 fpm up.
+- **Cruise numbers:** the `fixgw:` block's `fuel:` section, the profile's
+  planned cruise fuel flow and true airspeed, is written as
+  `connections/fuel.yaml.custom`, the overlay fix-gateway lays over its
+  shipped `connections/fuel.yaml`, where its fuel plugin reads them.
+  config-pull owns that overlay whole and never replaces one it did not
+  write (`... was not written by config-pull; move it aside ...`). Like the
+  glide numbers it is written on any pull, and fix-gateway reads it when it
+  next starts, or at once in maintenance mode. A profile that no longer sets both removes the overlay, unless it
+  was edited since config-pull wrote it, and a rollback puts it back.
 - **aircraft.ini:** the `fixgw:` block's file is checked against its sha256
   and staged as `init_data/aircraft.ini.pending` in fix-gateway's config
   folder. In maintenance mode, when the file names a fuel tank slot above
@@ -332,6 +353,15 @@ shipped files are never modified, and every write is atomic.
   every other `main:` key stays the device's. A pull with no roles removes
   that override only if `config-pull` wrote it. The file is backed up and
   rolled back with the panel.
+- **Panel bindings:** a panel whose moving map follows the map keys carries
+  a top-level `databindings:` list, the editor's bindings for the MAP page
+  buttons that write those keys (see Saving on [[The Configurator]]).
+  config-pull writes it to `databindings/managed.yaml` and points
+  `DATABINDING_MANAGED` at it in `preferences.yaml.custom`. pyEfis loads that
+  layer after its stock bindings and before your own `DATABINDING_CONFIG`,
+  so a binding of yours on the same key wins. A panel with no bindings
+  removes the file and the pointer; a malformed list changes nothing. The
+  file is backed up and rolled back with the panel.
 - **Described instruments:** a panel that uses a described (`user.*`)
   instrument is served with its description file, in an
   `instrument_descriptions:` block (base64, with its sha256). Each is written
@@ -405,7 +435,8 @@ own. `pyefis_unit_scope: user` or `system` in `data.yaml` sets it.
 Before the restart it may also print `aircraft units: ...`, `minimum runway:
 <n> ft`, `aircraft category: <category>`,
 `instrument descriptions: <types>` (or `instrument descriptions not
-installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
+installed: ...`), `panel bindings: <n>` (or `panel bindings: removed ...` or
+`panel bindings not installed: ...`), `aircraft profile: version <n> (schema <n>)` (or `aircraft
 profile: removed ...` or `aircraft profile not installed: ...`), `display role: node <n>, plays alert tones` (or `alert
 tones off`), `fix-gateway ownship address: <address>` (or `removed`), the
 intercom (`intercom: fix-gateway's audio plugin on, <n> headset stations
@@ -424,7 +455,8 @@ tank count to <n> ...`, `set fix-gateway's cylinder count to <n> ...`, `kept
 fix-gateway's cylinder count at <n> ...`, `aircraft.ini: left out IAS.Vg ...`,
 `aircraft.ini ... is staged ...` or
 `aircraft.ini not installed: ...`), the glide numbers (`fix-gateway glide
-numbers: ...` or `... not written: ...`), `fix-gateway variables.yaml: back to
+numbers: ...` or `... not written: ...`), the cruise numbers (`fix-gateway
+cruise numbers: ...` or `... not written: ...`), `fix-gateway variables.yaml: back to
 its shipped copy ...` (or `left edited ...`), and the result of restarting
 fix-gateway. In maintenance
 mode the command exits 1 when fix-gateway could not be restarted or did not

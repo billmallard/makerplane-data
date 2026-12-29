@@ -145,7 +145,7 @@ _PROC = dict(
     alt1=slice(84, 89),
     alt2=slice(89, 94),
     speed=slice(99, 102),
-    vertical_angle=slice(102, 106),
+    vertical_angle=slice(102, 106),    # 5.70: sign + hundredths of a degree ("-300")
     centre_fix=slice(106, 111),        # RF (radius-to-fix) arc centre (5.20)
     centre_icao=slice(112, 114),
     centre_section=slice(114, 115),
@@ -310,6 +310,23 @@ def _decode_rnp(raw: str) -> float | None:
     return n / 100.0 if n is not None else None
 
 
+_VERTICAL_ANGLE_RE = re.compile(r"[- ]\d{3}")
+
+
+def _decode_vertical_angle(raw: str) -> float | None:
+    """Vertical Angle (5.70): a sign and three digits, hundredths of a
+    degree, negative descending ("-300" -> -3.00). Blank is ``None``. CIFP
+    2613 codes it on 14,784 legs, every one a ``PF`` approach leg; 866 of
+    them carry `` 000`` (864 on a missed-approach-point leg), and that 0.0
+    is stored as coded. Anything else raises: an angle the pack cannot read
+    must not be stored as no angle."""
+    if not raw.strip():
+        return None
+    if not _VERTICAL_ANGLE_RE.fullmatch(raw):
+        raise ValueError(f"unreadable vertical angle {raw!r} (5.70)")
+    return int(raw.replace(" ", "")) / 100.0
+
+
 def _decode_wdc_flags(wdc: str, path_term: str) -> int:
     wdc = (wdc or "").ljust(4)
     flags = 0
@@ -403,6 +420,50 @@ def build_fix_index(path: str | Path) -> dict[FixKey, tuple[float, float]]:
         if latlon is None:
             continue
         index[(ident, scope, section, subsection)] = latlon
+    return index
+
+
+# --- PG: Landing Threshold Elevation (5.68) -------------------------------
+# Cols 67-71 of the runway primary record: feet MSL, five characters, a
+# leading minus below sea level ("00565", "-0001"). Every one of the 17,052
+# PG records in CIFP 2613 carries it, 27 of them negative. The same record's
+# Threshold Crossing Height (5.67, cols 76-77) is not read: it is the TCH of
+# whichever approach the TCH Value Indicator (5.270, col 81) names -- ILS,
+# RNAV, visual glide slope or a default. Against the 4,601 FAS blocks in
+# 2613 that code a TCH for an approach with a runway leg, it is more than a
+# foot off 150 times; the approach's own coded altitude at the runway less
+# this elevation is off 30 times (docs/threshold_elevation.md).
+_PG_THRESHOLD_ELEV = slice(66, 71)
+_THRESHOLD_ELEV_RE = re.compile(r"-\d{4}|\d{5}")
+
+
+def _decode_threshold_elevation(raw: str) -> int | None:
+    """Landing Threshold Elevation (5.68) in feet; ``None`` when blank.
+    Anything else that is not five digits, or a minus and four, raises."""
+    if not raw.strip():
+        return None
+    if not _THRESHOLD_ELEV_RE.fullmatch(raw):
+        raise ValueError(f"unreadable landing threshold elevation {raw!r} (5.68)")
+    return int(raw)
+
+
+def build_threshold_index(path: str | Path) -> dict[tuple[str, str], int | None]:
+    """Every runway's Landing Threshold Elevation (5.68), keyed
+    ``(owning airport, runway ident)`` -- runways are airport-scoped, see
+    the module docstring. A blank field is kept as ``None``. Raises
+    ``ValueError`` on one it cannot read."""
+    index: dict[tuple[str, str], int | None] = {}
+    for line in read_records(path):
+        if line[4:5] != "P" or line[12:13] != "G" or line[21:22] not in ("0", "1"):
+            continue
+        airport = _strip(line[_FIX_OWNING_AIRPORT])
+        ident = _strip(line[_FIX_IDENT])
+        if not airport or not ident:
+            continue
+        try:
+            index[(airport, ident)] = _decode_threshold_elevation(line[_PG_THRESHOLD_ELEV])
+        except ValueError as e:
+            raise ValueError(f"{airport} {ident}: {e}") from e
     return index
 
 
@@ -520,14 +581,18 @@ class ProcedureLegRecord:
     #: As on ``AirwayLegRecord`` (AER-5612).
     fix_icao: str | None = None
     fix_section: str | None = None
+    #: Vertical Angle (5.70) in degrees as coded, negative descending;
+    #: ``None`` where blank (AER-9154).
+    vertical_angle_deg: float | None = None
 
 
 def iter_procedure_legs(path: str | Path,
                          fix_index: dict[FixKey, tuple[float, float]]
                          ) -> Iterator[ProcedureLegRecord]:
     """Every SID/STAR/Approach (``PD``/``PE``/``PF``) leg, in source order.
-    Continuation records (cols 128-132 minimums, notes, etc.) are skipped;
-    every leg's own fields are complete on its primary record."""
+    Continuation records are skipped; every leg's own fields are complete
+    on its primary record. The one continuation the pack reads, the
+    approach's levels of service, is :func:`iter_service_levels`."""
     f = _PROC
     for line in read_records(path):
         if line[4:5] != "P":
@@ -556,6 +621,10 @@ def iter_procedure_legs(path: str | Path,
         centre_lat, centre_lon = _resolve(
             fix_index, airport, centre_fix, centre_icao, centre_section, centre_subsection)
         dist_nm, time_min = _decode_dist_or_time(line[f["dist"]])
+        try:
+            vertical_angle_deg = _decode_vertical_angle(line[f["vertical_angle"]])
+        except ValueError as e:
+            raise ValueError(f"{airport} {proc_ident} seq {seq_raw}: {e}") from e
         yield ProcedureLegRecord(
             airport=airport,
             kind=kind,
@@ -586,7 +655,84 @@ def iter_procedure_legs(path: str | Path,
             centre_lon=centre_lon,
             fix_icao=fix_icao,
             fix_section=_section_code(fix_section, fix_subsection),
+            vertical_angle_deg=vertical_angle_deg,
         )
+
+
+# --- PF continuation, application type W: levels of service -------------
+# Level of Service Authorized (5.276), one character, ``A`` or ``N``,
+# followed by Level of Service Name (5.275), ten characters, repeated in
+# 11-character slots from col 41. Verified against every ``W`` continuation
+# in CIFP cycle 2613 (6,743, one per approach, each continuation number 2
+# on a ``PF`` record): slot 1 only ever names LPV or LP, slot 2 LNAV/VNAV,
+# slot 3 LNAV, and slot 4 is always blank. A slot coded ``N`` leaves its
+# name blank (1,403 / 2,231 / 45 times). By position that is LNAV/VNAV in
+# slot 2 and LNAV in slot 3; in slot 1 it could be LPV or LP, so it is not
+# recorded. 430 records leave all four slots blank: the 428 RNAV (RNP)
+# approaches (route type ``H``) and KGUC R07/R25. The ARINC 424 text was
+# not in hand: the field numbers are the standard's, the slot-to-level
+# mapping is the data's, and anything outside it raises rather than being
+# guessed at (docs/service_levels.md).
+_LOS_START = 40
+_LOS_SLOT = 11
+#: Per slot: the names it may carry, and the level a nameless ``N`` stands for.
+_LOS_SLOTS: tuple[tuple[frozenset[str], str | None], ...] = (
+    (frozenset({"LPV", "LP"}), None),
+    (frozenset({"LNAV/VNAV"}), "LNAV/VNAV"),
+    (frozenset({"LNAV"}), "LNAV"),
+    (frozenset(), None),
+)
+
+
+@dataclass
+class ServiceLevelRecord:
+    """One approach's ``W`` continuation: ``levels`` is ``(level,
+    authorized)`` per slot it fills, in slot order."""
+    airport: str
+    proc_ident: str
+    levels: list[tuple[str, bool]]
+    raw: str
+
+
+def _decode_service_levels(line: str) -> list[tuple[str, bool]]:
+    levels: list[tuple[str, bool]] = []
+    for i, (names, nameless) in enumerate(_LOS_SLOTS):
+        at = _LOS_START + i * _LOS_SLOT
+        flag = line[at:at + 1]
+        name = line[at + 1:at + _LOS_SLOT].strip()
+        where = f"level-of-service slot {i + 1} (col {at + 1})"
+        if flag not in ("A", "N", " ") or (flag == " " and name):
+            raise ValueError(f"{where}: authorized {flag!r} with name {name!r} (5.276)")
+        if name and name not in names:
+            raise ValueError(f"{where}: unexpected level {name!r} (5.275)")
+        if flag == "A" and not name:
+            raise ValueError(f"{where}: authorized with no level named (5.275)")
+        level = name or (nameless if flag == "N" else None)
+        if level is not None:
+            levels.append((level, flag == "A"))
+    return levels
+
+
+def iter_service_levels(path: str | Path) -> Iterator[ServiceLevelRecord]:
+    """Every approach's levels of service (the ``PF`` continuation with
+    application type ``W``), in source order. Raises ``ValueError`` on a
+    slot outside the layout above."""
+    f = _PROC
+    for line in read_records(path):
+        if line[4:5] != "P" or line[f["subsection"]] != "F":
+            continue
+        if line[f["continuation"]] in ("0", "1") or line[39:40] != "W":
+            continue
+        airport = _strip(line[f["airport"]])
+        proc_ident = _strip(line[f["ident"]])
+        if not airport or not proc_ident:
+            continue
+        try:
+            levels = _decode_service_levels(line)
+        except ValueError as e:
+            raise ValueError(f"{airport} {proc_ident}: {e}") from e
+        yield ServiceLevelRecord(airport=airport, proc_ident=proc_ident,
+                                 levels=levels, raw=line)
 
 
 # --- AS: Grid MORA record (ARINC 424-17 Sec. 4.1.18.1) --------------------

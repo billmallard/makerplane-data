@@ -5,7 +5,7 @@ import type { Context } from "hono";
 
 import { randomToken, sha256B64url, stringFromB64url } from "./crypto";
 import { linkIdentity, upsertUser } from "./db";
-import { startSession } from "./session";
+import { startSession, takeSignInReturn } from "./session";
 import type { Env } from "./types";
 
 const AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -78,7 +78,7 @@ export async function googleCallback(c: Context<Env>): Promise<Response> {
   const user = await upsertUser(c.env.DB, claims.email, claims.name ?? null);
   await linkIdentity(c.env.DB, user.id, "google", claims.sub);
   await startSession(c, user.id);
-  return c.redirect(c.env.APP_URL);
+  return c.redirect(takeSignInReturn(c));
 }
 
 function decodeJwtClaims<T>(jwt: string): T | null {

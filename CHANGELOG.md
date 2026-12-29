@@ -4,7 +4,106 @@ Notable changes to the `makerplane-data` packages (`packtools`, `pyefis_data`)
 and the `configurator`. Semver on the Python package; process in
 [docs/release_process.md](docs/release_process.md).
 
-## Unreleased
+## 0.12.0 — 2026-12-28
+
+Promotes the `dev` work since 0.11.0 (18 PRs). It exists to put the
+configurator's half of the trim indicator (TRIMIND1) in production alongside
+the pyEfis and fix-gateway halves in their 2027-01-01 release: the editor
+previews `bar_style: trim`, and the aircraft page writes a takeoff trim range
+into `aircraft.ini`. It also carries saved-config drafts with a diff and
+Activate, one service layer where only a person can activate, the
+autopilot's vertical-speed limits and the cruise numbers delivered by
+config-pull, runway profiles in the airports pack, two new procedures-pack
+columns and a table, and manifest stamps that only move forward. No pack
+kind, no D1 migration, and no change to the manifest schema or the device
+API. Agent sign-in (OAuth and MCP) is in the code but bound on `dev` only.
+
+### Packs (packtools)
+- **The airports pack carries runway profiles from USGS 3DEP (SVSRWY2,
+  AER-9187, #497).** `airports-conus` gains a `runway_profiles` table:
+  bare-earth centreline heights every 50 m, anchored to both NASR end
+  elevations, for 6,201 of 8,656 surveyed runways. A runway whose ends do
+  not match NASR, or whose grade changes by more than 2 %, gets none. A
+  `schema_guard` floor of 3,100 rows refuses a build that a 3DEP outage
+  would leave with straight lines. A new `profiles` extra (rasterio, numpy)
+  is installed by `cyclical.yml`.
+- **The procedures pack carries the coded vertical angle and each
+  approach's levels of service (VNAV2b, AER-9154).** `legs.vertical_angle_deg`
+  is the leg's Vertical Angle (ARINC 424 5.70) in degrees, negative
+  descending, NULL where blank. A new `service_levels` table holds one row
+  per level (LPV, LP, LNAV/VNAV, LNAV) an approach's `W` continuation names,
+  with `authorized` 1 or 0 (5.275 / 5.276). A record outside the layout
+  every 2613 record follows stops the build. Additive: `schema_version`
+  4 -> 5, existing tables unchanged. See
+  [docs/service_levels.md](docs/service_levels.md).
+- **The procedures pack's runway legs carry the runway's threshold
+  elevation (VNAV2b, AER-9164).** `legs.threshold_elev_ft` is the Landing
+  Threshold Elevation (ARINC 424 5.68) from the runway's `PG` record, on
+  every leg whose fix is a runway, NULL elsewhere and where blank. The
+  runway leg's coded altitude less it is the approach's TCH, which places
+  the GPIP. One new column: `schema_version` does not move. See
+  [docs/threshold_elevation.md](docs/threshold_elevation.md).
+- **A manifest write is never stamped at or before the live one (MANSTAMP1,
+  AER-9177, #494, #496).** `publish.sign_and_put` lifts `generated` to one
+  second past the live stamp when it is not later, and `remove-pack` and
+  `backfill-licenses` stamp the real UTC time, so a device that cached the
+  manifest takes every later edit, a retraction included.
+- **One pinned copy of each chart zip per run (CHTPIN1, AER-9176, #495).**
+  `charts.yml`'s plan job fetches every zip once (`packtool chart-pins`) and
+  each region job holds its zips to those sha256s: fetched again on a
+  mismatch, then refused. A `pins` input holds a lone region to a named copy.
+
+### Device updater (pyefis_data)
+- **The takeoff trim range reaches `aircraft.ini` (TRIMIND1, AER-9162,
+  #491)** as `TRIMP`/`TRIMR`/`TRIMY` `takeoffLow`/`takeoffHigh`. A
+  fix-gateway without fix-gateway#791 refuses that file, and config-pull then
+  keeps the last one.
+- **The autopilot's vertical-speed limits reach fix-gateway (VSLIM2,
+  AER-9302, #506)** as `ap_max_descent_fpm` and `ap_max_climb_fpm`
+  preference lines, written the way the glide numbers are, each inside its
+  range. Unset, fix-gateway keeps its own limits; no fix-gateway reads them
+  yet (AER-9307).
+- **The cruise numbers reach the fuel plugin (FUELRING3, AER-8914, #485).**
+  When the profile sets both `cruise_ff_gph` and `cruise_tas_kt`,
+  config-pull writes them into `connections/fuel.yaml.custom`, an overlay it
+  owns whole and snapshots for rollback. The reserves and the alternate
+  allowance stay undelivered.
+
+### Configurator
+- **The trim style and a Takeoff trim card (TRIMIND1, AER-9162, #491).**
+  The editor previews a bar gauge with `bar_style: trim` as the trim
+  indicator once the served pyEfis schema offers it (pyEfis#1048), and the
+  aircraft page sets the takeoff trim range per axis.
+- **Drafts, a diff and Activate (AGCFG1d, AER-8962, #480).** The editor and
+  the aircraft page list every saved version, diff a draft against the
+  active one, open it as a preview, Save as draft and Activate. The aircraft
+  page now opens the newest save, a draft if there is one.
+- **One service layer for people and agents (AGCFG1e, AER-8969, #478).**
+  Config and profile get, validate, save and activate move into
+  `src/configs.ts` and `src/profiles.ts`, which take a `Principal`; only a
+  person's session can activate.
+- **Agent sign-in by OAuth and MCP, on `dev` only (AGCFG1f, AER-9062,
+  #484).** A builder's own agent signs in with consent on their session and
+  reads their projects, devices, panels and profile over `/mcp`. It needs the
+  `OAUTH_KV` binding, which `wrangler.jsonc` gives `dev` alone: `qa` and
+  production have no agent sign-in until Bill rules on it.
+- **The autopilot's vertical-speed limits on the aircraft page (VSLIM2,
+  AER-9302, #506):** maximum descent 2,000 to 2,500 fpm and climb 500 to
+  4,000 fpm, enforced by the save, the schema and the page.
+- **The nav_radio twin draws the CRS box (NAVCRS1, AER-9010, #486)**, with
+  the standby box cut to 60 % of the row and the course beside it.
+
+### Workflows
+- **`cyclical.yml` installs the `profiles` extra** for the runway profiles
+  (#497), and `charts.yml` gains the pin step and `pins` input (#495).
+  `manifest-admin.yml` changes in a comment only (#494).
+
+### Docs
+- **Fuel imbalance rules design record (AER-8968, #479)**, accepted, no code.
+- **BINDPANEL1 bench evidence (AER-8922, #474)** and the
+  `svs_runway_terrain.md` status line (AER-9196, #499).
+- **Weekly wiki review, 2026-12-28 (#498).**
+- The `main` -> `dev` back-merge after 0.11.0 is #487.
 
 ## 0.11.0 — 2026-12-25
 

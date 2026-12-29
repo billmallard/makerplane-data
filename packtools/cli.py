@@ -37,6 +37,15 @@ def _utc_stamp(date: _dt.date) -> str:
     return f"{date.isoformat()}T00:00:00Z"
 
 
+def _edit_stamp(args) -> str:
+    """'generated' for an edit of the live manifest: the real UTC time, or
+    midnight of ``--date``. Either way ``publish.sign_and_put`` lifts it
+    past the live stamp (STAMP1, AER-9177)."""
+    if args.date:
+        return _utc_stamp(_dt.date.fromisoformat(args.date))
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def cmd_genkey(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -235,16 +244,14 @@ def cmd_build_pack(args) -> int:
 def cmd_remove_pack(args) -> int:
     from .upload import R2Store
     from .publish import retract
-    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
     store = R2Store.from_env(args.bucket)
     sk = _load_secret(args)
-    retract(store, sk, args.id, args.cycle, generated=_utc_stamp(date), sign=signing.sign)
+    retract(store, sk, args.id, args.cycle, generated=_edit_stamp(args), sign=signing.sign)
     return 0
 
 
 def cmd_backfill_licenses(args) -> int:
     from .publish import backfill_licenses
-    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
     if args.manifest_url:
         # Read-only preview against the public manifest: no credentials needed.
         import requests
@@ -261,7 +268,7 @@ def cmd_backfill_licenses(args) -> int:
         from .upload import R2Store
         store = R2Store.from_env(args.bucket)
         sk = None if args.dry_run else _load_secret(args)
-    backfill_licenses(store, sk, generated=_utc_stamp(date), sign=signing.sign,
+    backfill_licenses(store, sk, generated=_edit_stamp(args), sign=signing.sign,
                       dry_run=args.dry_run)
     return 0
 
@@ -1049,6 +1056,7 @@ def cmd_make_charts(args) -> int:
     cur, nxt = cycles.current_and_next("vfr", today=date)
     cycle = nxt if args.edition == "next" else cur
     regions = args.region or None
+    pins = json.loads(Path(args.pins).read_text()) if args.pins else None
     store = secret = None
     if args.upload:
         from .upload import R2Store
@@ -1067,7 +1075,7 @@ def cmd_make_charts(args) -> int:
         result = make_charts.run(cycle=cycle, out_dir=args.out, work_dir=args.work,
                                  only_regions=regions, only_charts=args.charts or None,
                                  jobs=args.jobs, keep_downloads=args.keep_downloads,
-                                 airports=args.airports)
+                                 airports=args.airports, pins=pins)
     except make_charts.ChartsBuildError as e:
         if args.report:
             Path(args.report).write_text(
@@ -1101,6 +1109,31 @@ def cmd_make_charts(args) -> int:
     return 0
 
 
+def cmd_chart_pins(args) -> int:
+    """Fetch each zip a chart build of these regions reads, once, and write
+    URL -> sha256 for its region jobs (``make-charts --pins``, CHTPIN1)."""
+    from . import make_charts
+
+    date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    cur, nxt = cycles.current_and_next("vfr", today=date)
+    cycle = nxt if args.edition == "next" else cur
+    given = json.loads(Path(args.given).read_text()) if args.given else {}
+    for item in args.pin or []:
+        url, sep, sha = item.rpartition("=")
+        if not sep:
+            raise SystemExit(f"--pin {item!r}: expected URL=SHA256")
+        given[url] = sha
+    try:
+        pins = make_charts.pin_sources(cycle, work_dir=args.work, only_regions=args.region or None,
+                                       only_charts=args.charts or None, given=given)
+    except make_charts.ChartsBuildError as e:
+        print("chart-pins: FAIL\n  " + "\n  ".join(e.problems), file=sys.stderr)
+        return 1
+    Path(args.out).write_text(json.dumps(pins, indent=1, sort_keys=True) + "\n")
+    print(f"pinned {len(pins)} zip(s) for edition {cycle.effective} ({len(given)} given)")
+    return 0
+
+
 def cmd_chart_registration(args) -> int:
     """Re-run the SECT5 registration measurement on a built charts pack,
     for every chart its index names. Exit 1 if a chart fails the gate."""
@@ -1123,6 +1156,31 @@ def cmd_chart_registration(args) -> int:
     for p in problems:
         print(f"FAIL {p}", file=sys.stderr)
     return 1 if problems else 0
+
+
+def cmd_runway_profiles(args) -> int:
+    """Write (or rewrite) the SVSRWY2 runway_profiles table of an airports
+    sqlite from USGS 3DEP, then print the touchdown-zone comparison. With
+    --check-only, write nothing and only compare the table already there."""
+    import sqlite3
+
+    from . import runway_profile as rp
+
+    if not args.check_only:
+        rp.add_3dep_profiles(args.db, workers=args.workers)
+    con = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
+    try:
+        rows = rp.tdz_check(con)
+    finally:
+        con.close()
+    print("  " + rp.tdz_summary(rows))
+    if args.tdz_csv:
+        with open(args.tdz_csv, "w", encoding="utf-8") as fh:
+            fh.write("site_no,rwy_id,end_id,tdze_ft,profile_max_ft,diff_ft\n")
+            for r in rows:
+                fh.write(f"{r.site_no},{r.rwy_id},{r.end_id},{r.tdze_ft},"
+                         f"{r.profile_max_ft:.2f},{r.diff_ft:.2f}\n")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1540,7 +1598,23 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--pyefis-src", dest="pyefis_src",
                     help="pyEfis checkout's src/ for device acceptance (ACC-001) "
                          "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
+    mc.add_argument("--pins", help="URL -> sha256 JSON (packtool chart-pins): a zip that "
+                    "comes back as other bytes is fetched again, then refused (CHTPIN1)")
     mc.set_defaults(func=cmd_make_charts)
+
+    cp = sub.add_parser("chart-pins", help="fetch each zip a chart build reads, once, and "
+                        "write URL -> sha256 pins for make-charts --pins (CHTPIN1)")
+    cp.add_argument("--edition", choices=("current", "next"), default="next")
+    cp.add_argument("--date", help="treat this ISO date as today")
+    cp.add_argument("--region", action="append",
+                    help="region key, repeatable (default: the five US regions)")
+    cp.add_argument("--charts", nargs="*", help="only these sheets (name or file)")
+    cp.add_argument("--pin", action="append", metavar="URL=SHA256",
+                    help="hold this zip to these bytes instead of fetching it (repeatable)")
+    cp.add_argument("--given", help="JSON object of URL -> sha256, as --pin")
+    cp.add_argument("--work", default="work/chart-pins", help="download scratch dir")
+    cp.add_argument("--out", required=True, help="write the pins (JSON) here")
+    cp.set_defaults(func=cmd_chart_pins)
 
     cr = sub.add_parser("chart-registration", help="measure a built charts pack's "
                         "registration: NASR airports against the tiles (SECT5)")
@@ -1548,6 +1622,16 @@ def build_parser() -> argparse.ArgumentParser:
     cr.add_argument("--airports", required=True, help="airports pack (NASR, airports-conus)")
     cr.add_argument("--json", help="write the per-chart measurements here")
     cr.set_defaults(func=cmd_chart_registration)
+
+    rw = sub.add_parser("runway-profiles", help="add USGS 3DEP runway profiles to an "
+                        "airports sqlite and compare them with NASR TDZE (SVSRWY2; "
+                        "needs rasterio)")
+    rw.add_argument("db", help="airports.sqlite as pyEfis build_airport_db.py writes it")
+    rw.add_argument("--workers", type=int, default=8, help="tiles read in parallel")
+    rw.add_argument("--check-only", action="store_true",
+                    help="write nothing; compare the profiles already in the pack")
+    rw.add_argument("--tdz-csv", help="write the per-end touchdown-zone comparison here")
+    rw.set_defaults(func=cmd_runway_profiles)
 
     vc = sub.add_parser("vfr-crops", help="check an unpacked FAA Sectional/TAC edition "
                         "against the crop table (SECT3; needs rasterio)")

@@ -38,7 +38,8 @@ MFD, and has its own panel.
   [[Aircraft Parameters]].
 - **Add device** adds a display. Each device row shows whether it is paired,
   when it last pulled its panel (`pulled 3 h ago`, `never pulled`), and
-  `update pending` when the panel was saved after the device last pulled.
+  `update pending` when a version was made active after the device last
+  pulled. A draft does not count until it is activated.
 - **Pair** (or **Re-pair**) shows a one-time code and the command to run on the
   device. See [[Pairing and Config Delivery]].
 - **Edit panel** opens the Panel Editor for that device.
@@ -73,8 +74,11 @@ pyEfis screen YAML. What you place is what the device loads.
 | **Guides** | Overlays: `center`, `thirds`, `golden φ`, `basic-T` (attitude, airspeed, altimeter, HSI and heading boxes) or `PFD + EMS (⅔)` |
 | **Theme** | What colour tokens preview as (below). One theme today: `pyEfis built-in` |
 | **Code** | Shows the YAML pane |
-| **Save** | Saves a new version of the device's panel |
-| **Download YAML** | Downloads the last saved version exactly as the device's next pull receives it, aircraft-profile additions included ([[Pairing and Config Delivery]]) |
+| *version note* | Which version is open and which one the device runs: `draft v3, device runs v2`, amber while a draft is open |
+| **Versions** | Every saved version: open one, see what it changes against the active one, activate it (below) |
+| **Save as draft** | Saves a new version the device is not served until you activate it |
+| **Save** | Saves a new version and makes it the one the device is served at its next pull |
+| **Download YAML** | Downloads the active version exactly as the device's next pull receives it, aircraft-profile additions included ([[Pairing and Config Delivery]]) |
 | **Done** | Back to the dashboard |
 
 While you drag, an instrument aligns to the edges and centres of the canvas,
@@ -267,7 +271,10 @@ canvas after a short pause, once the YAML is valid. An error shows as
 A screen-level key the editor has no control for, such as `include:` or the
 knob's `encoder:` settings, is kept as loaded and written back on every save,
 so it can be added here and survives later edits. `module` and `title` are
-always regenerated.
+always regenerated. The same holds for an instrument's keys the editor has no
+control for, such as `move`, `disabled` or `display_state`, and for layout
+keys beyond `rows` and `columns`, such as `draw_grid`: each is written back as
+loaded.
 
 ### Crew alerts and the layout advisory
 
@@ -295,12 +302,20 @@ text as it was when that version was saved. pyEfis ignores comments.
 
 ### Saving
 
-**Save** stores the panel as a new version for the device and reports
-`Saved (vN)`. Every save is kept. What is saved is native pyEfis YAML: a `main`
+**Save** stores the panel as a new version for the device, makes it the version
+the device is served, and reports `Saved vN: the device installs it at its next
+pull.` **Save as draft** stores the new version without changing what the
+device is served and reports `Saved draft vN: the device still runs vM.` Every
+save is kept. What is saved is native pyEfis YAML: a `main`
 block with the screen size, diagonal and default screen, and one
 `pyefis.screens.screenbuilder` screen per tab. Positions are rounded to one
 decimal place, groups are expanded, and number fields typed as text are saved
-as numbers. The editor refuses to save an option value pyEfis's schema rules
+as numbers. A panel whose moving map follows the map keys (its `layer_keys`,
+`map_style_key`, `nexrad_key`, `flight_category_key`, `orientation_key` or
+`nd_mode_key`) also carries, as a top-level `databindings:` list, the
+bindings for the MAP page buttons that write each key a map follows, so the
+buttons and the map arrive together. The list is worked out again at every
+save: a `databindings:` typed into the YAML pane is not kept. The editor refuses to save an option value pyEfis's schema rules
 out, a value outside the option's list or a number outside its range, on a
 screen or in a tab, and names each one:
 `Not saved: <screen>, <type>: <option> <value> is not allowed (<allowed>).` The
@@ -310,6 +325,21 @@ refused the same way, with a `422` naming each value. It also checks the
 description files of any described instruments (below); the device checks that
 pyEfis starts with it, and rolls it back if not
 ([[Pairing and Config Delivery]]).
+
+### Drafts and versions
+
+The editor opens the newest save, which may be a draft; the version note beside
+**Versions** says so (`draft v3, device runs v2`). **Versions** lists every
+saved version, newest first, as `active` (what the device is served), `draft`
+(saved after the active one) or `earlier`. Each row has:
+
+- **Open**: puts that version on the canvas, so a draft can be looked at in
+  the live previews before it goes anywhere. If the canvas has unsaved edits
+  the editor asks first. A save after opening makes a new version from it.
+- **Diff**: the version's saved YAML against the active version's, line by
+  line, with three lines of context and the unchanged runs folded.
+- **Activate**: makes that version the one the device is served. The device
+  installs it at its next pull. Activating an earlier version is a rollback.
 
 ## Instrument previews
 
@@ -340,6 +370,11 @@ pointers as**: `At boot (all Off)`, `On, ADF receiving`, `On, ADF no station`,
 not saved. Which receiver each pointer follows is the HSI's
 `bearing1_source` (`vor1` or `adf1`) and `bearing2_source` (`vor2` or `adf1`)
 option.
+
+A bar gauge with `bar_style: trim` previews as a trim indicator, at a sample
+position a little nose up of neutral. When the device's aircraft profile sets
+both takeoff trim ends for the gauge's key, the preview draws the green takeoff
+band the device will ([[Aircraft Parameters]]).
 
 The synthetic vision preview draws the scene in the palette its
 `svs_scene_palette` option names (`day` or `night`). When pyEfis's schema

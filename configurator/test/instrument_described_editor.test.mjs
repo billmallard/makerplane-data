@@ -23,20 +23,21 @@ const src = editorSource();
 const body = ["addDescription", "describedTypesIn", "optionRefusals"].map((f) => extractFunction(src, f))
   .concat(["save", "loadDescriptions"].map((f) => `async ${extractFunction(src, f)}`)).join("\n\n");
 
-function editor({ serialized = "", deviceId = 1, respond = { ok: true, json: async () => ({ version: 1 }) } } = {}) {
+function editor({ serialized = "", deviceId = 1, respond = { ok: true, json: async () => ({ version: 1, active: true }) } } = {}) {
   const calls = { fetch: [], status: [] };
   const state = {
     schema: { instruments: { arc_gauge: { label: "Arc Gauge" } } },
     shippedTypes: ["arc_gauge"], described: {},
     instrumentDraw: { mod, schema: SCHEMA },
+    versions: { latest: null, active: null, open: null },
   };
   const fn = new Function("state", "COLOR_TOKENS", "window", "jsyaml", "deviceId",
-    "serializeDesign", "setStatus", "fetch", "TextDecoder",
+    "serializeDesign", "setStatus", "fetch", "TextDecoder", "renderVersionNote",
     `${body}\nreturn { addDescription, describedTypesIn, save, loadDescriptions };`);
   const api = fn(state, TOKENS, { jsyaml }, jsyaml, deviceId,
     () => serialized, (s) => calls.status.push(s),
     async (...a) => { calls.fetch.push(a); return respond; },
-    TextDecoder);
+    TextDecoder, () => {});
   return { ...api, state, calls };
 }
 
@@ -101,7 +102,7 @@ test("a design that uses a described instrument, at any depth, is saved with its
   assert.equal(e.calls.fetch.length, 1);
   const sent = JSON.parse(e.calls.fetch[0][1].body);
   assert.deepEqual(sent.instruments, { "user.test_dial": DIAL });
-  assert.equal(e.calls.status.at(-1), "Saved (v1)");
+  assert.equal(e.calls.status.at(-1), "Saved v1: the device installs it at its next pull.");
 });
 
 test("a described instrument whose file the page does not hold is not saved", async () => {
@@ -132,5 +133,5 @@ test("a design with no described instrument saves as before", async () => {
   await e.save();
   assert.equal(e.calls.fetch.length, 1);
   assert.deepEqual(JSON.parse(e.calls.fetch[0][1].body).instruments, {});
-  assert.equal(e.calls.status.at(-1), "Saved (v1)");
+  assert.equal(e.calls.status.at(-1), "Saved v1: the device installs it at its next pull.");
 });
