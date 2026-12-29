@@ -31,7 +31,7 @@ from pathlib import Path
 from packtools import signing
 
 from .config import Config
-from .core import (Updater, detect_sources, disk_info, list_drives,
+from .core import (Updater, detect_sources, disk_info, list_drives, used_bytes,
                    EXPIRED, EXPIRES, UPDATE, MISSING, UNKNOWN, ROLLBACK,
                    UNVERIFIED, PACK_UNVERIFIED)
 
@@ -308,15 +308,20 @@ def cmd_catalog(args) -> int:
         else:
             print(f"ERROR: could not read catalog: {e}", file=sys.stderr)
         return 2
+    # used_bytes is the measured on-disk total (du -s semantics, staging/ left
+    # out): neighbouring terrain packs share tiles, so summing the rows reads high.
+    storage = {**disk_info(up.config.root), "used_bytes": used_bytes(up.config.root)}
     doc = {"ok": True, "generated": up.manifest_generated, "packs": rows,
-           "storage": disk_info(up.config.root)}
+           "storage": storage}
     if args.json:
         print(json.dumps(doc, indent=2))
     else:
         st = doc["storage"]
         if st.get("free_bytes") is not None:
+            used = (f", {_fmt_bytes(st['used_bytes'])} installed"
+                    if st.get("used_bytes") is not None else "")
             print(f" storage: {st['root']}  ({_fmt_bytes(st['free_bytes'])} free "
-                  f"of {_fmt_bytes(st['total_bytes'])})")
+                  f"of {_fmt_bytes(st['total_bytes'])}{used})")
         for p in rows:
             mark = "x" if p["tracked"] else ("+" if p["installed"] else " ")
             label = p["name"]
