@@ -699,9 +699,11 @@ def _riv_pack(path, *, per_state=12, skip_states=(), majors=None, rank=True,
 
 @pytest.fixture
 def small_floors(monkeypatch):
-    # The fixture packs hold hundreds of lines, not the 300,000 of CONUS.
+    # The fixture packs hold hundreds of lines, not the 300,000 of CONUS:
+    # floors at half the fixture's own counts, as the real ones are half a build.
     monkeypatch.setitem(report.RIV_CLASS_FLOORS, "river", 300)
     monkeypatch.setitem(report.RIV_CLASS_FLOORS, "canal", 150)
+    monkeypatch.setattr(report, "RIV_STATE_FLOORS", {st: 6 for st in report.CONUS_ADMIN1})
 
 
 def test_rivers_is_gated_with_its_own_checks():
@@ -734,13 +736,26 @@ def test_an_empty_rivers_pack_blocks(tmp_path, small_floors):
 
 
 def test_a_truncated_rivers_pack_blocks(tmp_path, small_floors):
-    # Half the lines of every state gone: under both class floors. And a
-    # build that lost California entirely, as the June roads pack did (#17).
-    c = _by_id(_rep(_riv_pack(tmp_path / "r.pack", per_state=6), first_edition=True))
+    # Half the lines of every state gone: under both class floors.
+    c = _by_id(_rep(_riv_pack(tmp_path / "r.pack", per_state=5), first_edition=True))
     assert c["RIV-001"]["status"] == "fail", c["RIV-001"]["measured"]
-    c = _by_id(_rep(_riv_pack(tmp_path / "s.pack", skip_states=("CA",)), first_edition=True))
-    # (US-CA keeps the one Sacramento River line the major-river place adds.)
-    assert c["RIV-003"]["status"] == "fail" and "short: US-CA 1" in c["RIV-003"]["measured"]
+    assert c["RIV-003"]["status"] == "fail", c["RIV-003"]["measured"]
+
+
+def test_a_pack_missing_a_state_blocks_though_border_cells_still_count_for_it(
+        tmp_path, small_floors, monkeypatch):
+    # A build that lost California entirely, as the June roads pack did (#17).
+    # On the real pack, border and coastal cells binned to California still
+    # held 64 lines once California's own were gone, so a fixed floor of 10
+    # passed it (QA, makerplane-data#521). Here California held 52 lines in
+    # the observed build (floor 26); its own 40 are lost, and 12 neighbour
+    # lines in a border cell, plus the Sacramento place's line, stay binned.
+    monkeypatch.setitem(report.RIV_STATE_FLOORS, "US-CA", 26)
+    border = [("river", 32.75, -117.0, 3)] * 12
+    c = _by_id(_rep(_riv_pack(tmp_path / "s.pack", skip_states=("CA",), extra_rows=border),
+                    first_edition=True))
+    assert c["RIV-003"]["status"] == "fail"
+    assert "short: US-CA 13 < 26" in c["RIV-003"]["measured"]
 
 
 def test_streams_in_a_rivers_pack_block(tmp_path, small_floors):

@@ -116,8 +116,25 @@ RIV_MAJOR_POINTS = [
     ("Arkansas at Little Rock", 34.7500, -92.2700),
 ]
 RIV_MAJOR_KM = 2.0
-#: RIV-003: lines every contiguous state and DC must hold, binned like OSM-002.
-RIV_STATE_MIN = 10
+#: RIV-003: the lines each contiguous state and DC must hold, binned like
+#: OSM-002: half its count in the 2026-12-29 build, rounded down (RIV-001's
+#: convention). A state's floor has to scale with its own count, because
+#: border and coastal cells keep lines from a neighbour or offshore: with a
+#: state's own lines gone, up to 22% of its count stays binned to it (Rhode
+#: Island, 65 of 293), and Florida keeps 682, more than Rhode Island holds.
+#: QA review on makerplane-data#521.
+RIV_STATE_FLOORS = {
+    "US-AL": 914, "US-AR": 710, "US-AZ": 2_756, "US-CA": 9_198, "US-CO": 7_343,
+    "US-CT": 806, "US-DC": 18, "US-DE": 301, "US-FL": 9_233, "US-GA": 1_399,
+    "US-IA": 2_415, "US-ID": 4_719, "US-IL": 1_854, "US-IN": 1_311, "US-KS": 1_153,
+    "US-KY": 548, "US-LA": 3_885, "US-MA": 1_359, "US-MD": 814, "US-ME": 2_453,
+    "US-MI": 6_083, "US-MN": 16_460, "US-MO": 1_540, "US-MS": 672, "US-MT": 4_408,
+    "US-NC": 4_776, "US-ND": 2_042, "US-NE": 2_578, "US-NH": 1_082, "US-NJ": 1_786,
+    "US-NM": 1_960, "US-NV": 927, "US-NY": 2_398, "US-OH": 1_490, "US-OK": 1_335,
+    "US-OR": 2_027, "US-PA": 3_185, "US-RI": 146, "US-SC": 7_262, "US-SD": 1_799,
+    "US-TN": 1_399, "US-TX": 22_426, "US-UT": 2_549, "US-VA": 2_791, "US-VT": 747,
+    "US-WA": 3_664, "US-WI": 4_943, "US-WV": 489, "US-WY": 1_460,
+}
 #: TER-004: how many native tiles to sample, and the plausible range.
 TER_SAMPLE_TILES = 16
 TER_ELEV_MIN_M = -500
@@ -2359,12 +2376,15 @@ def _c_riv_states(ctx):
         return ("fail", "no highway_lines table", "")
     per = _osm_state_metrics(ctx).get("highway_lines", {})
     counts = {st: per.get(st, {}).get("features", 0) for st in CONUS_ADMIN1}
-    short = sorted(st for st, n in counts.items() if n < RIV_STATE_MIN)
-    least = min(counts, key=counts.get)
+    ctx.metrics["RIV-003"] = counts
+    short = sorted(st for st, n in counts.items() if n < RIV_STATE_FLOORS[st])
+    least = min(counts, key=lambda st: counts[st] / RIV_STATE_FLOORS[st])
     measured = (f"{len(CONUS_ADMIN1) - len(short)}/{len(CONUS_ADMIN1)} states at or above "
-                f"{RIV_STATE_MIN}; fewest {least} {counts[least]:,}")
+                f"their floor; nearest {least} {counts[least]:,} against "
+                f"{RIV_STATE_FLOORS[least]:,}")
     if short:
-        measured += "; short: " + ", ".join(f"{st} {counts[st]:,}" for st in short)
+        measured += "; short: " + ", ".join(
+            f"{st} {counts[st]:,} < {RIV_STATE_FLOORS[st]:,}" for st in short)
     return ("fail" if short else "pass", measured, "")
 
 
@@ -2375,20 +2395,25 @@ _RIVERS_CHECKS = [
           + ", ".join(f"{k} {v:,}" for k, v in RIV_CLASS_FLOORS.items())
           + "); no stream, drain or other class",
           "A loss smaller than half an observed build (ROW-002 and OSM-002 track that "
-          "against the previous edition), and lines that are present but wrong.",
+          "against the previous edition), lines that are present but wrong, and lines "
+          "present twice (the builder's per-OSM-id dedupe prevents those; nothing checks it).",
           _c_riv_classes, "makerplane-data#16"),
     Check("RIV-002", "Every line has a rank, and known major rivers hold rank 1", True,
           "every rank 1, 2 or 3; rank 1 only on rivers; a rank-1 river line within "
           f"{RIV_MAJOR_KM:g} km of each of {len(RIV_MAJOR_POINTS)} places on major rivers "
           "(" + ", ".join(p[0] for p in RIV_MAJOR_POINTS) + ")",
           "A rank that is wrong for a river not on the list, a major river broken into "
-          "pieces between the places checked, and a minor river wrongly ranked 1.",
+          "pieces between the places checked, and a minor river wrongly ranked 1. Nor the "
+          "share of lines at each rank: a pack with every river ranked 1, or none ranked 2, "
+          "passes. And a line moved by less than the distance limit.",
           _c_riv_rank, "makerplane-data#16"),
-    Check("RIV-003", "Every contiguous state and DC holds river lines", True,
-          f"at least {RIV_STATE_MIN} lines in each of the 48 states and DC, binned by the "
-          "centre of each line's bounding box like OSM-002",
-          "A state that kept a few lines but lost most (OSM-002 judges that against the "
-          "previous edition), and a line binned into a neighbour near a border.",
+    Check("RIV-003", "Every contiguous state and DC holds its share of river lines", True,
+          "each of the 48 states and DC at or above its floor (half its count in an observed "
+          "build, report.RIV_STATE_FLOORS), binned by the centre of each line's bounding box "
+          "like OSM-002",
+          "A state that lost less than half its lines (OSM-002 judges that against the "
+          "previous edition), and a loss inside a state that a neighbour's lines in shared "
+          "border cells make up for.",
           _c_riv_states, "makerplane-data#16"),
 ]
 

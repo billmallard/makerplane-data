@@ -437,7 +437,7 @@ Which checks apply:
 | charts | `CHT-001` registration: per chart, NASR's airports against where the built tiles draw them, with the SECT5 limits, and at least one chart judged (needs `--airports`; docs/charts.md); `CHT-002` the tiles held per tier and level equal `charts_index.json`'s counts. Both blocking. SECT6 |
 | water, highways, rivers | `IDX-001` every R-tree indexes every row of its table, plus `rtreecheck` |
 | water, highways, rivers | `OSM-001` counts per region (#17); v2: `OSM-002` counts per state or province, `OSM-006` length or summed polygon area per state or province; `OSM-004` bounding boxes; `OSM-005` coverage map (`not-run`, TV5); highways and rivers also `OSM-003` schema version (AER-1715) |
-| rivers | `RIV-001` river and canal lines at or above their floors (half an observed build), and no other class; `RIV-002` every line ranked 1-3, rank 1 only on rivers, a rank-1 line within 2 km of eleven places on major rivers; `RIV-003` at least 10 lines in each of the 48 contiguous states and DC. All blocking; `ACC-001` through pyEfis `HighwayDB`. makerplane-data#16, docs/rivers.md |
+| rivers | `RIV-001` river and canal lines at or above their floors (half an observed build), and no other class; `RIV-002` every line ranked 1-3, rank 1 only on rivers, a rank-1 line within 2 km of eleven places on major rivers; `RIV-003` each of the 48 contiguous states and DC at or above half its count in an observed build. All blocking; `ACC-001` through pyEfis `HighwayDB`. makerplane-data#16, docs/rivers.md |
 | cifp, plates, magmodel | **Ungated** (`report.UNGATED`): the record is written with `gated: false`, and a build record of these kinds never clears the gate |
 
 ### The airspace catalogue: QA review (AER-7394)

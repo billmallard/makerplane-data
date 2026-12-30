@@ -103,9 +103,9 @@ Beyond the common, SQLite and OSM checks (OSM-001..006):
 
 | Check | What it refuses |
 |---|---|
-| `RIV-001` | river or canal lines under their floor (half an observed build), or any other class (a stream leaking in from the builder's default preset) |
-| `RIV-002` | a line with no rank, or one outside 1-3; a rank-1 line that is not a river; and no rank-1 line within 2 km of any of eleven places on major rivers (`report.RIV_MAJOR_POINTS`) |
-| `RIV-003` | any of the 48 states or DC holding fewer than 10 lines (a missing state on a first edition, which OSM-002 cannot judge) |
+| `RIV-001` | river or canal lines under their floor (half an observed build), or any other class (a stream leaking in from the builder's default preset). It does not catch duplicated lines |
+| `RIV-002` | a line with no rank, or one outside 1-3; a rank-1 line that is not a river; and no rank-1 line within 2 km of any of eleven places on major rivers (`report.RIV_MAJOR_POINTS`). It does not judge the share of lines at each rank: a pack with every river ranked 1 passes |
+| `RIV-003` | any of the 48 states or DC under its own floor, half its count in the 2026-12-29 build (`report.RIV_STATE_FLOORS`): a missing state on a first edition, which OSM-002 cannot judge. The floor scales with the state because border and coastal cells keep a neighbour's lines; with a state's own lines removed, up to 22% of its count stays binned to it |
 | `IDX-001` | `highway_rtree` missing, short or inconsistent |
 | `ACC-001` | pyEfis's `HighwayDB` fails to open the pack or finds no river line near St. Louis, Portland, Sacramento or Chattanooga |
 | `OSM-003` | a `schema_version` that disagrees with the columns |
