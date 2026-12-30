@@ -137,9 +137,39 @@ def build_highways(input_dir: Path, out_path: Path, *, overwrite: bool = True) -
     return out_path
 
 
+def build_rivers(input_dir: Path, out_path: Path, *, classes=("river", "canal"),
+                 overwrite: bool = True) -> Path:
+    """The rivers twin of :func:`build_highways`: ``input_dir`` holds one
+    subdirectory per state, each with the ``gis_osm_waterways_free_1.shp``
+    ``packtools.make_rivers`` writes. Runs the same pyEfis tool with the
+    waterway classes, so the pack has the highways schema and pyEfis's
+    HighwayDB reads it (makerplane-data#16). The tool reads the shapefiles
+    in the sorted order used here; make_rivers matches rows to lines by it."""
+    input_dir = Path(input_dir)
+    empty = [d.name for d in sorted(input_dir.iterdir())
+             if d.is_dir() and not ((d / "gis_osm_waterways_free_1.shp").is_file()
+                                    and (d / "gis_osm_waterways_free_1.shp").stat().st_size > 0)
+             ] if input_dir.is_dir() else []
+    if empty:
+        raise BuildError(
+            f"{len(empty)} state extract dir(s) under {input_dir} have no "
+            f"gis_osm_waterways_free_1.shp: {', '.join(empty)}")
+    shapefiles = sorted(input_dir.rglob("gis_osm_waterways_free_1.shp"))
+    if not shapefiles:
+        raise BuildError(f"no gis_osm_waterways_free_1.shp found under {input_dir}")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    args = ["--dest", str(out_path), "--classes", *classes]
+    if overwrite:
+        args.append("--overwrite")
+    args += ["--", *[str(p) for p in shapefiles]]
+    _run_tool("build_highway_db.py", args)
+    return out_path
+
+
 #: The builders that run a pyEfis script. A pack one of them builds records
 #: :func:`pyefis_commit` in its pack_meta (CERT5a).
-PYEFIS_BUILDERS = frozenset({build_airports, build_obstacles, build_navaids, build_highways})
+PYEFIS_BUILDERS = frozenset({build_airports, build_obstacles, build_navaids, build_highways,
+                             build_rivers})
 
 #: builder key (Source.builder) -> callable
 BUILDERS: dict[str, Builder] = {

@@ -171,6 +171,11 @@
           <td>OpenStreetMap <span class="lic">(ODbL)</span></td>
           <td>Major highways (motorway/trunk), line-simplified (Douglas&ndash;Peucker) and stored in an R-tree SQLite database.</td>
         </tr>
+        <tr>
+          <td><b>Rivers</b></td>
+          <td>OpenStreetMap <span class="lic">(ODbL)</span></td>
+          <td>River and canal lines for the moving map, line-simplified (Douglas&ndash;Peucker), each ranked 1&ndash;3 by the length of its named river so the map can keep only the major ones at long range, in an R-tree SQLite database.</td>
+        </tr>
       </tbody>
     </table>
 
@@ -224,6 +229,8 @@ const GROUPS = [
     blurb: "Coastlines & lakes (OpenStreetMap / Natural Earth)." },
   { kinds: ["highways"], title: "Roads",
     blurb: "Major highways (OpenStreetMap)." },
+  { kinds: ["rivers"], title: "Rivers",
+    blurb: "Rivers & canals for the moving map (OpenStreetMap)." },
 ];
 
 const fmtBytes = b => b >= 1e9 ? (b/1e9).toFixed(1)+" GB" : b >= 1e6 ? Math.round(b/1e6)+" MB" : Math.round(b/1e3)+" KB";
@@ -269,7 +276,8 @@ function packLabel(p) {
   if (p.kind === "airports" && p.regions && p.regions.length) return "Airports — " + p.regions[0];
   return ({ navdata: "Airports & runways", navaids: "Navaids & airways",
             obstacles: "Obstacles", cifp: "Procedures & waypoints", procedures: "Procedures & airways",
-            water: "Water", highways: "Roads & highways", airports: "Airports (regional)" })[p.kind] || p.id;
+            water: "Water", highways: "Roads & highways", rivers: "Rivers",
+            airports: "Airports (regional)" })[p.kind] || p.id;
 }
 
 // The test-report summary for one edition (reports/index.json, written by

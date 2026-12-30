@@ -424,11 +424,16 @@ _SVS_PATHS = {
     "highway_db_path": "highways/current/highways.sqlite",
 }
 
-# The airspace pack's on-device path under the data root (the updater installs
-# the airspace kind here, AER-7599). Injected into a moving_map that names none:
-# pyEfis's airspace layer is on by default but draws nothing without a path
-# (AIRSP4), and a builder has no reason to know where the device keeps the pack.
-_MAP_AIRSPACE_DB = "airspace/current/airspace.sqlite"
+# Pack paths a moving_map gets under the data root when it names none: the
+# airspace pack (the updater installs it here, AER-7599) and the rivers pack
+# (makerplane-data#16). pyEfis's airspace and rivers layers are on by default
+# but draw nothing without a path (AIRSP4), and a builder has no reason to know
+# where the device keeps the pack. A path whose pack is not installed draws
+# nothing and raises nothing (pyEfis's readers construct without raising).
+_MAP_PATHS = {
+    "airspace_db_path": "airspace/current/airspace.sqlite",
+    "river_db_path": "rivers/current/rivers.sqlite",
+}
 
 
 def _svs_opts(data_root: Path) -> dict:
@@ -685,7 +690,8 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE,
       dbpath on its first resize, which aborts pyEfis (AER-5675). On a pyEfis
       with #457 (VVFR1) nothing is added (AER-5421).
     * a ``moving_map``, top level or in a ``tab_section`` page, gets the
-      airspace pack's ``airspace_db_path`` unless it names one (_prep_maps).
+      airspace and rivers packs' ``airspace_db_path`` and ``river_db_path``,
+      each unless it names one (_prep_maps).
 
     The data paths are built under ``data_root``, the updater's data root
     (default: the updater's default root). An include a screen already lists
@@ -715,15 +721,16 @@ def _prep_screen(screen_def: dict, legacy: str = LEGACY_NONE,
 
 
 def _prep_maps(inst, data_root: Path):
-    """Give a ``moving_map`` the airspace pack path under ``data_root`` when it
-    names none, also inside a ``tab_section``'s pages. Returns a new dict when
-    it changes one; an explicit path is kept."""
+    """Give a ``moving_map`` each pack path in ``_MAP_PATHS`` under
+    ``data_root`` that it names none for, also inside a ``tab_section``'s
+    pages. Returns a new dict when it changes one; an explicit path is kept."""
     if not isinstance(inst, dict):
         return inst
     if inst.get("type") == "moving_map":
         opts = dict(inst.get("options") or {})
-        if not opts.get("airspace_db_path"):
-            opts["airspace_db_path"] = str(Path(data_root) / _MAP_AIRSPACE_DB)
+        for key, rel in _MAP_PATHS.items():
+            if not opts.get(key):
+                opts[key] = str(Path(data_root) / rel)
         return {**inst, "options": opts}
     if inst.get("type") == "tab_section" and isinstance(inst.get("tabs"), list):
         tabs = []

@@ -43,6 +43,10 @@ _US_POINTS = [("Denver", 39.86, -104.67), ("Seattle", 47.45, -122.31),
 _CA_POINTS = [("Toronto", 43.68, -79.63), ("Vancouver", 49.19, -123.18)]
 _WATER_POINTS = [("Puget Sound", 47.6, -122.4), ("Lake Michigan", 41.88, -87.5),
                  ("Lake Ontario", 43.6, -79.3)]
+# Rivers: places on rivers away from the metros above, read the way the
+# moving map's 60 NM band reads them (rivers only).
+_RIVER_POINTS = [("St. Louis", 38.63, -90.18), ("Portland", 45.62, -122.68),
+                 ("Sacramento", 38.58, -121.51), ("Chattanooga", 35.06, -85.31)]
 _NAVAID_IDENTS = ("DEN", "SEA", "LAX")
 _AIRWAY_IDENTS = ("V23", "J80", "V1")
 
@@ -117,6 +121,16 @@ def probe_highways(path):
     return True, [_q(f"road lines within 10 nm of {name}",
                      len(list(db.polylines_in_range(lat, lon, 10))))
                   for name, lat, lon in _US_POINTS]
+
+
+def probe_rivers(path):
+    from pyefis.instruments.ai.highway_db import HighwayDB
+    db = HighwayDB(path)
+    if not db.ready:
+        return False, []
+    return True, [_q(f"river lines within 10 nm of {name}",
+                     len(list(db.polylines_in_range(lat, lon, 10, classes=("river",)))))
+                  for name, lat, lon in _RIVER_POINTS]
 
 
 def probe_water(path):
@@ -346,9 +360,9 @@ def probe_gnss(path):
 PROBES = {
     "navdata": probe_navdata, "airports": probe_airports, "navaids": probe_navaids,
     "obstacles": probe_obstacles, "procedures": probe_procedures,
-    "highways": probe_highways, "water": probe_water, "terrain": probe_terrain,
-    "airspace": probe_airspace, "charts": probe_charts, "plates": probe_plates,
-    "gnss": probe_gnss,
+    "highways": probe_highways, "rivers": probe_rivers, "water": probe_water,
+    "terrain": probe_terrain, "airspace": probe_airspace, "charts": probe_charts,
+    "plates": probe_plates, "gnss": probe_gnss,
 }
 
 

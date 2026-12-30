@@ -1,0 +1,282 @@
+name: rivers-packs
+
+# Build the moving map's rivers database (OSM river + canal lines from the
+# Geofabrik state GeoPackages, ranked 1-3 at build time, makerplane-data#16)
+# and upload it as a signed `rivers` sqlite pack. See docs/rivers.md for the
+# full recipe; this is that recipe wired to CI, the same shape as roads.yml.
+#
+# Full CONUS downloads every state's whole GeoPackage bundle (about 25 GB in
+# all), one at a time -- expect a long job.
+#
+# Two modes, like charts.yml. `publish` off (the default) is a test build:
+# the `test` job, outside the `signing` Environment, builds, writes the
+# pack's test record (the same checks the publish gate runs), and signs a
+# test catalog with a key made for that one run. With `upload_test` it puts
+# the pack, the catalog, its signature, the throwaway public key and the
+# record under R2 `test-fixtures/rivers/<cycle>/`: never the live manifest,
+# and never with the production key. `publish` on, dispatched from main,
+# runs the `build` job in the `signing` Environment and publishes through
+# the gate. `--upload` there always targets the production `rivers-conus`
+# id whatever `states` says (makerplane-data#60), so a partial state list
+# is for test builds only; RIV-003 refuses one that lacks a state, but do
+# not lean on that.
+#
+# Publish gate (TV3, AER-4101): build-pack --upload writes the pack's
+# pack-report/1 test record before the manifest is signed. A pack whose
+# blocking checks fail, or that warns with no build note, is not published;
+# its record goes to reports/rejected/. A published (id, cycle) is
+# immutable: a rebuild needs a new cycle tag. Build notes come only from the
+# person dispatching (`notes`), for this edition.
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: "Geofabrik states ('conus', or a comma list like 'colorado,texas')"
+        default: "conus"
+      cycle:
+        description: "Edition tag (a published cycle cannot be republished: use a new tag, e.g. r2)"
+        default: "2026q4r1"
+      publish:
+        description: "Upload to production and re-sign the live manifest (from main only). Off: a test build"
+        type: boolean
+        default: false
+      upload_test:
+        description: "Test build only: upload it, signed with a throwaway key, to R2 test-fixtures/rivers/<cycle>/"
+        type: boolean
+        default: false
+      notes:
+        description: "Build notes for checks that warn, written for this edition: JSON, e.g. {\"ROW-002\": \"why\"}"
+        default: ""
+
+env:
+  PYEFIS_REPO: ${{ vars.PYEFIS_REPO || 'billmallard/pyEfis' }}
+  PYEFIS_REF:  ${{ vars.PYEFIS_REF  || 'dev' }}
+
+jobs:
+  test:
+    if: ${{ !inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYEFIS_REPO }}
+          ref: ${{ env.PYEFIS_REF }}
+          path: pyefis-src
+      # The largest state's bundle and GeoPackage peak at about 6 GB.
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+      - run: pip install -e .[build] pyshp numpy
+
+      - name: Fetch + build + rank rivers.sqlite (packtool build-rivers)
+        id: build
+        env:
+          PYEFIS_TOOLS_DIR: ${{ github.workspace }}/pyefis-src/tools
+        run: |
+          packtool build-rivers --states "${{ inputs.states }}" --dest rivers.sqlite
+
+      # The test record, then a catalog signed with a key made here and
+      # thrown away with the runner. The production key is not in reach.
+      - name: Test record + test-signed catalog
+        id: sign
+        env:
+          CYCLE: ${{ inputs.cycle }}
+          PYEFIS_SRC_DIR: ${{ github.workspace }}/pyefis-src/src
+        run: |
+          packtool genkey --out work/testkey --comment "rivers test build, throwaway"
+          packtool build-pack rivers.sqlite \
+            --builder-ref "pyEfis=$(git -C pyefis-src rev-parse HEAD)" \
+            --id rivers-conus --kind rivers --cycle "$CYCLE" \
+            --attribution "OpenStreetMap contributors (ODbL)" \
+            --license "ODbL-1.0" --license-url "https://opendatacommons.org/licenses/odbl/1-0/" \
+            --regions conus --url-base "https://navdata.aerocommons.org/test-fixtures/rivers/$CYCLE" \
+            --out work/test --sec work/testkey/minisign.sec
+          cp work/testkey/minisign.pub work/test/minisign.pub
+          packtool report "work/test/packs/rivers-conus-$CYCLE.pack" --first-edition \
+            --builder-ref "pyEfis=$(git -C pyefis-src rev-parse HEAD)" \
+            -o work/test/report.json
+          packtool verify work/test/manifest.json --pub work/test/minisign.pub
+
+      - name: Upload the test build (test-fixtures/rivers/<cycle>/)
+        if: ${{ inputs.upload_test }}
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          CYCLE: ${{ inputs.cycle }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          from packtools.upload import R2Store
+          cycle = os.environ["CYCLE"]
+          store, prefix = R2Store.from_env("makerplane-data"), f"test-fixtures/rivers/{cycle}/"
+          for name, ctype in ((f"packs/rivers-conus-{cycle}.pack", "application/octet-stream"),
+                              ("manifest.json", "application/json"),
+                              ("manifest.json.minisig", "text/plain"),
+                              ("minisign.pub", "text/plain"),
+                              ("report.json", "application/json")):
+              key = prefix + os.path.basename(name)
+              store.put_file(key, f"work/test/{name}", ctype)
+              print("uploaded", key)
+          EOF
+
+      - name: Test build record
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rivers-test-${{ inputs.cycle }}
+          path: |
+            work/test/manifest.json
+            work/test/manifest.json.minisig
+            work/test/minisign.pub
+            work/test/report.json
+          if-no-files-found: ignore
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          STATES:  ${{ inputs.states }}
+          CYCLE:   ${{ inputs.cycle }}
+          BUILD:   ${{ steps.build.outcome }}
+          SIGN:    ${{ steps.sign.outcome }}
+          UPLOAD:  ${{ inputs.upload_test }}
+        run: |
+          mkdir -p work/reports
+          cp work/test/report.json work/reports/ 2>/dev/null || true
+          packtool job-summary --title "rivers-packs (test build): rivers-conus $CYCLE" \
+            --records work/reports \
+            --file rivers.sqlite --file "work/test/packs/rivers-conus-$CYCLE.pack" \
+            --input "states=$STATES" --input "cycle=$CYCLE" --input "upload_test=$UPLOAD" \
+            --input "fetch + build=$BUILD" --input "record + test sign=$SIGN"
+
+  build:
+    if: ${{ inputs.publish }}
+    # CERT16 (AER-5994): MINISIGN_SECRET_KEY lives in the `signing`
+    # Environment, which only main can deploy to, so a run on any other
+    # branch never receives it. docs/signing_key.md.
+    environment: signing
+    runs-on: ubuntu-latest
+    concurrency: rivers-packs       # never two builds racing the manifest
+    outputs:
+      published: ${{ steps.published.outputs.published }}
+    permissions:
+      contents: write      # the publish event's GitHub Release (TV8)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYEFIS_REPO }}
+          ref: ${{ env.PYEFIS_REF }}
+          path: pyefis-src
+      - run: pip install -e .[build] pyshp numpy
+
+      - name: Fetch + build + rank rivers.sqlite (packtool build-rivers)
+        id: build
+        env:
+          PYEFIS_TOOLS_DIR: ${{ github.workspace }}/pyefis-src/tools
+        run: |
+          packtool build-rivers --states "${{ inputs.states }}" --dest rivers.sqlite
+
+      - name: Pack + gate + upload (signed)
+        id: publish
+        if: ${{ inputs.publish }}
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          MINISIGN_SECRET_KEY:  ${{ secrets.MINISIGN_SECRET_KEY }}
+          PYEFIS_SRC_DIR:       ${{ github.workspace }}/pyefis-src/src
+          NOTES:                ${{ inputs.notes }}
+        run: |
+          notes=()
+          if [ -n "$NOTES" ]; then printf '%s' "$NOTES" > notes.json; notes=(--notes-file notes.json); fi
+          # The pyEfis commit build-rivers ran, into pack_meta + the record (CERT5a).
+          packtool build-pack rivers.sqlite "${notes[@]}" \
+            --builder-ref "pyEfis=$(git -C pyefis-src rev-parse HEAD)" \
+            --id rivers-conus --kind rivers --cycle "${{ inputs.cycle }}" \
+            --attribution "OpenStreetMap contributors (ODbL)" \
+            --license "ODbL-1.0" --license-url "https://opendatacommons.org/licenses/odbl/1-0/" \
+            --regions conus --url-base https://navdata.aerocommons.org/packs \
+            --upload --bucket makerplane-data
+
+      # The pack this run published, as a sha256sum line, for the attest job.
+      # Only after the gate accepted it and the manifest listing it is signed.
+      - name: List published pack
+        id: published
+        if: ${{ steps.publish.outcome == 'success' }}
+        env:
+          CYCLE: ${{ inputs.cycle }}
+        run: |
+          { echo 'published<<END_PUBLISHED'; (cd work/packs && sha256sum "rivers-conus-$CYCLE.pack"); echo 'END_PUBLISHED'; } >> "$GITHUB_OUTPUT"
+
+      # TV8: one GitHub Release per publish event, holding each published
+      # edition's report.json (the bytes its signed report_sha256 binds) and
+      # report.html. Only editions the live signed catalog now lists with that
+      # binding are included, so a refused or failed publish cuts no release,
+      # and a no-op run writes nothing. Tags are data/<date>/<run>, never v*.
+      - name: GitHub Release for this publish
+        if: ${{ !cancelled() && inputs.publish }}
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          GH_TOKEN:             ${{ github.token }}
+        run: |
+          mkdir -p work/reports
+          packtool release-assets --records work/reports --out work/release --bucket makerplane-data
+          if [ -f work/release/tag.txt ]; then
+            gh release create "$(cat work/release/tag.txt)" work/release/assets/* \
+              --target "$GITHUB_SHA" --title "$(cat work/release/title.txt)" \
+              --notes-file work/release/notes.md --latest=false
+          fi
+
+      # The public run page's record of what this run checked, rendered from
+      # the test record the publish gate wrote (AER-4101). always(): a failed
+      # or refused build still says what it checked and why it stopped.
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          STATES:  ${{ inputs.states }}
+          CYCLE:   ${{ inputs.cycle }}
+          PUBLISH: ${{ inputs.publish }}
+          BUILD:   ${{ steps.build.outcome }}
+          UPLOAD:  ${{ inputs.publish && steps.publish.outcome || 'off' }}
+        run: |
+          mkdir -p work/reports
+          packtool job-summary --title "rivers-packs: rivers-conus $CYCLE" \
+            --records work/reports \
+            --file rivers.sqlite --file "work/packs/rivers-conus-$CYCLE.pack" \
+            --input "states=$STATES" --input "cycle=$CYCLE" --input "publish=$PUBLISH" \
+            --input "fetch + build=$BUILD" --input "gate + sign + upload=$UPLOAD"
+
+  # Build provenance (TV10): a Sigstore-signed statement, kept in GitHub's
+  # public attestation store, that this workflow at this commit built each
+  # pack the build job published. It is a separate job so the OIDC token
+  # that signs it is never in reach of the build steps, which run pyEfis
+  # tools from another repo's dev branch. How to check one:
+  # docs/provenance.md (`gh attestation verify`).
+  attest:
+    needs: build
+    if: ${{ always() && needs.build.outputs.published != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Subjects (the packs the build job published)
+        env:
+          PUBLISHED: ${{ needs.build.outputs.published }}
+        run: printf '%s\n' "$PUBLISHED" > published.sha256
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: published.sha256
