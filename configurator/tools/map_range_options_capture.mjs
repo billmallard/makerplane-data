@@ -64,11 +64,15 @@ await page.route("http://editor.local/**", async (route) => {
 });
 await page.goto("http://editor.local/editor?device=1");
 await page.waitForFunction(() => typeof state !== "undefined" && state.instruments && state.instruments.length === 1);
-await page.evaluate(() => { const c = $("codeToggle"); if (c.checked) c.click(); select(0); });
+// The layer options are advanced (DSC3): open Show all, Layers expanded.
+await page.evaluate(() => {
+  state.optionsView = { all: true, query: "", changed: false, open: { "moving_map:layers": true } };
+  const c = $("codeToggle"); if (c.checked) c.click(); select(0);
+});
 
 // From the roads switch down to the traffic switch, the panel's full width.
 const box = async (label) => page.evaluate((l) => {
-  const f = [...document.querySelectorAll("#props .field")].find((e) => e.querySelector("label")?.textContent === l);
+  const f = [...document.querySelectorAll("#props .field")].find((e) => e.querySelector("label")?.firstChild?.textContent === l);
   const r = f.getBoundingClientRect();
   const p = document.getElementById("props").getBoundingClientRect();
   return { x: p.x, y: r.y, w: p.width, b: r.bottom };

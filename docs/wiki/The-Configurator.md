@@ -109,15 +109,34 @@ Select an instrument to edit it in the inspector on the right:
   Delete removes the selected instrument.
 - **row, column, span rows, span cols** place it on the grid. The inspector
   also shows its size in millimetres on the chosen screen.
-- **Options** lists every option the instrument has, with the help text from
-  pyEfis behind each ⓘ icon. Option names, types and defaults come from pyEfis
-  itself (see [[Configurator Internals]]). A checkbox or list put back to what
-  it showed when the panel opened restores the option as it was, so an option
-  that was unset stays unset rather than becoming an explicit copy of the
-  default. On the moving map, each layer's range options (`<layer>_max_nm`,
-  such as `airports_max_nm` or `roads_max_nm`) are listed indented under that
-  layer's `layer_<layer>` switch. This changes only the panel order; the
-  saved options are the same.
+- **Options** lists the instrument's options. Option names, types, defaults
+  and help come from pyEfis itself (see [[Configurator Internals]]).
+  - Where pyEfis marks a few options as **basic**, the list opens on those
+    alone, and **Show all** lists the rest. The count beside the buttons says
+    how many of the instrument's options are showing.
+  - Where pyEfis sorts options into sections (Data, Scale, Display, Text,
+    Colour, Layers, Behaviour, Controls), the list has a heading per section.
+    The basic options show every section open; under Show all only the first
+    is open. A section you open or close stays so for that instrument type.
+  - **Search options** finds an option by any word of its name or its help,
+    basic or not. **Changed** lists only the options this panel sets.
+  - An option that needs a switch that is off (a layer's range while the
+    layer is off) is hidden. A search or Changed still lists it, marked
+    `Needs <switch> on`.
+  - The ⓘ icon opens the option's help under its name, with the unit, the
+    range, the default and a link to the manual page when pyEfis names one.
+    A click or a tap opens it, so it works on a touch screen.
+  - **Reset** beside an option's name, shown while the panel sets it, unsets
+    it, so the device uses the instrument's own default.
+  - A checkbox or list put back to what it showed when the panel opened
+    restores the option as it was, so an option that was unset stays unset
+    rather than becoming an explicit copy of the default. On the moving map,
+    each layer's range options (`<layer>_max_nm`, such as `airports_max_nm`)
+    are listed indented under that layer's `layer_<layer>` switch.
+
+  None of this changes what is saved: it changes only what the list shows.
+  An instrument whose options pyEfis has not yet sorted lists every option,
+  in one list, as before.
 
 ### Fuel gauges bound to a tank
 
@@ -146,7 +165,8 @@ Every colour option offers three kinds of choice:
 
 - **Default**: the instrument's own colour. When the option is tied to a colour
   token, the choice reads `Default (<token>)`, for example
-  `Default (ink.primary)`.
+  `Default (ink.primary)`, and the field says `Follows the theme: <token>`.
+  A Custom colour on such an option says the theme's token no longer applies.
 - **A token**, such as `nav.course` or `state.caution`: a named role. It is
   saved in the YAML by name, and the device resolves it to a colour.
 - **Custom…**: a colour picker, saved as a hex value.

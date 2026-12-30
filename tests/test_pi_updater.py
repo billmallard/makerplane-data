@@ -762,6 +762,8 @@ def test_catalog_cli_via_source(tmp_path, monkeypatch, capsys):
     # catalog doc also carries storage info for the picker's free-space readout
     assert out["storage"]["root"].endswith("pi")
     assert isinstance(out["storage"]["free_bytes"], int)
+    # and the measured installed total (PACKSIZE1); the root holds no data yet
+    assert isinstance(out["storage"]["used_bytes"], int)
 
 
 def test_update_only_persists_and_installs(tmp_path, monkeypatch):

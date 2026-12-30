@@ -4,7 +4,8 @@
 // EDT1 (makerplane-data#502): every editor control that is not drawn from the
 // schema has a tooltip and an accessible name, held in one table in the page
 // (CONTROL_HELP in editor.html). The areas are the toolbar, the code pane, the
-// screens bar, and the layer, position, knob and preview controls.
+// screens bar, the layer, position, knob and preview controls, and the options
+// list's search, filters and Reset (DSC3).
 //
 // The toolbar and the code pane are markup, so they are read from the page
 // source. The rest is built at run time, so this runs the REAL functions out
@@ -14,18 +15,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editorSource, extractConst, extractFunction } from "./support/extract.mjs";
+import { controlHelpSource as helpTableSource, editorSource, extractConst, extractFunction, optionFieldSource }
+  from "./support/extract.mjs";
 
 const src = editorSource();
 
 // CONTROL_HELP is a multi-line object, so take it from its line to the
 // closing brace rather than through extractConst's one-liner match.
-function controlHelpSource() {
-  const start = src.indexOf("const CONTROL_HELP = {");
-  assert.ok(start >= 0, "CONTROL_HELP not found in editor.html");
-  const end = src.indexOf("\n};\n", start);
-  return src.slice(start, end + 3);
-}
+const controlHelpSource = () => helpTableSource(src);
 const HELP = new Function(`${controlHelpSource()}\nreturn CONTROL_HELP;`)();
 
 // --- a small DOM --------------------------------------------------------------
@@ -56,13 +53,18 @@ const document = {
   createElement: (t) => new El(t),
   createTextNode: (t) => Object.assign(new El("#text"), { textContent: t }),
 };
+El.prototype.click = function () { this.handlers.click?.({ preventDefault() {} }); };
 
 const CONTROL_TAGS = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA"]);
 function controlsIn(root, out = []) {
   for (const c of root.children || []) {
     if (!(c instanceof El)) continue;
     // A hidden file picker is opened by its button, never reached on its own.
-    if (CONTROL_TAGS.has(c.tagName) && !(c.type === "file" && c.hidden)) out.push(c);
+    // A span with the button role is a control too (an option's Reset), but
+    // not an option's help button: its tooltip is the option's own help,
+    // drawn from the schema.
+    const role = c.getAttribute("role") === "button" && c.className !== "info";
+    if ((CONTROL_TAGS.has(c.tagName) || role) && !(c.type === "file" && c.hidden)) out.push(c);
     controlsIn(c, out);
   }
   return out;
@@ -83,16 +85,24 @@ const CONSTS = ["KNOB_DEFAULTS", "DESCRIBED_SAMPLE", "DESCRIBED_PREVIEW_LABELS",
 const FUNCS = ["helpOn", "renderScreensBar", "layerLabel", "renderProps", "renderNestedProps", "numGrid",
   "knobCapable", "knobOrderOf", "knobRing", "knobBindingMode", "setKnobBinding", "knobKeyChoices",
   "knobItemLabel", "renderKnobPanel", "renderKnobInstrument", "describedPreviewControl",
-  "hsiBrgPreviewControl", "svsDimPreviewControl", "describedArtControl", "artUploadOffered"];
-const body = controlHelpSource() + "\n" + CONSTS.map((c) => extractConst(src, c)).join("\n") + "\n"
-  + FUNCS.map((f) => extractFunction(src, f)).join("\n\n");
+  "hsiBrgPreviewControl", "svsDimPreviewControl", "describedArtControl", "artUploadOffered",
+  "renderOptionList", "optionsView", "optionNeeds", "optionMatches", "optionSections", "optionShown",
+  "layerGroupedOptions", "setOpt", "roundTrip", "refWrites"];
+const body = optionFieldSource(src) + "\n"
+  + [...CONSTS, "OPTION_TOOLS_MIN", "ANN_TILES_OPTION"].map((c) => extractConst(src, c)).join("\n") + "\n"
+  + FUNCS.filter((f) => f !== "helpOn").map((f) => extractFunction(src, f)).join("\n\n");
 
 const SCHEMA = {
   common_options: {},
   instruments: {
     arc_gauge: { label: "Arc gauge", options: {}, encoder: { selectable: true, editable: true, options: [] } },
     tab_section: { label: "Tab section", options: {}, containers: [{ name: "tabs" }] },
+    moving_map: { label: "Moving map", options: {
+      range_nm: { type: "number", default: 10, label: "Range (NM)", group: "scale", tier: "basic" },
+      layer_roads: { type: "boolean", default: false, label: "Layer: roads", group: "layers", tier: "advanced" },
+    } },
   },
+  option_groups: [{ id: "scale", label: "Scale" }, { id: "layers", label: "Layers" }],
 };
 const at = (type, extra = {}) => ({ type, row: 0, column: 0, span: { rows: 10, columns: 10 }, options: {}, ...extra });
 
@@ -129,7 +139,8 @@ function makeEditor() {
     const ART_MIN_PYEFIS = null, ART_PROD_HOST = "pyefis.aerocommons.org";
     ${body}
     return { renderScreensBar, renderProps, renderNestedProps, renderKnobInstrument,
-      describedPreviewControl, hsiBrgPreviewControl, svsDimPreviewControl, describedArtControl };`)(
+      describedPreviewControl, hsiBrgPreviewControl, svsDimPreviewControl, describedArtControl,
+      renderOptionList };`)(
     document, state, (id) => els[id], { hostname: "dev.example" }, () => {});
   return { state, api, els, gauge, tabs };
 }
@@ -160,6 +171,14 @@ function runtimeControls() {
     ["preview", api.svsDimPreviewControl()], ["face art", api.describedArtControl(at("user.oil"))]]) {
     const w = new El("div"); w.appendChild(el); take(area, w);
   }
+  // The options list of a tiered instrument, with one option set (its Reset).
+  const map = at("moving_map", { options: { range_nm: 20 } });
+  const opts = new El("div");
+  api.renderOptionList(opts, map, state.schema.instruments.moving_map.options);
+  // The search, the filters and Reset; each option's own control is drawn
+  // from the schema, with the option's help.
+  const inTools = (c) => { for (let e = c; e; e = e.parent) if (e.className === "opt-tools") return true; return false; };
+  for (const c of controlsIn(opts)) if (inTools(c) || c.className === "opt-reset") out.push({ area: "options", c });
   return out;
 }
 

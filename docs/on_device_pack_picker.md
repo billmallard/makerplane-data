@@ -58,6 +58,17 @@ selection, and the picker UI.
   regions, and `installed` / `tracked` flags. Generalizes today's `status`
   (which only reports the tracked subset) to the whole catalog. Works against
   network (`HttpRemote`) or a USB dir (`LocalDirRemote`).
+  Its `storage` block carries `root`, `free_bytes`, `total_bytes` and
+  `used_bytes` (PACKSIZE1): the bytes the installed data takes, measured with
+  `du -s` semantics -- allocated size, each hard-linked inode once, symlinks
+  not followed -- over the whole data root except `staging/` (in-flight
+  downloads). It includes every cycle dir a kind keeps, not only `current`,
+  and the small state files at the root. Neighbouring terrain packs share
+  boundary tiles in one tree, so summing the pack rows reads high; show
+  `used_bytes` instead. It is `null` when the root is missing, a directory
+  cannot be read, or the walk passes 10 s. On the Pi 5 bench (80 GB, ~30,000
+  entries, warm cache) the walk takes 0.12 s and equals
+  `du -sB1 --exclude=./staging` to the byte.
 - **Install an explicit selection** — `update --only id,id,…` that (a) writes the
   selection into `data.yaml` `packs:` and (b) installs. Needs a small config
   *writer* (config is load-only today): read the existing yaml dict, set `packs`
