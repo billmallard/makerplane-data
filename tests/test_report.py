@@ -619,13 +619,14 @@ def test_osm_region_wording_when_every_region_grew(tmp_path):
 
 
 def test_kinds_without_an_accepted_catalogue_are_declared_ungated(tmp_path):
-    # AER-4102: cifp and plates have no content check beyond the common ones
-    # and no device probe. A record may be emitted, but it must not count as
-    # a gate. magmodel (MAGVAR2a) is a json pack with the common checks only.
+    # AER-4102: cifp has no content check beyond the common ones and no
+    # device probe. A record may be emitted, but it must not count as a
+    # gate. magmodel (MAGVAR2a) is a json pack with the common checks only.
     # airspace left on QA's acceptance of ASP-001..004 (AER-7408); gnss on
-    # GNSS-001/002 and its fix-gateway probe (AER-8765); rivers on
-    # RIV-001..003, IDX-001 and its pyEfis probe (makerplane-data#16).
-    assert set(report.UNGATED) == {"cifp", "plates", "magmodel"}
+    # GNSS-001/002 and its fix-gateway probe (AER-8765); plates on PLT-001/002
+    # and its PlateIndex probe (PLATEPUB1, AER-9383); rivers on RIV-001..003,
+    # IDX-001 and its pyEfis probe (makerplane-data#16).
+    assert set(report.UNGATED) == {"cifp", "magmodel"}
     pack = _hwy_pack(tmp_path / "c.pack", "r1", {CA: 5})
     packmeta.embed_sqlite(pack, PackMeta(id="cifp-conus", kind="cifp", cycle="r1",
                                          attribution="FAA", license="public-domain"))

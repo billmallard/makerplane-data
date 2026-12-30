@@ -11,15 +11,15 @@ PA10's decision brief (`docs/dtpp_plates_spike.md`), which Bill ruled on
 left to PA11 (§6): the build, the georeferencing derivation proven
 end-to-end (not just designed), and what is genuinely not there yet.
 
-**Status: built, tested, not yet published.** `plates` is registered in
-`packtools/packmeta.py`'s `KINDS`, and the device updater can install it
-(see "On the device" below), but it is not in
-`packtools/sources.py`'s `SOURCES`, so `packtool-run-cyclical` (the daily
-cron) cannot reach it, and no `plates.yml` GitHub Actions workflow exists
-yet. Per the repo rule (`CLAUDE.md` "Deploy / publish notes"), a new kind
-must merge to `dev` -- the branch devices actually track -- before its
-first R2 publish; that merge, and the separate decision to wire up
-automated publishing, are both still ahead of this document.
+**Status: built, gated, and wired to publish every cycle (PLATEPUB1,
+`billmallard/makerplane-data#510`); not yet published.** `plates` is in
+`packtools/packmeta.py`'s `KIND_RECORDS` with a publish gate of its own
+(below), the device updater installs it (see "On the device"), and
+`.github/workflows/plates.yml` builds and publishes each AIRAC cycle on a
+schedule. The schedule only runs from `main`, and it only carries on a region
+a person has published once, so nothing reaches the live manifest until the
+kind and its gate are promoted to `main` and the first publish of each region
+is dispatched by hand (CLAUDE.md "Deploy / publish notes").
 
 ## Pack format
 
@@ -130,31 +130,138 @@ the `alaska` bbox is a bigger cross-cutting call than this pass should make
 unilaterally -- flagging it as a finding for the board, not a silent patch.
 See `docs/aer-1990-alaska-region-gap.md` for the measurement and fix.
 
-## Build + upload
+## Publishing every cycle (PLATEPUB1)
+
+`.github/workflows/plates.yml` runs twice a week (Monday and Thursday, 10:40
+UTC) from `main`, in the `signing` Environment:
+
+1. **Plan.** Work out the next AIRAC cycle and ask the FAA for its d-TPP
+   metafile. The FAA posts a cycle about three weeks before it takes effect
+   (2701, effective 2027-01-21, was up on 2026-12-29), so the first run after
+   it posts is two weeks or more early, and a failed run has more tries
+   before the date. Not posted yet: the run does nothing.
+2. **Build, gate, publish**, one job per region. `packtool make-plates
+   --edition next --region R --upload --only-listed` skips a region the live
+   manifest already lists at that cycle, so every run after the cycle is out
+   does nothing. `--only-listed` skips a region the manifest has never listed:
+   **the first publish of a region is a dispatch** (`publish: true`, from
+   `main`), which is the approval step the other bulk packs take. After that
+   the schedule carries it on.
+3. **Prune** (`packtool plates-prune`, below), then the GitHub Release (TV8)
+   and the build provenance (TV10), as `charts.yml` does.
+
+A dispatch with `publish` off is a **test build**: never in the `signing`
+Environment, signed with a key made for that job, uploaded under
+`test-fixtures/plates/<cycle>/<region>/` beside `plates-test-catalog.json` and
+the `minisign.pub` that verifies it. It never touches `manifest.json`.
+
+To undo one region: `manifest-admin.yml` `retract`, id `plates-<region>`,
+cycle the AIRAC cycle (`2701`).
+
+### The publish gate
+
+Every region pack gets its `pack-report/1` record before it is signed
+(`packtools/gate.py`). Beside the common and SQLite checks, the plates
+catalogue is:
+
+| Check | Blocking | What it refuses |
+|---|---|---|
+| `PLT-001` | yes | a chart record whose PDF is not stored; a stored PDF no record names; a stored PDF whose bytes are not a PDF, or are not the length and sha256 its row records; a pack with no records |
+| `PLT-002` | yes | a region whose chart records move more than 5% either way against its previous edition (first edition exempt). Provisional: set from the FAA's own 2613 -> 2701 change (24,012 -> 24,010 records nationally, 100 added, changed or withdrawn), not yet from published packs |
+| `ACC-001` | yes | the device cannot use the pack. The probe installs it as the device does (`plates/<pack id>/current/plates.sqlite`), opens the directory with pyEfis's `flightplan.plates.PlateIndex`, and for two approaches per region looks the plate up by its CIFP ident with `plate_for_approach`, the CHARTS key's own call, then draws page 1 with the viewer's `PlateRenderer` (Qt PDF) and counts the ink, and finds the airport diagram. us-east's approaches are KTRI RNAV (GPS) RWY 09 (`R09`) and KATL ILS OR LOC RWY 08L (`device_probe.PLATE_APPROACHES`) |
+
+"The pack opens and registers" in the item is read as: pyEfis's own plate
+reader opens it and answers for the region's airports. Georeferencing (does a
+plate register to the ground) is out of scope, and the published build does
+not run it: `plate_georef` ships empty, declared so for `ROW-001`.
+
+`ROW-002` (any table moving more than 10%) is a warn. The scheduled run has
+no build notes, so a warn refuses its publish; a person who has looked at it
+dispatches with `notes`.
+
+### Regions, size and download time
+
+The plates regions are the five US `regions.yaml` regions the terrain, water
+and chart packs use, so a pilot picks the same region for all of them.
+Measured on cycle 2701 (2026-12-29): the chart records per region from the
+metafile, joined to OurAirports, and each distinct PDF's size from the FAA's
+own `Content-Length`. The sweep was stopped by the FAA's CDN at 11,260 of
+16,382 PDFs (69%), so each size is the region's measured mean PDF size times
+its PDF count:
+
+| Region | Chart records | Distinct PDFs | Pack, estimated | PDFs measured |
+|---|---:|---:|---:|---:|
+| us-west | 5,114 | 3,684 | 0.95 GB | 72% |
+| us-central | 7,254 | 4,892 | 1.09 GB | 59% |
+| us-east | 10,706 | 7,139 | 1.65 GB | 74% |
+| us-south | 9,072 | 6,069 | 1.35 GB | 64% |
+| alaska | 863 | 594 | 0.15 GB | 52% |
+
+The national d-TPP is about 3.9 GB of distinct PDFs (mean 235 KB). The
+regions overlap by design, so they sum to more (4.6 GB). PA10's 2.33 GB for
+us-east was an upper bound that counted a shared booklet once per airport.
+
+On a device, the largest region is about 1.7 GB, and for a few days each
+cycle the next cycle is staged beside the current one, so plan on 3.3 GB for
+us-east. A download of 1.7 GB takes about 23 minutes at 10 Mbit/s and 5
+minutes at 50 Mbit/s, every 28 days.
+
+**Smaller regions are not worth it.** Splitting us-east in two would halve
+that, at the cost of a plates-only region set that no longer matches the
+terrain and chart regions a pilot already picked. The real waste is
+elsewhere: about 100 of 24,000 charts change a cycle, so a device downloads
+1.7 GB for under 25 MB of changed charts (100 at the 235 KB mean,
+nationally). A per-cycle delta (fetch only the PDFs whose sha256 changed) is
+the lever, and it is a format change, so it is drafted as its own item
+(`PLATEDELTA1` in the workspace backlog).
+
+The table above also measured a gap: 3,390 of 2701's records (14%) matched no
+region, because OurAirports files thousands of small US fields under another
+ident than the metafile does (Albany TX is `KT23` there, `T23` here).
+`airport_region_map` now also matches a US airport's FAA local code and GPS
+code, which places 3,006 of them. The 384 left are Hawaii (191), Guam and the
+Pacific territories (118), Puerto Rico (51), the US Virgin Islands (15), and
+9 others, which no region covers (`docs/regions_alaska_hawaii_gap.md`).
+
+### Storage
+
+`packtool plates-prune`, the last step of every publish run, removes each
+plates entry that has expired from the live manifest and re-signs it, then
+deletes that pack from the bucket. Each region's two newest cycles are never
+removed, and nothing in effect or not yet in effect is ever removed, expired
+or not. The pack object goes only after the manifest naming it has been
+replaced, so no signed manifest lists a pack the bucket no longer serves. The
+test records under `reports/` stay. The bucket holds at most two cycles of
+plates, about 9 GB, instead of growing by about 4.6 GB every 28 days.
+
+## Build by hand
 
 ```bash
-# 1. Build the procedures-conus pack first (PA1) if you want the IAP
-#    georeferencing attempt -- omit --procedures-db to skip it (every plate
-#    then ships with no geo tag, same as any non-IAP chart type).
-packtool build-pack work/procedures-conus.pack --id procedures-conus \
-    --kind procedures --cycle 2609 --out work
+pip install -e .[plates,build]
 
-# 2. Fetch + build every region with a matched airport. --only limits to
-#    specific regions (a CONUS pilot on an SD-card Pi installs one).
-packtool make-plates --cycle 2609 --effective 2026-09-03 --expires 2026-10-01 \
-    --procedures-db work/packs/procedures-conus-2609.pack \
-    --work work/plates --out work
-#   -> work/packs/plates-us-west-2609.pack, plates-us-east-2609.pack, ...
+# A test build of one region: nothing is published; --sign-test signs a
+# catalog with a throwaway key, --upload-test puts it under test-fixtures/.
+packtool make-plates --edition next --region us-east --sign-test \
+    --report work/plates-report.json
 
-# 3. --upload pushes to R2 and updates the manifest -- do not run this
-#    until the merge-before-publish rule above is satisfied.
+# The publish path plates.yml runs (the production key, R2_* env, and a
+# pyEfis checkout for ACC-001 with PyQt6):
+PYEFIS_SRC_DIR=~/pyEfis/src QT_QPA_PLATFORM=offscreen \
+    packtool make-plates --edition next --region us-east --upload
+
+# The georeferencing attempt (PA11) needs a procedures pack; it is never
+# part of a publish (--upload refuses --procedures-db).
 packtool make-plates --cycle 2609 --effective 2026-09-03 --expires 2026-10-01 \
-    --work work/plates --out work --upload
+    --procedures-db work/packs/procedures-conus-2609.pack --work work/plates --out work
 ```
 
-Every fetch step (the metafile, each PDF) is skip-if-present, like the rest
-of this pipeline -- a resumed partial run never re-fetches what is already
-on disk.
+`--edition` picks the cycle in effect today (`current`, the default) or the
+next one; `--cycle` with `--effective` and `--expires` names one. `-j` sets how
+many PDFs are fetched at once (4). Keep it low: the FAA's CDN refused every
+request from one address (a 403, metafile included) after about 11,000
+requests at 16 at once. A PDF that fails is tried three times in all, 10 and 20
+seconds apart, and then the build fails. Every fetch step (the metafile, each
+PDF) is skip-if-present, so a resumed run never fetches again what is on disk.
 
 ## On the device
 
@@ -163,8 +270,9 @@ the manifest signature is verified, then the pack's sha256 against it, and
 only then is the file moved into place and the `current` symlink flipped.
 Plates are a bulk kind, so nothing installs until the pilot opts into a
 region (`regions:` in `data.yaml`, or the on-device picker). A region pack
-is hundreds of MB (PA10 §1.3). Several regions can be installed at once, so
-each pack gets its own directory, the way `airports` providers do:
+is up to about 1.7 GB ("Regions, size and download time" above). Several
+regions can be installed at once, so each pack gets its own directory, the
+way `airports` providers do:
 
 ```
 <data root>/plates/plates-us-west/current/plates.sqlite
@@ -183,6 +291,25 @@ Each region shows on the Data Status screen and in `status.json` as an
 "Approach Plates" row with its cycle and effective window, like the other
 cyclical kinds.
 
+### Turning plates on (for a builder)
+
+1. **Pick a region.** On the Data Status screen's pack picker, or in
+   `data.yaml`, add the region (`regions: [us-east]`), or the pack id
+   (`plates-us-east`) under `packs:`. Plates are a bulk kind, so nothing
+   downloads until you do. The next pull installs the region, and every
+   cycle after it.
+2. **Point the Flight Plan instrument at the plates.** In the panel editor,
+   set the Flight Plan instrument's `plates_path` to
+   `/data/makerplane-data/plates` (the standard image's data root). That
+   loads every region you install. Left blank, it hides the CHARTS key.
+3. **Load an approach and press CHARTS** on the Flight Plan page. It opens
+   that approach's plate; for an approach it cannot match to one chart it
+   lists the airport's charts.
+
+The editor does not offer that folder as the default yet: the default comes
+from pyEfis's widget schema, so it is drafted for pyEfis (`PLATEPATH1` in
+the workspace backlog).
+
 For pyEfis's Charts page, set `plates_path` to the `plates/` directory
 (`/data/makerplane-data/plates` on the standard image) to load every
 installed region, or to a single `.../current/plates.sqlite` for one.
@@ -195,8 +322,8 @@ staged next cycle, whose plates are not yet effective.
 
 - **Page-region clustering** for the ambiguous-fix case above -- the single
   biggest lever on how often a plate actually gets a geo tag.
-- **A `plates.yml` dispatch workflow** (or cyclical-cron wiring) -- today
-  this is a manually-run CLI, same maturity stage highways/roads started at.
+- **Delta updates** (`PLATEDELTA1`): a device downloads the whole region
+  every cycle for the few dozen charts that changed.
 - **Canada/Mexico/Caribbean coverage** -- out of scope per PA10 §6, and
   Adak Island (above) -- a real US gap in `regions.yaml`, not a foreign-
   coverage question.

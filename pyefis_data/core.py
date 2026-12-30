@@ -143,6 +143,70 @@ def disk_info(root) -> dict:
         return {"root": str(root), "free_bytes": None, "total_bytes": None}
 
 
+# Top-level dirs of the data root that hold no installed data: ``staging`` keeps
+# in-flight downloads (a part file is moved into place or removed on install).
+_NOT_INSTALLED = frozenset({"staging"})
+
+
+def used_bytes(root, *, budget_s: float = 10.0) -> int | None:
+    """Bytes the installed data takes on disk under ``root``, measured like
+    ``du -s``: allocated size (``st_blocks * 512``, the apparent size where the
+    platform has no block count), each hard-linked inode counted once,
+    symlinks not followed. Neighbouring terrain packs share boundary tiles in
+    one tree, so this is the honest total where a sum of pack sizes reads high.
+
+    Scope is everything under the root except ``staging/``: the kind trees
+    (every cycle dir, not only ``current``), the terrain tile tree and the
+    small state files beside them. ``None`` when it cannot be measured: the
+    root is missing, a directory cannot be read (a partial total would read
+    low), or the walk runs past ``budget_s`` seconds."""
+    import time
+    deadline = time.monotonic() + budget_s
+    try:
+        st = os.lstat(root)
+    except OSError:
+        return None
+    seen: set[tuple[int, int]] = set()
+
+    def size(s) -> int:
+        if s.st_nlink > 1:
+            key = (s.st_dev, s.st_ino)
+            if key in seen:
+                return 0
+            seen.add(key)
+        blocks = getattr(s, "st_blocks", None)
+        return blocks * 512 if blocks is not None else s.st_size
+
+    total = size(st)
+    stack = [os.fspath(root)]
+    top = True
+    while stack:
+        if time.monotonic() > deadline:
+            return None
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                entries = list(it)
+        except FileNotFoundError:
+            continue                        # removed mid-walk (a prune)
+        except OSError:
+            return None
+        for e in entries:
+            if top and e.name in _NOT_INSTALLED:
+                continue
+            try:
+                s = e.stat(follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return None
+            total += size(s)
+            if e.is_dir(follow_symlinks=False):
+                stack.append(e.path)
+        top = False
+    return total
+
+
 # Filesystems that can actually hold a data root (skip tmpfs/overlay/proc/...).
 _REAL_FS = {"ext4", "ext3", "ext2", "vfat", "exfat", "ntfs", "ntfs3",
             "btrfs", "xfs", "f2fs"}
@@ -713,7 +777,7 @@ class Updater:
     def catalog(self, *, remote=None) -> list[dict]:
         """Full catalog for the on-device picker: EVERY pack in the verified
         manifest (not just the tracked subset that ``status`` reports), each
-        with its label, kind, download size, currency, regions, and
+        with its label, kind, download and installed sizes, currency, regions, and
         ``installed`` / ``tracked`` flags.
 
         Reuses ``_status_for`` so the picker and the boot status screen can
@@ -732,6 +796,9 @@ class Updater:
             row = st.as_dict()
             row.update({
                 "bytes": sel.bytes if sel else 0,
+                # Room the pack takes once installed (PACKSIZE1); None when
+                # the entry predates the field.
+                "installed_bytes": sel.installed_bytes if sel else None,
                 "regions": list(sel.regions) if sel and sel.regions else [],
                 "attribution": sel.attribution if sel else "",
                 "available_cycle": sel.cycle if sel else None,

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
 from . import MANIFEST_VERSION
-from .packmeta import PackMeta, KINDS
+from .packmeta import PackMeta, KINDS, kind_record
 from .signing import sha256_file
 
 # The L1 notice: the short standing text every new manifest entry carries
@@ -93,6 +93,12 @@ class PackEntry:
     # pack's test record, as build_commit does.
     build_run_url: str = ""
     pyefis_commit: str = ""
+    # The room the pack takes on a device once installed (PACKSIZE1,
+    # AER-9388), beside ``bytes``, the download. A tile pack is unzipped, so
+    # this is the sum of its extracted members; any other pack is moved into
+    # place as the file, so it equals ``bytes``. Additive, no
+    # MANIFEST_VERSION bump; None (absent) on entries published before it.
+    installed_bytes: int | None = None
 
     # --- currency helpers (shared with the Pi updater) ---
     def covers(self, day: _dt.date) -> bool:
@@ -144,7 +150,31 @@ class PackEntry:
             tiles_bbox=tiles_bbox,
             report_url=report_url, report_sha256=report_sha256,
             origin=origin, notice=notice, build_commit=build_commit,
+            installed_bytes=installed_size(path, meta.kind),
         )
+
+
+def installed_size(pack, kind: str) -> int | None:
+    """Bytes a pack of ``kind`` takes once installed on a device.
+
+    ``pack`` is a path, or an open seekable file for a tile pack (a remote
+    pack read by HTTP ``Range``). A tile kind (terrain) is unzipped into the
+    tile tree, so it is the sum of the members the updater extracts: every
+    file but ``pack_meta.json`` (``pyefis_data.core._install_tile_pack``).
+    Any other kind is moved into place whole, so it is the pack's size. A
+    tile a device already holds from another region pack is replaced, not
+    added, so summing this over overlapping packs overstates their union.
+    None for a tile pack that is not a zip: the field is advisory and stays
+    absent rather than guessed (the pack's own checks refuse it)."""
+    if kind_record(kind).tiles:
+        import zipfile
+        try:
+            with zipfile.ZipFile(pack) as z:
+                return sum(i.file_size for i in z.infolist()
+                           if not i.is_dir() and i.filename != "pack_meta.json")
+        except zipfile.BadZipFile:
+            return None
+    return Path(pack).stat().st_size
 
 
 @dataclass
@@ -330,6 +360,9 @@ def validate(obj: dict, *, previous: dict | None = None,
             raise ManifestError(f"{where} sha256 must be 64 hex chars")
         if not isinstance(p["bytes"], int) or p["bytes"] < 0:
             raise ManifestError(f"{where} bytes must be a non-negative int")
+        ib = p.get("installed_bytes")
+        if ib is not None and (isinstance(ib, bool) or not isinstance(ib, int) or ib < 0):
+            raise ManifestError(f"{where} installed_bytes must be a non-negative int")
         key = (p["id"], p["cycle"])
         if key in seen:
             raise ManifestError(f"{where} duplicate (id, cycle) {key}")

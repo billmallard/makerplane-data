@@ -107,6 +107,12 @@ the file. A group still scales/ungroups on the canvas, but the moment the config
 is written (or you edit the Code pane) it is flat instruments — re-opening shows
 them individually. That's intentional: the file is pure pyEfis.
 
+A catalog entry with **one** instrument is not a group: it is a ready-made
+instrument (Pitch, Roll and Yaw Trim, TRIMPAL1, pyEfis#1089). The editor drops
+it as that instrument, at the entry's `defaultSpan` and with a copy of its
+options, so its options are editable at once, with no ungroup. Its palette
+picture is the instrument's twin when it has one (the trim-style bar).
+
 ## Editor-only options that are stripped
 
 `preview_scene` (on `virtual_vfr`) only selects which synthetic-vision *preview
@@ -575,7 +581,7 @@ databindings:
   - key: TSBTN{id}59
     condition: true
     action: change value wrap
-    args: MAPSTYLE, 1, 2
+    args: MAPSTYLE, 1, 3
 ```
 
 - The records are pyEfis's stock ones (`databindings/stock.yaml`), unchanged.
@@ -584,6 +590,17 @@ databindings:
   the stock keys it still follows: the Tessera writes `MAP*`.
 - The list is derived at every save and never stored as editor state. A
   `databindings:` typed into the Code pane is replaced on the next save.
+- **It is derived again at every pull** (AER-9430). `GET /device/config` runs
+  the save's own derivation (`public/panel_bindings.js`) on the stored panel
+  and serves its records for the page's slots, keeping any other record after
+  them. So a change to a stock record (makerplane-data#517: `MAPSTYLE, 1, 2` to
+  `1, 3`) reaches every panel on its device's next pull, with no re-save. A
+  panel whose stored list is already the derived one is served byte for byte
+  under the same ETag. One that differs is served the derived list under a new
+  ETag, so its device reinstalls once and raises the panel-change cue (CERT17).
+  The stored version is not rewritten: `GET /api/devices/:id/config` (what
+  the editor opens) still returns it as saved, and
+  `GET /api/devices/:id/config/served` returns what the device receives.
 - **On the device** config-pull writes the list as
   `databindings/managed.yaml`, `layer: panel` with the records as `items:`,
   and points `DATABINDING_MANAGED` at it in `preferences.yaml.custom`. pyEfis

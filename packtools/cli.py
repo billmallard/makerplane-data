@@ -273,6 +273,29 @@ def cmd_backfill_licenses(args) -> int:
     return 0
 
 
+def cmd_backfill_installed_bytes(args) -> int:
+    from .publish import backfill_installed_bytes
+    if args.manifest_url:
+        # Read-only preview against the public manifest: no credentials needed.
+        import requests
+
+        class _ReadOnly:
+            def get_bytes(self, key):
+                r = requests.get(args.manifest_url, timeout=60)
+                r.raise_for_status()
+                return r.content
+        if not args.dry_run:
+            raise SystemExit("--manifest-url is read-only; pass --dry-run")
+        store, sk = _ReadOnly(), None
+    else:
+        from .upload import R2Store
+        store = R2Store.from_env(args.bucket)
+        sk = None if args.dry_run else _load_secret(args)
+    backfill_installed_bytes(store, sk, generated=_edit_stamp(args), sign=signing.sign,
+                             dry_run=args.dry_run)
+    return 0
+
+
 def cmd_retro(args) -> int:
     """Write and bind a retro record for every live edition that has none
     (TV4), one pack at a time; --dry-run writes the records locally only."""
@@ -733,8 +756,25 @@ def cmd_make_terrain(args) -> int:
 
 
 def cmd_make_plates(args) -> int:
+    """Build per-region d-TPP plate packs (PA11). A test build is signed with
+    a throwaway key and uploaded under the test prefix; ``--upload`` gates
+    each region and signs it into the live manifest (PLATEPUB1)."""
     from . import make_plates
 
+    if args.upload_test and not args.sign_test:
+        raise SystemExit("--upload-test needs --sign-test")
+    if args.upload:
+        # A test build never writes a production id, and the production key
+        # never signs a test catalog.
+        if args.sign_test or args.upload_test:
+            raise SystemExit("--upload publishes to the live manifest; it cannot be combined "
+                             "with --sign-test / --upload-test")
+        if args.procedures_db:
+            raise SystemExit("--upload: the published build has no georeferencing pass "
+                             "(--procedures-db); plate_georef ships empty (docs/plates.md)")
+        _require_device_reader(args)
+    if args.only_listed and not args.upload:
+        raise SystemExit("--only-listed is for --upload")
     if args.cycle:
         if not (args.effective and args.expires):
             raise SystemExit("--cycle requires --effective and --expires too")
@@ -743,30 +783,95 @@ def cmd_make_plates(args) -> int:
                                  expires=_dt.date.fromisoformat(args.expires))
     else:
         date = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
-        cycle_obj, _nxt = cycles.current_and_next("airac", today=date)
+        cur, nxt = cycles.current_and_next("airac", today=date)
+        cycle_obj = nxt if args.edition == "next" else cur
 
-    packs = make_plates.run(
-        out_dir=args.out, cycle=cycle_obj, url_base=args.url_base, work_dir=args.work,
-        only_regions=args.only or None, procedures_db=args.procedures_db,
-        ourairports_cache_dir=args.ourairports_cache)
-    if not packs:
-        print("no plate packs built (no region matched any airport -- check --only / region coverage)")
-        return 1
+    regions = list(args.region or []) + list(args.only or []) or None
+    store = secret = None
     if args.upload:
         from .upload import R2Store
         store = R2Store.from_env(args.bucket)
         secret = _load_secret(args)
-        from .gate import GateError, GateRefused, Options
-        try:
-            make_plates.update_manifest(store, secret, packs,
-                                        generated=_utc_stamp(_dt.date.today()), sign=signing.sign,
-                                        gate=Options(record_dir=Path(args.out) / "reports"))
-        except (GateError, GateRefused) as e:
-            return _publish_refused(e)
-        print(f"uploaded {len(packs)} plate pack(s) -> R2, manifest re-signed")
-    else:
-        print(f"built {len(packs)} plate pack(s) under {args.out}/packs "
-              f"(not uploaded; pass --upload with R2_* env + a key)")
+        from .gate import load_signed
+        live, _ = load_signed(store, secret)
+        packs_live = live.packs if live else []
+        keys = list(regions or make_plates.DEFAULT_REGIONS)
+        # A published (id, cycle) is immutable: skip what is listed already,
+        # so a part-failed cycle can be re-run.
+        listed = {p.id for p in packs_live if p.cycle == cycle_obj.cycle}
+        regions = [r for r in keys if f"plates-{r}" not in listed]
+        for r in sorted(set(keys) - set(regions)):
+            print(f"skip plates-{r} {cycle_obj.cycle}: already published")
+        if args.only_listed:
+            # The scheduled run only carries on a region a person has
+            # published once (the first publish is a dispatch, PLATEPUB1).
+            ever = {p.id for p in packs_live if p.kind == "plates"}
+            for r in [r for r in regions if f"plates-{r}" not in ever]:
+                print(f"skip plates-{r} {cycle_obj.cycle}: never published; the first publish "
+                      "of a region is a dispatch (plates.yml publish: true)")
+            regions = [r for r in regions if f"plates-{r}" in ever]
+        if not regions:
+            return 0
+
+    packs = make_plates.run(
+        out_dir=args.out, cycle=cycle_obj, url_base=args.url_base, work_dir=args.work,
+        only_regions=regions, procedures_db=args.procedures_db,
+        ourairports_cache_dir=args.ourairports_cache, jobs=args.jobs)
+    if args.report:
+        import json
+        Path(args.report).write_text(json.dumps({
+            "cycle": cycle_obj.cycle, "effective": cycle_obj.effective.isoformat(),
+            "expires": cycle_obj.expires.isoformat(),
+            "sources": make_plates.sources(args.work, cycle_obj),
+            "packs": [{"id": p.entry.id, "region": p.region, "file": p.path.name,
+                       "bytes": p.entry.bytes, "sha256": p.entry.sha256,
+                       "records": p.record_count} for p in packs]}, indent=1) + "\n")
+    if not packs:
+        print("no plate packs built (no region matched any airport -- check --region / region coverage)")
+        return 1
+    if args.upload:
+        from .gate import GateError, GateRefused
+        opts = _gate_options(args, Path(args.out) / "reports")
+        opts.sources = opts.sources or make_plates.sources(args.work, cycle_obj)
+        failed = []
+        # One region at a time, so a refused region does not hold back the rest.
+        for p in packs:
+            try:
+                make_plates.update_manifest(store, secret, [p], sign=signing.sign, gate=opts,
+                                            generated=_dt.datetime.now(_dt.timezone.utc)
+                                            .strftime("%Y-%m-%dT%H:%M:%SZ"))
+            except (GateError, GateRefused) as e:
+                _publish_refused(e)
+                failed.append(p.entry.id)
+        if failed:
+            print(f"make-plates: {len(failed)} pack(s) not published: {', '.join(failed)}",
+                  file=sys.stderr)
+            return 1
+        print(f"published {len(packs)} plate pack(s) at {cycle_obj.cycle}")
+        return 0
+    print(f"built {len(packs)} plate pack(s) under {args.out}/packs (not published)")
+    if args.sign_test:
+        files = make_plates.sign_test_catalog(packs, cycle_obj, Path(args.out) / "test-catalog")
+        print(f"signed a test catalog with a throwaway key: {files[0]}")
+        if args.upload_test:
+            from .upload import R2Store
+            label = "+".join(sorted(p.region for p in packs)) or "none"
+            make_plates.upload_test(R2Store.from_env(args.bucket), packs, files,
+                                    cycle_obj.cycle, label)
+    return 0
+
+
+def cmd_plates_prune(args) -> int:
+    """Drop expired plates packs from the live manifest, then the bucket
+    (PLATEPUB1, ``make_plates.prune_expired``)."""
+    from . import make_plates
+    from .upload import R2Store
+    today = _dt.date.fromisoformat(args.date) if args.date else _dt.date.today()
+    store = R2Store.from_env(args.bucket)
+    removed = make_plates.prune_expired(
+        store, _load_secret(args), today=today, sign=signing.sign, keep=args.keep,
+        generated=_dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    print(f"pruned {len(removed)} expired plates pack(s)")
     return 0
 
 
@@ -1263,6 +1368,16 @@ def build_parser() -> argparse.ArgumentParser:
     bl.add_argument("--date", help="treat this ISO date as 'today' (reproducible)")
     bl.set_defaults(func=cmd_backfill_licenses)
 
+    bi = sub.add_parser("backfill-installed-bytes", help="set installed_bytes on live "
+                        "manifest entries published without it, and re-sign (PACKSIZE1)")
+    bi.add_argument("--dry-run", action="store_true", help="report the fills; write nothing")
+    bi.add_argument("--manifest-url", help="preview against this public manifest "
+                    "instead of R2 (requires --dry-run)")
+    bi.add_argument("--bucket", default="makerplane-data")
+    bi.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
+    bi.add_argument("--date", help="treat this ISO date as 'today' (reproducible)")
+    bi.set_defaults(func=cmd_backfill_installed_bytes)
+
     rt = sub.add_parser("retro", help="write and bind a retro pack-report/1 record for "
                         "every live edition published without one (TV4)")
     rt.add_argument("--only", help="comma list of pack ids (default: every unbound edition)")
@@ -1441,12 +1556,18 @@ def build_parser() -> argparse.ArgumentParser:
     t.set_defaults(func=cmd_make_terrain)
 
     p = sub.add_parser("make-plates", help="fetch+build per-region d-TPP plate packs")
+    p.add_argument("--edition", choices=("current", "next"), default="current",
+                   help="AIRAC cycle relative to today (--date): the one in effect, or the "
+                        "next, which the FAA posts about three weeks ahead")
     p.add_argument("--cycle", help="explicit AIRAC cycle (e.g. 2609); requires --effective/--expires")
     p.add_argument("--effective", help="ISO date, with --cycle")
     p.add_argument("--expires", help="ISO date, with --cycle")
     p.add_argument("--date", help="treat this ISO date as 'today' when auto-computing the cycle")
     p.add_argument("--work", default="work/plates", help="working dir for the metafile + PDF fetch")
-    p.add_argument("--only", nargs="*", help="limit to these region keys")
+    p.add_argument("--region", action="append",
+                   help="build this region (repeatable; default: every US region)")
+    p.add_argument("--only", nargs="*", help="limit to these region keys (as --region)")
+    p.add_argument("-j", "--jobs", type=int, default=4, help="PDFs fetched at once")
     p.add_argument("--procedures-db", dest="procedures_db",
                    help="path to an already-built procedures-conus pack -- enables the "
                         "IAP georeferencing attempt (packtools/build/georef.py); omit to "
@@ -1455,10 +1576,36 @@ def build_parser() -> argparse.ArgumentParser:
                    help="cache dir for the OurAirports region-join CSVs")
     p.add_argument("--out", default="work")
     p.add_argument("--url-base", default=_DEFAULT_URL_BASE)
-    p.add_argument("--upload", action="store_true", help="upload to R2 + update the manifest")
+    p.add_argument("--report", help="write a JSON build report (packs, sizes, sources) here")
+    p.add_argument("--sign-test", action="store_true",
+                   help="sign a test catalog with a throwaway key (never the production key)")
+    p.add_argument("--upload-test", action="store_true",
+                   help="upload the test build under R2 test-fixtures/plates/ (needs --sign-test)")
+    p.add_argument("--upload", action="store_true",
+                   help="gate each region and sign it into the live manifest")
+    p.add_argument("--only-listed", action="store_true", dest="only_listed",
+                   help="with --upload: skip a region the manifest has never listed "
+                        "(the scheduled run; a first publish is a dispatch)")
+    p.add_argument("--note", action="append", help="build note for a check that warns: ID=TEXT")
+    p.add_argument("--notes-file", dest="notes_file",
+                   help="build notes: a JSON object or KEY=TEXT lines, same keys as --note")
+    p.add_argument("--builder-ref", action="append", dest="builder_ref",
+                   help="NAME=SHA of a checkout the build used, for the record")
+    p.add_argument("--pyefis-src", dest="pyefis_src",
+                   help="pyEfis checkout's src/ for device acceptance "
+                        "(default: PYEFIS_SRC_DIR, or PYEFIS_TOOLS_DIR/../src)")
     p.add_argument("--bucket", default="makerplane-data")
     p.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
     p.set_defaults(func=cmd_make_plates)
+
+    p = sub.add_parser("plates-prune", help="drop expired plates packs from the live "
+                       "manifest, then the bucket (keeps each region's newest cycles)")
+    p.add_argument("--keep", type=int, default=2,
+                   help="newest cycles per region never pruned, expired or not")
+    p.add_argument("--date", help="treat this ISO date as 'today'")
+    p.add_argument("--bucket", default="makerplane-data")
+    p.add_argument("--sec", help="secret key file (or set MINISIGN_SECRET_KEY)")
+    p.set_defaults(func=cmd_plates_prune)
 
     f = sub.add_parser("fetch-pack", help="download one published pack, verified "
                        "against the signed manifest (sha256 + signature)")

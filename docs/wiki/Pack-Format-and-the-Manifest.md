@@ -82,7 +82,8 @@ Each entry in `packs`:
 | Field | Required | Meaning |
 |---|---|---|
 | `id`, `kind`, `cycle` | yes | As in `pack_meta` |
-| `bytes` | yes | Size of the pack file |
+| `bytes` | yes | Size of the pack file: the download |
+| `installed_bytes` | no | Room the pack takes on the device once installed, measured at build time: the sum of a terrain pack's extracted tiles, the file size for any other kind (it is moved into place whole). Neighbouring terrain region packs share boundary tiles, so summing it over several overstates what they take together |
 | `sha256` | yes | SHA-256 of the pack file, 64 hex characters |
 | `url` | yes | Where to download it |
 | `effective`, `expires` | no | The currency window. An entry with `expires` must also have `effective` |

@@ -133,8 +133,9 @@ KIND_RECORDS: dict[str, Kind] = {k.name: k for k in (
          install=("procedures", "procedures.sqlite")),
     # A pilot may opt into several regions, so per-provider too; pyEfis's
     # plates_path points at the plates/ directory (docs/plates.md).
+    # Gated since PLATEPUB1 (AER-9383): PLT-001/002 and an ACC-001 probe
+    # through pyEfis's PlateIndex and plate renderer (packtools/report.py).
     Kind("plates", "sqlite", "federal", ("makerplane-data", "packtools/make_plates.py"),
-         ungated="no content check beyond the common and SQLite ones, and no device probe",
          label="Approach Plates", report_label="Approach plates",
          install=("plates", "plates.sqlite"), per_provider=True, bulk=True),
     # Not sqlite, but installed the same way (one verified file, then the

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import array
 import datetime as _dt
+import hashlib
 import json
 import math
 import os
@@ -149,6 +150,13 @@ TER_VOID_MAX_FRACTION = 0.5
 #: 2026-12-24 (docs/charts.md, "Registration").
 CHT_PROVISIONAL = ("limits set from one edition (2026-12-24), about 1.5 times its worst "
                    "judged chart; QA has not reviewed them")
+#: PLT-002: the plate records a plates region may gain or lose against its
+#: previous edition. Measured 2613 -> 2701 on the FAA's metafile: 24,012 ->
+#: 24,010 records nationally, 100 of them added, changed or withdrawn; a
+#: region moving 5% is thousands of charts, not a cycle's amendments.
+PLT_DELTA_MAX = 0.05
+PLT_PROVISIONAL = ("set from one pair of FAA cycles (2613, 2701), not from published "
+                   "packs; QA has not reviewed it")
 V2_REVIEW = ("catalogue v2 (TV7): QA has not reviewed this check's definition or "
              "threshold, so it cannot stop a publish yet")
 #: XS-001 / TER-005: an airport whose field elevation differs from the
@@ -250,7 +258,12 @@ _REUSED = {
 # waterway_lines (and its R-tree) in every build and fills it only with
 # --waterway, which the Geofabrik orchestrator never passes; river lines are
 # the rivers kind (AER-4137).
-_DECLARED_EMPTY = {"water": ("waterway_lines",)}
+_DECLARED_EMPTY = {"water": ("waterway_lines",),
+                   # plates: plate_georef is filled only by a build given a
+                   # procedures pack (--procedures-db); the published build
+                   # (plates.yml) passes none, since no reader draws ownship
+                   # on a plate yet (docs/plates.md).
+                   "plates": ("plate_georef",)}
 
 # The R-trees each kind's pyEfis builder writes, and the table each one
 # indexes (pyEfis tools/build_highway_db.py, tools/build_water_db.py).
@@ -478,7 +491,8 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "rivers", "water", "terrain", "airspace", "charts", "gnss")
+                "highways", "rivers", "water", "terrain", "airspace", "charts", "plates",
+                "gnss")
 
 #: Kinds the device reads through fix-gateway, not pyEfis: gnss, which
 #: RAIM3's ``fixgw/raim/pack.py`` reads from ``gnss/current/gnss.json``.
@@ -1952,6 +1966,8 @@ def _probe_coverage() -> str:
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
             "mosaic level; charts, the first tile of each level and a window over it; "
+            "plates, per region two approaches looked up by CIFP ident as the CHARTS key "
+            "does, page 1 drawn, and each airport's diagram; "
             "gnss, fix-gateway's RAIM reader keeps every satellite and outage and reads "
             "the almanac week the builder resolved")
 
@@ -2111,6 +2127,55 @@ def _c_cht_registration(ctx):
     if not judged:
         return ("fail", head + ": no chart has enough measurable airports to judge", "")
     return ("pass", head, "")
+
+
+# --- checks: plates (PLATEPUB1) -----------------------------------------------
+
+def _c_plt_files(ctx):
+    """Every chart record's PDF is in ``plate_files``, every stored PDF is
+    named by a record, and each one's bytes are a PDF of the length and
+    sha256 its row records."""
+    con = ctx.con
+    missing = [r[0] for r in con.execute(
+        "SELECT DISTINCT pdf_name FROM plates WHERE pdf_name NOT IN "
+        "(SELECT pdf_name FROM plate_files) ORDER BY pdf_name")]
+    orphan = [r[0] for r in con.execute(
+        "SELECT pdf_name FROM plate_files WHERE pdf_name NOT IN "
+        "(SELECT pdf_name FROM plates) ORDER BY pdf_name")]
+    bad, n, total = [], 0, 0
+    for name, sha, size, data in con.execute(
+            "SELECT pdf_name, sha256, bytes, data FROM plate_files ORDER BY pdf_name"):
+        n += 1
+        data = bytes(data or b"")
+        total += len(data)
+        if len(data) != size:
+            bad.append(f"{name}: {len(data):,} B stored, row says {size:,}")
+        elif hashlib.sha256(data).hexdigest() != sha:
+            bad.append(f"{name}: sha256 differs from its row")
+        elif not data.startswith(b"%PDF-"):
+            bad.append(f"{name}: not a PDF")
+    records = con.execute("SELECT COUNT(*) FROM plates").fetchone()[0]
+    head = f"{records:,} chart record(s), {n:,} PDF(s), {total:,} B"
+    parts = ([f"{len(missing)} record PDF(s) not stored: {', '.join(missing[:5])}"] if missing
+             else []) + ([f"{len(orphan)} stored PDF(s) no record names: "
+                          f"{', '.join(orphan[:5])}"] if orphan else []) + bad[:5] \
+        + ([f"and {len(bad) - 5} more"] if len(bad) > 5 else [])
+    if not records:
+        parts.append("no chart records")
+    return ("fail" if parts else "pass", head + ("; " + "; ".join(parts) if parts else ""), "")
+
+
+def _c_plt_delta(ctx):
+    """The region's chart records against its previous edition's."""
+    if ctx.previous is None:
+        return _no_previous(ctx)
+    old = ((ctx.previous.get("tables") or {}).get("plates") or {}).get("rows")
+    if not old:
+        return _not_run("The previous edition's record has no plates table count.",
+                        "no-previous-metric")
+    new = ctx.tables.get("plates", 0)
+    measured = f"plates {old:,} -> {new:,} ({_pct(new, old)})"
+    return ("fail" if abs(new - old) / old > PLT_DELTA_MAX else "pass", measured, "")
 
 
 # --- checks: gnss (RAIM1b) ----------------------------------------------------
@@ -2613,6 +2678,24 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "voids in the mip levels and mosaic (only native tiles are read).",
               _c_ter_tile_void, "TV7"),
     ],
+    "plates": [
+        Check("PLT-001", "Every chart's PDF is stored whole, and every stored PDF is a chart's",
+              True, "every plates row's pdf_name is in plate_files; every plate_files row is "
+              "named by a plates row, starts with %PDF- and has the byte length and sha256 "
+              "its row records; at least one chart record",
+              "A PDF that is whole but the wrong chart, or an old amendment: the bytes are "
+              "checked against the build's own record of them, not against the FAA's file. "
+              "ACC-001 opens and draws a few known approaches; this check does not render "
+              "any page.", _c_plt_files, "PLATEPUB1"),
+        Check("PLT-002", "Chart records against the previous edition", True,
+              f"Provisional threshold: the plates row count moves at most "
+              f"{PLT_DELTA_MAX:.0%} either way",
+              "A cycle that replaces charts with wrong ones one for one, and a loss under "
+              f"{PLT_DELTA_MAX:.0%} (about 650 charts in us-east). The FAA amends about 100 "
+              "charts a cycle nationally, so the count alone cannot see which ones.",
+              _c_plt_delta, "PLATEPUB1", exempt=(FIRST_EDITION,),
+              provisional=PLT_PROVISIONAL),
+    ],
     "charts": [
         Check("CHT-002", "Every tile the chart index counts is in the pack", True,
               "per tier and level, the PNG members equal charts_index.json's tile counts, "
@@ -2784,6 +2867,8 @@ PROTECTS = {
     "GNSS-001": ("format", "completeness", "timeliness"),
     "GNSS-002": ("timeliness",),
     "CHT-001": ("accuracy",),
+    "PLT-001": ("completeness", "assurance", "format"),
+    "PLT-002": ("completeness",),
     "CHT-002": ("completeness", "format"),
     "OSM-001": ("completeness",),
     "OSM-002": ("completeness",),
