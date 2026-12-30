@@ -38,6 +38,7 @@ packs:
 
   # --- Roads & water (moderate)
   - highways-conus               # highways   major roads, all CONUS (~110 MB)
+  - rivers-conus                 # rivers     rivers & canals for the moving map, all CONUS (~60 MB)
   - water-na                     # water      coastline + inland water, US + Canada (~1.4 GB)
 
   # --- Terrain (Copernicus GLO-30 elevation) -- LARGE, ~8-15 GB EACH.
@@ -74,14 +75,15 @@ regions: []
 #   terrain    Copernicus GLO-30 elevation   (LARGE -- ~8-15 GB per region)
 #   water      coastline + inland water      (~1.4 GB, US + Canada)
 #   highways   major roads                   (~110 MB)
+#   rivers     rivers & canals (moving map)  (~60 MB)
 #
 # A kind listed in track_kinds pulls ALL of its packs (every region), so put
 # the big region-split kinds here only if you really want the whole continent:
-# track_kinds: [navdata, navaids, obstacles, cifp, terrain, water, highways]
+# track_kinds: [navdata, navaids, obstacles, cifp, terrain, water, highways, rivers]
 #
-# Every region we define (only affects terrain / water / highways). A bulk
+# Every region we define (only affects terrain / water / highways / rivers). A bulk
 # pack is pulled if any of its regions appears here:
-#   conus                    Continental US (used by navdata/water/highways)
+#   conus                    Continental US (used by navdata/water/highways/rivers)
 #   us-west  us-central  us-south  us-east
 #   alaska
 #   canada-west  canada-east

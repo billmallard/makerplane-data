@@ -906,6 +906,16 @@ def cmd_build_roads(args) -> int:
     return 0
 
 
+def cmd_build_rivers(args) -> int:
+    from . import make_rivers
+    make_rivers.build_na_rivers(args.states, args.dest, args.cache_dir,
+                                keep_zips=args.keep_zips)
+    print(f"built {args.dest} -- next: packtool build-pack {args.dest} "
+          "--id rivers-conus --kind rivers --cycle <edition> ... "
+          "(docs/rivers.md)")
+    return 0
+
+
 def _kv_list(items, flag: str) -> dict:
     out = {}
     for item in items or []:
@@ -1615,6 +1625,16 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--keep-zips", action="store_true",
                    help="don't delete state zips after extraction")
     r.set_defaults(func=cmd_build_roads)
+
+    rv = sub.add_parser("build-rivers", help="fetch Geofabrik state GeoPackages, "
+                        "build + rank rivers.sqlite (docs/rivers.md)")
+    rv.add_argument("--states", default="conus",
+                    help="'conus', or a comma list of Geofabrik state slugs")
+    rv.add_argument("--dest", default="rivers.sqlite")
+    rv.add_argument("--cache-dir", default="work/geofabrik-rivers")
+    rv.add_argument("--keep-zips", action="store_true",
+                    help="don't delete state bundles after extraction")
+    rv.set_defaults(func=cmd_build_rivers)
 
     rep = sub.add_parser("report", help="write a pack's pack-report/1 test record, or "
                          "re-run its open checks with --check (docs/pack_report.md)")
