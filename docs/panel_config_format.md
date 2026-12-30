@@ -590,6 +590,17 @@ databindings:
   the stock keys it still follows: the Tessera writes `MAP*`.
 - The list is derived at every save and never stored as editor state. A
   `databindings:` typed into the Code pane is replaced on the next save.
+- **It is derived again at every pull** (AER-9430). `GET /device/config` runs
+  the save's own derivation (`public/panel_bindings.js`) on the stored panel
+  and serves its records for the page's slots, keeping any other record after
+  them. So a change to a stock record (makerplane-data#517: `MAPSTYLE, 1, 2` to
+  `1, 3`) reaches every panel on its device's next pull, with no re-save. A
+  panel whose stored list is already the derived one is served byte for byte
+  under the same ETag. One that differs is served the derived list under a new
+  ETag, so its device reinstalls once and raises the panel-change cue (CERT17).
+  The stored version is not rewritten: `GET /api/devices/:id/config` (what
+  the editor opens) still returns it as saved, and
+  `GET /api/devices/:id/config/served` returns what the device receives.
 - **On the device** config-pull writes the list as
   `databindings/managed.yaml`, `layer: panel` with the records as `items:`,
   and points `DATABINDING_MANAGED` at it in `preferences.yaml.custom`. pyEfis
