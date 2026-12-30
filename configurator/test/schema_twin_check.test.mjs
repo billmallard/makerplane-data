@@ -35,8 +35,10 @@ const fresh = () => JSON.parse(RAW);
 // fixture. xpdr was listed placeholder-only ahead of the fixture (pyEfis
 // #919, AER-8494) until its twin landed (makerplane-data #422, AER-8562);
 // it is now twinned ahead of the fixture the same way, its entry from the
-// xpdr oracle's fixture (pyEfis #935).
-const AHEAD = ["com_radio", "nav_radio", "fuel_load", "xpdr", "audio_panel"];
+// xpdr oracle's fixture (pyEfis #935). leg_line is listed placeholder-only
+// ahead of the fixture as fuel_load was (pyEfis #1157 adds the type,
+// AER-9475), so it notes as undeclared too.
+const AHEAD = ["com_radio", "nav_radio", "fuel_load", "xpdr", "audio_panel", "leg_line"];
 const COM_RADIO = JSON.parse(readFileSync(new URL("./fixtures/com_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const NAV_RADIO = JSON.parse(readFileSync(new URL("./fixtures/nav_radio_pyefis.json", import.meta.url), "utf8")).schema_entry;
 const AUDIO_PANEL = JSON.parse(readFileSync(new URL("./fixtures/audio_panel_pyefis.json", import.meta.url), "utf8")).schema_entry;
@@ -134,7 +136,7 @@ test("com_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   let s = withBarStyle(fresh());
   s.instruments.com_radio = structuredClone(COM_RADIO);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(nav_radio|fuel_load|xpdr|audio_panel):/.test(n)) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(nav_radio|fuel_load|xpdr|audio_panel|leg_line):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   s = fresh();
   s.instruments.com_radio = structuredClone(COM_RADIO);
@@ -149,7 +151,7 @@ test("nav_radio has a twin: pyEfis's entry passes, and its colour defaults are c
   let s = withBarStyle(fresh());
   s.instruments.nav_radio = structuredClone(NAV_RADIO);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|fuel_load|xpdr|audio_panel):/.test(n)) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|fuel_load|xpdr|audio_panel|leg_line):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   assert.ok(!PLACEHOLDER_ONLY.includes("nav_radio"));
   s = fresh();
@@ -165,7 +167,7 @@ test("audio_panel has a twin: pyEfis's entry passes, and its colour defaults are
   let s = withBarStyle(fresh());
   s.instruments.audio_panel = structuredClone(AUDIO_PANEL);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|xpdr):/.test(n)) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|xpdr|leg_line):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   assert.ok(!PLACEHOLDER_ONLY.includes("audio_panel"));
   s = fresh();
@@ -181,7 +183,7 @@ test("xpdr has a twin: pyEfis's entry passes, and its colour defaults are checke
   let s = withBarStyle(fresh());
   s.instruments.xpdr = structuredClone(XPDR);
   const r = checkSchemaTwins(s, SRC);
-  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|audio_panel):/.test(n)) },
+  assert.deepEqual({ ...r, notes: r.notes.filter((n) => !/^(com_radio|nav_radio|fuel_load|audio_panel|leg_line):/.test(n)) },
     { errors: [], warnings: [], notes: [] });
   assert.ok(!PLACEHOLDER_ONLY.includes("xpdr"));
   s = fresh();
@@ -243,6 +245,14 @@ test("xpdr has left PLACEHOLDER_ONLY: the twin draws it, and a dispatch without 
   const src = SRC.replace(fn, fn.replace('} else if (inst.type === "xpdr") {\n      el.appendChild(buildXpdr(inst));\n', ""));
   assert.notEqual(src, SRC);
   only(checkSchemaTwins(s, src), /^xpdr: no twin and not on PLACEHOLDER_ONLY/);
+});
+
+test("leg_line is placeholder-only: a schema declaring it with no twin passes", () => {
+  const s = fresh();
+  s.instruments.leg_line = { label: "Leg Line", options: {} };
+  assert.deepEqual(checkSchemaTwins(s, SRC).errors, []);
+  delete s.instruments.leg_line;
+  assert.ok(checkSchemaTwins(s, SRC).notes.includes("leg_line: on PLACEHOLDER_ONLY, but the schema no longer declares it"));
 });
 
 test("weather_page is placeholder-only: a schema declaring it with no twin passes", () => {
