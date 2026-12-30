@@ -622,8 +622,9 @@ def test_kinds_without_an_accepted_catalogue_are_declared_ungated(tmp_path):
     # common ones and no device probe. A record may be emitted, but it must
     # not count as a gate. magmodel (MAGVAR2a) is a json pack with the common
     # checks only. airspace left on QA's acceptance of ASP-001..004
-    # (AER-7408); gnss on GNSS-001/002 and its fix-gateway probe (AER-8765).
-    assert set(report.UNGATED) == {"rivers", "cifp", "plates", "magmodel"}
+    # (AER-7408); gnss on GNSS-001/002 and its fix-gateway probe (AER-8765);
+    # plates on PLT-001/002 and its PlateIndex probe (PLATEPUB1, AER-9383).
+    assert set(report.UNGATED) == {"rivers", "cifp", "magmodel"}
     pack = _hwy_pack(tmp_path / "r.pack", "r1", {CA: 5})
     packmeta.embed_sqlite(pack, PackMeta(id="rivers-conus", kind="rivers", cycle="r1",
                                          attribution="OSM", license="ODbL-1.0"))

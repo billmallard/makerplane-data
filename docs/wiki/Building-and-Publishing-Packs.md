@@ -29,7 +29,8 @@ GitHub Actions, or on a workstation.
 | [`cyclical.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/cyclical.yml) | Daily at 09:20 UTC, or by hand | `airports-conus`, `navaids-conus`, `obstacles-conus`, `procedures-conus`, `airspace-conus` |
 | [`roads.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/roads.yml) | By hand | `highways-conus`, from Geofabrik state extracts. `publish: false` builds and reports without publishing |
 | [`water.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/water.yml) | By hand | Water packs. Small scopes build on the runner; the full `water-na` is a staged publish (below) |
-| On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner. Plates, with `packtool make-plates`, which has no workflow yet |
+| On a workstation | By hand | Terrain, with `packtool make-terrain`, which is too large for a hosted runner |
+| [`plates.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/plates.yml) | Mondays and Thursdays at 10:40 UTC from `main`, or by hand | The approach plate packs, one job per region: each AIRAC cycle as soon as the FAA posts it, then the expired cycles pruned. The schedule carries on only a region published once by hand (below) |
 | [`charts.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/charts.yml) | By hand | The VFR chart packs, one job per region: test builds by default, published only with `publish` and only from `main` (below) |
 | [`site.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/site.yml) | Nightly at 11:20 UTC, and on a push to `main` | The website: static pages, report pages, format pages, and the nightly status overlay |
 | [`impact.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/impact.yml) | On a pull request that touches a builder | Nothing published; posts a data-impact comment (below) |
@@ -139,8 +140,7 @@ and refuses the pack when:
 - the record does not describe the bytes being signed;
 - the `(id, cycle)` is already published. Published editions never change; a
   rebuild needs a new cycle tag;
-- the kind is not yet allowed to publish (`plates`, `rivers`, `cifp` and
-  `magmodel`).
+- the kind is not yet allowed to publish (`rivers`, `cifp` and `magmodel`).
 
 Before the gate runs, `publish()` reads `packtools/packmeta.py` on `main` and
 refuses, with nothing signed, a new pack whose kind `main` does not record
@@ -148,10 +148,9 @@ refuses, with nothing signed, a new pack whose kind `main` does not record
 updater from `main`, so a kind it does not know must reach `main` first.
 
 A refused pack's record is kept under `reports/rejected/`, and the pack is not
-published. A `make-plates --upload` of several packs is all or nothing: if one is
-refused, none of them is published. `make-terrain --upload` and
-`make-charts --upload` are the exceptions: they gate and publish each region
-pack on its own (below).
+published. `make-terrain --upload`, `make-charts --upload` and
+`make-plates --upload` gate and publish each region pack on its own (below),
+so a refused region does not hold back the rest.
 An accepted pack's record goes to `reports/<id>/<cycle>/report.json`, and the
 catalog entry is bound to it with `report_url` and `report_sha256`.
 
@@ -325,6 +324,46 @@ SHA-256) holds a zip to a copy named there instead, for rebuilding one region
 to match one already published; a pin that is not a source of the build, or
 not a SHA-256, is refused. By hand: `packtool chart-pins --region R --out
 pins.json`, with `--pin URL=SHA256` or `--given FILE` for the held copies.
+
+### Approach plate packs
+
+`packtool make-plates` turns one AIRAC cycle of the FAA's d-TPP into one
+SQLite pack per region, `plates-<region>`, holding every chart's PDF once
+([`packtools/make_plates.py`](https://github.com/billmallard/makerplane-data/blob/dev/packtools/make_plates.py),
+[`docs/plates.md`](https://github.com/billmallard/makerplane-data/blob/dev/docs/plates.md)).
+The largest region, us-east, is about 1.7 GB. Without `--upload` it publishes
+nothing.
+
+```bash
+pip install -e .[plates,build]
+packtool make-plates --edition next --region us-east --sign-test
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--edition current\|next` | `current` | Which AIRAC cycle. The FAA posts the next one about three weeks ahead |
+| `--region R` | the five US regions | Repeatable |
+| `-j N` | `4` | PDFs fetched at once. The FAA's CDN blocks an address that asks much faster |
+| `--report FILE` | none | Write the build report: packs, sizes, records, sources |
+| `--sign-test`, `--upload-test` | off | Sign a test catalog with a throwaway key; upload it with the packs under `test-fixtures/plates/`, never the catalog |
+| `--upload` | off | Gate each region, upload it and sign it into the live catalog. Skips a region already listed at that cycle. Needs a pyEfis checkout with PyQt6 for `ACC-001` |
+| `--only-listed` | off | With `--upload`: skip a region never published (the scheduled run) |
+| `--note`, `--notes-file` | none | Build notes for checks that warn |
+
+The gate runs `PLT-001` (every chart's PDF stored whole), `PLT-002` (chart
+count within 5% of the previous edition) and `ACC-001`, which opens the pack
+with pyEfis's plate reader, finds two approaches per region by their CIFP
+ident as the CHARTS key does (KTRI RNAV (GPS) RWY 09 in us-east), and draws
+them ([[Pack Reports and Testing]]).
+
+[`plates.yml`](https://github.com/billmallard/makerplane-data/blob/dev/.github/workflows/plates.yml)
+runs it twice a week from `main`: it builds the next cycle once the FAA posts
+it, publishes each region not yet listed at that cycle, then runs `packtool
+plates-prune`, which drops expired cycles from the catalog and then from the
+bucket, keeping each region's two newest. The schedule only carries on a
+region already published: the first publish of a region is a dispatch with
+`publish` on, from `main`. A dispatch without it is a test build with
+test-only signing.
 
 ### Staged publish for very large builds
 

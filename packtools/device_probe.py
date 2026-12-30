@@ -248,6 +248,76 @@ def probe_charts(path):
     return True, queries
 
 
+#: PLATEPUB1: per plates region, approaches the pilot loads and the CIFP
+#: ident the Flight Plan page's CHARTS key looks the plate up by, as
+#: (airport, CIFP approach ident, the chart it must find). Each airport lies
+#: in that region's regions.yaml box; us-east carries the bench's KTRI
+#: RNAV (GPS) RWY 09.
+PLATE_APPROACHES = {
+    "us-east": [("KTRI", "R09", "RNAV (GPS) RWY 09"), ("KATL", "I08L", "ILS OR LOC RWY 08L")],
+    "us-south": [("KDFW", "R17C", "RNAV (GPS) RWY 17C"), ("KTRI", "R09", "RNAV (GPS) RWY 09")],
+    "us-central": [("KMSP", "I30L", "ILS OR LOC RWY 30L"), ("KMCI", "I09", "ILS OR LOC RWY 09")],
+    "us-west": [("KSEA", "R16L-Y", "RNAV (GPS) Y RWY 16L"), ("KDEN", "R16L-Y", "RNAV (GPS) Y RWY 16L")],
+    "alaska": [("PANC", "R15", "RNAV (GPS) RWY 15"), ("PAFA", "I02L", "ILS OR LOC RWY 02L")],
+}
+#: Pixels darker than mid-grey a rendered plate must show, at the probe's
+#: 600 x 900: a d-TPP page is mostly white, but its ink runs to tens of
+#: thousands of pixels; a blank or unreadable page gives none.
+PLATE_INK_MIN = 2000
+
+
+def probe_plates(path):
+    """Install the pack as the device does (``plates/<pack id>/current/
+    plates.sqlite``) and open the directory with pyEfis's
+    ``flightplan.plates.PlateIndex``, the reader the CHARTS key uses. For
+    each of the region's :data:`PLATE_APPROACHES`, look the plate up by its
+    CIFP ident (``plate_for_approach``, the CHARTS key's own call), read its
+    PDF, and draw page 1 with the viewer's ``PlateRenderer`` (Qt PDF); and
+    find the airport diagram. The renderer needs PyQt6 with QtPdf."""
+    from packtools import packmeta
+    plates = _import_reader("pyefis.flightplan.plates")
+    render = _import_reader("pyefis.instruments.flight_plan.plate_render")
+    meta = packmeta.read(path)
+    region = meta.id.removeprefix("plates-")
+    root = Path(tempfile.mkdtemp(prefix="probe-plates-"))
+    cur = root / "plates" / meta.id / "current"
+    cur.mkdir(parents=True)
+    (cur / "plates.sqlite").symlink_to(Path(path).resolve())
+    index = plates.PlateIndex(root / "plates")
+    if not index.ready:
+        return False, []
+    approaches = PLATE_APPROACHES.get(region)
+    if not approaches:
+        return True, [_q(f"approaches known for region {region!r}", 0)]
+    from PyQt6.QtGui import QGuiApplication
+    app = QGuiApplication.instance() or QGuiApplication(["probe"])  # noqa: F841
+    renderer = render.PlateRenderer()
+    queries = []
+    for airport, ident, chart in approaches:
+        plate = index.plate_for_approach(airport, ident)
+        found = plate is not None and plate.chart_name == chart
+        queries.append(_q(f"{airport} {ident}: CHARTS finds {chart}", int(found)))
+        ink = 0
+        if found:
+            image = renderer.render(plate.pdf_name, lambda n=plate.pdf_name: index.pdf_bytes(n),
+                                    600, 900)
+            if image is not None:
+                ink = _dark_pixels(image)
+        queries.append(_q(f"{airport} {chart}: page 1 draws ink", ink, PLATE_INK_MIN))
+        queries.append(_q(f"{airport} airport diagram", int(index.airport_diagram(airport) is not None)))
+    return True, queries
+
+
+def _dark_pixels(image) -> int:
+    """Pixels of a ``QImage`` darker than mid-grey."""
+    import numpy as np
+    from PyQt6.QtGui import QImage
+    img = image.convertToFormat(QImage.Format.Format_Grayscale8)
+    w, h, stride = img.width(), img.height(), img.bytesPerLine()
+    buf = np.frombuffer(img.constBits().asstring(stride * h), dtype=np.uint8)
+    return int(np.count_nonzero(buf.reshape(h, stride)[:, :w] < 128))
+
+
 def probe_gnss(path):
     """fix-gateway's RAIM reader over the pack (``fixgw.raim.pack.load``, the
     module RAIM3 reads ``gnss/current/gnss.json`` with). It refuses a pack it
@@ -277,7 +347,8 @@ PROBES = {
     "navdata": probe_navdata, "airports": probe_airports, "navaids": probe_navaids,
     "obstacles": probe_obstacles, "procedures": probe_procedures,
     "highways": probe_highways, "water": probe_water, "terrain": probe_terrain,
-    "airspace": probe_airspace, "charts": probe_charts, "gnss": probe_gnss,
+    "airspace": probe_airspace, "charts": probe_charts, "plates": probe_plates,
+    "gnss": probe_gnss,
 }
 
 
