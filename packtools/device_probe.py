@@ -271,7 +271,7 @@ PLATE_APPROACHES = {
     "us-east": [("KTRI", "R09", "RNAV (GPS) RWY 09"), ("KATL", "I08L", "ILS OR LOC RWY 08L")],
     "us-south": [("KDFW", "R17C", "RNAV (GPS) RWY 17C"), ("KTRI", "R09", "RNAV (GPS) RWY 09")],
     "us-central": [("KMSP", "I30L", "ILS OR LOC RWY 30L"), ("KMCI", "I09", "ILS OR LOC RWY 09")],
-    "us-west": [("KSEA", "R16L-Y", "RNAV (GPS) Y RWY 16L"), ("KDEN", "R16L-Y", "RNAV (GPS) Y RWY 16L")],
+    "us-west": [("KSEA", "R16LY", "RNAV (GPS) Y RWY 16L"), ("KDEN", "R16LY", "RNAV (GPS) Y RWY 16L")],
     "alaska": [("PANC", "R15", "RNAV (GPS) RWY 15"), ("PAFA", "I02L", "ILS OR LOC RWY 02L")],
 }
 #: Pixels darker than mid-grey a rendered plate must show, at the probe's

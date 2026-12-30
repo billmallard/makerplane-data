@@ -2136,12 +2136,18 @@ def _c_plt_files(ctx):
     named by a record, and each one's bytes are a PDF of the length and
     sha256 its row records."""
     con = ctx.con
+    # NOT EXISTS, not NOT IN: pdf_name may be NULL (a TEXT PRIMARY KEY in
+    # SQLite allows it), and NOT IN against a subquery holding a NULL is
+    # never true, which passed a record whose PDF was missing (QA, AER-9433).
     missing = [r[0] for r in con.execute(
-        "SELECT DISTINCT pdf_name FROM plates WHERE pdf_name NOT IN "
-        "(SELECT pdf_name FROM plate_files) ORDER BY pdf_name")]
+        "SELECT DISTINCT p.pdf_name FROM plates p WHERE NOT EXISTS "
+        "(SELECT 1 FROM plate_files f WHERE f.pdf_name = p.pdf_name) ORDER BY p.pdf_name")]
     orphan = [r[0] for r in con.execute(
-        "SELECT pdf_name FROM plate_files WHERE pdf_name NOT IN "
-        "(SELECT pdf_name FROM plates) ORDER BY pdf_name")]
+        "SELECT f.pdf_name FROM plate_files f WHERE COALESCE(f.pdf_name, '') != '' "
+        "AND NOT EXISTS (SELECT 1 FROM plates p WHERE p.pdf_name = f.pdf_name) "
+        "ORDER BY f.pdf_name")]
+    unnamed = con.execute("SELECT COUNT(*) FROM plate_files WHERE pdf_name IS NULL "
+                          "OR pdf_name = ''").fetchone()[0]
     bad, n, total = [], 0, 0
     for name, sha, size, data in con.execute(
             "SELECT pdf_name, sha256, bytes, data FROM plate_files ORDER BY pdf_name"):
@@ -2160,6 +2166,8 @@ def _c_plt_files(ctx):
              else []) + ([f"{len(orphan)} stored PDF(s) no record names: "
                           f"{', '.join(orphan[:5])}"] if orphan else []) + bad[:5] \
         + ([f"and {len(bad) - 5} more"] if len(bad) > 5 else [])
+    if unnamed:
+        parts.append(f"{unnamed} stored PDF(s) with no name")
     if not records:
         parts.append("no chart records")
     return ("fail" if parts else "pass", head + ("; " + "; ".join(parts) if parts else ""), "")

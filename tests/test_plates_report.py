@@ -136,3 +136,17 @@ def test_every_plates_region_has_probe_approaches_inside_it():
             assert regions[region].contains(*_ARP[airport]), (region, airport)
     # The bench's approach (the item's definition of done).
     assert ("KTRI", "R09", "RNAV (GPS) RWY 09") in device_probe.PLATE_APPROACHES["us-east"]
+
+
+def test_plt001_fails_a_stored_pdf_with_no_name(tmp_path):
+    """QA, AER-9433: pdf_name is a TEXT PRIMARY KEY, which SQLite lets be
+    NULL, and `x NOT IN (subquery holding a NULL)` is never true. A record
+    whose PDF was replaced by a NULL-named file passed PLT-001."""
+    p = _pack(tmp_path)
+    _edit(p.path, "DELETE FROM plate_files WHERE pdf_name = 'P0003.PDF'")
+    data = b"%PDF-1.4 plate 3"
+    _edit(p.path, "INSERT INTO plate_files (pdf_name, sha256, bytes, data) VALUES (NULL, ?, ?, ?)",
+          hashlib.sha256(data).hexdigest(), len(data), data)
+    c = _check(report.build_report(p.path, probe=False, first_edition=True), "PLT-001")
+    assert c["status"] == "fail"
+    assert "not stored: P0003.PDF" in c["measured"] and "with no name" in c["measured"]
