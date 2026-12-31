@@ -227,6 +227,10 @@ KNOWN_SOURCE_GAPS: dict[tuple[str, str, str], str] = {
     ("WEAKS", "K7", "EA"): "waypoint the KAVL I17 and L17 WEAKS transitions "
                            "start from (IF); CIFP 2613 dropped it from the EA "
                            "section along with its V364 segment",
+    ("WAJRE", "K4", "EA"): "fix of the KARA S35 common-route CF (seq 030); "
+                           "CIFP 2613 coded it as the KARA terminal waypoint "
+                           "(PC), CIFP 2701 dropped that record and recoded "
+                           "the leg to an EA record the file does not carry",
 }
 
 #: How many unresolved references a refusal names before summarising.
