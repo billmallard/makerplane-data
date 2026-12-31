@@ -7322,8 +7322,8 @@ async function load(version) {
     await loadDescriptions(version);
     const parsed = fromStoredDoc(doc);
     if (parsed) applyState(parsed);
-  } catch (_) { /* unreadable / not ours; start empty */ }
-  state.savedYaml = serializeDesign();
+    state.savedYaml = serializeDesign();   // inside the try: one that cannot serialise no longer rejects the open (EDSPAN1)
+  } catch (_) { state.savedYaml = null; } // unreadable / not ours; start empty
   renderVersionNote();
   return true;
 }
