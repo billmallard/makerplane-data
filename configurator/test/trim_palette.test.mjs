@@ -25,7 +25,7 @@ const CONSTS = ["TRIM_KEY_RANGE", "TRIM_PREVIEW_VALUE", "TRIM_COLORS"];
 const FNS = [
   "readyMadeInstrument", "instrumentForDrop", "groupThumb", "mapDevicePx",
   "pyRound", "pyFixed1", "pyFixed", "trimBarOps", "trimPreviewPose", "ndFont", "barNameLine", "trimBarSVG",
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc",
 ];
 const TRIM = {
   "trim-pitch": { type: "vertical_bar_gauge", dbkey: "TRIMP", high: "UP", low: "DN" },

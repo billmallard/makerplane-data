@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import jsyaml from "js-yaml";
 import { editorSource, extractFunction, extractConst } from "./support/extract.mjs";
 
-const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
+const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
 const body = FUNCS.map((f) => extractFunction(editorSource(), f)).join("\n\n");
 
 // A fresh sandbox per scenario -- `state` is a free variable the extracted
@@ -172,7 +172,7 @@ test("tab_position/fg_color/bg_color round-trip byte-identically with hand-autho
 // cell 5x5 px; the tab_section's 500x300 box less the 22 px top tab bar
 // leaves a 500x278 content box, which a 200x139 tab layout cuts into
 // 2.5x2 px cells.
-const MOVE_FUNCS = ["rootSpace", "rect", "snapTo", "clamp", "fontScale", "tabLabelPx", "tabBarThickness",
+const MOVE_FUNCS = ["rootSpace", "spanOf", "rect", "snapTo", "clamp", "fontScale", "tabLabelPx", "tabBarThickness",
   "tabPosition", "tabContentGeom", "ensureContainerSlot", "defaultActiveTab",
   "screenFrame", "tabFrame", "inFrame", "rebaseGeom", "moveIntoTab", "moveOutOfTab", "reorderLayer"];
 const MOVE_CONSTS = ["SNAP", "TAB_BAR_THICKNESS", "TAB_LABEL_PX", "TAB_MIN_LABEL_PX"];

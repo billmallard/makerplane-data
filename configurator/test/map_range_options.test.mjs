@@ -51,7 +51,7 @@ const RANGES = { ...DCLTR5, ...LATER };
 
 const src = editorSource();
 const FNS = ["layerGroupedOptions", "roundTrip", "setOpt", "refWrites",
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
 
 class El {
   constructor(tag) {

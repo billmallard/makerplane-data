@@ -18,7 +18,7 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 import * as panelBindings from "../public/panel_bindings.js";
 
 const src = editorSource();
-const body = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
+const body = ["round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc",
   "panelDatabindings", "serializeDesign"]
   .map((f) => extractFunction(src, f)).join("\n\n");
 

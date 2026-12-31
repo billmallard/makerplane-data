@@ -34,7 +34,7 @@ const height = Number(arg("height", 200));
 const out = String(arg("out", "proto.html"));
 
 const FUNCS = [
-  "clamp", "rootSpace", "cell", "withSpace", "rect",
+  "clamp", "rootSpace", "cell", "withSpace", "spanOf", "rect",
   "ensureContainerSlot", "defaultActiveTab",
   "fontScale", "tabLabelPx", "tabBarThickness",
   "tabPosition", "tabStripGeom", "tabContentGeom", "buildContainerTwin",
