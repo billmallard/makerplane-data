@@ -45,7 +45,7 @@ const at = (type, options, extra = {}) =>
 
 // The editor's save, extracted from editor.html, with `fetch` going to the Worker.
 const src = editorSource();
-const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "optionRefusals", "toScreenInstrument",
+const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "optionRefusals", "spanOf", "toScreenInstrument",
   "toPyefisDoc", "currentAdvisory", "panelDatabindings", "serializeDesign", "describedTypesIn"];
 const body = FUNCS.map((f) => extractFunction(src, f)).join("\n\n") + `\n\nasync ${extractFunction(src, "save")}`;
 

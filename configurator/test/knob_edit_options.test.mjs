@@ -22,7 +22,7 @@ const src = editorSource();
 const CONSTS = ["KNOB_EDIT_OPTIONS", "KNOB_EDIT_NOTES"].map((c) => extractConst(src, c)).join("\n");
 const FUNCS = [
   "knobEditOptions", "renderKnobEditOptions", "setOpt", "roundTrip", "refWrites",
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc",
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc",
 ];
 const body = CONSTS + "\n" + optionFieldSource(src) + "\n" + FUNCS.map((f) => extractFunction(src, f)).join("\n\n");
 

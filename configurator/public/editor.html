@@ -3701,16 +3701,20 @@ function withSpace(space, fn) {
   renderSpace = space;
   try { fn(); } finally { renderSpace = prev; }
 }
+// An instrument with no `span` -- pyEfis's stock screens place includes that
+// way, sized by the include -- is one cell on the canvas, and the save writes
+// it back span-less (EDSPAN1). The one span rule for both.
+function spanOf(inst) {
+  return { rows: inst.span?.rows ?? 1, columns: inst.span?.columns ?? 1 };
+}
 // `space`, when passed explicitly, overrides the ambient frame -- used by the
 // nested move/resize handlers, which run from mouse events well after the
 // render pass that captured their space has finished (renderSpace is back to
 // root by then).
 function rect(inst, space) {
   const { gw, gh } = space || cell();
-  return {
-    x: gw * inst.column, y: gh * inst.row,
-    w: gw * (inst.span?.columns ?? 1), h: gh * (inst.span?.rows ?? 1),
-  };
+  const span = spanOf(inst);
+  return { x: gw * inst.column, y: gh * inst.row, w: gw * span.columns, h: gh * span.rows };
 }
 
 // --- described instruments (INS10) ------------------------------------------
@@ -7538,11 +7542,12 @@ function toScreenInstrument(inst) {
     ...(meta?.containers || []).map((slot) => slot.name)];
   const kept = {};
   for (const [k, v] of Object.entries(inst)) if (!owned.includes(k) && !k.startsWith("_")) kept[k] = v;
+  const span = spanOf(inst);
   const out = {
     type: inst.type,
     row: round1(inst.row),
     column: round1(inst.column),
-    span: { rows: round1(inst.span.rows), columns: round1(inst.span.columns) },
+    ...(inst.span ? { span: { rows: round1(span.rows), columns: round1(span.columns) } } : {}),
     ...kept,
   };
   const opts = coerceNumericOptions(inst.options || {}, { ...state.schema.common_options, ...meta?.options });

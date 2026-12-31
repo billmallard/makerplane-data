@@ -15,7 +15,7 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 const SCHEMA = JSON.parse(readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8"));
 
 const src = editorSource();
-const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "optionRefusals", "toScreenInstrument",
+const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "optionRefusals", "spanOf", "toScreenInstrument",
   "toPyefisDoc", "currentAdvisory", "panelDatabindings", "serializeDesign", "describedTypesIn"];
 // extractFunction starts at `function save(`, so the `async` before it is restored.
 const body = FUNCS.map((f) => extractFunction(src, f)).join("\n\n") + `\n\nasync ${extractFunction(src, "save")}`;

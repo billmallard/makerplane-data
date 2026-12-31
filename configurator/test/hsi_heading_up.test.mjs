@@ -55,7 +55,7 @@ for (const layout of ["top_panel", "corners", "split", "none"]) {
 }
 
 // Save path: toScreenInstrument as toPyefisDoc calls it.
-const SAVE = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument"];
+const SAVE = ["round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument"];
 const saveBody = SAVE.map((f) => extractFunction(src, f)).join("\n\n");
 const state = {
   schema: {

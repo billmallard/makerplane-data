@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const src = editorSource();
-const SAVE = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc"];
+const SAVE = ["round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc"];
 const BIND = ["bindKeyName", "bindOpLabel", "applyBinding"];
 const body = [...SAVE, ...BIND].map((f) => extractFunction(src, f)).join("\n\n");
 

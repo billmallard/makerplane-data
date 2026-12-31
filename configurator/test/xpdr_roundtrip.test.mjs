@@ -19,7 +19,7 @@ const XPDR = JSON.parse(readFileSync(new URL("./fixtures/xpdr_pyefis.json", impo
 const at = (type, row = 0, column = 0, rows = 10, columns = 10, extra = {}) =>
   ({ type, row, column, span: { rows, columns }, ...extra });
 
-const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
+const FUNCS = ["round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc",
   "currentAdvisory", "panelDatabindings", "serializeDesign", "fromStoredDoc"];
 const body = FUNCS.map((f) => extractFunction(editorSource(), f)).join("\n\n");
 function editor(screens) {
