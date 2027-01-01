@@ -149,7 +149,7 @@ def test_builder_stores_every_verified_block_attached_to_its_approach(tmp_path):
         ("PAMR", "R08-Z", "RW08", "LP", 40.0, 0.0, "DBD6916D", "approach", "R08-Z", "08"),
     ]
     assert record["fields"]["crc"] == "A433594C" and len(record["continuations"]) == 1
-    assert packmeta.detect_procedures_schema_version(out) == 5
+    assert packmeta.detect_procedures_schema_version(out) == 6
 
 
 # --- DoD 2: a corrupted block fails its CRC, is dropped, and is named ---------

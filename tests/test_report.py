@@ -118,6 +118,8 @@ def _proc_pack(path, cycle="2611", *, airways=40, collide=0, unresolved=0, legs=
     _msa_row(con, cycle)
     _fas_row(con, path, cycle)
     con.execute("INSERT INTO service_levels (proc_id, level, authorized) VALUES (1, 'LNAV', 1)")
+    con.execute("INSERT INTO airport_variation (airport, variation, cycle) VALUES ('KDEN', -7.0, ?)",
+                (cycle,))
     con.commit()
     con.close()
     packmeta.embed_sqlite(path, PackMeta(id="procedures-conus", kind="procedures",
@@ -257,9 +259,9 @@ def test_a_first_edition_with_no_legs_table_is_refused(tmp_path):
 def test_every_table_the_procedures_builder_creates_is_required(tmp_path):
     c = _by_id(_rep(_proc_pack(tmp_path / "p.pack"), first_edition=True))["PROC-TBL-001"]
     assert c["status"] == "pass"
-    assert c["measured"] == ("10 of 10 present: airway_legs, airways, fas_blocks, grid_mora, "
-                             "grid_mora_bands, legs, msa, procedures, service_levels, "
-                             "transitions")
+    assert c["measured"] == ("11 of 11 present: airport_variation, airway_legs, airways, "
+                             "fas_blocks, grid_mora, grid_mora_bands, legs, msa, procedures, "
+                             "service_levels, transitions")
 
 
 def test_airway_area_collision_fails_as_the_aer1979_regression(tmp_path):
@@ -386,7 +388,7 @@ def test_a_table_that_disappears_fails_unless_the_schema_version_moved(tmp_path)
     assert kept["ROW-003"]["status"] == "fail"
     same = _by_id(_rep(_proc_pack(tmp_path / "y.pack"),
                        previous=report.previous_from(_proc_pack(tmp_path / "z.pack", "2610"))))
-    assert (same["ROW-003"]["status"], same["ROW-003"]["measured"]) == ("pass", "0 of 10 tables gone")
+    assert (same["ROW-003"]["status"], same["ROW-003"]["measured"]) == ("pass", "0 of 11 tables gone")
 
 
 def test_unmeasured_thresholds_are_labelled_provisional_in_the_record(tmp_path):
