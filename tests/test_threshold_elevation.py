@@ -155,7 +155,7 @@ def test_an_unreadable_elevation_stops_the_build(tmp_path):
 def test_the_column_does_not_move_schema_version(pack, tmp_path):
     """Readers select by name; a pack built before the column has the same
     table set and schema_version, and is still recognised."""
-    assert packmeta.detect_procedures_schema_version(pack) == 5
+    assert packmeta.detect_procedures_schema_version(pack) == 6
     old = tmp_path / "old.pack"
     old.write_bytes(pack.read_bytes())
     con = sqlite3.connect(str(old))
@@ -169,4 +169,4 @@ def test_the_column_does_not_move_schema_version(pack, tmp_path):
             r[1] for r in con.execute("PRAGMA table_info(legs)")}
     finally:
         con.close()
-    assert packmeta.detect_procedures_schema_version(old) == 5
+    assert packmeta.detect_procedures_schema_version(old) == 6

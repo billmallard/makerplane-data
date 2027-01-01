@@ -137,10 +137,13 @@ _PROC = dict(
     rnp=slice(44, 47),
     path_term=slice(47, 49),
     recd_navaid=slice(50, 54),
+    recd_navaid_icao=slice(54, 56),
     theta=slice(62, 66),
     rho=slice(66, 70),
     course=slice(70, 74),
     dist=slice(74, 78),
+    recd_navaid_section=slice(78, 79),     # "D" VHF navaid, "P" + "I" localizer
+    recd_navaid_subsection=slice(79, 80),
     alt_desc=slice(82, 83),
     alt1=slice(84, 89),
     alt2=slice(89, 94),
@@ -467,6 +470,105 @@ def build_threshold_index(path: str | Path) -> dict[tuple[str, str], int | None]
     return index
 
 
+# --- Magnetic variation (5.39) and station declination (5.66) ------------
+# Both fields are a letter and four digits, tenths of a degree: ``W0060`` is
+# 6.0 degrees west, ``E0150`` 15.0 east. ``T`` means the facility is
+# referenced to true north and ``G`` (5.66 only) to grid north; neither is a
+# variation, so both decode to ``None``, as does a blank field. Stored
+# positive west, the sign of the FIX ``MAGVAR`` key, so E0000 is 0.0.
+#
+# Three records carry one, verified against CIFP 2613:
+# - the Airport Reference Point (``PA``), cols 52-56, Magnetic Variation:
+#   every one of 13,319 is E or W (398 code ``E0000``), none blank or T;
+# - the localizer (``PI``), cols 91-95, Station Declination: 1,279, all E/W;
+# - the VHF navaid (``D``, blank subsection), cols 75-79, Station
+#   Declination: 2,084, all E/W. KHKY reads W0060 in all of its PA and PI
+#   records; GSO reads W0030 (docs/course_variation.md).
+_PA_VARIATION = slice(51, 56)
+#: Localizer and VHF navaid identifiers are four characters, cols 14-17; a
+#: ``PI`` record's col 18 is the ILS category (``IHKY1``), not the ident.
+_NAVAID_IDENT = slice(13, 17)
+_PI_DECLINATION = slice(90, 95)
+_D_DECLINATION = slice(74, 79)
+_VARIATION_RE = re.compile(r"[EWTG]\d{4}")
+
+
+def _decode_variation(raw: str) -> float | None:
+    """Magnetic Variation (5.39) or Station Declination (5.66) in degrees,
+    positive west; ``None`` when blank or referenced to true or grid north.
+    Anything else raises."""
+    if not raw.strip():
+        return None
+    if not _VARIATION_RE.fullmatch(raw):
+        raise ValueError(f"unreadable magnetic variation {raw!r} (5.39/5.66)")
+    if raw[0] in ("T", "G"):
+        return None
+    tenths = int(raw[1:])
+    return tenths / 10.0 if raw[0] == "W" else -tenths / 10.0 if tenths else 0.0
+
+
+def build_airport_variation_index(path: str | Path) -> dict[str, float | None]:
+    """Every airport's Magnetic Variation (5.39) from its ``PA`` record,
+    keyed by airport identifier, positive west. A blank or true-referenced
+    field is kept as ``None``. Raises ``ValueError`` on one it cannot read."""
+    index: dict[str, float | None] = {}
+    for line in read_records(path):
+        if line[4:5] != "P" or line[12:13] != "A" or line[21:22] not in ("0", "1"):
+            continue
+        airport = _strip(line[_FIX_OWNING_AIRPORT])
+        if not airport:
+            continue
+        try:
+            index[airport] = _decode_variation(line[_PA_VARIATION])
+        except ValueError as e:
+            raise ValueError(f"{airport}: {e}") from e
+    return index
+
+
+NavaidKey = tuple[str, str, str]  # (ident, scope, section+subsection)
+
+
+def build_navaid_declination_index(path: str | Path) -> dict[NavaidKey, float | None]:
+    """The Station Declination (5.66) of every VHF navaid (``D``, keyed
+    ``(ident, ICAO region, "D")``) and every localizer (``PI``, keyed
+    ``(ident, owning airport, "PI")``: airport-scoped like a runway),
+    positive west. The keys match what a procedure leg's recommended-navaid
+    reference codes (cols 51-56, 79-80), see :func:`iter_procedure_legs`.
+    Raises ``ValueError`` on a field it cannot read."""
+    index: dict[NavaidKey, float | None] = {}
+    for line in read_records(path):
+        if line[21:22] not in ("0", "1"):
+            continue
+        if line[4:6] == "D ":
+            key = (_strip(line[_NAVAID_IDENT]), _strip(line[_FIX_ICAO_AREA_SCOPED]), "D")
+            raw = line[_D_DECLINATION]
+        elif line[4:5] == "P" and line[12:13] == "I":
+            key = (_strip(line[_NAVAID_IDENT]), _strip(line[_FIX_OWNING_AIRPORT]), "PI")
+            raw = line[_PI_DECLINATION]
+        else:
+            continue
+        if key[0] is None or key[1] is None:
+            continue
+        try:
+            index[key] = _decode_variation(raw)
+        except ValueError as e:
+            raise ValueError(f"{key[2]} {key[0]} ({key[1]}): {e}") from e
+    return index
+
+
+def recd_navaid_key(leg: "ProcedureLegRecord") -> NavaidKey | None:
+    """The :func:`build_navaid_declination_index` key a leg's recommended
+    navaid names, or ``None`` when it names none, or a kind of navaid that
+    carries no declination (an NDB, a GLS)."""
+    if not leg.recd_navaid:
+        return None
+    if leg.recd_navaid_section == "D":
+        return (leg.recd_navaid, leg.recd_navaid_icao or "", "D")
+    if leg.recd_navaid_section == "PI":
+        return (leg.recd_navaid, leg.airport, "PI")
+    return None
+
+
 def _resolve(index: dict[FixKey, tuple[float, float]], current_airport: str | None,
              ident: str | None, icao: str | None, section: str | None,
              subsection: str | None) -> tuple[float | None, float | None]:
@@ -584,6 +686,11 @@ class ProcedureLegRecord:
     #: Vertical Angle (5.70) in degrees as coded, negative descending;
     #: ``None`` where blank (AER-9154).
     vertical_angle_deg: float | None = None
+    #: The recommended navaid's ICAO region and section+subsection as the
+    #: leg codes them (``"K7"``, ``"D"`` a VHF navaid, ``"PI"`` a
+    #: localizer), so its declination can be found (CRSVAR1).
+    recd_navaid_icao: str | None = None
+    recd_navaid_section: str | None = None
 
 
 def iter_procedure_legs(path: str | Path,
@@ -656,6 +763,9 @@ def iter_procedure_legs(path: str | Path,
             fix_icao=fix_icao,
             fix_section=_section_code(fix_section, fix_subsection),
             vertical_angle_deg=vertical_angle_deg,
+            recd_navaid_icao=_strip(line[f["recd_navaid_icao"]]),
+            recd_navaid_section=_section_code(_strip(line[f["recd_navaid_section"]]),
+                                              _strip(line[f["recd_navaid_subsection"]])),
         )
 
 
