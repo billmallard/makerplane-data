@@ -512,6 +512,36 @@ def test_build_refuses_the_weaks_if_leg_when_it_is_not_declared(
         build_procedures(input_dir, tmp_path / "out.pack")
 
 
+def _wajre_cf_leg(cifp):
+    """A KANB I05-Z common-route CF naming WAJRE/K4/EA, the shape of KARA
+    S35 seq 030 in CIFP 2701: the leg recoded from the PC record 2613
+    carried to an EA record the file does not have."""
+    colob_cf = next(l.rstrip("\n") for l in cifp.open(encoding="latin-1")
+                    if l.startswith("SUSAP KANBK7FI05-Z I      020"))
+    leg = _with_fix(colob_cf, "WAJRE", "K4", "E", "A")
+    return leg[:26] + "025" + leg[29:]
+
+
+def test_build_keeps_the_wajre_cf_gap_without_a_position(input_dir, tmp_path):
+    cifp = input_dir / "FAACIFP18"
+    with cifp.open("a", encoding="latin-1") as f:
+        f.write(_wajre_cf_leg(cifp) + "\n")
+    out = build_procedures(input_dir, tmp_path / "out.pack")
+    assert _leg_positions(out, "KANB", "I05-Z", "WAJRE") == [
+        (None, 25, "CF", "waypoint", None, None)]
+
+
+def test_build_refuses_the_wajre_cf_leg_when_it_is_not_declared(
+        input_dir, tmp_path, monkeypatch):
+    monkeypatch.delitem(KNOWN_SOURCE_GAPS, ("WAJRE", "K4", "EA"), raising=False)
+    cifp = input_dir / "FAACIFP18"
+    with cifp.open("a", encoding="latin-1") as f:
+        f.write(_wajre_cf_leg(cifp) + "\n")
+    with pytest.raises(ProceduresBuildError,
+                       match=r"WAJRE/K4/EA: 1 leg\(s\), e.g. KANB approach I05-Z \(common\) seq 25 CF"):
+        build_procedures(input_dir, tmp_path / "out.pack")
+
+
 def test_build_refuses_a_declared_gap_the_file_now_defines(input_dir, tmp_path):
     cifp = input_dir / "FAACIFP18"
     zbv = next(l.rstrip("\n") for l in cifp.open(encoding="latin-1")
