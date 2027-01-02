@@ -21,6 +21,21 @@ and the `configurator`. Semver on the Python package; process in
   uses it yet (CRSVAR2, CRSVAR3). See
   [docs/course_variation.md](docs/course_variation.md).
 
+## 0.12.1 — 2027-01-02
+
+A patch on 0.12.0, cut from `main` rather than `dev`, to carry one fix that
+the production nightly needs. Since 2026-12-31 `main`'s `cyclical.yml` has
+refused `procedures-conus 2701`, and 2613 goes stale on 2027-01-21.
+
+### Packs (packtools)
+- **`WAJRE`/K4/EA is a declared CIFP source gap (AER-9522, #529).** KARA's
+  S35 common route has a CF leg to `WAJRE`. CIFP 2613 coded it as a KARA
+  terminal waypoint; 2701 recodes the leg to an `EA` record the file does
+  not carry. It joins `KNOWN_SOURCE_GAPS`, so the unresolved-fix check lets
+  it through as it does the other declared gaps, instead of stopping the
+  build. If a later cycle defines it, the build stops until the entry is
+  removed. Cherry-picked from `dev` (`6f30fda`, `06f2106`).
+
 ## 0.12.0 — 2026-12-28
 
 Promotes the `dev` work since 0.11.0 (18 PRs). It exists to put the
