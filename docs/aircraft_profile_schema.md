@@ -44,6 +44,12 @@ page copies a stored `reserve_min` into the three reserves when it loads the
 profile. As for GLIDE4, an older copy of the schema refuses a profile that
 sets any of the six.
 
+`meta.performance.ap_max_descent_fpm` (fpm, 2,000 to 2,500) and
+`ap_max_climb_fpm` (fpm, 500 to 4,000), the autopilot's vertical-speed
+limits, were added within version 1 (VSLIM2, makerplane-data#500). No
+existing profile becomes invalid; as for GLIDE4, an older copy of the schema
+refuses a profile that sets either.
+
 The configurator never wrote `schema_version` as required, so a profile
 saved without it is served with `1` (`deviceProfile`,
 `configurator/src/device_prefs.ts`).
@@ -70,6 +76,9 @@ profile the save accepts, except three differences.
 - A feed names an engine within `meta.engines`, or a tank that exists and
   is not the feeding tank.
 - `meta.performance.best_glide_kt` lies within `[IAS.Vs, IAS.Vno]`.
+- A takeoff trim end (`TRIMP`, `TRIMR`, `TRIMY` `.takeoffLow` and
+  `.takeoffHigh`) lies within -100 to 100, and the low end is below the high
+  end (`public/takeoff_trim.js`, TRIMIND1).
 - The 256 KB size limit.
 
 **Differences** (the save accepts, the schema refuses):

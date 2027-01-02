@@ -80,6 +80,11 @@ def build_airports(input_dir: Path, out_path: Path) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     _run_tool("build_airport_db.py",
               ["--nasr-dir", str(input_dir), "--output", str(out_path)])
+    # SVSRWY2: the runway_profiles table, from USGS 3DEP. The pyEfis builder
+    # stays offline and NASR-only; the elevation fetch is the pipeline's.
+    # Imported here so nothing else in packtools needs rasterio.
+    from ..runway_profile import add_3dep_profiles
+    add_3dep_profiles(out_path)
     return out_path
 
 

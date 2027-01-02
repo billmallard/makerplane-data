@@ -229,7 +229,7 @@ refuses: there is one traffic source per aircraft. See
 
 ### Performance
 
-The **Performance** card holds seven numbers for in-flight features. Every
+The **Performance** card holds twelve numbers for in-flight features. Every
 field is optional: blank means unset, and none has a default. Take each from
 the POH, or from flight testing for an experimental amateur-built aircraft.
 They are saved as `meta.performance` in the profile
@@ -249,6 +249,8 @@ They are saved as `meta.performance` in the profile
 | Alternate allowance | `alternate_allowance_gal` | US gallons for a missed approach and the climb out |
 | Minimum runway length | `min_runway_ft` | Feet |
 | Descent rate | `descent_fpm` | Feet per minute |
+| Autopilot maximum descent rate | `ap_max_descent_fpm` | Feet per minute, 2,000 to 2,500 (the low-speed protection descends at up to 2,000); blank keeps the autopilot's 2,500 |
+| Autopilot maximum climb rate | `ap_max_climb_fpm` | Feet per minute, 500 to 4,000; blank keeps the autopilot's 4,000 |
 
 The minimum runway length reaches the display: pyEfis dims nearest airports
 whose longest runway is shorter. The four glide numbers reach FIX-Gateway's
@@ -256,11 +258,30 @@ glide plugin, which draws the engine-out glide ring, an estimate of how far
 the aircraft can glide; it draws no ring until all four are set, and adds no
 margin. Best-glide speed goes in `aircraft.ini` as `IAS.Vg`, the other three
 into FIX-Gateway's preferences (see [[Pairing and Config Delivery]]). The
-reserves, the cruise numbers, the alternate allowance and the descent rate
-are saved with the profile; the fuel range rings will read them, and nothing
-on the display checks a reserve against a rule. A profile saved with the
+two cruise numbers reach FIX-Gateway's fuel plugin, which uses them for its
+range figures until the flight has settled into cruise; they go together, and
+with only one set neither is sent. The reserves, the alternate allowance and
+the descent rate are saved with the profile but not yet sent to the display,
+and nothing on the display checks a reserve against a rule. A profile saved with the
 earlier single Reserve field has that number copied into all three reserves
 the next time the page opens it, and the page says so; saving keeps the copy.
+
+### Takeoff trim
+
+The **Takeoff trim** card sets the trim range to set for takeoff, from the POH
+or your own flight testing, for pitch, roll and yaw: a low and a high end for
+each. Each end is a percent of the trim's travel from neutral to the stop on
+that side, -100 to 100: positive is nose up, right wing down and nose right.
+Every field is optional; leave an axis blank for no band, as on an axis with
+no trim sensor. A trim indicator on the panel (a bar gauge with `bar_style:
+trim`) draws the range as a green band, only when both ends are set, so one
+end on its own is a warning
+([`configurator/public/takeoff_trim.js`](https://github.com/billmallard/makerplane-data/blob/dev/configurator/public/takeoff_trim.js)).
+
+The values are written to `aircraft.ini` as `TRIMP.takeoffLow` and
+`TRIMP.takeoffHigh`, and the same on `TRIMR` and `TRIMY`. They need a
+FIX-Gateway that has those values: an older one refuses the file, and
+config-pull keeps the one installed (below).
 
 ## Checks
 
@@ -289,6 +310,8 @@ Saving checks the whole profile again on the server:
 - **Internet traffic:** on or off, the provider `adsb.fi` or `adsb.lol`, the
   radius a whole number of nm from 1 to 250, and the key, if set, up to 256
   letters, digits and `. _ ~ + / = : -`.
+- **Takeoff trim:** each end set is -100 to 100, and on each axis with both
+  ends set the low end is below the high end.
 
 Every pair of filled-in values in a chain is compared, not just neighbours, so a
 blank cannot hide an inversion. A pair is strict when any step between them is
@@ -308,10 +331,18 @@ form `KEY.aux = number`, and reports how many values it took.
 
 ## Versions
 
-Each **Save** adds a new version of the profile and makes it active; the
-header shows `vN active`. Earlier versions are kept. The page has no list of
-versions; the API can list them and make an earlier one active
-([[Configurator Internals]]).
+Each **Save** adds a new version of the profile and makes it active, after
+the check for gauges it would orphan. **Save as draft** adds a version without
+changing the active one, so no device's served config changes. Every version
+is kept. The page opens the newest save; the header says which version is open
+and which one the devices use (`draft v2, devices use v1`, amber while a draft
+is open).
+
+**Versions** lists every version with when it was saved. **Open** puts one in
+the form (it asks first if the form has unsaved changes), **Diff** shows its
+values against the active version's, line by line, and **Activate** makes it
+the profile every device in the project is served at its next pull. Activate
+runs the same orphaned-gauge check as Save first.
 
 ## Getting it to the aircraft
 
@@ -356,7 +387,8 @@ and the pull says so. See [[Pairing and Config Delivery]].
 
 More rides the same pull outside the file: the **altimeter setting unit**,
 which every screen starts in; the **aircraft category**; the **minimum runway
-length**; the **ownship address**; the **intercom**; the **transponder VFR code**; the
+length**; the **cruise numbers**, when both are set; the **ownship
+address**; the **intercom**; the **transponder VFR code**; the
 **internet traffic** settings, while they are on; the **label and slot of
 each tank** a panel gauge is bound to; and the whole profile, written on the
 display as `aircraft_profile.json`. See

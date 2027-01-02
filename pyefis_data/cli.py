@@ -716,6 +716,24 @@ def _report_glide(gl: dict) -> None:
                                                or "removed"))
 
 
+def _report_vs_limits(vl: dict) -> None:
+    if vl.get("skipped"):
+        print(f"fix-gateway autopilot limits not written: {vl['skipped']}", file=sys.stderr)
+    elif vl.get("changed"):
+        v = vl.get("vs_limits") or {}
+        print("fix-gateway autopilot limits: " + (", ".join(f"{k} {n}" for k, n in v.items())
+                                                  or "removed"))
+
+
+def _report_fuel(fu: dict) -> None:
+    if fu.get("skipped"):
+        print(f"fix-gateway cruise numbers not written: {fu['skipped']}", file=sys.stderr)
+    elif fu.get("changed"):
+        f = fu.get("fuel") or {}
+        print("fix-gateway cruise numbers: " + (", ".join(f"{k} {v}" for k, v in f.items())
+                                                or "removed"))
+
+
 def _report_intercom(ic: dict) -> None:
     n, mixer = ic.get("stations"), ic.get("mixer")
     if ic.get("aux_duck_db") is not None:
@@ -1009,6 +1027,10 @@ def cmd_config_pull(args) -> int:
               else "fix-gateway ownship address: removed")
     gl = summary.get("glide") or {}
     _report_glide(gl)
+    vl = summary.get("vs_limits") or {}
+    _report_vs_limits(vl)
+    fu = summary.get("fuel") or {}
+    _report_fuel(fu)
     ic = summary.get("intercom") or {}
     _report_intercom(ic)
     xp = summary.get("xpdr") or {}
@@ -1019,14 +1041,19 @@ def cmd_config_pull(args) -> int:
     _report_aircraft_ini(ini)
     back = summary.get("variables") or {}
     _report_hand_back(back)
-    if (fixgw.get("changed") or gl.get("changed")) and not maintenance:
+    if (fixgw.get("changed") or gl.get("changed") or vl.get("changed")
+            or fu.get("changed")) and not maintenance:
         what = " and ".join(w for w, c in (("the ownship address", fixgw.get("changed")),
-                                           ("the glide numbers", gl.get("changed"))) if c)
+                                           ("the glide numbers", gl.get("changed")),
+                                           ("the autopilot limits", vl.get("changed")),
+                                           ("the cruise numbers", fu.get("changed"))) if c)
         verb = "applies" if what == "the ownship address" else "apply"
         print(f"fix-gateway not restarted (not in maintenance mode); {what} "
               f"{verb} when it next starts, or " + _MAINTENANCE_HINT,
               file=sys.stderr)
-    fixgw_due = maintenance and (fixgw.get("changed") or gl.get("changed") or ini.get("changed")
+    fixgw_due = maintenance and (fixgw.get("changed") or gl.get("changed")
+                                 or vl.get("changed") or fu.get("changed")
+                                 or ini.get("changed")
                                  or ic.get("changed") or xp.get("changed")
                                  or tn.get("changed") or back.get("changed"))
     n = summary.get("screens", 1)

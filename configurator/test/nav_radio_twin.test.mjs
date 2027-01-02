@@ -18,7 +18,8 @@ const src = editorSource();
 const CONSTS = ["AP_FONT_METRICS", "CR_FONT_METRICS", "CR_COLORS", "CR_KIND", "NR_FONT_METRICS", "NR_COLORS",
   "NR_KIND", "DEJAVU_ASCENT"];
 const FUNCS = ["fontScale", "apColor", "apFontMetrics", "apFitToMask", "editIconGeom", "editIconSvg",
-  "apEsc", "apRectSvg", "crBool", "crRadioId", "crFixed", "crRound", "crAdj", "crGeom", "crTextSvg", "crSvg"];
+  "apEsc", "apRectSvg", "crBool", "crRadioId", "crFixed", "crRound", "crAdj", "crCourseText", "crGeom", "crTextSvg",
+  "crSvg"];
 const twin = new Function(`
   ${CONSTS.map((c) => extractConst(src, c)).join("\n")}
   ${FUNCS.map((f) => extractFunction(src, f)).join("\n\n")}
@@ -58,7 +59,8 @@ test("the schema entry: the palette's label and the options the inspector shows"
     ["encoder_order", "radio_id", "touch_edit"]);
   // No COM options leak onto the NAV radio.
   for (const k of ["channel_spacing", "show_volume", "show_squelch", "lamp_color"]) assert.ok(!(k in e.options), k);
-  assert.deepEqual(FIXTURE.schema_preview, { active: "114.90", ident: "RZS", type: "VOR", standby: "110.30" });
+  assert.deepEqual(FIXTURE.schema_preview,
+    { active: "114.90", ident: "RZS", type: "VOR", standby: "110.30", course: "090" });
 });
 
 test("the fixture walks every option the twin draws, both tags and no tag", () => {
@@ -68,6 +70,8 @@ test("the fixture walks every option the twin draws, both tags and no tag", () =
     assert.ok(seen.has(k), k);
   assert.deepEqual([...new Set(FIXTURE.cases.map((c) => c.preview.type))].sort(), ["", "LOC", "VOR"]);
   assert.ok(FIXTURE.cases.some((c) => c.preview.ident === ""));
+  // NAVCRS1: north, both rounding edges, a tie, and no report (dashes).
+  for (const crs of ["000", "359.6", "0.6", "180.5", ""]) assert.ok(FIXTURE.cases.some((c) => c.preview.course === crs), crs);
 });
 
 // The ops in paint order, and the twin's in the same order.
@@ -85,6 +89,11 @@ function twinOps(g) {
   });
   out.push({ op: "rounded_rect", swap: g.swap });
   for (const a of g.swap.arrows) out.push({ op: "path", arrow: a });
+  // NavRadio._paint_extra: the CRS box, after the key.
+  const c = g.crs;
+  out.push({ op: "text", t: c.label }, { op: "rounded_rect", box: c.box }, { op: "text", t: c.value, center: true });
+  if (c.icon) out.push({ op: "ellipse", icon: c.icon }, { op: "path", icon: c.icon, part: "arc" },
+    { op: "path", icon: c.icon, part: "head" });
   return out;
 }
 
@@ -169,6 +178,7 @@ for (const c of FIXTURE.cases) {
     const tags = [...svg.matchAll(/data-lamp="([A-Z]+)" data-state="([a-z]+)"/g)].map((m) => m[1]);
     assert.deepEqual(tags, c.preview.type ? [c.preview.type] : []);
     assert.equal((svg.match(/class="cr-row"/g) || []).length, 2);
+    assert.equal((svg.match(/class="nr-crs"/g) || []).length, 1);
     assert.ok(!svg.includes("cr-level"));
   });
 }

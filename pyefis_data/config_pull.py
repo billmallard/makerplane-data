@@ -71,6 +71,17 @@ line in ``preferences.yaml.custom``, recorded, and removed only while it holds
 the recorded value. No default and no margin: a number the profile does not
 set is not written. The fourth, best glide, is ``IAS.Vg`` in aircraft.ini.
 
+**Cruise numbers** (FUELRING3, makerplane-data#454): the ``fixgw:`` block may
+carry ``fuel: {cruise_ff_gph, cruise_tas_kt}``, both or neither, the profile's
+planned cruise flow and TAS that fix-gateway's fuel plugin reads from its
+connection config (FUELRING2). They are written into
+``connections/fuel.yaml.custom``, the overlay fix-gateway lays over the shipped
+connection file, so that file stays unedited. config-pull owns the overlay
+whole; one it did not write is never replaced. As for the glide numbers, the
+overlay is written on any pull and applies when fix-gateway next starts. A
+profile that no longer sets them removes the overlay, unless it was edited
+since config-pull wrote it.
+
 **aircraft.ini** (ACINI1, AER-5993; docs/canfix_configurator.md section 7):
 the ``fixgw:`` block may carry ``aircraft_ini``, the aircraft profile's values
 compiled into fix-gateway's init_data dialect, with ``aircraft_ini_sha256``.
@@ -266,6 +277,24 @@ _FIXGW_MARK = ("# ownship_address: set by pyefis-data config-pull from the "
 _GLIDE_KEYS = ("glide_ratio", "glide_arrival_height_ft", "glide_turn_bank_deg")
 _GLIDE_MARK = "# GLIDE4: set by pyefis-data config-pull from the aircraft profile"
 _GLIDE_NUMBER = re.compile(r"\d+(\.\d+)?")
+# The autopilot's vertical-speed limits (VSLIM2): top-level preference names
+# in the same file, written the way the glide numbers are, each inside its
+# range (the configurator's AP_VS_LIMITS). Unset, fix-gateway keeps its own
+# limits (VSLIM1).
+_VS_LIMIT_KEYS = {"ap_max_descent_fpm": (2000, 2500), "ap_max_climb_fpm": (500, 4000)}
+_VS_LIMIT_MARK = "# VSLIM2: set by pyefis-data config-pull from the aircraft profile"
+# The cruise numbers (FUELRING3; fix-gateway plugins/fuel, FUELRING2): the
+# names the fuel plugin reads from its connection config, both or neither,
+# in the overlay fix-gateway lays over connections/fuel.yaml, which
+# config-pull owns whole.
+_FUEL_KEYS = ("cruise_ff_gph", "cruise_tas_kt")
+_FUEL_REL = "connections/fuel.yaml.custom"
+_FUEL_BACKUP = "fixgw/fuel.yaml.custom"
+_FUEL_HEADER = (
+    "# The planned cruise numbers (FUELRING3), written by pyefis-data config-pull\n"
+    "# from the configurator's aircraft profile; fix-gateway lays them over\n"
+    "# connections/fuel.yaml. config-pull replaces or removes this file:\n"
+    "# change the profile, not this file.\n")
 
 # aircraft.ini (ACINI1): where it goes, how default.yaml lists it, where it
 # waits for maintenance mode, and its snapshot copies under .panel_backup/.
@@ -949,8 +978,8 @@ def snapshot(cd: Path | None = None, fcd: Path | None = None) -> None:
 def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
     """Add the fix-gateway files config-pull writes (preferences.yaml.custom,
     init_data/aircraft.ini, default.yaml, database/variables.yaml,
-    connections/xplane.yaml, connections/tfcnet.yaml.custom) to the
-    snapshot: each one's text (and mtime, which fix-gateway reads as its
+    connections/xplane.yaml, connections/tfcnet.yaml.custom,
+    connections/fuel.yaml.custom) to the snapshot: each one's text (and mtime, which fix-gateway reads as its
     edited mark), or an ``absent`` marker when there is none, so rollback
     can remove a file the failed install created. Nothing when fix-gateway
     has no config dir here."""
@@ -958,7 +987,8 @@ def _snapshot_fixgw(bk: Path, fcd: Path | None) -> None:
         return
     for rel, saved in ((_FIXGW_CUSTOM, _FIXGW_BACKUP), (_INI_REL, _INI_BACKUP),
                        (_FIXGW_MAIN, _MAIN_BACKUP), (_VARS_REL, _VARS_BACKUP),
-                       (_XPLANE_REL, _XPLANE_BACKUP), (_TFCNET_REL, _TFCNET_BACKUP)):
+                       (_XPLANE_REL, _XPLANE_BACKUP), (_TFCNET_REL, _TFCNET_BACKUP),
+                       (_FUEL_REL, _FUEL_BACKUP)):
         src = fcd / rel
         dst = bk / saved
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1269,50 +1299,65 @@ def _apply_fixgw(cd: Path, fcd: Path | None, block) -> dict:
     return result
 
 
-def _served_glide(block):
-    """The glide numbers of a served ``fixgw:`` block (GLIDE4), as
-    ``{name: number}`` for each of _GLIDE_KEYS it sets: {} when it sets none
-    or there is no block (the profile does not manage them).
-    ``(_MALFORMED, reason)`` when one is not a plain decimal number in the
-    range the glide plugin takes: above 0, and a bank below 90. Never
-    raises."""
+def _served_top(block, keys, in_range, what):
+    """The numbers of a served ``fixgw:`` block named by ``keys``, as
+    ``{name: number}`` for each it sets: {} when it sets none or there is no
+    block (the profile does not manage them). ``(_MALFORMED, reason)`` when
+    one is not a plain decimal number for which ``in_range(name, value)``
+    holds. Never raises."""
     if block is None:
         return {}
     if not isinstance(block, dict):
         return (_MALFORMED, "fixgw block is not a mapping")
     out = {}
-    for k in _GLIDE_KEYS:
+    for k in keys:
         v = block.get(k)
         if v is None:
             continue
         if (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
-                or v <= 0 or (k == "glide_turn_bank_deg" and v >= 90)
-                or not _GLIDE_NUMBER.fullmatch(repr(v))):
-            return (_MALFORMED, f"{k} is not a number in the glide plugin's range: {v!r}")
+                or not in_range(k, v) or not _GLIDE_NUMBER.fullmatch(repr(v))):
+            return (_MALFORMED, f"{k} is not a number in {what}: {v!r}")
         out[k] = v
     return out
 
 
-def _apply_glide(cd: Path, fcd: Path | None, block) -> dict:
-    """Write the served glide numbers (GLIDE4) into fix-gateway's
-    preferences.yaml.custom, one marked top-level line each, where its glide
-    plugin reads them when its connection file sets none. Returns
-    ``{"glide": {name: value now served}, "changed": bool}`` plus a
-    ``skipped`` reason when nothing could be done.
+def _glide_in_range(k, v):
+    return v > 0 and not (k == "glide_turn_bank_deg" and v >= 90)
+
+
+def _served_glide(block):
+    """The glide numbers of a served ``fixgw:`` block (GLIDE4), in the range
+    the glide plugin takes: above 0, and a bank below 90 (_served_top)."""
+    return _served_top(block, _GLIDE_KEYS, _glide_in_range, "the glide plugin's range")
+
+
+def _served_vs_limits(block):
+    """The autopilot's vertical-speed limits of a served ``fixgw:`` block
+    (VSLIM2), each inside its range in _VS_LIMIT_KEYS (_served_top)."""
+    return _served_top(block, tuple(_VS_LIMIT_KEYS),
+                       lambda k, v: _VS_LIMIT_KEYS[k][0] <= v <= _VS_LIMIT_KEYS[k][1],
+                       "the autopilot limit's range")
+
+
+def _apply_top(cd: Path, fcd: Path | None, served, keys, mark: str, record: str,
+               name: str) -> dict:
+    """Write ``served`` (from _served_top) into fix-gateway's
+    preferences.yaml.custom, one line each under ``mark``, for the top-level
+    preference ``keys``. Returns ``{name: {key: value now served}, "changed":
+    bool}`` plus a ``skipped`` reason when nothing could be done.
 
     As for the ownship address: the file is edited as text and must re-parse
     to exactly the old mapping with only these keys changed, or nothing is
     written. A number the profile no longer sets is removed only while the
-    file still holds the value config-pull recorded writing; one changed by
-    hand is left. No default and no margin: each is written as served. A
-    malformed block changes nothing."""
+    file still holds the value config-pull recorded writing (under
+    ``record``); one changed by hand is left. No default and no margin: each
+    is written as served. A malformed block changes nothing."""
     import yaml
-    served = _served_glide(block)
     if isinstance(served, tuple):
-        return {"glide": {}, "changed": False, "skipped": served[1]}
-    ours = _load_record(cd).get("fixgw_glide")
+        return {name: {}, "changed": False, "skipped": served[1]}
+    ours = _load_record(cd).get(record)
     ours = ours if isinstance(ours, dict) else {}
-    res = {"glide": served, "changed": False}
+    res = {name: served, "changed": False}
     if not served and not ours:
         return res
     if fcd is None or not fcd.is_dir():
@@ -1323,10 +1368,10 @@ def _apply_glide(cd: Path, fcd: Path | None, block) -> dict:
         return dict(res, skipped=f"{path} is not a readable YAML mapping")
     text, doc = cur
     new, want = text, dict(doc)
-    for k in _GLIDE_KEYS:
+    for k in keys:
         if k in served:
             if doc.get(k) != served[k] and new is not None:
-                new = _text_set_top(new, k, repr(served[k]), _GLIDE_MARK)
+                new = _text_set_top(new, k, repr(served[k]), mark)
             want[k] = served[k]
         elif k in ours and k in doc and doc[k] == ours[k] and new is not None:
             new = _text_drop_top(new, k)
@@ -1340,8 +1385,102 @@ def _apply_glide(cd: Path, fcd: Path | None, block) -> dict:
     if new != text:
         _durable_write(path, new)
         res["changed"] = True
-    _update_record(cd, "fixgw_glide", served or None)
+    _update_record(cd, record, served or None)
     return res
+
+
+def _apply_glide(cd: Path, fcd: Path | None, block) -> dict:
+    """Write the served glide numbers (GLIDE4) into fix-gateway's
+    preferences.yaml.custom, where its glide plugin reads them when its
+    connection file sets none (_apply_top). Returns ``{"glide": {name: value
+    now served}, "changed": bool}`` plus a ``skipped`` reason."""
+    return _apply_top(cd, fcd, _served_glide(block), _GLIDE_KEYS, _GLIDE_MARK,
+                      "fixgw_glide", "glide")
+
+
+def _apply_vs_limits(cd: Path, fcd: Path | None, block) -> dict:
+    """Write the served autopilot vertical-speed limits (VSLIM2) into
+    fix-gateway's preferences.yaml.custom, the way the glide numbers are
+    written (_apply_top). Returns ``{"vs_limits": {name: value now served},
+    "changed": bool}`` plus a ``skipped`` reason."""
+    return _apply_top(cd, fcd, _served_vs_limits(block), tuple(_VS_LIMIT_KEYS),
+                      _VS_LIMIT_MARK, "fixgw_vs_limits", "vs_limits")
+
+
+def _served_fuel(block):
+    """The ``fuel`` section of a served ``fixgw:`` block (FUELRING3), as
+    ``{"cruise_ff_gph": n, "cruise_tas_kt": n}``. The configurator serves it
+    only when the profile sets both.
+
+    None when the block is absent or carries no section (the profile does
+    not set them); ``(_MALFORMED, reason)`` when it is not a mapping of
+    exactly the two, each a plain decimal number above 0. Never raises."""
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return (_MALFORMED, "fixgw block is not a mapping")
+    f = block.get("fuel")
+    if f is None:
+        return None
+    if not isinstance(f, dict):
+        return (_MALFORMED, "fuel is not a mapping")
+    if set(f) != set(_FUEL_KEYS):
+        return (_MALFORMED, f"fuel does not carry exactly {' and '.join(_FUEL_KEYS)}")
+    for k in _FUEL_KEYS:
+        v = f[k]
+        if (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+                or v <= 0 or not _GLIDE_NUMBER.fullmatch(repr(v))):
+            return (_MALFORMED, f"fuel {k} is not a number above 0: {v!r}")
+    return {k: f[k] for k in _FUEL_KEYS}
+
+
+def _fuel_overlay(want: dict) -> str:
+    """The connections/fuel.yaml.custom config-pull writes for ``want``."""
+    return _FUEL_HEADER + "fuel:\n" + "".join(f"  {k}: {want[k]!r}\n" for k in _FUEL_KEYS)
+
+
+def _apply_fuel(cd: Path, fcd: Path | None, block) -> dict:
+    """Write the served cruise numbers (FUELRING3) into fix-gateway's
+    connections/fuel.yaml.custom, where its fuel plugin reads them. Returns
+    ``{"fuel": {name: value now served}, "changed": bool}`` plus a
+    ``skipped`` reason when nothing could be done.
+
+    config-pull owns the overlay whole and records the sha256 of what it
+    wrote: an overlay it did not write is never replaced, and one edited
+    since is left in place when the profile no longer sets the numbers. No
+    default and no margin: each is written as served. A malformed block
+    changes nothing."""
+    served = _served_fuel(block)
+    if isinstance(served, tuple):
+        return {"fuel": {}, "changed": False, "skipped": served[1]}
+    rec = _load_record(cd).get("fixgw_fuel")
+    ours = rec.get("sha256") if isinstance(rec, dict) and isinstance(rec.get("sha256"), str) else None
+    res = {"fuel": served or {}, "changed": False}
+    if served is None and ours is None:
+        return res
+    if fcd is None or not fcd.is_dir():
+        return dict(res, skipped="no fix-gateway config dir")
+    path = fcd / _FUEL_REL
+    now = _read_text(path)
+    mine = now is not None and ours is not None and _ini_sha(now) == ours
+    if served is None:
+        if mine:
+            path.unlink()
+            res["changed"] = True
+        _update_record(cd, "fixgw_fuel", None)
+        return res
+    want = _fuel_overlay(served)
+    if now == want:
+        if ours != _ini_sha(want):
+            _update_record(cd, "fixgw_fuel", {"sha256": _ini_sha(want)})
+        return res
+    if now is not None and not mine:
+        return dict(res, skipped=f"{path} was not written by config-pull; move it aside "
+                                 "to let the profile set the cruise numbers")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _durable_write(path, want)
+    _update_record(cd, "fixgw_fuel", {"sha256": _ini_sha(want)})
+    return dict(res, changed=True)
 
 
 def _served_ini(block):
@@ -3236,6 +3375,7 @@ def install_config(yaml_text: str, cd: Path | None = None,
     lets a served aircraft.ini and headset station count be installed;
     without it they are only staged. Returns a summary dict (always with
     ``boot_screen`` + ``screens``, ``glide`` from _apply_glide,
+    ``fuel`` from _apply_fuel,
     ``intercom`` from _apply_intercom,
     ``xpdr`` from _apply_xpdr, ``tfcnet`` from _apply_tfcnet,
     ``aircraft_ini`` from _apply_aircraft_ini and ``variables`` from
@@ -3277,6 +3417,8 @@ def install_config(yaml_text: str, cd: Path | None = None,
     summary["databindings"] = _apply_databindings(cd, doc.get("databindings"))
     summary["fixgw"] = _apply_fixgw(cd, fcd, doc.get("fixgw"))
     summary["glide"] = _apply_glide(cd, fcd, doc.get("fixgw"))
+    summary["vs_limits"] = _apply_vs_limits(cd, fcd, doc.get("fixgw"))
+    summary["fuel"] = _apply_fuel(cd, fcd, doc.get("fixgw"))
     # Before aircraft.ini: its dry run builds fix-gateway's database on the
     # preferences' ``variables:``, and h decides which station keys exist.
     summary["intercom"] = _apply_intercom(cd, fcd, doc.get("fixgw"), maintenance)
@@ -3691,8 +3833,8 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
     default.yaml first, so it never lists an aircraft.ini that is then
     removed, then aircraft.ini, then variables.yaml, so the tank and
     cylinder counts only drop once no file names the higher slots, then
-    connections/xplane.yaml, then connections/tfcnet.yaml.custom, then
-    preferences.yaml.custom.
+    connections/xplane.yaml, then connections/tfcnet.yaml.custom and
+    connections/fuel.yaml.custom, then preferences.yaml.custom.
     Returns True if any file changed, so the caller knows to restart
     fix-gateway."""
     cd = cd or config_dir()
@@ -3704,6 +3846,7 @@ def rollback_fixgw(cd: Path | None = None, fcd: Path | None = None) -> bool:
                                   (_VARS_REL, _VARS_BACKUP, _durable_write),
                                   (_XPLANE_REL, _XPLANE_BACKUP, _durable_write),
                                   (_TFCNET_REL, _TFCNET_BACKUP, _write_tfcnet),
+                                  (_FUEL_REL, _FUEL_BACKUP, _durable_write),
                                   (_FIXGW_CUSTOM, _FIXGW_BACKUP, _atomic_write)):
         path = fcd / rel
         saved = bk / saved_rel

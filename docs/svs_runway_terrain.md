@@ -1,7 +1,19 @@
 # SVS runway elevation vs terrain — investigation & decision
 
-**Status: investigation complete; fix decision DEFERRED to real-flight validation
-(Stratux, GPS MSL altitude). 2026-06-22.**
+**Status: superseded in part, 2026-12-28.** The float is in our own data, not
+only X-Plane: GLO-30 sits 3 to 10 ft low at Aspen, and the straight line between
+the two NASR end elevations is up to 5 ft above the real runway (USGS 3DEP).
+pyEfis measured it at 2 to 10 ft at Aspen, up to 25 ft at Telluride at full DEM
+resolution, and up to 68 ft on clipmap level 2. pyEfis SVSRWY1
+(billmallard/pyEfis#1060) now draws the terrain at the runway's height under
+each runway within about 2 NM (clipmap levels 0 and 1); beyond that the runway
+floats as before. See pyEfis `docs/svs_rendering.md`, section "The terrain meets
+the runway (SVSRWY1)". Still open: a per-runway profile in the navdata pack, the
+runway's own shape between its ends. The KGPM-only investigation below is kept
+as written.
+
+*Original status (2026-06-22): investigation complete; fix decision DEFERRED to
+real-flight validation (Stratux, GPS MSL altitude).*
 
 Why the pyEfis synthetic-vision (SVS) runway sometimes appears *above* the
 aircraft on approach in X-Plane — and why that is largely an X-Plane artifact,

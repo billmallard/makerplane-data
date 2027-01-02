@@ -79,8 +79,13 @@
           "migrations_dir": "migrations"
         }
       ],
+      // OAUTH_KV: a builder's agent's OAuth grants and tokens (AGCFG1f,
+      // src/oauth.ts), in DEV's own namespace under the provider's client:,
+      // grant: and token: prefixes. Bound here only: QA and PROD have no
+      // agent sign-in until Bill rules on it.
       "kv_namespaces": [
-        { "binding": "KV", "id": "3908cb7bfbe646abab21f7e97d00cadc" }
+        { "binding": "KV", "id": "3908cb7bfbe646abab21f7e97d00cadc" },
+        { "binding": "OAUTH_KV", "id": "3908cb7bfbe646abab21f7e97d00cadc" }
       ],
       "r2_buckets": [
         { "binding": "CONFIGS", "bucket_name": "makerplane-configs" }
