@@ -1,0 +1,349 @@
+name: plates-packs
+
+# FAA d-TPP approach plates -> per-region plates packs (PA11,
+# packtools/make_plates.py, docs/plates.md). One job per region: a region is
+# thousands of single-page PDFs from aeronav.faa.gov, about 1.7 GB for
+# us-east, fetched 4 at a time (make_plates.FETCH_JOBS: the FAA's CDN blocks
+# a host that asks much faster). The FAA posts each 28-day AIRAC cycle's
+# d-TPP about three weeks before it takes effect; this workflow builds that
+# next cycle so it is published, and staged on devices, before its date.
+#
+# Three ways it runs:
+#
+# - SCHEDULED (PLATEPUB1). Twice a week, on main, in the `signing`
+#   Environment: build the next cycle, gate it, sign it into the live
+#   manifest, then prune expired cycles. A region already listed at that
+#   cycle is skipped, so once a cycle is out the rest of the runs that
+#   cycle do nothing, and a run before the FAA posts it does nothing. It
+#   only carries on a region the manifest has listed before
+#   (--only-listed): the first publish of a region is a dispatch.
+#
+# - TEST BUILD (dispatch, default). Not in the `signing` Environment, so
+#   the production key is never in reach. With upload_test on, each
+#   region's pack goes to R2 under test-fixtures/plates/<cycle>/<region>/
+#   beside plates-test-catalog.json, signed with a key made for that one
+#   job, and the minisign.pub that verifies it. Nothing touches
+#   manifest.json.
+#
+# - PUBLISH (dispatch, publish: true). As the scheduled run, from main, for
+#   any region: the first publish of a region, or a cycle the schedule
+#   missed. The gate runs PLT-001, PLT-002 and ACC-001 (pyEfis's
+#   PlateIndex finds two known approaches per region by CIFP ident, as the
+#   CHARTS key does, and its renderer draws them). publish refuses a kind
+#   main's packmeta does not know (CLAUDE.md, AER-1935). To undo one
+#   region: manifest-admin.yml retract, id plates-<region>, cycle <AIRAC>.
+on:
+  schedule:
+    # Mondays and Thursdays, 10:40 UTC. The FAA posts a cycle ~21 days
+    # ahead, so the first run after it posts is 14 or more days early, and
+    # a failed run has three more tries before the date.
+    - cron: "40 10 * * 1,4"
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "AIRAC cycle relative to today: next (posted ~21 days ahead) or current"
+        type: choice
+        options: [next, current]
+        default: next
+      regions:
+        description: "Comma list of region keys (default: the five US regions)"
+        default: "us-west,us-central,us-east,us-south,alaska"
+      upload_test:
+        description: "Test build: upload packs + signed test catalog under R2 test-fixtures/plates/ (never the manifest)"
+        type: boolean
+        default: true
+      publish:
+        description: "PUBLISH: gate, upload and sign each region into the live manifest (signing Environment; dispatch from main)"
+        type: boolean
+        default: false
+      notes:
+        description: "Publish only: build notes for checks that warn, written for this cycle: JSON, e.g. {\"ROW-002\": \"why\"}"
+        default: ""
+
+# Never two plates runs racing for the same cycle's regions.
+concurrency: plates-packs
+
+env:
+  PYEFIS_REPO: ${{ vars.PYEFIS_REPO || 'billmallard/pyEfis' }}
+  PYEFIS_REF:  ${{ vars.PYEFIS_REF  || 'dev' }}
+  EDITION:     ${{ inputs.edition || 'next' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      regions: ${{ steps.plan.outputs.regions }}
+      publish: ${{ steps.plan.outputs.publish }}
+      posted:  ${{ steps.plan.outputs.posted }}
+      cycle:   ${{ steps.plan.outputs.cycle }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      # Whether the FAA has posted the cycle's metafile yet: a run before it
+      # does is a no-op, not a failure.
+      - id: plan
+        env:
+          REGIONS: ${{ inputs.regions || 'us-west,us-central,us-east,us-south,alaska' }}
+          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import datetime as dt, json, os, urllib.request
+          from packtools import cycles, dtpp
+          cur, nxt = cycles.current_and_next("airac", today=dt.date.today())
+          c = nxt if os.environ["EDITION"] == "next" else cur
+          try:
+              req = urllib.request.Request(dtpp.metafile_url(c), method="HEAD",
+                                           headers={"User-Agent": "makerplane-data plates.yml"})
+              posted = urllib.request.urlopen(req, timeout=60).status == 200
+          except Exception:
+              posted = False
+          regions = [r.strip() for r in os.environ["REGIONS"].split(",") if r.strip()]
+          print(f"cycle={c.cycle}")
+          print(f"posted={'true' if posted else 'false'}")
+          print(f"publish={'true' if os.environ['PUBLISH'] == 'true' else 'false'}")
+          print("regions=" + json.dumps(regions))
+          EOF
+          cat "$GITHUB_OUTPUT"
+      - name: Job summary
+        env:
+          CYCLE:  ${{ steps.plan.outputs.cycle }}
+          POSTED: ${{ steps.plan.outputs.posted }}
+        run: |
+          {
+            echo "## plates-packs: AIRAC $CYCLE ($EDITION)"
+            echo
+            if [ "$POSTED" = "true" ]; then echo "The FAA has posted the d-TPP metafile for $CYCLE."
+            else echo "The FAA has not posted the d-TPP metafile for $CYCLE yet: nothing to build."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.publish != 'true' && needs.plan.outputs.posted == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(needs.plan.outputs.regions) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # A region's PDFs and its pack are each up to ~2.3 GB.
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+      - run: pip install -e .[plates,build]
+
+      - name: Build (packtool make-plates)
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          REGION: ${{ matrix.region }}
+          UPLOAD: ${{ inputs.upload_test }}
+        run: |
+          args=(--edition "$EDITION" --region "$REGION" --report work/plates-report.json --sign-test)
+          if [ "$UPLOAD" = "true" ]; then args+=(--upload-test); fi
+          mkdir -p work
+          packtool make-plates "${args[@]}"
+
+      - name: Build report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plates-report-${{ matrix.region }}
+          path: |
+            work/plates-report.json
+            work/test-catalog/
+          if-no-files-found: ignore
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          REGION: ${{ matrix.region }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib
+          p = pathlib.Path("work/plates-report.json")
+          print(f"## plates-packs: {os.environ['REGION']} (test build)\n")
+          if not p.exists():
+              print("No build report: the build stopped before writing one (see the log)."); raise SystemExit
+          r = json.loads(p.read_text())
+          print(f"AIRAC {r['cycle']}, effective {r['effective']} to {r['expires']}.\n")
+          print("| Pack | Chart records | Bytes | sha256 |\n|---|---:|---:|---|")
+          for k in r["packs"]:
+              print(f"| {k['file']} | {k['records']:,} | {k['bytes']:,} | `{k['sha256']}` |")
+          EOF
+
+  publish:
+    needs: plan
+    if: ${{ needs.plan.outputs.publish == 'true' && needs.plan.outputs.posted == 'true' }}
+    # The production key: MINISIGN_SECRET_KEY lives in the `signing`
+    # Environment, which only main can deploy to.
+    environment: signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        region: ${{ fromJSON(needs.plan.outputs.regions) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # ACC-001 opens each pack with pyEfis's own plate reader and draws its
+      # plates with the viewer's renderer (Qt PDF): pyEfis's source, PyQt6
+      # and the GL/EGL libraries its QtGui loads.
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PYEFIS_REPO }}
+          ref: ${{ env.PYEFIS_REF }}
+          path: pyefis-src
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h .
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libgl1 libegl1 libxkbcommon0 libfontconfig1
+          pip install -e .[plates,build] PyQt6 numpy
+
+      - name: Build + gate + upload (signed)
+        id: publish
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          MINISIGN_SECRET_KEY:  ${{ secrets.MINISIGN_SECRET_KEY }}
+          PYEFIS_SRC_DIR:       ${{ github.workspace }}/pyefis-src/src
+          QT_QPA_PLATFORM:      offscreen
+          REGION:  ${{ matrix.region }}
+          NOTES:   ${{ inputs.notes }}
+          ONLY_LISTED: ${{ github.event_name == 'schedule' }}
+        run: |
+          args=(--edition "$EDITION" --region "$REGION" --report work/plates-report.json
+                --builder-ref "pyEfis=$(git -C pyefis-src rev-parse HEAD)" --upload --bucket makerplane-data)
+          if [ -n "$NOTES" ]; then printf '%s' "$NOTES" > notes.json; args+=(--notes-file notes.json); fi
+          if [ "$ONLY_LISTED" = "true" ]; then args+=(--only-listed); fi
+          mkdir -p work
+          packtool make-plates "${args[@]}"
+
+      # This region's published pack as a sha256sum line, for the attest
+      # job, only once the manifest listing it is signed.
+      - name: List published pack
+        if: ${{ steps.publish.outcome == 'success' }}
+        run: |
+          mkdir -p work/published
+          (cd work/packs && sha256sum plates-*.pack) > "work/published/${{ matrix.region }}.sha256" || true
+
+      - name: Records + published list
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plates-publish-${{ matrix.region }}
+          path: |
+            work/plates-report.json
+            work/reports/
+            work/published/
+          if-no-files-found: ignore
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          REGION: ${{ matrix.region }}
+          UPLOAD: ${{ steps.publish.outcome }}
+        run: |
+          mkdir -p work/reports
+          packtool job-summary --title "plates-packs: publish $REGION" --records work/reports \
+            --input "region=$REGION" --input "build + gate + sign + upload=$UPLOAD"
+
+  # After every region: drop each region's expired cycles from the manifest,
+  # then their pack objects from the bucket, keeping the newest two (the
+  # cycle in effect and the next). One job, so it never races a region.
+  prune:
+    needs: [plan, publish]
+    if: ${{ always() && needs.plan.outputs.publish == 'true' && needs.plan.outputs.posted == 'true' }}
+    environment: signing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .[build]
+      - name: Prune expired plates packs
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          MINISIGN_SECRET_KEY:  ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          packtool plates-prune --bucket makerplane-data | tee prune.txt
+          { echo "## plates-packs: prune"; echo; echo '```'; cat prune.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # TV8: one GitHub Release for this publish event, with each published
+  # region's report.json and report.html.
+  release:
+    needs: [plan, publish]
+    if: ${{ always() && needs.plan.outputs.publish == 'true' && needs.plan.outputs.posted == 'true' }}
+    environment: signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .[build]
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: plates-publish-*
+          path: art
+      - name: GitHub Release for this publish
+        env:
+          R2_ENDPOINT:          ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID:     ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          GH_TOKEN:             ${{ github.token }}
+        run: |
+          mkdir -p work/reports
+          find art -path '*/reports/*.json' -exec mv -t work/reports {} + || true
+          packtool release-assets --records work/reports --out work/release --bucket makerplane-data
+          if [ -f work/release/tag.txt ]; then
+            gh release create "$(cat work/release/tag.txt)" work/release/assets/* \
+              --target "$GITHUB_SHA" --title "$(cat work/release/title.txt)" \
+              --notes-file work/release/notes.md --latest=false
+          fi
+
+  # Build provenance (TV10), as charts.yml: a separate job, so the OIDC
+  # token that signs it is never in reach of the build steps.
+  attest:
+    needs: [plan, publish]
+    if: ${{ always() && needs.plan.outputs.publish == 'true' && needs.plan.outputs.posted == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: plates-publish-*
+          path: art
+      - name: Subjects (the packs the publish jobs published)
+        id: subjects
+        run: |
+          find art -path '*/published/*.sha256' -exec cat {} + > published.sha256 || true
+          cat published.sha256
+          if [ -s published.sha256 ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ steps.subjects.outputs.any == 'true' }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: published.sha256

@@ -1,0 +1,1047 @@
+{
+ "_source": "https://pyefis-dev.aerocommons.org/assets/editor/schema.json on 2026-12-29 (pyefis_commit e7ce475b7d55b466d2ca25badce44ab10100eff3), trimmed to the moving map and the groups",
+ "option_groups": [
+  {
+   "id": "data",
+   "label": "Data",
+   "help": "which FIX keys and sources feed the instrument"
+  },
+  {
+   "id": "scale",
+   "label": "Scale",
+   "help": "range, ticks, limits and the units it shows"
+  },
+  {
+   "id": "display",
+   "label": "Display",
+   "help": "what is drawn, its shape and its size"
+  },
+  {
+   "id": "text",
+   "label": "Text",
+   "help": "labels, number format and fonts"
+  },
+  {
+   "id": "colour",
+   "label": "Colour",
+   "help": "colours and opacity"
+  },
+  {
+   "id": "layers",
+   "label": "Layers",
+   "help": "overlays a map or terrain view can show or hide"
+  },
+  {
+   "id": "behaviour",
+   "label": "Behaviour",
+   "help": "timing, smoothing and what it does on its own"
+  },
+  {
+   "id": "controls",
+   "label": "Controls",
+   "help": "the knob, touch and live control keys"
+  }
+ ],
+ "option_tiers": [
+  "basic",
+  "advanced"
+ ],
+ "common_options": {
+  "font_family": {
+   "type": "enum",
+   "default": "DejaVu Sans Condensed",
+   "label": "Font family",
+   "enum": [
+    "DejaVu Sans Condensed",
+    "DejaVu Sans",
+    "DejaVu Sans Mono",
+    "B612",
+    "Inter",
+    "Roboto",
+    "Open Sans"
+   ]
+  },
+  "font_percent": {
+   "type": "number",
+   "default": null,
+   "min": 0,
+   "max": 1,
+   "step": 0.01,
+   "label": "Font size (fraction of height)"
+  }
+ },
+ "instruments": {
+  "moving_map": {
+   "label": "Moving Map",
+   "options": {
+    "range_nm": {
+     "type": "number",
+     "default": 10.0,
+     "label": "Range (NM)",
+     "min": 1,
+     "max": 500,
+     "help": "distance the map shows from ownship to the top edge, or to the compass arc in ND mode, when the screen opens; the pilot can change it in flight",
+     "group": "scale",
+     "tier": "basic",
+     "unit": "NM",
+     "doc": "Moving-Map#using-it",
+     "bindable": {
+      "semantics": "scalar",
+      "key_option": "range_key",
+      "step": "step value"
+     }
+    },
+    "range_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "Range control key",
+     "help": "optional FIX key, normally MAPRANGE, that carries the range in NM at runtime: the map publishes its range there, snaps a written range to the nearest rung of the range ladder, and the range buttons step along the ladder. Empty = the range is fixed",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "range_ladder": {
+     "type": "string",
+     "default": "2,5,10,20,40,80,160",
+     "label": "Range ladder",
+     "help": "the ranges in NM the range buttons, the zoom rail and the knob's outer ring step through, as a comma list from closest to farthest",
+     "group": "scale",
+     "tier": "advanced"
+    },
+    "zoom_rail": {
+     "type": "boolean",
+     "default": false,
+     "label": "Zoom rail",
+     "help": "a one-finger range control under the range readout: a vertical rail with one detent per range ladder rung, zoom in at the top. Tap +/- to step one rung, tap the rail to jump to a rung, or drag the thumb. It claims every touch in a strip 20 mm wide",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "zoom_rail_side": {
+     "type": "enum",
+     "default": "left",
+     "label": "Zoom rail side",
+     "enum": [
+      "left",
+      "right"
+     ],
+     "help": "the map edge the zoom rail sits on; pick the side away from the pilot's other controls",
+     "group": "controls",
+     "tier": "advanced",
+     "depends_on": "zoom_rail"
+    },
+    "orientation": {
+     "type": "enum",
+     "default": "track_up",
+     "label": "Orientation",
+     "enum": [
+      "track_up",
+      "north_up"
+     ],
+     "help": "track_up turns the map so the aircraft's track points up; north_up keeps north up and turns the ownship symbol instead",
+     "group": "display",
+     "tier": "basic",
+     "bindable": {
+      "semantics": "enum",
+      "key_option": "orientation_key"
+     }
+    },
+    "orientation_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "Orientation control key",
+     "help": "optional FIX key that switches the orientation at runtime: 0 = track_up, 1 = north_up. Empty = the orientation is fixed",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "nd_mode": {
+     "type": "enum",
+     "default": "off",
+     "label": "ND mode",
+     "enum": [
+      "off",
+      "expanded",
+      "ctr"
+     ],
+     "help": "off = the plain moving map. expanded = a navigation display: a track-up compass arc at the range, ownship low on the screen, corner data blocks and a vertical deviation scale at the right edge. ctr = the same with a full compass rose and ownship in the centre. While on, it places ownship itself and draws track up, unless the orientation control key says north up",
+     "group": "display",
+     "tier": "basic",
+     "doc": "Moving-Map#nd-mode-expanded-map",
+     "bindable": {
+      "semantics": "enum",
+      "key_option": "nd_mode_key"
+     }
+    },
+    "nd_mode_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "ND mode control key",
+     "help": "optional FIX key that switches the ND mode at runtime: 0 = off, 1 = expanded, 2 = ctr. Empty = the mode is fixed",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "declutter": {
+     "type": "enum",
+     "default": 0,
+     "label": "Declutter level",
+     "enum": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "help": "how much the map hides to show the route more clearly. 0 = the map as configured; 1 hides roads, rivers and the VFR charts; 2 also airways; 3 also waypoints; 4 also navaids, airspace, airports with their flight-category dots, and the glide ring. The route, traffic, terrain, radar and range rings stay. A layer that is off stays off at every level",
+     "group": "layers",
+     "tier": "advanced",
+     "doc": "Moving-Map#what-hides-as-you-zoom-out",
+     "bindable": {
+      "semantics": "enum",
+      "key_option": "declutter_key"
+     }
+    },
+    "declutter_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "Declutter control key",
+     "help": "optional FIX key that sets the declutter level at runtime, 0 to 4; a value outside that is clamped. Empty = the level is fixed",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "declutter_levels": {
+     "type": "string",
+     "default": "",
+     "label": "Declutter table override",
+     "help": "moves a layer to another declutter level, as a comma list of layer:level, for example 'airports:2,roads:2'; level 0 = never hidden. The route, traffic and terrain cannot be moved",
+     "group": "layers",
+     "tier": "advanced",
+     "doc": "Moving-Map#what-hides-as-you-zoom-out"
+    },
+    "layer_panel": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer panel",
+     "help": "puts a LAYERS key at the bottom left of the map. It opens one-tap toggles for airports, airspace, waypoints, navaids, airways, roads, rivers, glide and traffic: filled = on, outline = off, dimmed with DCLTR = on but hidden by the declutter level. Traffic off shows TFC OFF and still draws alerted targets",
+     "group": "controls",
+     "tier": "advanced",
+     "doc": "Moving-Map#using-it"
+    },
+    "layer_keys": {
+     "type": "string",
+     "default": "",
+     "label": "Layer control key prefix",
+     "help": "optional FIX key prefix that carries each toggle layer's on/off at runtime, so a button, another screen or a restart shares it. MAP binds MAPAIRPORTS, MAPAIRSPACE, MAPFIXES, MAPNAVAIDS, MAPAIRWAYS, MAPROADS, MAPRIVERS, MAPGLIDE and MAPTRAFFIC. Empty = each layer switch stays local to this map",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "touch_gestures": {
+     "type": "boolean",
+     "default": true,
+     "label": "Touch gestures",
+     "help": "on: pinch to zoom, two-finger drag to pan and twist to rotate; a tap selects what is under it, and a double-tap or the CTR chip re-centres. A mouse wheel and drag do the same on a desktop. Off: the map ignores touch and mouse input",
+     "group": "controls",
+     "tier": "basic",
+     "doc": "Moving-Map#using-it"
+    },
+    "gesture_timeout": {
+     "type": "number",
+     "default": 30,
+     "label": "Gesture auto-revert (s)",
+     "min": 0,
+     "max": 600,
+     "help": "seconds after the pilot pans or rotates the map before it re-centres on ownship in the configured orientation. 0 = it stays where it was left until a double-tap or the CTR chip",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "s",
+     "depends_on": "touch_gestures"
+    },
+    "gesture_frame_rate": {
+     "type": "number",
+     "default": 30,
+     "label": "Gesture frame rate (Hz)",
+     "min": 10,
+     "max": 60,
+     "help": "how often the map redraws while a finger is moving it; lower it if a pinch stutters on a slow display. The normal rate applies the rest of the time",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "Hz",
+     "depends_on": "touch_gestures"
+    },
+    "pinch_rotate_threshold_deg": {
+     "type": "number",
+     "default": 15,
+     "label": "Pinch rotate threshold (deg)",
+     "min": 0,
+     "max": 90,
+     "help": "how far two fingers must twist before a pinch rotates the map; below it a pinch only zooms, so finger wobble does not turn the map",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "deg",
+     "depends_on": "touch_gestures"
+    },
+    "pinch_pan_threshold_px": {
+     "type": "number",
+     "default": 20,
+     "label": "Pinch pan threshold (px)",
+     "min": 0,
+     "max": 200,
+     "help": "how far the middle of two fingers must move before a pinch pans the map; below it a pinch only zooms",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "px",
+     "depends_on": "touch_gestures"
+    },
+    "ownship_position": {
+     "type": "number",
+     "default": 50,
+     "label": "Ownship position (%)",
+     "min": 0,
+     "max": 100,
+     "help": "how far up the map the ownship symbol sits, in percent from the bottom: 50 = centred, 30 shows more of what is ahead. ND mode sets its own",
+     "group": "display",
+     "tier": "basic",
+     "unit": "%"
+    },
+    "symbol_color": {
+     "type": "color",
+     "default": "#ffff00",
+     "label": "Ownship colour",
+     "help": "colour of the top-down ownship symbol at the centre of the map",
+     "group": "colour",
+     "tier": "advanced",
+     "token": "nav.ownship"
+    },
+    "map_style": {
+     "type": "enum",
+     "default": "standard",
+     "label": "Map style",
+     "enum": [
+      "standard",
+      "nav_only"
+     ],
+     "help": "standard = the terrain map. nav_only = no terrain relief, whatever the terrain layer says, and the navigation layers redrawn for a plain black background; water is drawn flat if the water switch is on",
+     "group": "display",
+     "tier": "advanced",
+     "bindable": {
+      "semantics": "enum",
+      "key_option": "map_style_key"
+     }
+    },
+    "map_style_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "Map style control key",
+     "help": "optional FIX key, normally MAPSTYLE, that switches the style at runtime: 0 = standard, 1 = nav_only. The STYLE button cycles it and the map redraws at once. Empty = the style is fixed",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "layer_water": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: water (nav_only)",
+     "help": "in the nav_only style, lakes and coastline as a flat dark-blue fill. In the standard style water is part of the terrain image and this switch does nothing",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "layer_range_rings": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: range rings",
+     "help": "rings around ownship at set fractions of the range, half and full by default, so distances can be read off the map",
+     "group": "layers",
+     "tier": "basic"
+    },
+    "range_ring_fractions": {
+     "type": "string",
+     "default": "0.5,1",
+     "label": "Range ring fractions",
+     "help": "where the rings sit, as a comma list of fractions of the range (1 = the top edge): 0.5,1 = half and full range; 0.25,0.5,0.75,1 = four even rings. Values outside 0 to 2 are ignored",
+     "group": "layers",
+     "tier": "advanced",
+     "depends_on": "layer_range_rings"
+    },
+    "range_ring_labels": {
+     "type": "boolean",
+     "default": true,
+     "label": "Range ring labels",
+     "help": "prints each ring's distance on the ring. The range readout at the top left shows the range either way",
+     "group": "text",
+     "tier": "advanced",
+     "depends_on": "layer_range_rings"
+    },
+    "range_ring_label_angle": {
+     "type": "integer",
+     "default": 0,
+     "label": "Range ring label position (deg)",
+     "min": 0,
+     "max": 359,
+     "step": 1,
+     "help": "where the labels sit on each ring, clockwise from straight up on the screen: 0 = top, 90 = right, 180 = bottom, 270 = left. Move them off a data block",
+     "group": "text",
+     "tier": "advanced",
+     "unit": "deg",
+     "depends_on": "range_ring_labels"
+    },
+    "range_ring_color": {
+     "type": "color",
+     "default": "#ffffff",
+     "label": "Range ring colour",
+     "help": "colour of the range rings and their distance labels",
+     "group": "colour",
+     "tier": "advanced",
+     "depends_on": "layer_range_rings"
+    },
+    "range_ring_opacity": {
+     "type": "integer",
+     "default": 55,
+     "label": "Range ring opacity (%)",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "help": "how solid the rings and their labels are: 0 = invisible, 100 = solid",
+     "group": "colour",
+     "tier": "advanced",
+     "unit": "%",
+     "depends_on": "layer_range_rings"
+    },
+    "range_ring_width": {
+     "type": "number",
+     "default": 0,
+     "label": "Range ring width (px)",
+     "min": 0,
+     "max": 10,
+     "step": 0.5,
+     "help": "line width of the rings; 0 = sized to the map, 0.2% of its width and at least 1 px",
+     "group": "display",
+     "tier": "advanced",
+     "unit": "px",
+     "depends_on": "layer_range_rings"
+    },
+    "range_ring_label_size": {
+     "type": "integer",
+     "default": 0,
+     "label": "Range ring label size (px)",
+     "min": 0,
+     "max": 48,
+     "step": 1,
+     "help": "text height of the ring labels; 0 = sized to the map, 2.5% of its width and at least 8 px",
+     "group": "text",
+     "tier": "advanced",
+     "unit": "px",
+     "depends_on": "range_ring_labels"
+    },
+    "layer_terrain": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: terrain",
+     "help": "shaded terrain relief coloured by elevation, like a sectional chart. Needs the terrain tile path",
+     "group": "layers",
+     "tier": "basic"
+    },
+    "tile_path": {
+     "type": "string",
+     "default": "",
+     "label": "Terrain tile path",
+     "help": "the folder of terrain elevation tiles on the device, the same one synthetic vision reads. Empty: the terrain layer and caution mode have nothing to draw",
+     "group": "data",
+     "tier": "basic",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "layer_charts": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer: VFR charts",
+     "help": "FAA sectional and terminal area charts under every other layer, ownship on top; the terminal chart is used where one exists at close range",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "charts_max_nm": {
+     "type": "number",
+     "default": 40.0,
+     "label": "VFR charts: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "the charts are hidden when the map range is above this, where they are too small to read",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM",
+     "depends_on": "layer_charts"
+    },
+    "charts_path": {
+     "type": "string",
+     "default": "",
+     "label": "VFR charts path",
+     "help": "where the VFR charts pack is installed on the device: one pack file, a folder of them, or an extracted pack",
+     "group": "data",
+     "tier": "advanced",
+     "depends_on": "layer_charts",
+     "doc": "Moving-Map#in-the-configurator"
+    },
+    "charts_cache_mb": {
+     "type": "number",
+     "default": 32.0,
+     "label": "VFR charts: tile cache (MB)",
+     "min": 4,
+     "max": 512,
+     "step": 4,
+     "help": "memory kept for chart tiles already decoded, about 0.4 MB each; raise it if charts redraw slowly while panning on a device with memory to spare",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "MB",
+     "depends_on": "layer_charts"
+    },
+    "layer_roads": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: roads",
+     "help": "roads from the highways pack, more of them as you zoom in: interstates out to the roads range, trunk roads at 40 NM and in, primary at 20 NM, secondary at 5 NM",
+     "group": "layers",
+     "tier": "advanced",
+     "doc": "Moving-Map#what-hides-as-you-zoom-out"
+    },
+    "roads_max_nm": {
+     "type": "number",
+     "default": 80.0,
+     "label": "Roads: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "roads are hidden when the map range is above this; interstates alone draw from 40 NM out to it. The closer-in road classes do not move",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "highway_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Roads db path",
+     "help": "the roads database from the highways pack on the device, the same one synthetic vision reads. Empty: no roads are drawn",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "road_color": {
+     "type": "color",
+     "default": "#c0c0c0",
+     "label": "Road colour",
+     "help": "colour of the road lines; the smaller road classes draw thinner and slightly transparent",
+     "group": "colour",
+     "tier": "advanced",
+     "token": "map.road"
+    },
+    "road_casing_color": {
+     "type": "color",
+     "default": "#5a5a5a",
+     "label": "Road casing colour",
+     "help": "outline drawn under a road once the map is zoomed in far enough to draw it at its true width, a few NM and in",
+     "group": "colour",
+     "tier": "advanced"
+    },
+    "layer_rivers": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: rivers",
+     "help": "rivers and waterways as lines from the rivers pack: major rivers when zoomed out, canals and streams added close in",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "rivers_max_nm": {
+     "type": "number",
+     "default": 60.0,
+     "label": "Rivers: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "rivers are hidden when the map range is above this; major rivers alone draw from 25 NM out to it. The closer-in classes do not move",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "river_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Rivers db path",
+     "help": "the rivers database from the rivers pack on the device. Empty: no rivers are drawn",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "river_color": {
+     "type": "color",
+     "default": "#4a6d8c",
+     "label": "River colour",
+     "help": "colour of the river lines; smaller waterways draw thinner and slightly transparent",
+     "group": "colour",
+     "tier": "advanced",
+     "token": "map.water"
+    },
+    "layer_airports": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: airports",
+     "help": "airport symbols in the sectional chart's style, with ident labels close in; fewer as you zoom out. Needs the airport database",
+     "group": "layers",
+     "tier": "basic",
+     "doc": "Moving-Map#what-hides-as-you-zoom-out"
+    },
+    "airports_max_nm": {
+     "type": "number",
+     "default": 80.0,
+     "label": "Airports: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "every airport is drawn when the map range is at or below this; above it only airports with a long hard runway draw, out to the far range",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "airports_far_max_nm": {
+     "type": "number",
+     "default": 250.0,
+     "label": "Airports: far range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "from the max range out to this range, airports with a long hard runway still draw, without idents; at or below the max range, no airport draws past it",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "airports_far_min_rwy_ft": {
+     "type": "number",
+     "default": 5000.0,
+     "label": "Airports: far runway length (ft)",
+     "min": 0,
+     "max": 15000,
+     "step": 100,
+     "help": "the shortest hard runway an airport needs to stay on the map past the max range",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "ft"
+    },
+    "airports_ident_max_nm": {
+     "type": "number",
+     "default": 40.0,
+     "label": "Airports: ident range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "airport idents are printed when the map range is at or below this; symbols alone above it",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "nasr_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Airport db path",
+     "help": "the airport database from the navigation data pack on the device, the same one synthetic vision reads. Empty: no airports are drawn",
+     "group": "data",
+     "tier": "basic",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "airport_provider_dir": {
+     "type": "string",
+     "default": "",
+     "label": "Airport provider packs dir",
+     "help": "a folder of extra airport packs, for example Canada's, drawn with the main airport database; every pack in it is found automatically",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "layer_airspace": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: airspace",
+     "help": "Class B, C and D and special-use outlines in the sectional chart's styles: B solid blue, C solid magenta, D dashed blue, special use a hatched border, with floor and ceiling labels close in. Needs the airspace database",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "airspace_max_nm": {
+     "type": "number",
+     "default": 160.0,
+     "label": "Airspace: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "no airspace is drawn when the map range is above this",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "airspace_d_max_nm": {
+     "type": "number",
+     "default": 80.0,
+     "label": "Airspace: Class D range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "Class D is drawn when the map range is at or below this; B, C and special use out to the max range",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "airspace_label_max_nm": {
+     "type": "number",
+     "default": 40.0,
+     "label": "Airspace: label range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "floor and ceiling labels are printed when the map range is at or below this; outlines alone above it",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "airspace_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Airspace db path",
+     "help": "the airspace database from the airspace pack on the device. Empty or unreadable: the airspace layer draws nothing",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "layer_navaids": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: navaids",
+     "help": "VOR and NDB symbols with their ident and, close in, their frequency. Needs the navaid database",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "navaids_max_nm": {
+     "type": "number",
+     "default": 160.0,
+     "label": "Navaids: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "navaid symbols are hidden when the map range is above this",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "navaids_freq_max_nm": {
+     "type": "number",
+     "default": 40.0,
+     "label": "Navaids: frequency range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "navaid frequencies are printed beside the ident when the map range is at or below this; ident alone above it",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "layer_fixes": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer: waypoints",
+     "help": "named waypoints as open triangles, close in only; see the waypoints range. Needs the navaid database",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "fixes_max_nm": {
+     "type": "number",
+     "default": 20.0,
+     "label": "Waypoints: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "waypoints are hidden when the map range is above this; at most 400 are drawn at any range",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "layer_airways": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer: airways",
+     "help": "victor airways and T-routes as lines with their idents. Needs the navaid or procedures database",
+     "group": "layers",
+     "tier": "advanced"
+    },
+    "airways_max_nm": {
+     "type": "number",
+     "default": 160.0,
+     "label": "Airways: max range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "airway lines are hidden when the map range is above this",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "airways_label_max_nm": {
+     "type": "number",
+     "default": 80.0,
+     "label": "Airways: ident range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "airway idents are printed when the map range is at or below this; lines alone above it",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "procedures_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Procedures db path",
+     "help": "the procedures database on the device, the same one the flight plan uses. With it the airways layer draws the airways a flight plan routes on; without it, the airways in the navaid database",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "navaid_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Navaid db path",
+     "help": "the navaid database from the navaids pack on the device: VORs, NDBs, waypoints and airways. Empty: those layers draw nothing",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "layer_flight_plan": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: flight plan",
+     "help": "the active route: flown, active and next legs, waypoint symbols, a direct-to line, and the extended final course while the plan waits at the missed approach point. It needs no database",
+     "group": "layers",
+     "tier": "basic",
+     "doc": "Moving-Map#the-flight-plan"
+    },
+    "flight_plan_max_nm": {
+     "type": "number",
+     "default": 160.0,
+     "label": "Flight plan: symbol range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "route waypoint symbols are hidden when the map range is above this; the legs always draw",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM",
+     "depends_on": "layer_flight_plan"
+    },
+    "flight_plan_ident_max_nm": {
+     "type": "number",
+     "default": 80.0,
+     "label": "Flight plan: ident range (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "route waypoint idents are printed when the map range is at or below this; symbols alone above it",
+     "group": "layers",
+     "tier": "advanced",
+     "unit": "NM",
+     "depends_on": "layer_flight_plan"
+    },
+    "layer_glide": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer: glide ring",
+     "help": "the engine-out glide reach estimate from the gateway's glide plugin: an outline around ownship labelled as an estimate (WIND HELD while the wind is held from before a turn), or a short reason when there is no ring (NO WIND, NO TERRAIN, NO DATA). Reachable airports are marked. The GLIDE button and the layer panel toggle it; declutter level 4 hides it",
+     "group": "layers",
+     "tier": "advanced",
+     "doc": "Moving-Map#glide-ring"
+    },
+    "layer_traffic": {
+     "type": "boolean",
+     "default": true,
+     "label": "Layer: traffic",
+     "help": "ADS-B traffic: relative altitude (needs PALT), a trend arrow, alerted targets flashing yellow, degraded targets drawn open and stale ones grey; TFC FAIL when a working receiver stops. Off: the map shows TFC OFF and still draws alerted targets. Declutter never hides it",
+     "group": "layers",
+     "tier": "basic",
+     "doc": "Moving-Map#traffic"
+    },
+    "layer_nexrad": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer: radar",
+     "help": "whether the map opens with NEXRAD radar on: green, yellow, red and magenta from 20 dBZ, with a legend giving the oldest data's time. Needs a weather source on the gateway: FIS-B from an ADS-B receiver, or the internet",
+     "group": "layers",
+     "tier": "advanced",
+     "doc": "Moving-Map#weather",
+     "bindable": {
+      "semantics": "bool",
+      "key_option": "nexrad_key"
+     }
+    },
+    "nexrad_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "Radar control key",
+     "help": "optional FIX key, normally MAPRADAR, that carries the radar's on/off at runtime: the RADAR button toggles it, the map follows a write, and the RADAR key on the map publishes there. Empty = the radar stays local to this map",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "nexrad_control": {
+     "type": "boolean",
+     "default": false,
+     "label": "Radar toggle on the map",
+     "help": "puts a RADAR key at the bottom right of the map: tap the legend to turn the radar off, RADAR OFF to turn it on again",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "nexrad_refresh_s": {
+     "type": "number",
+     "default": 15,
+     "label": "Radar refresh (s)",
+     "min": 1,
+     "max": 600,
+     "help": "how often the map asks the gateway for new radar; with no answer for three periods the radar is taken off and the legend says NOT UPDATED",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "s"
+    },
+    "layer_flight_category": {
+     "type": "boolean",
+     "default": false,
+     "label": "Layer: flight category",
+     "help": "whether the map opens with METAR flight category dots on the airports: VFR green, MVFR blue, IFR red, LIFR magenta, with a legend; no current METAR, no dot. Needs a weather source on the gateway: FIS-B from an ADS-B receiver, or the internet",
+     "group": "layers",
+     "tier": "advanced",
+     "doc": "Moving-Map#weather",
+     "bindable": {
+      "semantics": "bool",
+      "key_option": "flight_category_key"
+     }
+    },
+    "flight_category_key": {
+     "type": "fixkey",
+     "default": "",
+     "label": "Flight category control key",
+     "help": "optional FIX key, normally MAPMETAR, that carries the flight category dots' on/off at runtime: the METAR button toggles it and the map follows a write. Empty = fixed",
+     "group": "controls",
+     "tier": "advanced"
+    },
+    "flight_category_refresh_s": {
+     "type": "number",
+     "default": 30,
+     "label": "Flight category refresh (s)",
+     "min": 1,
+     "max": 600,
+     "help": "how often the map asks the gateway for new flight categories; with no answer for three periods the dots are taken off and the legend says NOT UPDATED",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "s"
+    },
+    "terrain_mode": {
+     "type": "enum",
+     "default": "relief",
+     "label": "Terrain mode",
+     "enum": [
+      "relief",
+      "caution"
+     ],
+     "help": "relief = terrain coloured by elevation only. caution = the same relief with terrain close below the aircraft painted amber and red by clearance, and terrain above it magenta, as synthetic vision does. Caution needs TALT, the GPS height; without it the map shows relief and TERR UNAVAIL",
+     "group": "display",
+     "tier": "advanced",
+     "depends_on": "layer_terrain"
+    },
+    "terrain_palette": {
+     "type": "enum",
+     "default": "clearance",
+     "label": "Terrain hazard palette",
+     "enum": [
+      "clearance",
+      "subdued",
+      "high_contrast"
+     ],
+     "help": "the colour scheme for the caution mode's clearance colours, the same schemes synthetic vision offers",
+     "group": "colour",
+     "tier": "advanced",
+     "depends_on": "layer_terrain"
+    },
+    "clearance_green_ft": {
+     "type": "number",
+     "default": 1000,
+     "label": "Caution clearance (ft)",
+     "min": 0,
+     "max": 10000,
+     "help": "caution mode: terrain less than this far below the aircraft turns amber. The default matches synthetic vision",
+     "group": "scale",
+     "tier": "advanced",
+     "unit": "ft",
+     "depends_on": "layer_terrain"
+    },
+    "clearance_yellow_ft": {
+     "type": "number",
+     "default": 500,
+     "label": "Warning clearance (ft)",
+     "min": 0,
+     "max": 10000,
+     "help": "caution mode: terrain less than this far below the aircraft turns red. The default matches synthetic vision",
+     "group": "scale",
+     "tier": "advanced",
+     "unit": "ft",
+     "depends_on": "layer_terrain"
+    },
+    "water_db_path": {
+     "type": "string",
+     "default": "",
+     "label": "Water db path",
+     "help": "the water database from the water pack on the device, the same one synthetic vision reads. With it, lakes and coastline are drawn into the terrain with crisp edges",
+     "group": "data",
+     "tier": "advanced",
+     "doc": "Moving-Map#in-yaml"
+    },
+    "water_max_vertices": {
+     "type": "number",
+     "default": 512,
+     "label": "Water vertex cap",
+     "min": 16,
+     "max": 1024,
+     "step": 16,
+     "help": "the most points one lake or coastline keeps when it is drawn: higher shows more shoreline detail, lower redraws faster on a slow device",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "none"
+    },
+    "water_raster": {
+     "type": "enum",
+     "default": "numpy",
+     "label": "Water raster path",
+     "enum": [
+      "numpy",
+      "qt"
+     ],
+     "help": "how water is filled into the terrain image: numpy is the fast fill and the default; qt is the older, slower fill, kept for comparison",
+     "group": "behaviour",
+     "tier": "advanced"
+    },
+    "water_polygon_max_nm": {
+     "type": "number",
+     "default": 20.0,
+     "label": "Water polygon cutover (NM)",
+     "min": 0,
+     "max": 320,
+     "step": 5,
+     "help": "above this map range, water comes from the terrain pack's own coarser water mask instead of the crisp lake and coastline outlines, which is faster; packs without a mask always draw the outlines",
+     "group": "behaviour",
+     "tier": "advanced",
+     "unit": "NM"
+    },
+    "map_perf_log": {
+     "type": "boolean",
+     "default": false,
+     "label": "Perf: log summary",
+     "help": "writes a summary of drawing times and frame counts to the log every 2 seconds, to diagnose a slow map on a bench. Leave it off in the aircraft",
+     "group": "behaviour",
+     "tier": "advanced"
+    },
+    "map_perf_overlay": {
+     "type": "boolean",
+     "default": false,
+     "label": "Perf: overlay chip",
+     "help": "draws a small chip of drawing-time figures on the map, to diagnose a slow map on a bench. Leave it off in the aircraft",
+     "group": "behaviour",
+     "tier": "advanced"
+    }
+   }
+  }
+ }
+}

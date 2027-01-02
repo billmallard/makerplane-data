@@ -18,7 +18,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import jsyaml from "js-yaml";
-import { editorSource, extractFunction } from "./support/extract.mjs";
+import { editorSource, extractFunction, optionFieldSource } from "./support/extract.mjs";
 
 const SCHEMA = JSON.parse(readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8"));
 const MAP = SCHEMA.instruments.moving_map.options;
@@ -50,8 +50,8 @@ const LATER = {
 const RANGES = { ...DCLTR5, ...LATER };
 
 const src = editorSource();
-const FNS = ["layerGroupedOptions", "roundTrip", "setOpt", "refWrites", "optionField",
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
+const FNS = ["layerGroupedOptions", "roundTrip", "setOpt", "refWrites",
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc"];
 
 class El {
   constructor(tag) {
@@ -70,7 +70,8 @@ function editor() {
     screen: { width: 1280, height: 800, inches: null }, defaultScreen: "PANEL",
   };
   const api = new Function("document", "state", "renderCanvas", "renderProps",
-    FNS.map((n) => extractFunction(src, n)).join("\n\n") + `\nreturn { ${FNS.join(", ")} };`)(
+    optionFieldSource(src) + "\n" + FNS.map((n) => extractFunction(src, n)).join("\n\n")
+    + `\nreturn { optionField, ${FNS.join(", ")} };`)(
     document, state, () => {}, () => {});
   return { state, api };
 }

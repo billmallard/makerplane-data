@@ -39,13 +39,13 @@ def test_build_procedures_writes_all_tables(input_dir, tmp_path):
         counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
                   for t in ("airways", "airway_legs", "procedures",
                             "transitions", "legs", "msa", "fas_blocks",
-                            "service_levels")}
+                            "service_levels", "airport_variation")}
     finally:
         con.close()
     assert counts == {
         "airways": 3, "airway_legs": 20,
         "procedures": 11, "transitions": 37, "legs": 134, "msa": 21, "fas_blocks": 3,
-        "service_levels": 9,
+        "service_levels": 9, "airport_variation": 8,
     }
 
 
@@ -388,9 +388,9 @@ def test_build_procedures_refuses_a_file_with_no_msa_records(input_dir, tmp_path
         build_procedures(input_dir, tmp_path / "out.pack")
 
 
-def test_built_pack_declares_procedures_schema_version_5(input_dir, tmp_path):
+def test_built_pack_declares_procedures_schema_version_6(input_dir, tmp_path):
     out = build_procedures(input_dir, tmp_path / "out.pack")
-    assert detect_procedures_schema_version(out) == 5
+    assert detect_procedures_schema_version(out) == 6
 
 
 def test_build_procedures_refuses_an_undecoded_route_type(input_dir, tmp_path):
@@ -509,6 +509,36 @@ def test_build_refuses_the_weaks_if_leg_when_it_is_not_declared(
         f.write(_weaks_if_leg(cifp) + "\n")
     with pytest.raises(ProceduresBuildError,
                        match=r"WEAKS/K7/EA: 1 leg\(s\), e.g. KANB approach I05-Z WEAKS seq 10 IF"):
+        build_procedures(input_dir, tmp_path / "out.pack")
+
+
+def _wajre_cf_leg(cifp):
+    """A KANB I05-Z common-route CF naming WAJRE/K4/EA, the shape of KARA
+    S35 seq 030 in CIFP 2701: the leg recoded from the PC record 2613
+    carried to an EA record the file does not have."""
+    colob_cf = next(l.rstrip("\n") for l in cifp.open(encoding="latin-1")
+                    if l.startswith("SUSAP KANBK7FI05-Z I      020"))
+    leg = _with_fix(colob_cf, "WAJRE", "K4", "E", "A")
+    return leg[:26] + "025" + leg[29:]
+
+
+def test_build_keeps_the_wajre_cf_gap_without_a_position(input_dir, tmp_path):
+    cifp = input_dir / "FAACIFP18"
+    with cifp.open("a", encoding="latin-1") as f:
+        f.write(_wajre_cf_leg(cifp) + "\n")
+    out = build_procedures(input_dir, tmp_path / "out.pack")
+    assert _leg_positions(out, "KANB", "I05-Z", "WAJRE") == [
+        (None, 25, "CF", "waypoint", None, None)]
+
+
+def test_build_refuses_the_wajre_cf_leg_when_it_is_not_declared(
+        input_dir, tmp_path, monkeypatch):
+    monkeypatch.delitem(KNOWN_SOURCE_GAPS, ("WAJRE", "K4", "EA"), raising=False)
+    cifp = input_dir / "FAACIFP18"
+    with cifp.open("a", encoding="latin-1") as f:
+        f.write(_wajre_cf_leg(cifp) + "\n")
+    with pytest.raises(ProceduresBuildError,
+                       match=r"WAJRE/K4/EA: 1 leg\(s\), e.g. KANB approach I05-Z \(common\) seq 25 CF"):
         build_procedures(input_dir, tmp_path / "out.pack")
 
 

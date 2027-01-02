@@ -31,7 +31,7 @@ const out = String(arg("out", "font_size.html"));
 const sceneArg = arg("scene", null);
 
 const FUNCS = [
-  "clamp", "rootSpace", "cell", "withSpace", "rect",
+  "clamp", "rootSpace", "cell", "withSpace", "spanOf", "rect",
   "ensureContainerSlot", "defaultActiveTab",
   "fontScale", "tabLabelPx", "tabBarThickness",
   "tabPosition", "tabStripGeom", "tabContentGeom", "buildContainerTwin",

@@ -687,6 +687,7 @@ carries before it is installed. Each entry in <code>packs</code> has these field
 #: Kinds whose schema_version the build reads from the pack's content
 #: (packmeta._CONTENT_SCHEMA_DETECTORS), and what each map is keyed on.
 _VERSION_MAPS = (("highways", "columns of highway_lines", "HIGHWAYS_TABLE_SCHEMAS"),
+                 ("rivers", "columns of highway_lines", "RIVERS_TABLE_SCHEMAS"),
                  ("procedures", "tables", "PROCEDURES_TABLE_SCHEMAS"))
 
 

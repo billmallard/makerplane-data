@@ -16,15 +16,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import jsyaml from "js-yaml";
-import { editorSource, extractFunction, extractConst } from "./support/extract.mjs";
+import { editorSource, extractFunction, extractConst, optionFieldSource } from "./support/extract.mjs";
 
 const src = editorSource();
 const CONSTS = ["KNOB_EDIT_OPTIONS", "KNOB_EDIT_NOTES"].map((c) => extractConst(src, c)).join("\n");
 const FUNCS = [
-  "knobEditOptions", "renderKnobEditOptions", "optionField", "setOpt", "roundTrip", "refWrites",
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc",
+  "knobEditOptions", "renderKnobEditOptions", "setOpt", "roundTrip", "refWrites",
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc",
 ];
-const body = CONSTS + "\n" + FUNCS.map((f) => extractFunction(src, f)).join("\n\n");
+const body = CONSTS + "\n" + optionFieldSource(src) + "\n" + FUNCS.map((f) => extractFunction(src, f)).join("\n\n");
 
 const DEV = JSON.parse(readFileSync(new URL("./fixtures/schema_pyefis_dev.json", import.meta.url), "utf8"));
 

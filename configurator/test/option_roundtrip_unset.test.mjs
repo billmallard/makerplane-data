@@ -15,10 +15,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editorSource, extractFunction } from "./support/extract.mjs";
+import { editorSource, extractFunction, optionFieldSource } from "./support/extract.mjs";
 
 const src = editorSource();
-const FNS = ["roundTrip", "setOpt", "refWrites", "optionField"];
+const FNS = ["roundTrip", "setOpt", "refWrites"];
 
 class El {
   constructor(tag) {
@@ -40,7 +40,8 @@ const SPECS = {
 function editor() {
   const redraws = [];
   const f = new Function("document", "state", "renderCanvas",
-    FNS.map((n) => extractFunction(src, n)).join("\n\n") + `\nreturn { ${FNS.join(", ")} };`)(
+    optionFieldSource(src) + "\n" + FNS.map((n) => extractFunction(src, n)).join("\n\n")
+    + `\nreturn { optionField, ${FNS.join(", ")} };`)(
     document, { aircraftRefs: null }, () => redraws.push("canvas"));
   return { ...f, redraws };
 }

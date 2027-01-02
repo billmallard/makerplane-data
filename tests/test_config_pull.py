@@ -231,6 +231,8 @@ def test_prep_screen_without_virtual_vfr_gets_no_include():
 
 
 _AIRSPACE = "/data/makerplane-data/airspace/current/airspace.sqlite"
+_RIVERS = "/data/makerplane-data/rivers/current/rivers.sqlite"
+_MAP = {"airspace_db_path": _AIRSPACE, "river_db_path": _RIVERS}
 
 
 def test_prep_screen_points_moving_maps_at_the_airspace_pack():
@@ -250,14 +252,33 @@ def test_prep_screen_points_moving_maps_at_the_airspace_pack():
     ]}
     out = config_pull._prep_screen(screen, data_root=Path("/data/makerplane-data"))
     i = out["instruments"]
-    assert i[0]["options"] == {"navaid_db_path": "n.sqlite", "airspace_db_path": _AIRSPACE}
-    assert i[1]["options"] == {"airspace_db_path": _AIRSPACE}
-    assert i[2]["options"] == {"airspace_db_path": own}
-    assert i[3]["tabs"][0]["instruments"][0]["options"] == {"airspace_db_path": _AIRSPACE}
+    assert i[0]["options"] == {"navaid_db_path": "n.sqlite", **_MAP}
+    assert i[1]["options"] == _MAP
+    assert i[2]["options"] == {**_MAP, "airspace_db_path": own}
+    assert i[3]["tabs"][0]["instruments"][0]["options"] == _MAP
     assert i[3]["tabs"][1]["instruments"][0]["options"] == {}
     assert i[4]["options"] == {}
     assert screen["instruments"][1] == {"type": "moving_map"}       # input not mutated
     assert screen["instruments"][3]["tabs"][0]["instruments"][0]["options"] == {}
+
+
+def test_prep_screen_points_moving_maps_at_the_rivers_pack():
+    """The moving map draws rivers from the rivers pack with no hand edit
+    (makerplane-data#16): a map with no river_db_path gets the path the
+    updater installs the rivers kind at, a map with its own keeps it, and the
+    synthetic vision block gets no river path (SVSRIV1 is separate)."""
+    own = "/media/usb/rivers.sqlite"
+    screen = {"instruments": [
+        {"type": "moving_map", "options": {}},
+        {"type": "moving_map", "options": {"river_db_path": own}},
+        {"type": "virtual_vfr", "options": {}},
+    ]}
+    out = config_pull._prep_screen(screen, data_root=Path("/data/makerplane-data"))
+    i = out["instruments"]
+    assert i[0]["options"]["river_db_path"] == _RIVERS
+    assert i[1]["options"]["river_db_path"] == own
+    assert "river_db_path" not in i[2]["options"]
+    assert "river_db_path" not in i[2]["options"]["svs"]
 
 
 # --- the injected pack paths follow the updater's data root (#390) ------------
@@ -285,7 +306,8 @@ def _pulled_paths(tmp_path, monkeypatch, data_yaml: dict) -> dict:
     svs = next(i for i in insts if i["type"] == "virtual_vfr")["options"]["svs"]
     amap = next(i for i in insts if i["type"] == "moving_map")["options"]
     return {**{k: svs[k] for k in _PACK_PATHS},
-            "airspace_db_path": amap["airspace_db_path"]}
+            "airspace_db_path": amap["airspace_db_path"],
+            "river_db_path": amap["river_db_path"]}
 
 
 def test_config_pull_builds_pack_paths_from_the_configured_root(tmp_path, monkeypatch):
@@ -302,6 +324,7 @@ def test_config_pull_builds_pack_paths_from_the_configured_root(tmp_path, monkey
         "water_db_path": str(root / "water/current/water.sqlite"),
         "highway_db_path": str(root / "highways/current/highways.sqlite"),
         "airspace_db_path": str(root / "airspace/current/airspace.sqlite"),
+        "river_db_path": str(root / "rivers/current/rivers.sqlite"),
     }
 
 

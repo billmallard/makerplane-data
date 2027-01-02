@@ -81,6 +81,7 @@
 import { ownshipAddress } from "./ownship.ts";
 import { AP_VS_LIMITS } from "./aircraft_profile.ts";
 import { resolveAircraftRefs } from "./aircraft_refs.ts";
+import { refreshPanelBindings } from "./panel_bindings.ts";
 import { FALLBACK_REFS, type RefTable } from "../public/aircraft_refs.js";
 import { aircraftIniLines, buildAircraftIni } from "../public/aircraft_ini.js";
 import { deviceIntercom, type Intercom } from "../public/intercom.js";
@@ -347,6 +348,11 @@ const shortHash = async (text: string) => (await sha256Hex(text)).slice(0, 12);
 //   as a top-level `instrument_descriptions:` block and the hash covers each
 //   file's sha256. None (every panel without a described instrument) leaves
 //   the body and the ETag exactly as before INS11.
+// * The Tessera MAP page bindings (`databindings:`) are derived again from
+//   the stored panel (panel_bindings.ts, AER-9430), so a change to a stock
+//   record reaches a panel saved before it. A panel whose stored bindings are
+//   already the derived ones is untouched, body and ETag; one that differs
+//   serves the derived ones and the hash covers them, so its device re-pulls.
 // * `profileVersion` (WEB5) is the active profile's version. With it, the
 //   profile document rides as a top-level `profile:` block (deviceProfile).
 //   The hash covers the document's sha256 but not the version number, so a
@@ -364,6 +370,8 @@ export async function serveDeviceConfig(
   descriptions: Record<string, string> = {},
   profileVersion: unknown = null,
 ): Promise<{ body: string; etag: string }> {
+  const bound = refreshPanelBindings(panelYaml);
+  panelYaml = bound.yaml;
   let refs = resolveAircraftRefs(panelYaml, profile, {}, table);
   if (retired && refs.bindings.some((b) => b.unbound))
     refs = resolveAircraftRefs(panelYaml, profile, await retired(), table);
@@ -379,10 +387,11 @@ export async function serveDeviceConfig(
   const described = await descriptionsBlock(descriptions);
   const withPrefs = !isEmpty(prefs);
   const withFixgw = fixgw.ownship_address !== undefined || fixgw.aircraft_ini !== undefined
-    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined) || fixgw.fuel !== undefined
+    || GLIDE_PREFS.some((k) => fixgw[k] !== undefined)
+    || AP_VS_PREFS.some((k) => fixgw[k] !== undefined) || fixgw.fuel !== undefined
     || fixgw.intercom !== undefined || fixgw.xpdr !== undefined || fixgw.tfcnet !== undefined;
   const withRefs = refs.bindings.length > 0;
-  if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc) {
+  if (!withPrefs && !withFixgw && !withRefs && !withRoles && !described && !doc && !bound.refreshed) {
     return { body: panel, etag: `"v${version}"` };
   }
   let body = panel.replace(/\s*$/, "\n");
@@ -407,6 +416,8 @@ export async function serveDeviceConfig(
     if (fixgw.ownship_address !== undefined)
       body += `  ownship_address: "${fixgw.ownship_address}"\n`;
     for (const k of GLIDE_PREFS)
+      if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
+    for (const k of AP_VS_PREFS)
       if (fixgw[k] !== undefined) body += `  ${k}: ${fixgw[k]}\n`;
     if (fixgw.fuel !== undefined)
       body += "  fuel:\n" + FUEL_PREFS.map((k) => `    ${k}: ${fixgw.fuel![k]}\n`).join("");
@@ -454,5 +465,8 @@ export async function serveDeviceConfig(
   }
   // Appended too, so every hash served before WEB5 is unchanged.
   if (doc) block += JSON.stringify({ profile: docSha });
+  // Appended too (AER-9430), and only when the served bindings differ from the
+  // stored ones, so every panel already serving them keeps its hash.
+  if (bound.refreshed) block += JSON.stringify({ databindings: bound.refreshed });
   return { body, etag: `"v${version}-p${await shortHash(block)}"` };
 }

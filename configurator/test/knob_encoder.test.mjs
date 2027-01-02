@@ -22,7 +22,7 @@ const CONSTS = ["KNOB_DEFAULTS", "KNOB_ORDER_STEP"].map((c) => extractConst(src,
 const FUNCS = [
   "knobCapable", "knobOrderOf", "knobRing", "setKnobReachable", "moveKnobRing",
   "knobBindingMode", "setKnobBinding", "knobKeyChoices", "knobBadges",
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc",
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc",
 ];
 const body = CONSTS + "\n" + FUNCS.map((f) => extractFunction(src, f)).join("\n\n");
 

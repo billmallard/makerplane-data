@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const src = editorSource();
-const body = ["round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc"]
+const body = ["round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc"]
   .map((f) => extractFunction(src, f)).join("\n\n");
 
 const MAP_KEYS = { layer_keys: "MAP", map_style_key: "MAPSTYLE",

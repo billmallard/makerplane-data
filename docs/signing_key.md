@@ -72,9 +72,14 @@ call: pinning the signing job's pyEfis checkout to a reviewed commit, not
 closes the pyEfis path properly.
 
 The jobs that read the CI copy are `cyclical.yml` build, `roads.yml` build,
+`rivers.yml` build (makerplane-data#16; only with `publish` on, and its
+test-build job, which signs with a throwaway key, never reads it),
 `water.yml` build, `charts.yml` publish (SECT6, AER-8563; like the others it
-checks out pyEfis `dev`, here for the ACC-001 chart reader), `manifest-admin.yml`
-admin, and `advisories.yml` publish.
+checks out pyEfis `dev`, here for the ACC-001 chart reader), `plates.yml`
+publish and prune (PLATEPUB1, AER-9383; scheduled like `cyclical.yml`, and it
+checks out pyEfis `dev` for the ACC-001 plate reader, which runs in its own
+process with the secret withheld), `manifest-admin.yml` admin, and
+`advisories.yml` publish.
 Each names `environment: signing`, and `tests/test_signing_environment.py`
 fails if a job reads the secret without naming it, or if a new signing
 workflow appears.

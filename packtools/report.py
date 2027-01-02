@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import array
 import datetime as _dt
+import hashlib
 import json
 import math
 import os
@@ -95,6 +96,46 @@ PROC_MORA_MAX_FT = 25_000
 #: region that had at least OSM_REGION_MIN features and now has none fails.
 OSM_REGION_DROP_WARN = 0.10
 OSM_REGION_MIN = 100
+#: RIV-001: line floors per class, by the SG-004 convention (half an observed
+#: build, rounded down to the hundred): the 2026-12-29 CONUS build held
+#: 204,117 river and 112,431 canal lines.
+RIV_CLASS_FLOORS = {"river": 102_000, "canal": 56_200}
+#: RIV-002: places a major river runs, each of which must have a rank-1
+#: river line within RIV_MAJOR_KM: (river, lat, lon), a bridge or a city
+#: waterfront on the main stem.
+RIV_MAJOR_POINTS = [
+    ("Mississippi at St. Louis", 38.6290, -90.1790),
+    ("Mississippi at Memphis", 35.1530, -90.0610),
+    ("Missouri at Kansas City", 39.1200, -94.5900),
+    ("Ohio at Cincinnati", 39.0920, -84.5100),
+    ("Columbia at Portland", 45.6190, -122.6750),
+    ("Colorado at Glenwood Springs", 39.5480, -107.3250),
+    ("Rio Grande at Albuquerque", 35.0900, -106.6800),
+    ("Snake at Lewiston", 46.4250, -117.0300),
+    ("Tennessee at Chattanooga", 35.0600, -85.3100),
+    ("Sacramento at Sacramento", 38.5800, -121.5080),
+    ("Arkansas at Little Rock", 34.7500, -92.2700),
+]
+RIV_MAJOR_KM = 2.0
+#: RIV-003: the lines each contiguous state and DC must hold, binned like
+#: OSM-002: half its count in the 2026-12-29 build, rounded down (RIV-001's
+#: convention). A state's floor has to scale with its own count, because
+#: border and coastal cells keep lines from a neighbour or offshore: with a
+#: state's own lines gone, up to 22% of its count stays binned to it (Rhode
+#: Island, 65 of 293), and Florida keeps 682, more than Rhode Island holds.
+#: QA review on makerplane-data#521.
+RIV_STATE_FLOORS = {
+    "US-AL": 914, "US-AR": 710, "US-AZ": 2_756, "US-CA": 9_198, "US-CO": 7_343,
+    "US-CT": 806, "US-DC": 18, "US-DE": 301, "US-FL": 9_233, "US-GA": 1_399,
+    "US-IA": 2_415, "US-ID": 4_719, "US-IL": 1_854, "US-IN": 1_311, "US-KS": 1_153,
+    "US-KY": 548, "US-LA": 3_885, "US-MA": 1_359, "US-MD": 814, "US-ME": 2_453,
+    "US-MI": 6_083, "US-MN": 16_460, "US-MO": 1_540, "US-MS": 672, "US-MT": 4_408,
+    "US-NC": 4_776, "US-ND": 2_042, "US-NE": 2_578, "US-NH": 1_082, "US-NJ": 1_786,
+    "US-NM": 1_960, "US-NV": 927, "US-NY": 2_398, "US-OH": 1_490, "US-OK": 1_335,
+    "US-OR": 2_027, "US-PA": 3_185, "US-RI": 146, "US-SC": 7_262, "US-SD": 1_799,
+    "US-TN": 1_399, "US-TX": 22_426, "US-UT": 2_549, "US-VA": 2_791, "US-VT": 747,
+    "US-WA": 3_664, "US-WI": 4_943, "US-WV": 489, "US-WY": 1_460,
+}
 #: TER-004: how many native tiles to sample, and the plausible range.
 TER_SAMPLE_TILES = 16
 TER_ELEV_MIN_M = -500
@@ -109,6 +150,13 @@ TER_VOID_MAX_FRACTION = 0.5
 #: 2026-12-24 (docs/charts.md, "Registration").
 CHT_PROVISIONAL = ("limits set from one edition (2026-12-24), about 1.5 times its worst "
                    "judged chart; QA has not reviewed them")
+#: PLT-002: the plate records a plates region may gain or lose against its
+#: previous edition. Measured 2613 -> 2701 on the FAA's metafile: 24,012 ->
+#: 24,010 records nationally, 100 of them added, changed or withdrawn; a
+#: region moving 5% is thousands of charts, not a cycle's amendments.
+PLT_DELTA_MAX = 0.05
+PLT_PROVISIONAL = ("set from one pair of FAA cycles (2613, 2701), not from published "
+                   "packs; QA has not reviewed it")
 V2_REVIEW = ("catalogue v2 (TV7): QA has not reviewed this check's definition or "
              "threshold, so it cannot stop a publish yet")
 #: XS-001 / TER-005: an airport whose field elevation differs from the
@@ -210,12 +258,18 @@ _REUSED = {
 # waterway_lines (and its R-tree) in every build and fills it only with
 # --waterway, which the Geofabrik orchestrator never passes; river lines are
 # the rivers kind (AER-4137).
-_DECLARED_EMPTY = {"water": ("waterway_lines",)}
+_DECLARED_EMPTY = {"water": ("waterway_lines",),
+                   # plates: plate_georef is filled only by a build given a
+                   # procedures pack (--procedures-db); the published build
+                   # (plates.yml) passes none, since no reader draws ownship
+                   # on a plate yet (docs/plates.md).
+                   "plates": ("plate_georef",)}
 
 # The R-trees each kind's pyEfis builder writes, and the table each one
 # indexes (pyEfis tools/build_highway_db.py, tools/build_water_db.py).
 _RTREES = {
     "highways": (("highway_rtree", "highway_lines"),),
+    "rivers": (("highway_rtree", "highway_lines"),),
     "water": (("water_rtree", "water_polygons"), ("waterway_rtree", "waterway_lines")),
 }
 
@@ -437,7 +491,8 @@ def _c_device(ctx):
 
 
 _PROBE_KINDS = ("navdata", "airports", "navaids", "obstacles", "procedures",
-                "highways", "water", "terrain", "airspace", "charts", "gnss")
+                "highways", "rivers", "water", "terrain", "airspace", "charts", "plates",
+                "gnss")
 
 #: Kinds the device reads through fix-gateway, not pyEfis: gnss, which
 #: RAIM3's ``fixgw/raim/pack.py`` reads from ``gnss/current/gnss.json``.
@@ -1590,7 +1645,7 @@ def _c_osm_regions(ctx):
 
 def _c_hwy_schema(ctx):
     try:
-        detected = packmeta.detect_highways_schema_version(ctx.path)
+        detected = packmeta.detect_content_schema_version(ctx.kind, ctx.path)
     except ValueError as e:
         return ("fail", str(e).replace(str(ctx.path), "<pack>"), "")
     declared = ctx.meta.schema_version
@@ -1907,9 +1962,12 @@ def _probe_coverage() -> str:
     return (f"US kinds, {len(d._US_POINTS)} CONUS metros ({_names(d._US_POINTS)}; "
             "for airspace, Class B sectors there); "
             f"airports (Canada), {_names(d._CA_POINTS)}; water, {_names(d._WATER_POINTS)}; "
+            f"rivers, {_names(d._RIVER_POINTS)}; "
             f"navaids, idents {', '.join(d._NAVAID_IDENTS)}; procedures, airways "
             f"{', '.join(d._AIRWAY_IDENTS)}; terrain, one native tile or the coarsest "
             "mosaic level; charts, the first tile of each level and a window over it; "
+            "plates, per region two approaches looked up by CIFP ident as the CHARTS key "
+            "does, page 1 drawn, and each airport's diagram; "
             "gnss, fix-gateway's RAIM reader keeps every satellite and outage and reads "
             "the almanac week the builder resolved")
 
@@ -2069,6 +2127,63 @@ def _c_cht_registration(ctx):
     if not judged:
         return ("fail", head + ": no chart has enough measurable airports to judge", "")
     return ("pass", head, "")
+
+
+# --- checks: plates (PLATEPUB1) -----------------------------------------------
+
+def _c_plt_files(ctx):
+    """Every chart record's PDF is in ``plate_files``, every stored PDF is
+    named by a record, and each one's bytes are a PDF of the length and
+    sha256 its row records."""
+    con = ctx.con
+    # NOT EXISTS, not NOT IN: pdf_name may be NULL (a TEXT PRIMARY KEY in
+    # SQLite allows it), and NOT IN against a subquery holding a NULL is
+    # never true, which passed a record whose PDF was missing (QA, AER-9433).
+    missing = [r[0] for r in con.execute(
+        "SELECT DISTINCT p.pdf_name FROM plates p WHERE NOT EXISTS "
+        "(SELECT 1 FROM plate_files f WHERE f.pdf_name = p.pdf_name) ORDER BY p.pdf_name")]
+    orphan = [r[0] for r in con.execute(
+        "SELECT f.pdf_name FROM plate_files f WHERE COALESCE(f.pdf_name, '') != '' "
+        "AND NOT EXISTS (SELECT 1 FROM plates p WHERE p.pdf_name = f.pdf_name) "
+        "ORDER BY f.pdf_name")]
+    unnamed = con.execute("SELECT COUNT(*) FROM plate_files WHERE pdf_name IS NULL "
+                          "OR pdf_name = ''").fetchone()[0]
+    bad, n, total = [], 0, 0
+    for name, sha, size, data in con.execute(
+            "SELECT pdf_name, sha256, bytes, data FROM plate_files ORDER BY pdf_name"):
+        n += 1
+        data = bytes(data or b"")
+        total += len(data)
+        if len(data) != size:
+            bad.append(f"{name}: {len(data):,} B stored, row says {size:,}")
+        elif hashlib.sha256(data).hexdigest() != sha:
+            bad.append(f"{name}: sha256 differs from its row")
+        elif not data.startswith(b"%PDF-"):
+            bad.append(f"{name}: not a PDF")
+    records = con.execute("SELECT COUNT(*) FROM plates").fetchone()[0]
+    head = f"{records:,} chart record(s), {n:,} PDF(s), {total:,} B"
+    parts = ([f"{len(missing)} record PDF(s) not stored: {', '.join(missing[:5])}"] if missing
+             else []) + ([f"{len(orphan)} stored PDF(s) no record names: "
+                          f"{', '.join(orphan[:5])}"] if orphan else []) + bad[:5] \
+        + ([f"and {len(bad) - 5} more"] if len(bad) > 5 else [])
+    if unnamed:
+        parts.append(f"{unnamed} stored PDF(s) with no name")
+    if not records:
+        parts.append("no chart records")
+    return ("fail" if parts else "pass", head + ("; " + "; ".join(parts) if parts else ""), "")
+
+
+def _c_plt_delta(ctx):
+    """The region's chart records against its previous edition's."""
+    if ctx.previous is None:
+        return _no_previous(ctx)
+    old = ((ctx.previous.get("tables") or {}).get("plates") or {}).get("rows")
+    if not old:
+        return _not_run("The previous edition's record has no plates table count.",
+                        "no-previous-metric")
+    new = ctx.tables.get("plates", 0)
+    measured = f"plates {old:,} -> {new:,} ({_pct(new, old)})"
+    return ("fail" if abs(new - old) / old > PLT_DELTA_MAX else "pass", measured, "")
 
 
 # --- checks: gnss (RAIM1b) ----------------------------------------------------
@@ -2251,8 +2366,134 @@ _GNSS_CHECKS = [
 ]
 
 
+# --- checks: rivers (makerplane-data#16) -------------------------------------
+
+def _c_riv_classes(ctx):
+    if "highway_lines" not in ctx.tables:
+        return ("fail", "no highway_lines table", "")
+    counts = dict(ctx.con.execute("SELECT fclass, COUNT(*) FROM highway_lines GROUP BY fclass"))
+    ctx.metrics["RIV-001"] = counts
+    extra = sorted(set(counts) - set(RIV_CLASS_FLOORS))
+    short = [f"{k} {counts.get(k, 0):,} < {floor:,}" for k, floor in RIV_CLASS_FLOORS.items()
+             if counts.get(k, 0) < floor]
+    measured = ", ".join(f"{k} {counts.get(k, 0):,}" for k in RIV_CLASS_FLOORS)
+    if extra:
+        measured += "; classes not in the pack's set: " + ", ".join(
+            f"{k} {counts[k]:,}" for k in extra)
+    if short:
+        measured += "; under the floor: " + "; ".join(short)
+    return ("fail" if extra or short else "pass", measured, "")
+
+
+def _seg_km(verts: bytes, lat: float, lon: float) -> float:
+    """Shortest distance in km from (lat, lon) to a float32 (lat, lon)
+    polyline blob, on a flat-earth approximation around the point."""
+    v = array.array("f")
+    v.frombytes(verts[: len(verts) // 8 * 8])
+    if sys.byteorder != "little":
+        v.byteswap()
+    kx = math.cos(math.radians(lat)) * admin1.KM_PER_DEG
+    xy = [((v[i + 1] - lon) * kx, (v[i] - lat) * admin1.KM_PER_DEG)
+          for i in range(0, len(v), 2)]
+    best = min((math.hypot(x, y) for x, y in xy), default=math.inf)
+    for (ax, ay), (bx, by) in zip(xy, xy[1:]):
+        dx, dy = bx - ax, by - ay
+        ll = dx * dx + dy * dy
+        if ll > 0:
+            t = min(1.0, max(0.0, -(ax * dx + ay * dy) / ll))
+            best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
+def _c_riv_rank(ctx):
+    if "highway_lines" not in ctx.tables:
+        return ("fail", "no highway_lines table", "")
+    if "rank" not in _columns(ctx.con, "highway_lines"):
+        return ("fail", "highway_lines has no rank column", "")
+    by_rank = dict(ctx.con.execute(
+        "SELECT rank, COUNT(*) FROM highway_lines GROUP BY rank"))
+    ctx.metrics["RIV-002"] = {"ranks": {str(k): v for k, v in by_rank.items()}}
+    bad = {k: v for k, v in by_rank.items() if k not in (1, 2, 3)}
+    not_river = ctx.con.execute(
+        "SELECT COUNT(*) FROM highway_lines WHERE rank = 1 AND fclass != 'river'").fetchone()[0]
+    missed = []
+    pad = RIV_MAJOR_KM / admin1.KM_PER_DEG
+    for name, lat, lon in RIV_MAJOR_POINTS:
+        dlon = pad / max(0.05, math.cos(math.radians(lat)))
+        rows = ctx.con.execute(
+            "SELECT l.verts FROM highway_rtree r JOIN highway_lines l ON l.id = r.id "
+            "WHERE r.max_lat >= ? AND r.min_lat <= ? AND r.max_lon >= ? AND r.min_lon <= ? "
+            "AND l.rank = 1", (lat - pad, lat + pad, lon - dlon, lon + dlon)).fetchall()
+        if not any(_seg_km(v, lat, lon) <= RIV_MAJOR_KM for (v,) in rows):
+            missed.append(name)
+    found = len(RIV_MAJOR_POINTS) - len(missed)
+    measured = (", ".join(f"rank {k} {v:,}" for k, v in sorted(by_rank.items(), key=str))
+                + f"; {found}/{len(RIV_MAJOR_POINTS)} major-river places on a rank-1 line")
+    if missed:
+        measured += "; missing: " + ", ".join(missed)
+    if not_river:
+        measured += f"; {not_river:,} rank-1 lines that are not rivers"
+    if bad:
+        measured += "; ranks outside 1-3: " + ", ".join(f"{k} {v:,}" for k, v in bad.items())
+    return ("fail" if missed or not_river or bad else "pass", measured, "")
+
+
+#: The 48 contiguous states and DC, as admin1 names them.
+CONUS_ADMIN1 = tuple(f"US-{s}" for s in (
+    "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ "
+    "NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY").split())
+
+
+def _c_riv_states(ctx):
+    if "highway_lines" not in ctx.tables:
+        return ("fail", "no highway_lines table", "")
+    per = _osm_state_metrics(ctx).get("highway_lines", {})
+    counts = {st: per.get(st, {}).get("features", 0) for st in CONUS_ADMIN1}
+    ctx.metrics["RIV-003"] = counts
+    short = sorted(st for st, n in counts.items() if n < RIV_STATE_FLOORS[st])
+    least = min(counts, key=lambda st: counts[st] / RIV_STATE_FLOORS[st])
+    measured = (f"{len(CONUS_ADMIN1) - len(short)}/{len(CONUS_ADMIN1)} states at or above "
+                f"their floor; nearest {least} {counts[least]:,} against "
+                f"{RIV_STATE_FLOORS[least]:,}")
+    if short:
+        measured += "; short: " + ", ".join(
+            f"{st} {counts[st]:,} < {RIV_STATE_FLOORS[st]:,}" for st in short)
+    return ("fail" if short else "pass", measured, "")
+
+
+_RIVERS_CHECKS = [
+    Check("RIV-001", "River and canal line counts clear their floors, and no other class "
+          "is in the pack", True,
+          "river and canal each at or above the floor (half an observed build: "
+          + ", ".join(f"{k} {v:,}" for k, v in RIV_CLASS_FLOORS.items())
+          + "); no stream, drain or other class",
+          "A loss smaller than half an observed build (ROW-002 and OSM-002 track that "
+          "against the previous edition), lines that are present but wrong, and lines "
+          "present twice (the builder's per-OSM-id dedupe prevents those; nothing checks it).",
+          _c_riv_classes, "makerplane-data#16"),
+    Check("RIV-002", "Every line has a rank, and known major rivers hold rank 1", True,
+          "every rank 1, 2 or 3; rank 1 only on rivers; a rank-1 river line within "
+          f"{RIV_MAJOR_KM:g} km of each of {len(RIV_MAJOR_POINTS)} places on major rivers "
+          "(" + ", ".join(p[0] for p in RIV_MAJOR_POINTS) + ")",
+          "A rank that is wrong for a river not on the list, a major river broken into "
+          "pieces between the places checked, and a minor river wrongly ranked 1. Nor the "
+          "share of lines at each rank: a pack with every river ranked 1, or none ranked 2, "
+          "passes. And a line moved by less than the distance limit.",
+          _c_riv_rank, "makerplane-data#16"),
+    Check("RIV-003", "Every contiguous state and DC holds its share of river lines", True,
+          "each of the 48 states and DC at or above its floor (half its count in an observed "
+          "build, report.RIV_STATE_FLOORS), binned by the centre of each line's bounding box "
+          "like OSM-002",
+          "A state that lost less than half its lines (OSM-002 judges that against the "
+          "previous edition), and a loss inside a state that a neighbour's lines in shared "
+          "border cells make up for.",
+          _c_riv_states, "makerplane-data#16"),
+]
+
+
 _KIND_CHECKS: dict[str, list[Check]] = {
     "gnss": _GNSS_CHECKS,
+    "rivers": _RIVERS_CHECKS,
     "obstacles": [
         Check("OBS-001", "The obstacles table clears its row floor", True,
               "at or above the floor: half an observed build (half of the 657,181 "
@@ -2445,6 +2686,24 @@ _KIND_CHECKS: dict[str, list[Check]] = {
               "voids in the mip levels and mosaic (only native tiles are read).",
               _c_ter_tile_void, "TV7"),
     ],
+    "plates": [
+        Check("PLT-001", "Every chart's PDF is stored whole, and every stored PDF is a chart's",
+              True, "every plates row's pdf_name is in plate_files; every plate_files row is "
+              "named by a plates row, starts with %PDF- and has the byte length and sha256 "
+              "its row records; at least one chart record",
+              "A PDF that is whole but the wrong chart, or an old amendment: the bytes are "
+              "checked against the build's own record of them, not against the FAA's file. "
+              "ACC-001 opens and draws a few known approaches; this check does not render "
+              "any page.", _c_plt_files, "PLATEPUB1"),
+        Check("PLT-002", "Chart records against the previous edition", True,
+              f"Provisional threshold: the plates row count moves at most "
+              f"{PLT_DELTA_MAX:.0%} either way",
+              "A cycle that replaces charts with wrong ones one for one, and a loss under "
+              f"{PLT_DELTA_MAX:.0%} (about 650 charts in us-east). The FAA amends about 100 "
+              "charts a cycle nationally, so the count alone cannot see which ones.",
+              _c_plt_delta, "PLATEPUB1", exempt=(FIRST_EDITION,),
+              provisional=PLT_PROVISIONAL),
+    ],
     "charts": [
         Check("CHT-002", "Every tile the chart index counts is in the pack", True,
               "per tier and level, the PNG members equal charts_index.json's tile counts, "
@@ -2616,6 +2875,8 @@ PROTECTS = {
     "GNSS-001": ("format", "completeness", "timeliness"),
     "GNSS-002": ("timeliness",),
     "CHT-001": ("accuracy",),
+    "PLT-001": ("completeness", "assurance", "format"),
+    "PLT-002": ("completeness",),
     "CHT-002": ("completeness", "format"),
     "OSM-001": ("completeness",),
     "OSM-002": ("completeness",),
@@ -2623,6 +2884,9 @@ PROTECTS = {
     "OSM-004": ("format",),
     "OSM-005": ("completeness",),
     "OSM-003": ("format",),
+    "RIV-001": ("completeness",),
+    "RIV-002": ("format", "completeness"),
+    "RIV-003": ("completeness",),
     "XS-001": ("accuracy",),
     "XS-002": ("accuracy",),
     "GLD-001": ("accuracy",),
@@ -2658,7 +2922,7 @@ def catalogue(kind: str) -> list[Check]:
         checks.append(_RTREE_CHECK)
     if kind in _OSM:
         checks += _OSM_CHECKS
-        if kind == "highways":
+        if kind in ("highways", "rivers"):
             checks.append(_HWY_SCHEMA)
     return checks
 

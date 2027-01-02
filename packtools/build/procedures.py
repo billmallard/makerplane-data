@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """ARINC 424 CIFP -> sqlite ``procedures`` pack (AER-1600 / PA1).
 
-Builds ten tables from one FAACIFP18-format file: ``airways`` +
+Builds eleven tables from one FAACIFP18-format file: ``airways`` +
 ``airway_legs`` (Enroute Airways, ``ER``), ``procedures`` +
 ``transitions`` + ``legs`` (SID/STAR/Approach, ``PD``/``PE``/``PF``),
 ``msa`` (Airport MSA, ``PS``; AER-4446, additive -- see ``_build_msa``) and
@@ -9,7 +9,9 @@ Builds ten tables from one FAACIFP18-format file: ``airways`` +
 ``fas_blocks`` (Final Approach Segment data blocks, ``PP``; AER-5623, additive,
 CRC-verified -- see ``_build_fas_blocks`` and docs/fas_blocks.md) and
 ``service_levels`` (the levels of service each approach authorizes, from its
-``W`` continuation; AER-9154, additive -- see docs/service_levels.md).
+``W`` continuation; AER-9154, additive -- see docs/service_levels.md) and
+``airport_variation`` (each procedure airport's Magnetic Variation, from its
+``PA`` record; CRSVAR1, additive -- see docs/course_variation.md).
 Each table addition moves schema_version, see ``packmeta.PROCEDURES_TABLE_SCHEMAS``.
 A new column does not (readers select by name; the published format rule):
 ``airway_legs.min_alt2_ft`` (AER-5460) is the ER record's second Minimum
@@ -23,6 +25,9 @@ where blank, and absent from packs built before it. ``legs.threshold_elev_ft``
 (AER-9164) is the Landing Threshold Elevation (5.68) of the runway a leg's
 fix names, from that runway's ``PG`` record; NULL on a leg whose fix is not
 a runway and where the field is blank, and absent from packs built before it.
+``legs.recd_navaid_variation`` (CRSVAR1) is the Station Declination (5.66) of
+the leg's recommended navaid when that is a VHF navaid or a localizer,
+positive west; NULL otherwise, and absent from packs built before it.
 Schema is brief section 3.3/3.4's, with one addition: ``idx_awy_ident`` is a
 UNIQUE index (AER-1979) so a route ident colliding across areas fails the
 build loudly instead of silently merging two airways into one row -- see
@@ -122,7 +127,14 @@ CREATE TABLE legs (
     arc_radius_nm   REAL,       -- RF legs only: great_circle(centre, fix); convenience for the renderer
     fix_region      TEXT,       -- the leg record's fix ICAO code (K2, MY); NULL = blank
     vertical_angle_deg REAL,    -- 5.70 as coded, degrees, negative = descending; NULL = blank
-    threshold_elev_ft  INTEGER  -- runway fixes only: the PG record's 5.68, feet MSL; NULL = blank / not a runway
+    threshold_elev_ft  INTEGER, -- runway fixes only: the PG record's 5.68, feet MSL; NULL = blank / not a runway
+    recd_navaid_variation REAL  -- 5.66 of recd_navaid (VOR or localizer), degrees, positive west;
+                                -- NULL = no such navaid, another kind, blank, or true-referenced
+);
+CREATE TABLE airport_variation (
+    airport     TEXT PRIMARY KEY,  -- every airport with a procedure in this pack
+    variation   REAL,              -- PA 5.39, degrees, positive west (as MAGVAR); NULL = blank or true-referenced
+    cycle       TEXT NOT NULL
 );
 CREATE TABLE service_levels (
     proc_id     INTEGER NOT NULL REFERENCES procedures(id),  -- the approach
@@ -227,6 +239,10 @@ KNOWN_SOURCE_GAPS: dict[tuple[str, str, str], str] = {
     ("WEAKS", "K7", "EA"): "waypoint the KAVL I17 and L17 WEAKS transitions "
                            "start from (IF); CIFP 2613 dropped it from the EA "
                            "section along with its V364 segment",
+    ("WAJRE", "K4", "EA"): "fix of the KARA S35 common-route CF (seq 030); "
+                           "CIFP 2613 coded it as the KARA terminal waypoint "
+                           "(PC), CIFP 2701 dropped that record and recoded "
+                           "the leg to an EA record the file does not carry",
 }
 
 #: How many unresolved references a refusal names before summarising.
@@ -363,6 +379,15 @@ def _threshold_index(path: Path) -> dict[tuple[str, str], int | None]:
         raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
 
 
+def _navaid_declinations(path: Path) -> dict[arinc424.NavaidKey, float | None]:
+    """``build_navaid_declination_index``, with a declination it cannot
+    read turned into a refusal."""
+    try:
+        return arinc424.build_navaid_declination_index(path)
+    except ValueError as e:
+        raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
+
+
 def _build_procedures(con: sqlite3.Connection, path: Path,
                        fix_index, cycle: str, unresolved: dict) -> int:
     # Keyed by (airport, kind, ident) so legs from every transition of the
@@ -374,6 +399,7 @@ def _build_procedures(con: sqlite3.Connection, path: Path,
     proc_rnp: dict[tuple[str, str, str], float] = {}
     trans_ids: dict[tuple[int, str, str], int] = {}
     thresholds = _threshold_index(path)
+    declinations = _navaid_declinations(path)
     n = 0
     for leg in _procedure_legs(path, fix_index):
         proc_key = (leg.airport, leg.kind, leg.proc_ident)
@@ -433,19 +459,22 @@ def _build_procedures(con: sqlite3.Connection, path: Path,
         # of arinc424), so the leg's airport scopes the lookup.
         threshold_elev_ft = (thresholds.get((leg.airport, leg.fix_id))
                              if leg.fix_section == "PG" else None)
+        navaid = arinc424.recd_navaid_key(leg)
+        recd_navaid_variation = declinations.get(navaid) if navaid else None
         con.execute(
             "INSERT INTO legs (transition_id, seq, path_term, fix_id, fix_lat, "
             "fix_lon, fix_type, recd_navaid, theta, rho, course, dist_nm, "
             "time_min, alt_desc, alt1_ft, alt2_ft, speed_kt, turn_dir, rnp, "
             "flags, centre_fix, centre_lat, centre_lon, arc_radius_nm, fix_region, "
-            "vertical_angle_deg, threshold_elev_ft) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "vertical_angle_deg, threshold_elev_ft, recd_navaid_variation) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (trans_id, leg.seq, leg.path_term, leg.fix_id, leg.fix_lat, leg.fix_lon,
              leg.fix_type, leg.recd_navaid, leg.theta, leg.rho, leg.course,
              leg.dist_nm, leg.time_min, leg.alt_desc, leg.alt1_ft, leg.alt2_ft,
              leg.speed_kt, leg.turn_dir, leg.rnp, leg.flags,
              leg.centre_fix, leg.centre_lat, leg.centre_lon, arc_radius_nm,
-             leg.fix_icao, leg.vertical_angle_deg, threshold_elev_ft))
+             leg.fix_icao, leg.vertical_angle_deg, threshold_elev_ft,
+             recd_navaid_variation))
         n += 1
     con.commit()
     return n
@@ -479,6 +508,25 @@ def _build_service_levels(con: sqlite3.Connection, path: Path) -> int:
             f"{path}: an approach names one level of service twice ({e}).") from e
     con.commit()
     return n
+
+
+def _build_airport_variation(con: sqlite3.Connection, path: Path, cycle: str) -> int:
+    """One row per airport with a procedure in the pack: its Magnetic
+    Variation (5.39) from its ``PA`` record, positive west (CRSVAR1,
+    additive; docs/course_variation.md). A blank or true-referenced field,
+    or an airport with no ``PA`` record, is stored NULL, never 0.
+    Returns the number of rows with a variation."""
+    try:
+        variations = arinc424.build_airport_variation_index(path)
+    except ValueError as e:
+        raise ProceduresBuildError(f"{path}: {e} -- refusing to store it.") from e
+    airports = [a for (a,) in con.execute(
+        "SELECT DISTINCT airport FROM procedures ORDER BY airport")]
+    con.executemany(
+        "INSERT INTO airport_variation (airport, variation, cycle) VALUES (?, ?, ?)",
+        [(a, variations.get(a), cycle) for a in airports])
+    con.commit()
+    return sum(variations.get(a) is not None for a in airports)
 
 
 def _build_grid_mora(con: sqlite3.Connection, path: Path) -> int:
@@ -600,6 +648,7 @@ def build_procedures(input_dir: str | Path, out_path: str | Path) -> Path:
         n_airway_legs = _build_airways(con, cifp_path, fix_index, cycle, unresolved)
         n_proc_legs = _build_procedures(con, cifp_path, fix_index, cycle, unresolved)
         n_svc = _build_service_levels(con, cifp_path)
+        n_var = _build_airport_variation(con, cifp_path, cycle)
         _build_grid_mora(con, cifp_path)
         n_msa = _build_msa(con, cifp_path, fix_index, cycle)
         n_fas, fas_dropped = _build_fas_blocks(con, cifp_path, cycle)
@@ -620,6 +669,10 @@ def build_procedures(input_dir: str | Path, out_path: str | Path) -> Path:
         raise ProceduresBuildError(
             f"no approach levels of service parsed from {cifp_path} -- every cycle "
             f"carries thousands; refusing to ship an empty service_levels table.")
+    if n_var == 0:
+        raise ProceduresBuildError(
+            f"no airport magnetic variation parsed from {cifp_path} -- every cycle "
+            f"codes one on every airport; refusing to ship an empty airport_variation table.")
     if n_msa == 0:
         raise ProceduresBuildError(
             f"no MSA records parsed from {cifp_path} -- every cycle carries "

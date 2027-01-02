@@ -299,6 +299,35 @@
   /* A layer's range options under its switch (layerGroupedOptions, DCLTR6). */
   .field.sub { margin-left: 10px; padding-left: 8px; border-left: 2px solid #30363d; }
   .field input[type=color] { height: 30px; padding: 2px; }
+  /* The options list (renderOptionList, DSC3): search and filters, the
+     sections, an option's help card and its reset. */
+  .opt-tools { margin: 0 0 10px; }
+  .opt-tools input[type=search] {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; background: #0d1117; color: #e6edf3;
+    border: 1px solid #30363d; border-radius: 5px; padding: 5px 7px; margin-bottom: 6px;
+  }
+  .opt-tools .row { display: flex; gap: 6px; align-items: center; }
+  .opt-tools .opt-shown { font-size: 11px; margin-left: auto; }
+  .opt-tools button { padding: 3px 9px; font-size: 12px; color: #8b949e; }
+  .opt-tools button[aria-pressed="true"] { border-color: #2ea043; color: #e6edf3; }
+  details.opt-group { border-top: 1px solid #21262d; padding-top: 7px; margin-bottom: 7px; }
+  details.opt-group > summary { font-size: 12px; font-weight: 600; color: #c9d1d9; cursor: pointer; margin-bottom: 8px; }
+  details.opt-group > summary .opt-count { font-weight: 400; color: #6e7681; margin-left: 6px; }
+  .opt-none { font-size: 12px; margin: 0 0 8px; }
+  .field label .info[role=button] { cursor: pointer; }
+  .field label .info[aria-expanded="true"] { color: #58a6ff; }
+  .field label .opt-reset { margin-left: 6px; padding: 0 6px; font-size: 10px; line-height: 15px; cursor: pointer;
+    border: 1px solid #30363d; border-radius: 4px; background: #21262d; color: #8b949e; }
+  .field label .opt-reset:hover { border-color: #8b949e; color: #e6edf3; }
+  .field label .opt-reset[hidden] { display: none; }
+  .opt-help { font-size: 12px; line-height: 1.4; color: #c9d1d9; background: #161b22; border: 1px solid #30363d;
+    border-radius: 5px; padding: 6px 8px; margin: 2px 0 5px; }
+  .opt-help p { margin: 0 0 4px; }
+  .opt-help p:last-child { margin-bottom: 0; }
+  .opt-help .muted { font-size: 11px; }
+  .opt-help a { color: #58a6ff; }
+  .opt-needs { font-size: 11px; color: #d29922; margin: 3px 0 0; }
+  .color-field .color-theme { font-size: 11px; margin: 3px 0 0; }
   .color-row { display: flex; gap: 6px; align-items: center; }
   .color-row .swatch { flex: 0 0 22px; height: 22px; border-radius: 4px; border: 1px solid #30363d; }
   .color-field input[type=color] { margin-top: 4px; }
@@ -397,7 +426,7 @@
   <span class="muted" id="readout"></span>
   <label class="tsel"><input type="checkbox" id="gridToggle" checked> Grid</label>
   <label class="tsel"><input type="checkbox" id="snapToggle"> Snap</label>
-  <label class="tsel" title="Number each knob-reachable instrument in the order a turn of the knob visits it"><input type="checkbox" id="knobToggle" checked> Knob order</label>
+  <label class="tsel"><input type="checkbox" id="knobToggle" checked> Knob order</label>
   <label class="tsel">Guides
     <select id="guides-sel">
       <option value="none">none</option>
@@ -408,17 +437,17 @@
       <option value="pfd-ems">PFD + EMS (⅔)</option>
     </select>
   </label>
-  <label class="tsel" title="Panel colour theme: what every colour left on Default, or set to a token, resolves to">Theme <select id="theme-sel"></select></label>
+  <label class="tsel">Theme <select id="theme-sel"></select></label>
   <label class="tsel"><input type="checkbox" id="codeToggle" checked> Code</label>
   <span class="spacer"></span>
   <span id="status"></span>
   <button id="del">Delete</button>
   <span class="muted" id="ver-note" title="The version open here and the one the device is served at its next pull"></span>
-  <button id="versions-btn" title="Every saved version: open one, see what it changes, make it the one the device is served">Versions</button>
-  <button id="save-draft" title="Save a new version without changing what the device is served">Save as draft</button>
-  <button id="save" class="btn primary" title="Save a new version and make it the one the device is served at its next pull">Save</button>
-  <button id="download" title="The saved config exactly as the device's next pull receives it">Download YAML</button>
-  <a class="btn" href="/">Done</a>
+  <button id="versions-btn">Versions</button>
+  <button id="save-draft">Save as draft</button>
+  <button id="save" class="btn primary">Save</button>
+  <button id="download">Download YAML</button>
+  <a class="btn" id="done" href="/">Done</a>
 </header>
 
 <div class="layout">
@@ -438,6 +467,86 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
+// EDT1: the accessible name and the tooltip of every editor control that is
+// not drawn from the schema (the toolbar, the code pane, the screens bar, and
+// the layer, position, knob and preview controls), in one table so the wording
+// is reviewed in one place. Each entry is [name, tooltip]. A null name keeps
+// the control's own visible text as its name, for a label that changes (a
+// screen's name). A toolbar key is the element's id. The tooltip says what the
+// control does and, where it is not obvious, what it changes on the aircraft.
+// test/control_help.test.mjs fails on a control in these areas with no entry.
+const CONTROL_HELP = {
+  "res": ["Screen resolution", "The display's size in pixels. Set it to the screen in the aircraft. It is saved with the panel, and every position is laid out over it"],
+  "cw": ["Screen width in pixels", "A screen width not in the list, in pixels"],
+  "ch": ["Screen height in pixels", "A screen height not in the list, in pixels"],
+  "inches": ["Screen size", "The display's diagonal. Set it to the screen in the aircraft: the device sizes text drawn in millimetres from it, so a wrong value draws that text too large or too small"],
+  "ci": ["Screen size in inches", "A diagonal not in the list, in inches (1 to 120)"],
+  "gridToggle": ["Grid", "Show the layout grid behind the panel. The editor only: the device never draws it"],
+  "snapToggle": ["Snap", "Round a drop, a move or a resize to every 10 grid cells, so instruments line up"],
+  "knobToggle": ["Knob order", "Number each knob-reachable instrument in the order a turn of the knob visits it"],
+  "guides-sel": ["Guides", "Lay a layout guide over the panel: centre lines, thirds, golden section, a basic-T or a PFD and engine split. The editor only"],
+  "theme-sel": ["Theme", "Panel colour theme: what every colour left on Default, or set to a token, resolves to"],
+  "codeToggle": ["Code", "Show the panel as YAML below the canvas, to read or edit it as text"],
+  "del": ["Delete instrument", "Delete the selected instrument from this screen. The Delete or Backspace key does the same"],
+  "versions-btn": ["Versions", "Every saved version: open one, see what it changes, make it the one the device is served"],
+  "save-draft": ["Save as draft", "Save a new version without changing what the device is served"],
+  "save": ["Save", "Save a new version and make it the one the device is served at its next pull"],
+  "download": ["Download YAML", "The saved config exactly as the device's next pull receives it"],
+  "done": ["Done", "Leave the editor for the dashboard. Changes not saved are lost"],
+  "code-text": ["Panel YAML", "The panel as YAML. An edit applies to the canvas once it parses"],
+  "screen-tab": [null, "Open this screen to edit it"],
+  "screen-tab-default": [null, "Open this screen to edit it. The star marks the screen the device shows when it starts"],
+  "screen-add": ["+ Screen", "Add an empty screen to the panel"],
+  "screen-rename": ["Rename screen", "Rename the open screen"],
+  "screen-default": ["Set default screen", "Make the open screen the one the device shows when it starts"],
+  "screen-delete": ["Delete screen", "Delete the open screen and every instrument on it"],
+  "layer-front": ["Bring to front", "Draw the selected instrument over every other one, on the device too"],
+  "layer-up": ["Forward", "Move the selected instrument one step nearer the front. The ] key does the same"],
+  "layer-down": ["Backward", "Move the selected instrument one step nearer the back. The [ key does the same"],
+  "layer-back": ["Send to back", "Draw the selected instrument under every other one, on the device too"],
+  "pos-row": ["row", "Grid row of the instrument's top edge, counted from the top of the screen"],
+  "pos-column": ["column", "Grid column of the instrument's left edge, counted from the left of the screen"],
+  "pos-span-rows": ["span rows", "Height of the instrument, in grid rows"],
+  "pos-span-cols": ["span cols", "Width of the instrument, in grid columns"],
+  "ungroup": ["Ungroup", "Split the group into its instruments, each at the same place, to edit one by one"],
+  "back-to-container": [null, "Back to the instrument that holds this tab"],
+  "tab-remove": ["Remove from tab", "Delete this instrument from the tab"],
+  "tab-move-out": ["Move out of tab", "Take this instrument off the tab onto the screen, at the same place and in front of the rest"],
+  "knob-bound": ["The knob drives this screen", "Bind the panel knob to this screen. Unticked, the knob does nothing on this screen"],
+  "knob-encoder": ["Rotation (encoder)", "The FIX key of the knob's turn. On the device a turn moves the highlight from instrument to instrument, or changes the value being edited"],
+  "knob-button": ["Push (encoder_button)", "The FIX key of the knob's push. On the device a push starts editing the highlighted instrument, and a second push ends the edit"],
+  "knob-timeout": ["Selection timeout (ms)", "Inactivity before the knob's highlight clears. Blank or 0 is the device default, 10000"],
+  "knob-earlier": ["Earlier in the ring", "Move this stop one earlier in the order a turn of the knob visits"],
+  "knob-later": ["Later in the ring", "Move this stop one later in the order a turn of the knob visits"],
+  "knob-reachable": ["Reachable by knob", "Put the instrument on this screen's knob ring, so the pilot can select it with a turn"],
+  "knob-order-raw": ["encoder_order (raw)", "Generated from the ring order. Set by hand only to match an existing panel's numbering"],
+  "preview-described": ["Preview as", "Canvas preview only, not saved"],
+  "preview-hsi-brg": ["Preview bearing pointers as", "Canvas preview only, not saved. The device boots with every pointer Off"],
+  "preview-svs-dim": ["Preview at panel dimmer", "Canvas preview only, not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM)"],
+  "art-add": [null, "An SVG face, converted to the description's art. The SVG itself is not kept"],
+  "art-remove": ["Remove art", "Remove the face art from this instrument type's description. The device draws the live parts alone"],
+  "opt-search": ["Search options", "Find an option by a word in its name or its help. Searches every option, basic or not"],
+  "opt-all": ["Show all options", "List every option of the instrument, not just the basic ones a first panel needs. Off again, the list goes back to the basic ones; every option keeps its value"],
+  "opt-changed": ["Changed options only", "List only the options this panel sets. Every other option uses the instrument's default"],
+  "opt-reset": ["Reset to default", "Clear this option from the panel, so the device uses the instrument's default"],
+};
+// Give a control its CONTROL_HELP name and tooltip. Its label, the one that
+// wraps it or the `label` passed beside it, takes the tooltip too, so
+// hovering the word shows it.
+function helpOn(el, key, label) {
+  const h = CONTROL_HELP[key];
+  if (!h) return el;
+  el.title = h[1];
+  if (h[0]) el.setAttribute("aria-label", h[0]);
+  const host = label || (el.closest ? el.closest("label") : null);
+  if (host) host.title = h[1];
+  return el;
+}
+// The toolbar and the code pane are in the markup: their keys are their ids.
+function applyToolbarHelp() {
+  for (const key of Object.keys(CONTROL_HELP)) { const el = $(key); if (el) helpOn(el, key); }
+}
+applyToolbarHelp();
 const ASSETS = "/assets/editor";
 // The panel checks (public/panel_rules.js, AGCFG1a), the module the Worker
 // runs on a save too; bound at boot, null until then.
@@ -1497,7 +1606,7 @@ function hsiBrgPreviewControl() {
   const ps = document.createElement("select");
   for (const [v, t] of HSI_BRG_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
   ps.value = state.hsiBrgPreview;
-  ps.title = "Canvas preview only; not saved. The device boots with every pointer Off.";
+  helpOn(ps, "preview-hsi-brg");
   ps.addEventListener("change", () => { state.hsiBrgPreview = ps.value; renderCanvas(); });
   pv.appendChild(ps);
   return pv;
@@ -1513,7 +1622,7 @@ function svsDimPreviewControl() {
   const ps = document.createElement("select");
   for (const v of SVS_DIM_PREVIEW_LEVELS) ps.appendChild(Object.assign(document.createElement("option"), { value: String(v), textContent: `${v}%` }));
   ps.value = String(state.svsPreviewDim);
-  ps.title = "Canvas preview only; not saved. With svs_follow_dimmer on, the device scales the scene by its panel dimmer (FIX key DIM).";
+  helpOn(ps, "preview-svs-dim");
   ps.addEventListener("change", () => { state.svsPreviewDim = Number(ps.value); renderCanvas(); });
   pv.appendChild(ps);
   return pv;
@@ -3592,16 +3701,20 @@ function withSpace(space, fn) {
   renderSpace = space;
   try { fn(); } finally { renderSpace = prev; }
 }
+// An instrument with no `span` -- pyEfis's stock screens place includes that
+// way, sized by the include -- is one cell on the canvas, and the save writes
+// it back span-less (EDSPAN1). The one span rule for both.
+function spanOf(inst) {
+  return { rows: inst.span?.rows ?? 1, columns: inst.span?.columns ?? 1 };
+}
 // `space`, when passed explicitly, overrides the ambient frame -- used by the
 // nested move/resize handlers, which run from mouse events well after the
 // render pass that captured their space has finished (renderSpace is back to
 // root by then).
 function rect(inst, space) {
   const { gw, gh } = space || cell();
-  return {
-    x: gw * inst.column, y: gh * inst.row,
-    w: gw * (inst.span?.columns ?? 1), h: gh * (inst.span?.rows ?? 1),
-  };
+  const span = spanOf(inst);
+  return { x: gw * inst.column, y: gh * inst.row, w: gw * span.columns, h: gh * span.rows };
 }
 
 // --- described instruments (INS10) ------------------------------------------
@@ -3701,7 +3814,7 @@ function describedPreviewControl() {
   const ps = document.createElement("select");
   for (const [v, t] of DESCRIBED_PREVIEW_LABELS) ps.appendChild(Object.assign(document.createElement("option"), { value: v, textContent: t }));
   ps.value = state.describedPreview;
-  ps.title = "Canvas preview only; not saved";
+  helpOn(ps, "preview-described");
   ps.addEventListener("change", () => { state.describedPreview = ps.value; renderCanvas(); });
   pv.appendChild(ps); wrap.appendChild(pv);
   const a = DESCRIBED_SAMPLE.aux;
@@ -3874,12 +3987,12 @@ function describedArtControl(inst) {
       showArtDialog(inst.type, inst, f.name, prepareArt(inst.type, bytes, f.name, await sha256Hex(bytes)));
     });
     const add = Object.assign(document.createElement("button"), { textContent: has ? "Replace art from SVG..." : "Add art from SVG..." });
-    add.title = "An SVG face, converted to the description's art. The SVG itself is not kept.";
+    helpOn(add, "art-add");
     add.addEventListener("click", () => file.click());
     wrap.append(add, file);
   }
   if (has) {
-    const rm = Object.assign(document.createElement("button"), { textContent: "Remove art" });
+    const rm = helpOn(Object.assign(document.createElement("button"), { textContent: "Remove art" }), "art-remove");
     rm.addEventListener("click", () => {
       try { addDescription(state.svgArt.withoutArt(entry.text, window.jsyaml)); }
       catch (e) { setStatus(e.message); return; }
@@ -3891,6 +4004,43 @@ function describedArtControl(inst) {
 }
 
 // --- palette ----------------------------------------------------------------
+// A catalog entry (groups.json) with one instrument is a ready-made instrument,
+// not a group (TRIMPAL1, pyEfis#1089: Pitch, Roll and Yaw Trim). It drops as
+// that instrument, at the entry's defaultSpan and with its options, so they
+// can be edited at once; a cluster drops as a group placeholder, as before.
+function readyMadeInstrument(def) {
+  if (!def || !Array.isArray(def.instruments) || def.instruments.length !== 1) return null;
+  const ch = def.instruments[0];
+  const sp = def.defaultSpan || { rows: 40, columns: 50 };
+  return { type: ch.type, span: { rows: sp.rows, columns: sp.columns },
+    options: JSON.parse(JSON.stringify(ch.options || {})) };
+}
+
+// A catalog entry's palette picture. A ready-made trim-style bar is its own
+// twin at the entry's size on this panel, so it shows the trim look; any other
+// ready-made one is its type's picture, and a cluster its children's pictures
+// in place.
+function groupThumb(g) {
+  const one = readyMadeInstrument(g);
+  if (one && one.options.bar_style === "trim"
+      && (one.type === "vertical_bar_gauge" || one.type === "horizontal_bar_gauge")) {
+    const dev = mapDevicePx(one);
+    return svgFromString(trimBarSVG(one.options, one.type === "vertical_bar_gauge", dev.w, dev.h, trimPreviewPose(one.options)));
+  }
+  if (one) {
+    const img = document.createElement("img"); img.src = `${ASSETS}/palette/${one.type}.svg`; img.alt = one.type;
+    return img;
+  }
+  const box = document.createElement("div"); box.className = "pal-group";
+  for (const ch of g.instruments) {
+    const ci = document.createElement("img"); ci.src = `${ASSETS}/palette/${ch.type}.svg`;
+    ci.style.left = (ch.column / g.grid.columns * 100) + "%"; ci.style.top = (ch.row / g.grid.rows * 100) + "%";
+    ci.style.width = (ch.span.columns / g.grid.columns * 100) + "%"; ci.style.height = (ch.span.rows / g.grid.rows * 100) + "%";
+    box.appendChild(ci);
+  }
+  return box;
+}
+
 function renderPalette() {
   const pal = $("palette");
   pal.innerHTML = "";
@@ -3901,15 +4051,8 @@ function renderPalette() {
     for (const g of state.groups) {
       const item = document.createElement("div"); item.className = "pal-item"; item.draggable = true;
       item.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", "group:" + g.id));
-      const box = document.createElement("div"); box.className = "pal-group";
-      for (const ch of g.instruments) {
-        const ci = document.createElement("img"); ci.src = `${ASSETS}/palette/${ch.type}.svg`;
-        ci.style.left = (ch.column / g.grid.columns * 100) + "%"; ci.style.top = (ch.row / g.grid.rows * 100) + "%";
-        ci.style.width = (ch.span.columns / g.grid.columns * 100) + "%"; ci.style.height = (ch.span.rows / g.grid.rows * 100) + "%";
-        box.appendChild(ci);
-      }
       const lbl = document.createElement("span"); lbl.className = "lbl"; lbl.textContent = g.label;
-      item.append(box, lbl); pal.appendChild(item);
+      item.append(groupThumb(g), lbl); pal.appendChild(item);
     }
   }
 
@@ -4251,6 +4394,8 @@ function instrumentForDrop(data) {
   if (data.startsWith("group:")) {
     const def = state.groupsById[data.slice(6)];
     if (!def) return null;
+    const one = readyMadeInstrument(def);
+    if (one) return one;
     const sp = def.defaultSpan || { rows: 40, columns: 50 };
     return { type: "group", id: def.id, span: { rows: sp.rows, columns: sp.columns } };
   }
@@ -4606,6 +4751,7 @@ function renderKnobPanel(p) {
   const bound = mode === "keys";
   const bf = document.createElement("label"); bf.className = "knob-check";
   const bcb = document.createElement("input"); bcb.type = "checkbox"; bcb.checked = bound;
+  helpOn(bcb, "knob-bound");
   bcb.addEventListener("change", () => {
     setKnobBinding(sc, bcb.checked
       ? { encoder: x.encoder || KNOB_DEFAULTS.encoder,
@@ -4618,10 +4764,11 @@ function renderKnobPanel(p) {
   det.appendChild(bf);
 
   if (bound) {
-    const keySel = (label, key, prefix) => {
+    const keySel = (label, key, prefix, help) => {
       const f = document.createElement("div"); f.className = "field";
       const l = document.createElement("label"); l.textContent = label; f.appendChild(l);
       const sel = document.createElement("select");
+      helpOn(sel, help, l);
       for (const k of knobKeyChoices(prefix, x[key])) {
         const op = document.createElement("option"); op.value = k;
         const d = (state.fixKeys || []).find((e) => e.key === k);
@@ -4633,12 +4780,12 @@ function renderKnobPanel(p) {
       f.appendChild(sel);
       return f;
     };
-    det.appendChild(keySel("Rotation (encoder)", "encoder", "ENC"));
-    det.appendChild(keySel("Push (encoder_button)", "encoder_button", "BTN"));
+    det.appendChild(keySel("Rotation (encoder)", "encoder", "ENC", "knob-encoder"));
+    det.appendChild(keySel("Push (encoder_button)", "encoder_button", "BTN", "knob-button"));
     const tf = document.createElement("div"); tf.className = "field";
     const tl = document.createElement("label"); tl.textContent = "Selection timeout (ms)";
-    tl.title = "Inactivity before the knob's highlight clears; blank or 0 is the device default, 10000";
     const ti = document.createElement("input"); ti.type = "number"; ti.min = "0"; ti.step = "500";
+    helpOn(ti, "knob-timeout", tl);
     ti.value = x.encoder_timeout ?? "";
     ti.placeholder = String(KNOB_DEFAULTS.encoder_timeout);
     ti.addEventListener("change", () => {
@@ -4673,13 +4820,13 @@ function renderKnobPanel(p) {
     const n = document.createElement("span"); n.className = "knob-n"; n.textContent = k + 1;
     const t = document.createElement("span"); t.className = "knob-t"; t.textContent = knobItemLabel(state.instruments[idx]);
     li.append(n, t);
-    const mv = (lbl, tip, to) => {
-      const b = document.createElement("button"); b.className = "mini"; b.textContent = lbl; b.title = tip;
+    const mv = (lbl, key, to) => {
+      const b = document.createElement("button"); b.className = "mini"; b.textContent = lbl; helpOn(b, key);
       b.disabled = to < 0 || to >= ring.length;
       b.addEventListener("click", (e) => { e.stopPropagation(); moveKnobRing(state.instruments, k, to); renderCanvas(); renderProps(); });
       return b;
     };
-    li.append(mv("↑", "Earlier in the ring", k - 1), mv("↓", "Later in the ring", k + 1));
+    li.append(mv("↑", "knob-earlier", k - 1), mv("↓", "knob-later", k + 1));
     li.addEventListener("click", () => select(idx));
     li.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/x-knob-pos", String(k)); e.dataTransfer.effectAllowed = "move"; });
     li.addEventListener("dragover", (e) => { e.preventDefault(); li.classList.add("over"); });
@@ -4702,6 +4849,7 @@ function renderKnobInstrument(p, inst) {
   const order = knobOrderOf(inst);
   const lab = document.createElement("label"); lab.className = "knob-check";
   const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = order !== null;
+  helpOn(cb, "knob-reachable");
   cb.addEventListener("change", () => {
     setKnobReachable(state.instruments, state.selected, cb.checked);
     renderCanvas(); renderProps();
@@ -4717,8 +4865,8 @@ function renderKnobInstrument(p, inst) {
   const s = document.createElement("summary"); s.textContent = "Advanced"; adv.appendChild(s);
   const f = document.createElement("div"); f.className = "field";
   const l = document.createElement("label"); l.textContent = "encoder_order (raw)";
-  l.title = "Generated from the ring order. Set by hand only to match an existing panel's numbering.";
   const inp = document.createElement("input"); inp.type = "number"; inp.step = "1"; inp.value = inst.options.encoder_order;
+  helpOn(inp, "knob-order-raw", l);
   inp.addEventListener("change", () => {
     const n = parseInt(inp.value, 10);
     if (Number.isFinite(n)) inst.options.encoder_order = n;
@@ -4797,9 +4945,9 @@ function renderProps() {
   if (state.instruments.length) {
     const lh = document.createElement("h3"); lh.textContent = "Layers (top = front)"; p.appendChild(lh);
     const tools = document.createElement("div"); tools.className = "row layer-tools";
-    for (const [lbl, where, tip] of [["⤒", "front", "Bring to front"], ["↑", "up", "Forward"], ["↓", "down", "Backward"], ["⤓", "back", "Send to back"]]) {
+    for (const [lbl, where] of [["⤒", "front"], ["↑", "up"], ["↓", "down"], ["⤓", "back"]]) {
       const b = document.createElement("button");
-      b.textContent = lbl; b.title = tip; b.disabled = state.selected < 0;
+      b.textContent = lbl; helpOn(b, "layer-" + where); b.disabled = state.selected < 0;
       b.addEventListener("click", () => moveSelected(where));
       tools.appendChild(b);
     }
@@ -4886,7 +5034,7 @@ function renderProps() {
       ["span cols", inst.span.columns, (v) => inst.span.columns = v],
     ]));
     const ung = document.createElement("button");
-    ung.textContent = "Ungroup"; ung.style.marginTop = "8px";
+    ung.textContent = "Ungroup"; ung.style.marginTop = "8px"; helpOn(ung, "ungroup");
     ung.addEventListener("click", ungroup);
     p.appendChild(ung);
     return;
@@ -4918,15 +5066,7 @@ function renderProps() {
   const opts = { ...state.schema.common_options, ...meta.options };
   if (knobCapable(inst)) delete opts.encoder_order;   // owned by the Knob section below
   if (knobCapable(inst)) for (const [n] of knobEditOptions(inst)) delete opts[n];   // and these, under Knob edit
-  if (Object.keys(opts).length) {
-    const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
-      if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
-      const f = optionField(inst, name, opts[name]);
-      if (sub) f.className += " sub";
-      p.appendChild(f);
-    }
-  }
+  if (Object.keys(opts).length) renderOptionList(p, inst, opts);
   if (meta.described) {
     p.appendChild(describedPreviewControl());
     const art = describedArtControl(inst);
@@ -4963,6 +5103,7 @@ function renderNestedProps(p, container, ns, tab, inst) {
   const back = document.createElement("button");
   back.className = "screen-add";
   back.textContent = "‹ Back to " + (state.schema.instruments[container.type]?.label || "container");
+  helpOn(back, "back-to-container");
   back.addEventListener("click", () => select(ns.ci));
   p.appendChild(back);
 
@@ -4984,21 +5125,13 @@ function renderNestedProps(p, container, ns, tab, inst) {
 
   inst.options = inst.options || {};
   const opts = { ...state.schema.common_options, ...meta.options };
-  if (Object.keys(opts).length) {
-    const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
-    for (const [name, sub] of layerGroupedOptions(Object.keys(opts))) {
-      if (inst.type === "annunciator" && name === ANN_TILES_OPTION) continue;   // renderTiles
-      const f = optionField(inst, name, opts[name]);
-      if (sub) f.className += " sub";
-      p.appendChild(f);
-    }
-  }
+  if (Object.keys(opts).length) renderOptionList(p, inst, opts);
   const offer = migrationOffer(inst);
   if (offer) p.appendChild(offer);
   if (inst.type === "annunciator") p.appendChild(renderTiles(inst));
 
   const rm = document.createElement("button");
-  rm.textContent = "Remove from tab"; rm.style.marginTop = "8px";
+  rm.textContent = "Remove from tab"; rm.style.marginTop = "8px"; helpOn(rm, "tab-remove");
   rm.addEventListener("click", () => {
     const idx = tab.instruments.indexOf(inst);
     if (idx >= 0) tab.instruments.splice(idx, 1);
@@ -5010,6 +5143,7 @@ function renderNestedProps(p, container, ns, tab, inst) {
   // The keyboard-free twin of dragging it off the tab (Phase C).
   const out = document.createElement("button");
   out.textContent = "Move out of tab"; out.style.marginTop = "8px"; out.style.marginLeft = "6px";
+  helpOn(out, "tab-move-out");
   out.addEventListener("click", () => {
     const j = moveOutOfTab(ns);
     if (j < 0) return;
@@ -5439,6 +5573,7 @@ function numGrid(rows, reposition) {
     const f = document.createElement("div"); f.className = "field";
     const l = document.createElement("label"); l.textContent = label;
     const inp = document.createElement("input"); inp.type = "number"; inp.value = value;
+    helpOn(inp, "pos-" + label.replace(" ", "-"), l);
     inp.addEventListener("input", () => {
       const v = parseFloat(inp.value); if (!isNaN(v)) { set(v); reposition(); syncCode(); }
     });
@@ -5675,7 +5810,10 @@ function colorTokenField(inst, name, spec, cur) {
   const sel = document.createElement("select");
   const swatch = document.createElement("span"); swatch.className = "swatch";
   const pick = document.createElement("input"); pick.type = "color";
-  const mapped = (COLOR_PROP_TOKENS[inst.type] || {})[name] || "";
+  // The theme role the option follows when left on Default: pyEfis's own
+  // `token` (DSC1), else the editor's table of it.
+  const mapped = spec.token || (COLOR_PROP_TOKENS[inst.type] || {})[name] || "";
+  const theme = document.createElement("p"); theme.className = "muted color-theme";
   const colors = themeColors(activeThemePreferences());
   const value = (t) => resolveColorToken(t, colors);
 
@@ -5709,6 +5847,11 @@ function colorTokenField(inst, name, spec, cur) {
     const s = shown();
     swatch.style.background = s || "transparent";
     swatch.title = s || "widget default";
+    // Says whether the colour moves with the theme, and as which role.
+    const role = c === undefined ? mapped : isColorToken(c) ? c : "";
+    theme.textContent = role ? `Follows the theme: ${role}`
+      : mapped ? `A fixed colour: the theme's ${mapped} no longer applies` : "";
+    theme.hidden = !theme.textContent;
   };
   sel.addEventListener("change", () => {
     if (sel.value === "") setOpt(inst, name, undefined);
@@ -5719,9 +5862,176 @@ function colorTokenField(inst, name, spec, cur) {
   pick.addEventListener("input", () => { setOpt(inst, name, pick.value); refresh(); });
   const row = document.createElement("div"); row.className = "color-row";
   row.append(swatch, sel);
-  wrap.append(row, pick);
+  wrap.append(row, pick, theme);
   refresh();
   return wrap;
+}
+
+// --- the options list (DSC3, makerplane-data#501) ------------------------------
+// pyEfis sorts each option into a section (`group`) and a tier (`basic`, or
+// `advanced` behind Show all), and may name the switch it needs on
+// (`depends_on`); DSC1 (pyEfis#1072) exports these to schema.json. The list
+// opens on the basic options, sectioned, with a search and a changed-only
+// filter. An instrument whose options carry no tier lists every option, and
+// one with no group lists them flat, as before. Display only: nothing here
+// writes an option except an option's own Reset.
+
+const PYEFIS_WIKI = "https://github.com/billmallard/pyEfis/wiki/";
+// Fewer options than this need no search or filter.
+const OPTION_TOOLS_MIN = 8;
+
+// How the list is filtered, kept across selections for the session.
+function optionsView() {
+  return state.optionsView || (state.optionsView = { all: false, query: "", changed: false, open: {} });
+}
+
+// The panel sets this option: the device draws it from the saved value.
+function optionSet(inst, name) {
+  return (inst.options || {})[name] !== undefined;
+}
+
+// The switch this option needs on, when that switch is off (or itself
+// waits on one that is off): the option changes nothing. Null otherwise.
+function optionNeeds(inst, spec, opts, depth = 0) {
+  const name = spec.depends_on;
+  const dep = name && opts[name];
+  if (!dep || depth > 8) return null;
+  const v = (inst.options || {})[name] ?? dep.default;
+  const off = dep.type === "boolean" ? !v
+    : v === undefined || v === null || v === "" || /^(off|none)$/i.test(String(v));
+  return off ? name : optionNeeds(inst, dep, opts, depth + 1);
+}
+
+// Every word of the query is in the option's label, name, help or unit.
+function optionMatches(name, spec, query) {
+  const hay = [spec.label, name, spec.help, spec.unit].filter(Boolean).join(" ").toLowerCase();
+  return String(query).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+// The list's sections, as [{ id, label, help, rows }] in the schema's
+// option_groups order, an option with no group in a last section, "More".
+// `rows` are layerGroupedOptions pairs; a range option keeps its indent only
+// in its layer switch's section. Null when no option has a group.
+function optionSections(rows, opts, groups) {
+  if (!rows.some(([n]) => opts[n] && opts[n].group)) return null;
+  const known = (groups || []).map((g) => ({ id: g.id, label: g.label, help: g.help || "", rows: [] }));
+  const byId = Object.fromEntries(known.map((g) => [g.id, g]));
+  const more = { id: "", label: "More", help: "options not yet sorted into a section", rows: [] };
+  let owner = null;
+  for (const [n, sub] of rows) {
+    const g = byId[opts[n].group] || more;
+    if (!sub) owner = g;
+    g.rows.push([n, sub && g === owner]);
+  }
+  return [...known, more].filter((g) => g.rows.length);
+}
+
+// What the list shows for one option: "show", "hide", or "inert": found by a
+// search or the changed filter though the switch it needs is off, so it is
+// listed with a note rather than lost. A search or the changed filter looks
+// past the tier: it reaches every option.
+function optionShown(inst, name, spec, opts, view, tiered) {
+  const query = view.query.trim();
+  if (view.changed && !optionSet(inst, name)) return "hide";
+  if (query && !optionMatches(name, spec, query)) return "hide";
+  if (optionNeeds(inst, spec, opts)) return query || view.changed ? "inert" : "hide";
+  if (tiered && !view.all && !query && !view.changed && spec.tier !== "basic") return "hide";
+  return "show";
+}
+
+function renderOptionList(p, inst, opts) {
+  const view = optionsView();
+  const names = Object.keys(opts).filter((n) => !(inst.type === "annunciator" && n === ANN_TILES_OPTION));   // renderTiles
+  const rows = layerGroupedOptions(names);
+  const tiered = names.some((n) => opts[n].tier);
+  const h = document.createElement("h3"); h.textContent = "Options"; p.appendChild(h);
+
+  const tools = document.createElement("div"); tools.className = "opt-tools";
+  const search = document.createElement("input"); search.type = "search";
+  search.placeholder = "Search options"; search.value = view.query;
+  helpOn(search, "opt-search");
+  const toggles = document.createElement("div"); toggles.className = "row";
+  const allBtn = document.createElement("button"); allBtn.textContent = "Show all";
+  helpOn(allBtn, "opt-all");
+  const changedBtn = document.createElement("button"); changedBtn.textContent = "Changed";
+  helpOn(changedBtn, "opt-changed");
+  const count = document.createElement("span"); count.className = "muted opt-shown";
+  if (tiered) toggles.appendChild(allBtn);
+  toggles.append(changedBtn, count);
+  tools.append(search, toggles);
+  if (tiered || names.length >= OPTION_TOOLS_MIN) p.appendChild(tools);
+
+  const list = document.createElement("div"); list.className = "opt-list";
+  const fields = [];
+  const place = (parent, [name, sub], sec) => {
+    const f = optionField(inst, name, opts[name]);
+    if (sub) f.className += " sub";
+    const needs = document.createElement("p"); needs.className = "opt-needs"; needs.hidden = true;
+    f.appendChild(needs);
+    parent.appendChild(f);
+    fields.push({ name, f, needs, sec });
+  };
+  const sections = optionSections(rows, opts, state.schema.option_groups);
+  const dets = [];
+  if (!sections) for (const r of rows) place(list, r, null);
+  else for (const sec of sections) {
+    const det = document.createElement("details"); det.className = "opt-group";
+    const sum = document.createElement("summary");
+    const count = document.createElement("span"); count.className = "opt-count";
+    sum.append(document.createTextNode(sec.label), count);
+    if (sec.help) sum.title = sec.help;
+    const key = inst.type + ":" + sec.id;
+    // A section the user opens or closes stays so for this instrument type.
+    sum.addEventListener("click", () => { view.open[key] = !det.open; });
+    det.appendChild(sum);
+    const d = { det, count, key, n: 0 };
+    for (const r of sec.rows) place(det, r, d);
+    dets.push(d);
+    list.appendChild(det);
+  }
+  const none = document.createElement("p"); none.className = "muted opt-none";
+  none.textContent = "No option matches."; none.hidden = true;
+  p.append(list, none);
+
+  const apply = () => {
+    allBtn.setAttribute("aria-pressed", String(view.all));
+    changedBtn.setAttribute("aria-pressed", String(view.changed));
+    for (const d of dets) d.n = 0;
+    let shown = 0;
+    for (const { name, f, needs, sec } of fields) {
+      const s = optionShown(inst, name, opts[name], opts, view, tiered);
+      f.hidden = s === "hide";
+      needs.hidden = s !== "inert";
+      if (s === "inert") {
+        const dep = optionNeeds(inst, opts[name], opts);
+        needs.textContent = `Needs ${opts[dep].label || dep} on`;
+      }
+      if (s !== "hide") { shown++; if (sec) sec.n++; }
+    }
+    // A search or the changed filter opens every section it finds in. The
+    // basic options are a short list, every section open; Show all is long,
+    // the first section open and the rest closed. A section the user opened
+    // or closed stays so.
+    const filtering = view.changed || !!view.query.trim();
+    const long = !tiered || view.all;
+    const first = dets.find((d) => d.n);
+    for (const d of dets) {
+      d.det.hidden = !d.n;
+      d.count.textContent = String(d.n);
+      d.det.open = filtering || (view.open[d.key] ?? (!long || d === first));
+    }
+    count.textContent = `${shown} of ${names.length}`;
+    none.hidden = shown > 0;
+    none.textContent = view.changed && !view.query.trim() ? "This panel sets none of these options." : "No option matches.";
+  };
+  search.addEventListener("input", () => { view.query = search.value; apply(); });
+  allBtn.addEventListener("click", () => { view.all = !view.all; apply(); });
+  changedBtn.addEventListener("click", () => { view.changed = !view.changed; apply(); });
+  // An edit can turn a switch off (its options go) or set an option (the
+  // changed filter keeps it), so the list follows every edit.
+  list.addEventListener("change", apply);
+  list.addEventListener("input", apply);
+  apply();
 }
 
 // The panel order of an instrument's options, as [name, sub] pairs: each
@@ -5748,18 +6058,87 @@ function layerGroupedOptions(names) {
   return out;
 }
 
+// A small button inside an option's label (its help, its Reset): a span with
+// the button role, reached by Tab and pressed by Enter or Space.
+function labelButton(className) {
+  const b = document.createElement("span");
+  b.className = className;
+  b.setAttribute("role", "button");
+  b.setAttribute("tabindex", "0");
+  b.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.click(); }
+  });
+  return b;
+}
+
+// The card an option's help button opens: the help, the unit and range of a
+// number, and the manual's page when pyEfis names one (`doc`, "Page" or
+// "Page#anchor" in the pyEfis wiki).
+function optionHelpCard(spec) {
+  const card = document.createElement("div"); card.className = "opt-help"; card.hidden = true;
+  // pyEfis writes help as a tooltip's lower-case phrase; the card is prose.
+  const help = document.createElement("p");
+  help.textContent = spec.help.charAt(0).toUpperCase() + spec.help.slice(1);
+  card.appendChild(help);
+  const unit = spec.unit && spec.unit !== "none" ? spec.unit : "";
+  const facts = [];
+  if (spec.min != null && spec.max != null) facts.push(`From ${spec.min} to ${spec.max}${unit ? " " + unit : ""}`);
+  else if (unit) facts.push(`In ${unit}`);
+  if (spec.default != null && spec.default !== "" && spec.type !== "color")
+    facts.push(`Default ${spec.type === "boolean" ? (spec.default ? "on" : "off") : spec.default}`);
+  if (facts.length) {
+    const m = document.createElement("p"); m.className = "muted"; m.textContent = facts.join(". ");
+    card.appendChild(m);
+  }
+  if (spec.doc) {
+    const p = document.createElement("p");
+    const a = document.createElement("a");
+    a.href = PYEFIS_WIKI + spec.doc; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "More in the manual";
+    p.appendChild(a); card.appendChild(p);
+  }
+  return card;
+}
+
 function optionField(inst, name, spec) {
   const f = document.createElement("div"); f.className = "field";
   const l = document.createElement("label"); l.textContent = spec.label || name;
-  // Property help: a circle-i info icon carrying spec.help (sourced from the
-  // pyEfis Prop.help spec) as a hover tooltip.
+  // Property help: a circle-i info button carrying spec.help (sourced from the
+  // pyEfis Prop.help spec) as a hover tooltip. A click or a tap opens it as a
+  // card under the label, with the unit, the range and the manual's page
+  // (DSC3), since a touch screen shows no tooltip. Both buttons in the label
+  // are spans with a button role: a real button is labelable, and a click on
+  // the label's words would press it.
   if (spec.help) {
-    const info = document.createElement("span");
-    info.className = "info"; info.title = spec.help; info.setAttribute("aria-label", spec.help);
+    const info = labelButton("info");
+    info.title = spec.help;
+    info.setAttribute("aria-label", "Help: " + (spec.label || name));
+    info.setAttribute("aria-expanded", "false");
     info.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="4.7" r="0.95" fill="currentColor"/><rect x="7.2" y="6.7" width="1.6" height="5" rx="0.8" fill="currentColor"/></svg>';
+    const card = optionHelpCard(spec);
+    info.addEventListener("click", () => {
+      card.hidden = !card.hidden;
+      info.setAttribute("aria-expanded", String(!card.hidden));
+    });
     l.appendChild(info);
-  }
-  f.appendChild(l);
+    f.appendChild(l);
+    f.appendChild(card);
+  } else f.appendChild(l);
+  // Reset: unset the option, so the device uses its own default. Shown only
+  // while the panel sets it, and not on an option a binding writes.
+  const reset = labelButton("opt-reset");
+  reset.textContent = "Reset";
+  helpOn(reset, "opt-reset");
+  const showReset = () => { reset.hidden = !optionSet(inst, name) || !!refWrites(inst, name); };
+  reset.addEventListener("click", () => {
+    setOpt(inst, name, undefined);
+    renderProps();
+  });
+  l.appendChild(reset);
+  showReset();
+  // The control's own handler sets the option first, then this one runs.
+  f.addEventListener("input", showReset);
+  f.addEventListener("change", showReset);
   const cur = (inst.options || {})[name];
   let inp;
   if (spec.type === "boolean") {
@@ -6943,8 +7322,8 @@ async function load(version) {
     await loadDescriptions(version);
     const parsed = fromStoredDoc(doc);
     if (parsed) applyState(parsed);
-  } catch (_) { /* unreadable / not ours; start empty */ }
-  state.savedYaml = serializeDesign();
+    state.savedYaml = serializeDesign();   // inside the try: one that cannot serialise no longer rejects the open (EDSPAN1)
+  } catch (_) { state.savedYaml = null; } // unreadable / not ours; start empty
   renderVersionNote();
   return true;
 }
@@ -7163,11 +7542,12 @@ function toScreenInstrument(inst) {
     ...(meta?.containers || []).map((slot) => slot.name)];
   const kept = {};
   for (const [k, v] of Object.entries(inst)) if (!owned.includes(k) && !k.startsWith("_")) kept[k] = v;
+  const span = spanOf(inst);
   const out = {
     type: inst.type,
     row: round1(inst.row),
     column: round1(inst.column),
-    span: { rows: round1(inst.span.rows), columns: round1(inst.span.columns) },
+    ...(inst.span ? { span: { rows: round1(span.rows), columns: round1(span.columns) } } : {}),
     ...kept,
   };
   const opts = coerceNumericOptions(inst.options || {}, { ...state.schema.common_options, ...meta?.options });
@@ -7215,7 +7595,7 @@ function toPyefisDoc() {
     screenHeight: state.screen.height,
     defaultScreen: state.defaultScreen,
   };
-  if (state.screen.inches != null) main.screenDiagonalInches = state.screen.inches; // editor metadata; pyEfis ignores unknown main keys
+  if (state.screen.inches != null) main.screenDiagonalInches = state.screen.inches; // pyefis.display_metrics turns mm sizes into pixels from it
   const screens = {};
   for (const sc of state.screens) {
     screens[sc.name] = {
@@ -7228,46 +7608,16 @@ function toPyefisDoc() {
   }
   return { main, screens };
 }
-// The data bindings a panel implies (BINDPANEL1, makerplane-data#331): the
-// Tessera MAP page's keys write MAPAIRPORTS..MAPGLIDE, MAPSTYLE, MAPRADAR,
-// MAPMETAR, MAPORIENT and MAPNDMODE, and only a moving map following those
-// keys (toScreenInstrument) gives a press meaning. Each binding rides with the
-// panel when some map on it follows the key the binding writes, so a save
-// delivers both halves together and a panel without the map carries none.
-// config-pull writes them as databindings/managed.yaml, the layer between
-// pyEfis's stock bindings and the builder's own. {id} is left for the device
-// (its nodeID). The records are pyEfis's stock ones, unchanged. Derived at
-// every save, never stored: a `databindings:` typed into the Code pane is
-// replaced by these on the next save.
+// The data bindings a panel implies (BINDPANEL1, makerplane-data#331):
+// /panel_bindings.js, the module GET /device/config derives them with again at
+// every pull (AER-9430), so a save and a pull cannot disagree, and a change to
+// a stock record reaches panels saved before it. config-pull writes them as
+// databindings/managed.yaml. Derived at every save, never kept from the
+// design: a `databindings:` typed into the Code pane is replaced by these on
+// the next save. With the module unloaded the save carries none, and the
+// pull still serves them.
 function panelDatabindings(screens) {
-  const LAYERS = ["AIRPORTS", "FIXES", "NAVAIDS", "AIRWAYS", "ROADS", "RIVERS",
-    "TRAFFIC", "AIRSPACE", "GLIDE"];   // pyEfis's pilot-toggle layers, on <layer_keys><ID>
-  const DIRECT = ["map_style_key", "nexrad_key", "flight_category_key", "orientation_key", "nd_mode_key"];
-  const toggle = (slot, key) => ({ slot, key, action: "toggle bit", args: key });
-  const wrap = (slot, key, args) => ({ slot, key, action: "change value wrap", args });
-  const PAGE = [
-    toggle(53, "MAPAIRPORTS"), toggle(54, "MAPFIXES"), toggle(55, "MAPNAVAIDS"),
-    toggle(56, "MAPAIRWAYS"), toggle(57, "MAPROADS"), toggle(58, "MAPRIVERS"),
-    wrap(59, "MAPSTYLE", "MAPSTYLE, 1, 2"), toggle(60, "MAPRADAR"), toggle(61, "MAPMETAR"),
-    toggle(62, "MAPTRAFFIC"), toggle(63, "MAPAIRSPACE"),
-    wrap(66, "MAPORIENT", "MAPORIENT, 1, 2"),
-    wrap(67, "MAPNDMODE", "MAPNDMODE, 1, 3, skip 1 while MAPORIENT 1"),
-    toggle(68, "MAPGLIDE"),
-  ];
-  const followed = new Set();
-  const walk = (node) => {
-    if (Array.isArray(node)) { node.forEach(walk); return; }
-    if (!node || typeof node !== "object") return;
-    if (node.type === "moving_map" && node.options && typeof node.options === "object") {
-      const o = node.options;
-      if (typeof o.layer_keys === "string" && o.layer_keys) for (const id of LAYERS) followed.add(o.layer_keys + id);
-      for (const k of DIRECT) if (typeof o[k] === "string" && o[k]) followed.add(o[k]);
-    }
-    Object.values(node).forEach(walk);
-  };
-  walk(Object.values(screens || {}));
-  return PAGE.filter((b) => followed.has(b.key)).map((b) =>
-    ({ key: `TSBTN{id}${b.slot}`, condition: true, action: b.action, args: b.args }));
+  return state.panelBindings ? state.panelBindings.panelDatabindings(screens) : [];
 }
 // The advisory rides at the head of the YAML as comments (LAYADV1), so it is
 // in the saved version, the Code pane, the download and the device's pull.
@@ -8799,20 +9149,21 @@ function renderScreensBar() {
     const tab = document.createElement("button");
     tab.className = "screen-tab" + (i === state.active ? " active" : "");
     tab.textContent = (sc.name === state.defaultScreen ? "★ " : "") + sc.name;
-    tab.title = sc.name === state.defaultScreen ? "boot screen" : "click to edit";
+    helpOn(tab, sc.name === state.defaultScreen ? "screen-tab-default" : "screen-tab");
     tab.addEventListener("click", () => switchScreen(i));
     bar.appendChild(tab);
   });
   const add = document.createElement("button");
   add.className = "screen-add"; add.textContent = "+ Screen";
+  helpOn(add, "screen-add");
   add.addEventListener("click", addScreen);
   bar.appendChild(add);
   const actions = document.createElement("span");
   actions.className = "screen-actions";
-  const mk = (label, fn) => { const b = document.createElement("button"); b.className = "screen-act"; b.textContent = label; b.addEventListener("click", fn); return b; };
-  actions.appendChild(mk("Rename", () => renameScreen(state.active)));
-  if (state.screens[state.active].name !== state.defaultScreen) actions.appendChild(mk("Set default", () => setDefaultScreen(state.active)));
-  if (state.screens.length > 1) actions.appendChild(mk("Delete", () => deleteScreen(state.active)));
+  const mk = (label, key, fn) => { const b = document.createElement("button"); b.className = "screen-act"; b.textContent = label; helpOn(b, key); b.addEventListener("click", fn); return b; };
+  actions.appendChild(mk("Rename", "screen-rename", () => renameScreen(state.active)));
+  if (state.screens[state.active].name !== state.defaultScreen) actions.appendChild(mk("Set default", "screen-default", () => setDefaultScreen(state.active)));
+  if (state.screens.length > 1) actions.appendChild(mk("Delete", "screen-delete", () => deleteScreen(state.active)));
   bar.appendChild(actions);
   renderCasWarning();
 }
@@ -8923,6 +9274,7 @@ async function boot() {
   try { state.fuelLabel = await import("/fuel_label.js"); } catch (_) { /* bar names draw whole */ }
   try { state.layoutAdvisory = await import("/layout_advisory.js"); } catch (_) { /* no advisory shown or saved */ }
   try { panelRules = await import("/panel_rules.js"); } catch (_) { /* nothing saves: see optionRefusals */ }
+  try { state.panelBindings = await import("/panel_bindings.js"); } catch (_) { /* the pull derives them: panelDatabindings */ }
   try { state.versionsMod = await import("/config_versions.js"); } catch (_) { /* Versions says so */ }
   await loadInstrumentDraw();
   try {

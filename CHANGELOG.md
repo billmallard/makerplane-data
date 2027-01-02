@@ -4,6 +4,23 @@ Notable changes to the `makerplane-data` packages (`packtools`, `pyefis_data`)
 and the `configurator`. Semver on the Python package; process in
 [docs/release_process.md](docs/release_process.md).
 
+## Unreleased
+
+### Packs (packtools)
+- **The procedures pack carries the variation its courses were charted in
+  (CRSVAR1, AER-9632, #532).** A new `airport_variation` table holds each
+  procedure airport's Magnetic Variation (ARINC 424 5.39, its `PA` record),
+  and `legs.recd_navaid_variation` the Station Declination (5.66) of the
+  leg's recommended localizer or VOR, both in degrees, positive west as
+  `MAGVAR`, NULL where blank or true-referenced, never 0 for "not coded".
+  Over the 2,272 CIFP 2613 finals that are a `CF` of more than 2 nm to the
+  runway, the navaid's declination, else the airport's, explains the coded
+  course to a median 0.21 degrees (3 over 1), against 1.09 (1,177 over 1) for
+  the 2027.0 model today's readers apply; VOR finals follow the VOR's own
+  declination, not the airport's. Additive: `schema_version` 5 -> 6. Nothing
+  uses it yet (CRSVAR2, CRSVAR3). See
+  [docs/course_variation.md](docs/course_variation.md).
+
 ## 0.12.0 — 2026-12-28
 
 Promotes the `dev` work since 0.11.0 (18 PRs). It exists to put the

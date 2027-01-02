@@ -176,6 +176,12 @@ Vanilla JS, no build step. Key internals:
   shared by both pages; which version is active is the Worker's (AGCFG1c), read
   from `x-config-version`/`x-active-version` and `/aircraft/versions`.
   `test/config_versions.test.mjs` runs the page functions against the Worker.
+- **Control help** (EDT1): the tooltip and accessible name of every control
+  not drawn from the schema (toolbar, code pane, screens bar, layers,
+  position, knob, preview pickers) live in one table, `CONTROL_HELP`, applied
+  by `helpOn(el, key)`; a toolbar key is the element's id. A new control in
+  those areas needs a row, or `test/control_help.test.mjs` fails. Schema
+  options take their help from `schema.json`, not this table.
 - Other features in the same file: layers/z-order (a tab_section's children
   too, and dragging an instrument into or out of a tab, `moveIntoTab`/
   `moveOutOfTab`), screen-size + DPI targeting,

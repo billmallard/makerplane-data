@@ -8,6 +8,7 @@ exercised against real packs by hand (see the PR).
 """
 
 import json
+import math
 import sqlite3
 import struct
 import zipfile
@@ -117,6 +118,8 @@ def _proc_pack(path, cycle="2611", *, airways=40, collide=0, unresolved=0, legs=
     _msa_row(con, cycle)
     _fas_row(con, path, cycle)
     con.execute("INSERT INTO service_levels (proc_id, level, authorized) VALUES (1, 'LNAV', 1)")
+    con.execute("INSERT INTO airport_variation (airport, variation, cycle) VALUES ('KDEN', -7.0, ?)",
+                (cycle,))
     con.commit()
     con.close()
     packmeta.embed_sqlite(path, PackMeta(id="procedures-conus", kind="procedures",
@@ -256,9 +259,9 @@ def test_a_first_edition_with_no_legs_table_is_refused(tmp_path):
 def test_every_table_the_procedures_builder_creates_is_required(tmp_path):
     c = _by_id(_rep(_proc_pack(tmp_path / "p.pack"), first_edition=True))["PROC-TBL-001"]
     assert c["status"] == "pass"
-    assert c["measured"] == ("10 of 10 present: airway_legs, airways, fas_blocks, grid_mora, "
-                             "grid_mora_bands, legs, msa, procedures, service_levels, "
-                             "transitions")
+    assert c["measured"] == ("11 of 11 present: airport_variation, airway_legs, airways, "
+                             "fas_blocks, grid_mora, grid_mora_bands, legs, msa, procedures, "
+                             "service_levels, transitions")
 
 
 def test_airway_area_collision_fails_as_the_aer1979_regression(tmp_path):
@@ -385,7 +388,7 @@ def test_a_table_that_disappears_fails_unless_the_schema_version_moved(tmp_path)
     assert kept["ROW-003"]["status"] == "fail"
     same = _by_id(_rep(_proc_pack(tmp_path / "y.pack"),
                        previous=report.previous_from(_proc_pack(tmp_path / "z.pack", "2610"))))
-    assert (same["ROW-003"]["status"], same["ROW-003"]["measured"]) == ("pass", "0 of 10 tables gone")
+    assert (same["ROW-003"]["status"], same["ROW-003"]["measured"]) == ("pass", "0 of 11 tables gone")
 
 
 def test_unmeasured_thresholds_are_labelled_provisional_in_the_record(tmp_path):
@@ -618,21 +621,186 @@ def test_osm_region_wording_when_every_region_grew(tmp_path):
 
 
 def test_kinds_without_an_accepted_catalogue_are_declared_ungated(tmp_path):
-    # AER-4102: rivers, cifp and plates have no content check beyond the
-    # common ones and no device probe. A record may be emitted, but it must
-    # not count as a gate. magmodel (MAGVAR2a) is a json pack with the common
-    # checks only. airspace left on QA's acceptance of ASP-001..004
-    # (AER-7408); gnss on GNSS-001/002 and its fix-gateway probe (AER-8765).
-    assert set(report.UNGATED) == {"rivers", "cifp", "plates", "magmodel"}
-    pack = _hwy_pack(tmp_path / "r.pack", "r1", {CA: 5})
-    packmeta.embed_sqlite(pack, PackMeta(id="rivers-conus", kind="rivers", cycle="r1",
-                                         attribution="OSM", license="ODbL-1.0"))
+    # AER-4102: cifp has no content check beyond the common ones and no
+    # device probe. A record may be emitted, but it must not count as a
+    # gate. magmodel (MAGVAR2a) is a json pack with the common checks only.
+    # airspace left on QA's acceptance of ASP-001..004 (AER-7408); gnss on
+    # GNSS-001/002 and its fix-gateway probe (AER-8765); plates on PLT-001/002
+    # and its PlateIndex probe (PLATEPUB1, AER-9383); rivers on RIV-001..003,
+    # IDX-001 and its pyEfis probe (makerplane-data#16).
+    assert set(report.UNGATED) == {"cifp", "magmodel"}
+    pack = _hwy_pack(tmp_path / "c.pack", "r1", {CA: 5})
+    packmeta.embed_sqlite(pack, PackMeta(id="cifp-conus", kind="cifp", cycle="r1",
+                                         attribution="FAA", license="public-domain"))
     rec = _rep(pack, first_edition=True)
     assert rec["gated"] is False and "no device probe" in rec["ungated"]
-    assert any(b.startswith("ungated: kind rivers") for b in report.publish_blockers(rec))
+    assert any(b.startswith("ungated: kind cifp") for b in report.publish_blockers(rec))
     assert report.validate_report(rec) == []
     gated = _rep(_proc_pack(tmp_path / "p.pack"))
     assert gated["gated"] is True and "ungated" not in gated
+
+
+# --- rivers (makerplane-data#16) ----------------------------------------------
+
+#: A point well inside each contiguous state and DC (admin1 binning).
+STATE_POINTS = {
+    "AL": (30.75, -88.25), "AR": (33.25, -93.75), "AZ": (31.5, -111.0), "CA": (32.75, -117.0),
+    "CO": (37.25, -108.75), "CT": (41.5, -73.25), "DC": (38.9, -77.03), "DE": (38.75, -75.5),
+    "FL": (25.5, -81.0), "GA": (30.75, -83.5), "IA": (40.75, -95.5), "ID": (42.25, -116.75),
+    "IL": (37.25, -89.25), "IN": (38.25, -87.5), "KS": (37.25, -101.75), "KY": (36.75, -89.0),
+    "LA": (29.5, -91.0), "MA": (41.75, -71.0), "MD": (38.25, -75.5), "ME": (43.5, -70.75),
+    "MI": (42.0, -87.0), "MN": (43.75, -96.25), "MO": (36.25, -89.75), "MS": (30.5, -89.5),
+    "MT": (44.75, -112.75), "NC": (34.25, -78.75), "ND": (46.25, -103.75),
+    "NE": (40.25, -101.75), "NH": (43.0, -72.25), "NJ": (39.5, -75.25), "NM": (31.5, -108.75),
+    "NV": (35.5, -115.0), "NY": (40.75, -73.75), "OH": (38.75, -83.25), "OK": (34.0, -97.25),
+    "OR": (42.25, -124.25), "PA": (40.0, -80.25), "RI": (41.7, -71.5), "SC": (32.25, -81.0),
+    "SD": (43.0, -98.0), "TN": (35.25, -89.75), "TX": (26.25, -98.0), "UT": (37.25, -113.75),
+    "VA": (36.75, -82.75), "VT": (43.0, -73.0), "WA": (45.75, -122.5), "WI": (42.75, -90.5),
+    "WV": (37.5, -81.75), "WY": (41.25, -110.75)}
+
+
+def _riv_pack(path, *, per_state=12, skip_states=(), majors=None, rank=True,
+              extra_rows=(), cycle="2026r1"):
+    """A rivers pack in the shape make_rivers writes: highway_lines with rank
+    and width_m, highway_rtree, per_state short rank-3 river lines in each
+    state, and a rank-1 line through each major-river place (``majors``
+    overrides the places)."""
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE highway_lines (id INTEGER PRIMARY KEY, fclass TEXT NOT NULL, "
+                "min_lat REAL, max_lat REAL, min_lon REAL, max_lon REAL, verts BLOB NOT NULL, "
+                "flags INTEGER NOT NULL DEFAULT 0, ref TEXT"
+                + (", rank INTEGER, width_m REAL" if rank else "") + ")")
+    con.execute("CREATE VIRTUAL TABLE highway_rtree USING rtree(id, min_lat, max_lat, "
+                "min_lon, max_lon)")
+    rows = []
+    for st, (lat, lon) in STATE_POINTS.items():
+        if st in skip_states:
+            continue
+        for k in range(per_state):
+            fclass = "canal" if k % 3 == 0 else "river"
+            rows.append((fclass, lat, lon, 3))
+    for _name, lat, lon in (report.RIV_MAJOR_POINTS if majors is None else majors):
+        rows.append(("river", lat - 0.02, lon - 0.02, 1))
+    rows += list(extra_rows)
+    for fclass, lat, lon, rk in rows:
+        verts = struct.pack("<4f", lat, lon, lat + 0.04, lon + 0.04)
+        cols = "fclass, min_lat, max_lat, min_lon, max_lon, verts" + (", rank" if rank else "")
+        vals = [fclass, lat, lat + 0.04, lon, lon + 0.04, verts] + ([rk] if rank else [])
+        con.execute(f"INSERT INTO highway_lines ({cols}) VALUES ({','.join('?' * len(vals))})",
+                    vals)
+    con.execute("INSERT INTO highway_rtree SELECT id, min_lat, max_lat, min_lon, max_lon "
+                "FROM highway_lines")
+    con.commit()
+    con.close()
+    meta = PackMeta(id="rivers-conus", kind="rivers", cycle=cycle,
+                    attribution="OpenStreetMap contributors (ODbL)", license="ODbL-1.0")
+    if rank:
+        meta.schema_version = packmeta.detect_rivers_schema_version(path)
+    packmeta.embed_sqlite(path, meta)
+    return Path(path)
+
+
+@pytest.fixture
+def small_floors(monkeypatch):
+    # The fixture packs hold hundreds of lines, not the 300,000 of CONUS:
+    # floors at half the fixture's own counts, as the real ones are half a build.
+    monkeypatch.setitem(report.RIV_CLASS_FLOORS, "river", 300)
+    monkeypatch.setitem(report.RIV_CLASS_FLOORS, "canal", 150)
+    monkeypatch.setattr(report, "RIV_STATE_FLOORS", {st: 6 for st in report.CONUS_ADMIN1})
+
+
+def test_rivers_is_gated_with_its_own_checks():
+    ids = [c.id for c in report.catalogue("rivers")]
+    for cid in ("RIV-001", "RIV-002", "RIV-003", "IDX-001", "ACC-001", "OSM-003",
+                "OSM-002", "OSM-006"):
+        assert cid in ids, cid
+    assert "rivers" not in report.UNGATED
+    assert packmeta.kind_record("rivers").ungated == ""
+
+
+def test_a_complete_rivers_pack_passes_the_rivers_checks(tmp_path, small_floors):
+    rec = _rep(_riv_pack(tmp_path / "r.pack"), first_edition=True)
+    c = _by_id(rec)
+    for cid in ("RIV-001", "RIV-002", "RIV-003", "IDX-001", "OSM-003"):
+        assert c[cid]["status"] == "pass", (cid, c[cid]["measured"])
+    n = len(report.RIV_MAJOR_POINTS)
+    assert f"{n}/{n}" in c["RIV-002"]["measured"]
+    # The device probe is off here (it needs a pyEfis checkout); nothing else blocks.
+    assert [b[:8] for b in report.publish_blockers(rec)] == ["ACC-001 "]
+
+
+def test_an_empty_rivers_pack_blocks(tmp_path, small_floors):
+    rec = _rep(_riv_pack(tmp_path / "r.pack", per_state=0, majors=[]), first_edition=True)
+    c = _by_id(rec)
+    assert c["ROW-001"]["status"] == "fail"
+    assert c["RIV-001"]["status"] == "fail" and "under the floor" in c["RIV-001"]["measured"]
+    assert c["RIV-003"]["status"] == "fail"
+    assert report.publish_blockers(rec)
+
+
+def test_a_truncated_rivers_pack_blocks(tmp_path, small_floors):
+    # Half the lines of every state gone: under both class floors.
+    c = _by_id(_rep(_riv_pack(tmp_path / "r.pack", per_state=5), first_edition=True))
+    assert c["RIV-001"]["status"] == "fail", c["RIV-001"]["measured"]
+    assert c["RIV-003"]["status"] == "fail", c["RIV-003"]["measured"]
+
+
+def test_a_pack_missing_a_state_blocks_though_border_cells_still_count_for_it(
+        tmp_path, small_floors, monkeypatch):
+    # A build that lost California entirely, as the June roads pack did (#17).
+    # On the real pack, border and coastal cells binned to California still
+    # held 64 lines once California's own were gone, so a fixed floor of 10
+    # passed it (QA, makerplane-data#521). Here California held 52 lines in
+    # the observed build (floor 26); its own 40 are lost, and 12 neighbour
+    # lines in a border cell, plus the Sacramento place's line, stay binned.
+    monkeypatch.setitem(report.RIV_STATE_FLOORS, "US-CA", 26)
+    border = [("river", 32.75, -117.0, 3)] * 12
+    c = _by_id(_rep(_riv_pack(tmp_path / "s.pack", skip_states=("CA",), extra_rows=border),
+                    first_edition=True))
+    assert c["RIV-003"]["status"] == "fail"
+    assert "short: US-CA 13 < 26" in c["RIV-003"]["measured"]
+
+
+def test_streams_in_a_rivers_pack_block(tmp_path, small_floors):
+    # build_highway_db.py's rivers preset includes streams; the pack does not.
+    c = _by_id(_rep(_riv_pack(tmp_path / "r.pack", extra_rows=[("stream", 40.0, -100.0, 3)]),
+                    first_edition=True))
+    assert c["RIV-001"]["status"] == "fail" and "stream 1" in c["RIV-001"]["measured"]
+
+
+def test_a_rivers_pack_without_rank_blocks(tmp_path, small_floors):
+    pack = _riv_pack(tmp_path / "r.pack", rank=False)
+    c = _by_id(_rep(pack, first_edition=True))
+    assert c["RIV-002"]["status"] == "fail" and "no rank column" in c["RIV-002"]["measured"]
+    assert c["OSM-003"]["status"] == "fail"          # a column set rivers does not know
+
+
+def test_a_major_river_not_at_rank_1_blocks(tmp_path, small_floors):
+    majors = report.RIV_MAJOR_POINTS[1:]             # the Mississippi at St. Louis lost
+    lat, lon = report.RIV_MAJOR_POINTS[0][1:]
+    pack = _riv_pack(tmp_path / "r.pack", majors=majors,
+                     extra_rows=[("river", lat - 0.02, lon - 0.02, 2)])   # there, but rank 2
+    c = _by_id(_rep(pack, first_edition=True))
+    assert c["RIV-002"]["status"] == "fail"
+    assert "missing: Mississippi at St. Louis" in c["RIV-002"]["measured"]
+
+
+def test_a_null_rank_or_a_rank_1_canal_blocks(tmp_path, small_floors):
+    c = _by_id(_rep(_riv_pack(tmp_path / "r.pack", extra_rows=[("river", 40.0, -100.0, None)]),
+                    first_edition=True))
+    assert c["RIV-002"]["status"] == "fail" and "outside 1-3: None 1" in c["RIV-002"]["measured"]
+    c = _by_id(_rep(_riv_pack(tmp_path / "s.pack", extra_rows=[("canal", 40.0, -100.0, 1)]),
+                    first_edition=True))
+    assert c["RIV-002"]["status"] == "fail" and "1 rank-1 lines that are not rivers" in \
+        c["RIV-002"]["measured"]
+
+
+def test_seg_km_measures_to_the_segment_not_just_the_vertices():
+    # A 20 km east-west line; the point 1 km north of its middle.
+    lat, lon = 40.0, -100.0
+    dlon = 20 / (111.195 * math.cos(math.radians(lat)))
+    verts = struct.pack("<4f", lat, lon, lat, lon + dlon)
+    assert report._seg_km(verts, lat + 1 / 111.195, lon + dlon / 2) == pytest.approx(1.0, abs=0.01)
 
 
 def test_highways_schema_version_drift_fails(tmp_path):

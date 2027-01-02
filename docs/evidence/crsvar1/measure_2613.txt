@@ -1,0 +1,37 @@
+cycle 2613: 2272 approaches whose final is a CF of more than 2 nm to the runway
+|coded course - (true course + variation)|, degrees:
+  WMM 2027 at the final              n= 2272  median 1.09  p90 3.38  p99  6.14  >1 deg 1177  >2 deg  608  max 11.9
+  airport (PA 5.39)                  n= 2272  median 0.24  p90 0.55  p99  4.96  >1 deg  148  >2 deg  109  max 10.0
+  airport variation NULL on 0
+localizer as the recommended navaid (2083):
+  WMM 2027                           n= 2083  median 0.97  p90 2.96  p99  4.07  >1 deg 1019  >2 deg  460  max 11.9
+  airport                            n= 2083  median 0.23  p90 0.47  p99  1.01  >1 deg   22  >2 deg    9  max 10.0
+  navaid declination                 n= 2083  median 0.22  p90 0.47  p99  0.60  >1 deg    2  >2 deg    1  max 10.0
+  navaid declination equals the airport's on 2059 of 2083
+VOR as the recommended navaid (171):
+  WMM 2027                           n=  171  median 4.52  p90 6.30  p99  7.01  >1 deg  149  >2 deg  144  max  7.3
+  airport                            n=  171  median 2.81  p90 5.03  p99  6.07  >1 deg  125  >2 deg  100  max  7.0
+  navaid declination                 n=  171  median 0.10  p90 0.24  p99  0.61  >1 deg    0  >2 deg    0  max  0.7
+  navaid declination equals the airport's on 37 of 171
+no VOR or localizer declination (18):
+  WMM 2027                           n=   18  median 0.99  p90 3.68  p99  3.87  >1 deg    9  >2 deg    4  max  3.9
+  airport                            n=   18  median 0.09  p90 0.22  p99  0.93  >1 deg    1  >2 deg    0  max  1.1
+  airport, or the VOR's on a VOR final n= 2272  median 0.21  p90 0.47  p99  0.99  >1 deg   23  >2 deg    9  max 10.0
+  navaid's declination, else airport n= 2272  median 0.21  p90 0.47  p99  0.61  >1 deg    3  >2 deg    1  max 10.0
+KHKY:
+  KHKY I24    TAWBA->RW24   4.4 nm  coded 241.0  true 235.2  implied  +5.8  airport +6.0  IHKY +6.0  WMM  +7.8
+KHKY:
+  KHKY L24    TAWBA->RW24   4.4 nm  coded 241.0  true 235.2  implied  +5.8  airport +6.0  IHKY +6.0  WMM  +7.8
+largest residual against the navaid's declination, else the airport's:
+  KIPJ I23-Z  CISBU->RW23   5.0 nm  coded 223.0  true 227.0  implied  -4.0  airport +6.0  IIPJ +6.0  WMM  +7.9
+  KIER L35      OOC->RW35   4.2 nm  coded 342.0  true 347.4  implied  -5.4  airport -4.0  IIER -4.0  WMM  -0.2
+  KECG N10      LLW->RW10   5.5 nm  coded 101.0  true  91.1  implied  +9.9  airport +11.0  LLW  -  WMM +10.8
+  KSLC I34R   CHEVL->RW34R  5.7 nm  coded 343.0  true 355.0  implied -12.0  airport -11.0  ISLC -11.0  WMM -10.7
+  KLAX I25R   FOGLA->RW25R  5.5 nm  coded 250.0  true 263.0  implied -13.0  airport -12.0  ICFN -12.0  WMM -11.3
+  KAXN I31    TAMIE->RW31   5.4 nm  coded 315.0  true 319.9  implied  -4.9  airport -4.0  IEEZ -4.0  WMM  -1.4
+  KAXN L31    TAMIE->RW31   5.4 nm  coded 315.0  true 319.9  implied  -4.9  airport -4.0  IEEZ -4.0  WMM  -1.4
+  KSPW I12    SNORE->RW12   6.3 nm  coded 121.0  true 126.9  implied  -5.9  airport -5.0  ISPW -5.0  WMM  -1.4
+  KSPW L12    SNORE->RW12   6.3 nm  coded 121.0  true 126.9  implied  -5.9  airport -5.0  ISPW -5.0  WMM  -1.4
+  KMRB VOR-A    MRB->RW26   5.8 nm  coded 289.5  true 281.8  implied  +7.7  airport +8.0  MRB  +7.0  WMM +10.3
+  KRAL S09    RIVYO->RW09   6.9 nm  coded  79.3  true  94.0  implied -14.7  airport -14.0  RAL  -14.0  WMM -11.1
+  KCRW I23    STILT->RW23   4.5 nm  coded 235.0  true 228.3  implied  +6.7  airport +6.0  ICRW +6.0  WMM  +8.0

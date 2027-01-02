@@ -18,7 +18,7 @@ import { editorSource, extractFunction } from "./support/extract.mjs";
 
 const src = editorSource();
 const FUNCS = [
-  "round1", "expandGroups", "coerceNumericOptions", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc",
+  "round1", "expandGroups", "coerceNumericOptions", "spanOf", "toScreenInstrument", "toPyefisDoc", "fromStoredDoc",
 ];
 const body = FUNCS.map((f) => extractFunction(src, f)).join("\n\n");
 

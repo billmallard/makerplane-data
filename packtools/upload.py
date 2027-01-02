@@ -43,6 +43,7 @@ class ObjectStore(Protocol):
     def get_bytes_etag(self, key: str) -> tuple[bytes | None, str | None]: ...
     def get_file(self, key: str, dest: str | Path) -> bool: ...
     def list_keys(self, prefix: str) -> list[str]: ...
+    def delete(self, key: str) -> None: ...
 
 
 def _etag(data: bytes) -> str:
@@ -116,6 +117,10 @@ class LocalStore:
         Path(dest).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(p, dest)
         return True
+
+    def delete(self, key: str) -> None:
+        """Remove ``key``; nothing to do if it is absent."""
+        self._p(key).unlink(missing_ok=True)
 
     def list_keys(self, prefix: str) -> list[str]:
         """Every key starting with ``prefix``, sorted."""
@@ -197,6 +202,10 @@ class R2Store:
                 return None, None
             raise
         return r["Body"].read(), r.get("ETag")
+
+    def delete(self, key: str) -> None:
+        """Remove ``key``; S3 answers a missing key as deleted too."""
+        self._s3.delete_object(Bucket=self.bucket, Key=key)
 
     #: Where the conditional-write self-check writes. Never a production key.
     PROBE_KEY = "test-fixtures/cas-probe.txt"
